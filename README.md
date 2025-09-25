@@ -194,6 +194,7 @@ This opens the **Expo Developer Tools** in your browser and shows a QR code in t
 **Team 12 — University of Nottingham**  
 *SmartTravel Project (COMP2002 2025–2026)*
 
+
 ---
 
 ## 🧭 Additional Resources
