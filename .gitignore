@@ -1,0 +1,28 @@
+# Node.js / React Native
+node_modules/
+npm-debug.log*
+yarn-error.log
+build/
+dist/
+android/
+ios/
+.expo/
+.env
+
+# Python / FastAPI
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+
+# OS and Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Docker
+*.pid
+*.log
+docker-compose.override.yml
