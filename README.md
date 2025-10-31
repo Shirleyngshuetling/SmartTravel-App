@@ -28,7 +28,7 @@ It integrates machine learning, uncertainty reasoning, and multi-source data suc
 
 ### 1️⃣ Clone the repo
 ```bash
-git clone <https://projects.cs.nott.ac.uk/comp2002/2025-2026/team12_project.git>
+git clone https://projects.cs.nott.ac.uk/comp2002/2025-2026/team12_project.git
 cd team12_project
 ```
 ### 2️⃣ Install dependencies
