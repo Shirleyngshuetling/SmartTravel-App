@@ -1,0 +1,7 @@
+stages:
+  - check
+
+check_job:
+  stage: check
+  script:
+    - echo "CI pipeline check passed"
