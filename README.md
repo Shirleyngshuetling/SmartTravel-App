@@ -1,7 +1,7 @@
 # SmartTravel
 ## 🚀 Overview
 SmartTravel is an AI-powered travel recommendation platform that adapts to user behaviour and context in real time.
-It integrates machine learning, uncertainty reasoning (Bayesian + fuzzy logic), and multi-source data such as weather and local events.
+It integrates machine learning, uncertainty reasoning, and multi-source data such as weather and local events.
 
 ---
 
@@ -28,8 +28,8 @@ It integrates machine learning, uncertainty reasoning (Bayesian + fuzzy logic), 
 
 ### 1️⃣ Clone the repo
 ```bash
-git clone <your_repo_url>
-cd SmartTravel
+git clone <https://projects.cs.nott.ac.uk/comp2002/2025-2026/team12_project.git>
+cd team12_project
 ```
 ### 2️⃣ Install dependencies
 #### Frontend
