@@ -1,0 +1,2 @@
+user_id,item_id,event_type,ts,device,duration,hour,city_id,categories,condition_code,temp,y
+u001,xid12345,view,2025-10-31T12:15:00,ios,25,12,1,park;nature;outdoor,800,16.2,1

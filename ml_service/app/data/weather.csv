@@ -1,0 +1,2 @@
+city_id,ts,temp,precipitation,condition_code,condition_label
+"1	",2025-10-31T12:00:00,"16.2	","0	","800	",clear
