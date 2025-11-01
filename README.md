@@ -31,27 +31,18 @@ It integrates machine learning, uncertainty reasoning, and multi-source data suc
 git clone <https://projects.cs.nott.ac.uk/comp2002/2025-2026/team12_project.git>
 cd team12_project
 ```
-### 2️⃣ Install dependencies
-#### Frontend
+### 2️⃣ Run with Docker
+```bash
+docker compose up --build
+```
+
+#### 3️⃣ Run React Native App
 ```bash
 cd frontend
-npm install
-```
-#### Backend (Node.js)
-```bash
-
-cd backend
-npm install
-```
-#### ML Service (FastAPI)
-```bash
-
-cd ml_service
-pip install -r requirements.txt
-```
-#### 3️⃣ Run with Docker
-```bash
-docker-compose up --build
+npm start     # starts the Metro bundler
+npm run android
+# or
+npm run ios
 ```
 
 ### 🧱 Tech Stack
