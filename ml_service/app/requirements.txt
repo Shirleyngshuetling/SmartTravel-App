@@ -6,3 +6,16 @@ pandas
 numpy
 scikit-learn
 joblib
+requests
+python-dotenv
+torchfastapi
+uvicorn[standard]
+xlearn
+lightgbm
+pandas
+numpy
+scikit-learn
+joblib
+requests
+python-dotenv
+torch
