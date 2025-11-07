@@ -21,6 +21,8 @@ services:
     build:
       context: ./ml_service
       dockerfile: Dockerfile
+    volumes:
+    - ./data:/app/data       # 👈 mount your data folder inside the container
     ports:
       - "8000:8000"
     environment:
