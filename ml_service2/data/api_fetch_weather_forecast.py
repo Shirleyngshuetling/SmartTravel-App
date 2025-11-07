@@ -1,8 +1,16 @@
 # data/api_fetch_weather_forecast.py
 import requests
 from datetime import datetime, timedelta
+from dotenv import load_dotenv
+import os
 
-OPENWEATHER_KEY = "YOUR_OPENWEATHER_KEY"
+load_dotenv()  # reads .env if present
+API_KEY = os.getenv("OPENWEATHER_API_KEY")
+
+if not API_KEY:
+    raise ValueError("⚠️ OPENWEATHER_API_KEYnot set. Please add it to your .env or environment variables.")
+HEADERS = {"Authorization": f"Bearer {API_KEY}"}
+
 
 def get_openweather_forecast(city, target_date):
     """Use 5-day / 3-hour forecast for short-term travel."""

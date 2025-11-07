@@ -4,13 +4,21 @@ import pandas as pd
 import time
 import sys, os
 from requests.structures import CaseInsensitiveDict
+from dotenv import load_dotenv
+
+
+import os
+
 
 # --- Make sure project root is visible for model imports ---
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from model.utils import DATA_DIR
 
-API_KEY = "API_KEY"  # <-- replace with your real key
-
+load_dotenv()
+API_KEY = os.getenv("GEOPIFY_API_KEY")
+if not API_KEY:
+    raise ValueError("⚠️ GEOPIFY_API_KEY not set. Please add it to your .env or environment variables.")
+HEADERS = {"Authorization": f"Bearer {API_KEY}"}
 
 # ---------------------------
 # 1️⃣ Helper: get city coordinates
