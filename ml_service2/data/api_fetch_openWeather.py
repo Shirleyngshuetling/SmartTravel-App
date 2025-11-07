@@ -2,7 +2,16 @@
 import requests, pandas as pd, time
 from model.utils import DATA_DIR
 
-API_KEY = "API_KEY"
+from dotenv import load_dotenv
+import os
+
+load_dotenv()  # reads .env if present
+API_KEY = os.getenv("OPENWEATHER_API_KEY")
+
+if not API_KEY:
+    raise ValueError("⚠️ OPENWEATHER_API_KEYnot set. Please add it to your .env or environment variables.")
+HEADERS = {"Authorization": f"Bearer {API_KEY}"}
+
 
 def fetch_weather(city):
     url = f"https://api.openweathermap.org/data/2.5/weather"
