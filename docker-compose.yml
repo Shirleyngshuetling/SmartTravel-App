@@ -34,6 +34,7 @@ services:
       - "27017:27017"
     volumes:
       - mongo_data:/data/db
+      - ./database/init_mongo.js:/docker-entrypoint-initdb.d/init_mongo.js
     networks:
       - smarttravel
 
@@ -47,6 +48,7 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./database/init_postgres.sql:/docker-entrypoint-initdb.d/init_postgres.sql
     networks:
       - smarttravel
 
