@@ -9,6 +9,19 @@ import joblib
 import os
 import xlearn as xl
 
+from database.db_connect import get_postgres_conn, get_mongo_db
+from data.api_fetch_event_predicthq import fetch_live_events
+
+# Connect to PostgreSQL
+pg_conn = get_postgres_conn()
+cur = pg_conn.cursor()
+cur.execute("SELECT COUNT(*) FROM events;")
+print("Event count:", cur.fetchone())
+
+# Connect to MongoDB
+mongo_db = get_mongo_db()
+print("Collections:", mongo_db.list_collection_names())
+
 app = FastAPI()
 
 # --- Paths ---
@@ -82,3 +95,18 @@ def recommend(
     # Sort and return top N
     top_items = results.sort_values("score", ascending=False).head(10)
     return top_items[["item_id", "name", "categories", "score"]].to_dict(orient="records")
+
+
+@app.post("/events")
+def get_upcoming_events(city: str, travel_date: str):
+    # Fetch live events from Google Places or Calendar
+    events = get_events(city=user_city, country_code="GB", start_date=date_start, end_date=date_end)
+    return {"city": city, "date": travel_date, "events": events}
+
+@app.post("/recommend")
+def recommend(user_id: str, city: str, travel_date: str, budget: float):
+    events = fetch_live_events(city, travel_date)
+    event_count = len(events)
+    avg_rank = sum(e["rank"] for e in events) / event_count if event_count else 0
+    # ...use event_count + avg_rank as model inputs
+    return {"events": events[:5], "event_count": event_count, "avg_rank": avg_rank}
