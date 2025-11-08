@@ -6,6 +6,6 @@ uvicorn[standard]>=0.30
 python-dotenv>=1.0
 deepctr-torch 
 dotenv
-google-api-python-client 
-google-auth-httplib2 
-google-auth-oauthlib
+seaborn
+psycopg2-binary
+pymongo
