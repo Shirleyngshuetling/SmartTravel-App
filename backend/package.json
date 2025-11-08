@@ -4,9 +4,11 @@
   "description": "SmartTravel backend API",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node src/index.js"
   },
   "dependencies": {
-    "express": "^4.19.2"
+    "express": "^4.19.2",
+    "mongodb": "^4.0.0",
+    "pg": "^8.11.5"
   }
 }
