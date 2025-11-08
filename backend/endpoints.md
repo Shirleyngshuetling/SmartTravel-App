@@ -49,8 +49,6 @@
 | :---- | :---- | :---- |
 | POST | /api/user/onboarding | Initial tinder style preference submission |
 
-
-
 ## **What's needed from the ML backend**
 
 The backend will make requests to the ML backend
@@ -59,5 +57,3 @@ ML will need respond to get requests on a recommended endpoint. the recommendati
 - Weather
 - Location, description
 - Rating
-
-ML will also need to serve requests on an event endpoint. the events will include the above context also as well as dates.
