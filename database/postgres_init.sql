@@ -4,7 +4,7 @@ CREATE TABLE users (
   email TEXT UNIQUE,
   signup_date TIMESTAMPTZ DEFAULT now(),
   avg_click_rate FLOAT
-  preferred_city_id INT REFERENCES cities(city_id) 
+  preferred_city_id INT REFERENCES cities(city_id)  ON DELETE SET NULL
 );
 
 CREATE TABLE cities (
@@ -28,29 +28,9 @@ CREATE TABLE destinations (
   geom GEOGRAPHY(Point,4326)
 );
 
--- This table will be kept indefinitely (or roll into monthly aggregates)
-CREATE TABLE recommendations (
-  rec_id SERIAL PRIMARY KEY,
-  user_id INT REFERENCES users(user_id) ON DELETE CASCADE,
-  city_id INT REFERENCES cities(city_id),
-  generated_at TIMESTAMPTZ DEFAULT now(),
-  travel_date DATE,
-  algorithm TEXT,               -- e.g. 'deepfm', 'fallback_osm'
-);
-
-CREATE TABLE recommendation_destinations (
-  rec_id INT REFERENCES recommendations(rec_id) ON DELETE CASCADE,
-  dest_id INT REFERENCES destinations(dest_id) ON DELETE CASCADE,
-  rank INT,                     -- model order (1..5)
-  score FLOAT,                  -- confidence or similarity score
-  clicked BOOLEAN DEFAULT FALSE,
-  clicked_at TIMESTAMPTZ,
-  PRIMARY KEY (rec_id, dest_id)
-);
-
 CREATE TABLE weather_context (
   weather_id SERIAL PRIMARY KEY,
-  city_id INT REFERENCES cities(city_id),
+  city_id INT REFERENCES cities(city_id) ON DELETE CASCADE,
   date DATE,
   condition TEXT,
   temp REAL,
@@ -71,7 +51,6 @@ CREATE TABLE weather_context (
 
 
 
-
 -- for frontend event sections
 -- local event data for machine learning feedback loop
 -- Once the event ends, mark as is_active = FALSE
@@ -85,6 +64,31 @@ CREATE TABLE local_events (
   rating FLOAT,
   source TEXT,
   is_active BOOLEAN DEFAULT TRUE
+);
+
+
+
+
+-- This table will be kept indefinitely (or roll into monthly aggregates)
+CREATE TABLE recommendations (
+  rec_id SERIAL PRIMARY KEY,
+  user_id INT REFERENCES users(user_id) ON DELETE CASCADE,
+  city_id INT REFERENCES cities(city_id) ON DELETE SET NULL,
+  weather_id INT REFERENCES weather_context(weather_id) ON DELETE SET NULL,
+  generated_at TIMESTAMPTZ DEFAULT now(),
+  travel_date DATE,
+  algorithm TEXT,               -- e.g. 'deepfm', 'fallback_osm'
+);
+
+CREATE TABLE recommendation_destinations (
+  rec_id INT REFERENCES recommendations(rec_id) ON DELETE CASCADE,
+  dest_id INT REFERENCES destinations(dest_id) ON DELETE CASCADE,
+  rank INT,                     -- model order (1..5)
+  confidence_score FLOAT,       -- confidence or similarity score
+  clicked BOOLEAN DEFAULT FALSE,
+  clicked_at TIMESTAMPTZ,
+  feedback_score FLOAT          -- for explicit rating (e.g. “liked”, “booked”).
+  PRIMARY KEY (rec_id, dest_id)
 );
 
 
