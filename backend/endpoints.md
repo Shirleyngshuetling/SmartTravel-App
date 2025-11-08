@@ -14,16 +14,14 @@
 | GET | /api/profile/ | Returns profile data |
 | PATCH | /api/profile | Update and modify profile data |
 | GET | /api/profile/wishlist | Returns wishlist |
-|  |  |  |
 
 ### **Recommendations**
 
 | Method | Path | Description |
 | :---- | :---- | :---- |
-| GET | /api/feed/recommended | Gets recommendation from ML backend |
-| GET | /api/feed/trending | Gets trending data |
-| GET | /api/feed/nearby | Gets nearby data |
-|  |  |  |
+| GET | /api/feed/recommended | Gets recommendation from database - request if needed|
+| GET | /api/feed/trending | Gets trending data from database |
+| GET | /api/feed/nearby | Gets nearby data from database |
 
      
 ### **Interactions (All used with an ID)**
@@ -43,23 +41,23 @@
 | GET | /api/destination/details | Gets the details of the destination (POI) |
 | GET | /api/destination/related | Gets related destinations |
 | GET | /api/destination/recommendation\_score | Gets recommendation score |
+| GET | /api/destination/search | Searches for nearby POIs in the database |
 
 ### **Onboarding/Cold Start**
 
 | Method | Path | Description |
 | :---- | :---- | :---- |
 | POST | /api/user/onboarding | Initial tinder style preference submission |
-|  |  |  |
 
-### **ML Communication**
-| Method | Path | Description |
-| :---- | :---- | :---- |
-| POST | /api/recommendations | ML gives data to be put in tables |
-|  |  |  |
 
-## **What's needed from the ML endpoint**
 
-- Able to get place data  
-- Able to get recommendations tailored to the user  
-- Able to get trending recommendations  
-- Able to get nearby recommendations  
+## **What's needed from the ML backend**
+
+The backend will make requests to the ML backend
+
+ML will need respond to get requests on a recommended endpoint. the recommendations will include context etc including
+- Weather
+- Location, description
+- Rating
+
+ML will also need to serve requests on an event endpoint. the events will include the above context also as well as dates.
