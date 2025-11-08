@@ -55,13 +55,13 @@ def recommend(user_id: str, city: str, travel_date: str):
         events = []
 
     event_count = len(events)
-    avg_rank = sum(e.get("rank", 0) for e in events) / event_count if event_count else 0
+    avg_event_ratings = sum(e.get("rank", 0) for e in events) / event_count if event_count else 0
 
     context = {
         "weather": weather_data["weather"],
         "temp": weather_data["temp"],
         "event_count": event_count,
-        "avg_rank": avg_rank,
+        "avg_event_ratings": avg_event_ratings,
     }
 
     # --- 3️⃣ Get candidate places ---
