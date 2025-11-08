@@ -51,11 +51,15 @@
 | POST | /api/user/onboarding | Initial tinder style preference submission |
 |  |  |  |
 
+### **ML Communication**
+| Method | Path | Description |
+| :---- | :---- | :---- |
+| POST | /api/recommendations | ML gives data to be put in tables |
+|  |  |  |
+
 ## **What's needed from the ML endpoint**
 
 - Able to get place data  
 - Able to get recommendations tailored to the user  
 - Able to get trending recommendations  
 - Able to get nearby recommendations  
-- 
-
