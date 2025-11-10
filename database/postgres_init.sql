@@ -1,6 +1,6 @@
 CREATE TABLE users (
   user_id SERIAL PRIMARY KEY,
-  name TEXT,
+  user_name TEXT,
   email TEXT UNIQUE,
   signup_date TIMESTAMPTZ DEFAULT now(),
   avg_click_rate FLOAT
@@ -16,8 +16,8 @@ CREATE TABLE cities (
   geom GEOGRAPHY(Point,4326) -- need POSTGIS
 );
 
-CREATE TABLE destinations (
-  dest_id SERIAL PRIMARY KEY,
+CREATE TABLE places (
+  place_id SERIAL PRIMARY KEY,
   city_id INT REFERENCES cities(city_id) ON DELETE CASCADE,
   place_name TEXT,
   category TEXT,
@@ -56,12 +56,12 @@ CREATE TABLE weather_context (
 -- Once the event ends, mark as is_active = FALSE
 CREATE TABLE local_events (
   event_id SERIAL PRIMARY KEY,
-  city_id INT REFERENCES cities(city_id),
+  city_id INT REFERENCES cities(city_id) ON DELETE CASCADE,
   name TEXT,
   category TEXT,
   start_date DATE,
   end_date DATE,
-  rating FLOAT,
+  event_rating FLOAT,
   source TEXT,
   is_active BOOLEAN DEFAULT TRUE
 );
@@ -80,15 +80,15 @@ CREATE TABLE recommendations (
   algorithm TEXT,               -- e.g. 'deepfm', 'fallback_osm'
 );
 
-CREATE TABLE recommendation_destinations (
+CREATE TABLE recommendations_places (
   rec_id INT REFERENCES recommendations(rec_id) ON DELETE CASCADE,
-  dest_id INT REFERENCES destinations(dest_id) ON DELETE CASCADE,
+  place_id INT REFERENCES places(place_id) ON DELETE CASCADE,
   rank INT,                     -- model order (1..5)
   confidence_score FLOAT,       -- confidence or similarity score
   clicked BOOLEAN DEFAULT FALSE,
   clicked_at TIMESTAMPTZ,
   feedback_score FLOAT          -- for explicit rating (e.g. “liked”, “booked”).
-  PRIMARY KEY (rec_id, dest_id)
+  PRIMARY KEY (rec_id, place_id)
 );
 
 
