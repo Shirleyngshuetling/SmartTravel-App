@@ -552,7 +552,6 @@ TTL = session lifetime (e.g., 30 mins – 1 hour).
         - Redis `SETEX` the rcache key
         - Log to Mongo `user_events` (impression)
 
-
 ## 🔁 Integration Flow
 ### A. Request → Response (Serving Path)
 ```text
