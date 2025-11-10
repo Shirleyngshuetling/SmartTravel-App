@@ -401,6 +401,7 @@ GET ctr:dest:987:click
 }
 
 ```
+---
 
 ## 5. Geo proximity (optional fast cache)
 
@@ -416,6 +417,7 @@ GEOSET
 #### Ops
 `GEORADIUSBYMEMBER` / `GEOSEARCH` for “near me” suggestions with a small TTL refreshed from Postgres.
 
+---
 ## 6. Streams for event pipeline
 
 Use Redis Streams for ingestion → workers → persistence (Mongo/Postgres).
@@ -451,6 +453,7 @@ Consumers:
   - Worker 1: Writes raw events to Mongo user_events
   - Worker 2: Updates Postgres (aggregates) (click counts, conversions, etc.)
 
+---
 ## 7. Job/queue control
 
 Background tasks (refresh hot lists, backfills):
@@ -461,6 +464,7 @@ how to use Redis as a background job queue — a simple way to manage tasks that
 - `queue:jobs` (LIST) or `stream:jobs` (STREAM)
 - `job:{id}` (HASH) with status, retries, next_run
 
+---
 ## 8. Rate limiting & abuse protection
 
 Use token bucket / fixed window.
@@ -483,7 +487,7 @@ Deny if counter exceeds threshold.
 | TTL                        | Duration of the window (e.g. 60s)         |
 | Rule                       | If count > limit → block / delay the user |
 
-
+---
 ## 9. Idempotency & deduplication
 Idempotency : "Doing the same request twice should have the same effect as doing it once."
 For POST endpoints that could retry:
@@ -504,6 +508,7 @@ idem:{request_id}
 #### TTL
 - 15–60 minutes
 
+---
 ## 10. Session store (if needed)
 Stores temporary user session data for fast access without hitting the main DB:
 - user preferences
@@ -520,6 +525,7 @@ sess:{session_id}
 HASH (user_id, created_at, ab_variant, etc.)
 TTL = session lifetime (e.g., 30 mins – 1 hour).
 
+---
 ## How the Three Stores Fit Together
 
 - **PostgreSQL**: Source of truth for users, cities, destinations, weather_context, local_events, recommendations & recommendation_destinations (relational, reportable).
