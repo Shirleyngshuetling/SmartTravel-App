@@ -405,9 +405,13 @@ GET ctr:dest:987:click
 ## 5. Geo proximity (optional fast cache)
 
 If we want instant nearby lookups (PostGIS still the source of truth):
+Each Redis GeoSet stores the geographic coordinates of destinations (hotels, attractions, restaurants, etc.) within one city.
 
 #### Key
 `geo:city:{city_id}` (Redis GEOSET: `GEOADD` with lon/lat, member=dest_id)
+
+#### Data Type
+GEOSET
 
 #### Ops
 `GEORADIUSBYMEMBER` / `GEOSEARCH` for “near me” suggestions with a small TTL refreshed from Postgres.
@@ -415,29 +419,46 @@ If we want instant nearby lookups (PostGIS still the source of truth):
 ## 6. Streams for event pipeline
 
 Use Redis Streams for ingestion → workers → persistence (Mongo/Postgres).
+Redis Streams is acting like a Kafka-lite queue for analytics and user behavior events.
+Events flow like this:
+Frontend → Redis Stream → Consumer workers → MongoDB/Postgres
 
 #### Key
-
+```
 ```makefile
 stream:events
 ```
 
-#### Payload
+#### Payload example
 ```json
 {"ts":"...","user_id":123,"event":"click","dest_id":987,"session_id":"..."}
 ```
 
+#### Ops
+```bash
+XADD stream:events * ts "2025-11-10T10:00Z" user_id "123" event "click" dest_id "987" session_id "abc123"
+```
+| Part                           | Meaning                                                  |
+| ------------------------------ | -------------------------------------------------------- |
+| `XADD`                         | Redis command to add a new entry to a stream             |
+| `stream:events`                | The stream’s key (your “mailbox”)                        |
+| `*`                            | Auto-generate a unique message ID (timestamp + sequence) |
+| Then pairs of field/value data | `"field" "value"` … just like a small record             |
+
+
 Consumers:
-- group analytics-consumers → writes to Mongo user_events and aggregates.
+- Group: `analytics-consumers`
+  - Worker 1: Writes raw events to Mongo user_events
+  - Worker 2: Updates Postgres (aggregates) (click counts, conversions, etc.)
 
 ## 7. Job/queue control
 
 Background tasks (refresh hot lists, backfills):
+how to use Redis as a background job queue — a simple way to manage tasks that don’t need to run immediately in the app.
 
 #### Keys
 
 - `queue:jobs` (LIST) or `stream:jobs` (STREAM)
-
 - `job:{id}` (HASH) with status, retries, next_run
 
 ## 8. Rate limiting & abuse protection
@@ -450,10 +471,21 @@ Use token bucket / fixed window.
 ratelimit:ip:{ip}                // simple counter per window
 ratelimit:user:{user_id}
 ```
-TTL = window length (e.g., 60s). Deny if counter exceeds threshold.
+These keys store a simple number — how many requests have been made recently.
+TTL = window length (e.g., 60s). After 60 seconds, Redis automatically deletes that key. The counter resets to zero → new minute, new limit.
+Deny if counter exceeds threshold.
 
-## 9. Idempotency & dedup
+| Concept                    | Meaning                                   |
+| -------------------------- | ----------------------------------------- |
+| `ratelimit:ip:{ip}`        | Count requests per IP                     |
+| `ratelimit:user:{user_id}` | Count requests per user                   |
+| Value                      | Number of requests in current time window |
+| TTL                        | Duration of the window (e.g. 60s)         |
+| Rule                       | If count > limit → block / delay the user |
 
+
+## 9. Idempotency & deduplication
+Idempotency : "Doing the same request twice should have the same effect as doing it once."
 For POST endpoints that could retry:
 
 #### Key
@@ -463,11 +495,20 @@ idem:{request_id}
 ```
 
 #### Value
+
+```css
+{"status": "200 OK", "wishlist_id": 555}
+```
 - stored result / status
+
 #### TTL
 - 15–60 minutes
 
 ## 10. Session store (if needed)
+Stores temporary user session data for fast access without hitting the main DB:
+- user preferences
+- current city
+- temporary state (e.g., selected filters)
 
 #### Key
 
@@ -477,7 +518,7 @@ sess:{session_id}
 
 #### Type
 HASH (user_id, created_at, ab_variant, etc.)
-TTL = session lifetime.
+TTL = session lifetime (e.g., 30 mins – 1 hour).
 
 ## How the Three Stores Fit Together
 
