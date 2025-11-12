@@ -27,7 +27,7 @@ PROJECT_ROOT = CURRENT_DIR.parent.parent # ml_service2/
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-# Adjust paths to relative to project root
+# Using the correct DATA_DIR from utils
 from model.utils import DATA_DIR, MODEL_DIR
 
 # ==========================================================

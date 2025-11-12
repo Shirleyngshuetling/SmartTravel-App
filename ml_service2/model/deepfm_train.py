@@ -27,7 +27,9 @@ PROJECT_ROOT = CURRENT_DIR.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+# Using the correct DATA_DIR from utils
 from model.utils import DATA_DIR, MODEL_DIR, seed_everything
+
 from deepctr_torch.models import DeepFM
 from deepctr_torch.inputs import SparseFeat, DenseFeat, get_feature_names
 
@@ -43,7 +45,6 @@ SCALER_PATH = MODEL_DIR / "dense_scaler.pkl"
 
 # ==========================================================
 #  Training Function
-# ==========================================================
 def train():
     seed_everything(42)
 
@@ -99,21 +100,18 @@ def train():
 
     # 5️⃣ Encode categorical features
     label_encoders = {}
-    # Dictionary to store the correct vocabulary size (num classes)
     vocab_sizes = {} 
     
     for feat in sparse_features:
         if feat not in df.columns:
             print(f"⚠️ Missing sparse feature: {feat}, skipping.")
             continue
-        df[feat] = df[feat].astype(str).fillna("Unknown") # Handle NaNs in strings
+        df[feat] = df[feat].astype(str).fillna("Unknown")
         le = LabelEncoder()
         
-        # Fit on all data
         df[feat] = le.fit_transform(df[feat])
         label_encoders[feat] = le
         
-        # Store the actual number of unique classes found
         vocab_sizes[feat] = len(le.classes_)
 
     # Save label encoders
@@ -124,8 +122,7 @@ def train():
     # 6️⃣ Split train/test
     train_df, test_df = train_test_split(df, test_size=0.2, random_state=42)
 
-    # 7️⃣ Define DeepFM feature columns (CRITICAL FIX HERE)
-    # We use the explicitly calculated vocab_sizes from step 5
+    # 7️⃣ Define DeepFM feature columns
     fixlen_feature_columns = (
         [SparseFeat(feat, vocabulary_size=vocab_sizes[feat], embedding_dim=8) 
          for feat in sparse_features if feat in df.columns]
@@ -134,7 +131,6 @@ def train():
     feature_names = get_feature_names(fixlen_feature_columns)
 
     # 8️⃣ Prepare model input
-    # Ensure we only use features defined in fixlen_feature_columns
     final_feature_names = [name for name in feature_names if name in train_df.columns]
     
     train_model_input = {name: train_df[name].values for name in final_feature_names}
@@ -168,7 +164,6 @@ def train():
 
     # 1️⃣2️⃣ Evaluate
     print("\n📊 Evaluating trained model...")
-    # The error occurred here. If the fix works, this should pass.
     preds = model.predict(test_model_input) 
     
     preds = pd.Series(preds.reshape(-1)).replace([float("inf"), -float("inf")], 0).fillna(0)
