@@ -19,7 +19,7 @@ from pathlib import Path
 # ==========================================================
 # 0️⃣  Path setup
 # ==========================================================
-BASE_DIR = Path(__file__).resolve().parents[3]  # mlservice2/data/
+BASE_DIR = Path(__file__).resolve().parents[2]  # mlservice2/data/
 PROCESSED_DIR = BASE_DIR / "processed"
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 

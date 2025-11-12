@@ -30,7 +30,7 @@ from runtime.normalize_runtime_context import normalize_runtime_context
 
 
 # === Path Setup ===
-BASE_DIR = Path(__file__).resolve().parents[2]  # → mlservice2/data/
+BASE_DIR = Path(__file__).resolve().parents[1]  # → mlservice2/data/
 PROCESSED_DIR = BASE_DIR / "processed"
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
