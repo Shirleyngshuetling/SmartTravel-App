@@ -1,731 +1,731 @@
-feedback_id,user_id,place_id,place_name_x,feedback_rating,comment,timestamp,age,home_city,preference,place_name_y,category,city,place_rating,price_level,weather,temp,event_count,avg_rank
-f792509,u000,p_ma003,Central Park,2.2,,2025-11-11,58,London,food,Central Park,attraction,Manchester,4.6,2,Snow,19.5,49,24.38
-f678805,u000,p_lo024,Sunset Park,2.2,,2025-11-11,58,London,food,Sunset Park,restaurant,London,4.9,3,Snow,13.7,43,30.37
-f572387,u000,p_lo002,Central Bistro,2.1,,2025-11-11,58,London,food,Central Bistro,restaurant,London,3.9,2,Snow,13.7,43,30.37
-f134225,u000,p_ma004,Heritage Bistro,2.8,,2025-11-11,58,London,food,Heritage Bistro,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f837135,u000,p_le014,Heritage Bistro,3.6,,2025-11-11,58,London,food,Heritage Bistro,attraction,Leeds,4.6,2,Clear,10.1,13,22.39
-f344762,u000,p_ma000,Heritage Gallery,2.4,,2025-11-11,58,London,food,Heritage Gallery,attraction,Manchester,4.8,3,Snow,19.5,49,24.38
-f755420,u000,p_le018,Royal Museum,3.6,,2025-11-11,58,London,food,Royal Museum,hotel,Leeds,4.8,1,Clear,10.1,13,22.39
-f307428,u000,p_bi005,Urban Bistro,3.6,,2025-11-11,58,London,food,Urban Bistro,restaurant,Birmingham,4.5,4,Clear,19.5,25,50.4
-f779094,u000,p_bi006,Urban Cafe,2.9,,2025-11-11,58,London,food,Urban Cafe,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f249145,u000,p_bi019,Urban Cafe,2.3,,2025-11-11,58,London,food,Urban Cafe,attraction,Birmingham,4.4,1,Clear,19.5,25,50.4
-f723948,u001,p_ma024,Royal Inn,3.7,,2025-11-11,35,Manchester,culture,Royal Inn,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f402630,u001,p_le010,Sunset Inn,3.1,,2025-11-11,35,Manchester,culture,Sunset Inn,attraction,Leeds,3.6,1,Clear,10.1,13,22.39
-f418862,u001,p_bi011,Central Bistro,3.1,,2025-11-11,35,Manchester,culture,Central Bistro,attraction,Birmingham,3.8,2,Clear,19.5,25,50.4
-f624783,u001,p_lo010,Urban Inn,3.9,,2025-11-11,35,Manchester,culture,Urban Inn,restaurant,London,4.0,1,Snow,13.7,43,30.37
-f727086,u001,p_lo015,Central Museum,2.6,,2025-11-11,35,Manchester,culture,Central Museum,restaurant,London,3.9,1,Snow,13.7,43,30.37
-f437978,u001,p_bi020,Green Inn,2.9,,2025-11-11,35,Manchester,culture,Green Inn,attraction,Birmingham,4.9,1,Clear,19.5,25,50.4
-f807053,u002,p_bi009,Sunset Museum,2.4,,2025-11-11,26,London,food,Sunset Museum,hotel,Birmingham,3.9,3,Clear,19.5,25,50.4
-f121753,u002,p_bi016,Central Park,3.5,,2025-11-11,26,London,food,Central Park,restaurant,Birmingham,4.8,3,Clear,19.5,25,50.4
-f382602,u002,p_le004,Central Inn,3.4,,2025-11-11,26,London,food,Central Inn,hotel,Leeds,4.9,1,Clear,10.1,13,22.39
-f283700,u002,p_bi017,Urban Park,3.5,,2025-11-11,26,London,food,Urban Park,hotel,Birmingham,4.0,1,Clear,19.5,25,50.4
-f391668,u002,p_le012,Green Inn,3.1,,2025-11-11,26,London,food,Green Inn,hotel,Leeds,4.5,2,Clear,10.1,13,22.39
-f953797,u003,p_le009,Sunset Cafe,2.9,,2025-11-11,55,Birmingham,food,Sunset Cafe,hotel,Leeds,3.5,1,Clear,10.1,13,22.39
-f464863,u003,p_ma015,Urban Inn,2.1,,2025-11-11,55,Birmingham,food,Urban Inn,hotel,Manchester,4.5,3,Snow,19.5,49,24.38
-f209680,u003,p_le006,Central Park,2.9,,2025-11-11,55,Birmingham,food,Central Park,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f827369,u003,p_bi013,Royal Inn,2.7,,2025-11-11,55,Birmingham,food,Royal Inn,hotel,Birmingham,3.8,2,Clear,19.5,25,50.4
-f519904,u003,p_lo000,Heritage Museum,3.5,,2025-11-11,55,Birmingham,food,Heritage Museum,attraction,London,3.5,3,Snow,13.7,43,30.37
-f576919,u003,p_bi007,Central Inn,2.9,,2025-11-11,55,Birmingham,food,Central Inn,hotel,Birmingham,4.5,3,Clear,19.5,25,50.4
-f221552,u003,p_lo007,Green Museum,2.8,,2025-11-11,55,Birmingham,food,Green Museum,hotel,London,4.3,4,Snow,13.7,43,30.37
-f639593,u003,p_lo024,Sunset Park,3.0,,2025-11-11,55,Birmingham,food,Sunset Park,restaurant,London,4.9,3,Snow,13.7,43,30.37
-f668950,u003,p_le011,Royal Inn,2.0,,2025-11-11,55,Birmingham,food,Royal Inn,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f479353,u004,p_le015,Sunset Cafe,2.4,,2025-11-11,19,London,culture,Sunset Cafe,attraction,Leeds,3.5,3,Clear,10.1,13,22.39
-f563513,u004,p_bi012,Central Park,3.2,,2025-11-11,19,London,culture,Central Park,hotel,Birmingham,4.6,3,Clear,19.5,25,50.4
-f675898,u004,p_ma001,Heritage Gallery,2.2,,2025-11-11,19,London,culture,Heritage Gallery,attraction,Manchester,4.1,4,Snow,19.5,49,24.38
-f832168,u004,p_le023,Heritage Bistro,2.6,,2025-11-11,19,London,culture,Heritage Bistro,hotel,Leeds,4.2,3,Clear,10.1,13,22.39
-f760626,u004,p_lo010,Urban Inn,2.1,,2025-11-11,19,London,culture,Urban Inn,restaurant,London,4.0,1,Snow,13.7,43,30.37
-f425845,u005,p_ma018,Urban Gallery,3.5,,2025-11-11,32,London,culture,Urban Gallery,restaurant,Manchester,4.8,3,Snow,19.5,49,24.38
-f197736,u005,p_le021,Urban Cafe,2.9,,2025-11-11,32,London,culture,Urban Cafe,hotel,Leeds,4.9,4,Clear,10.1,13,22.39
-f218972,u005,p_ma014,Royal Bistro,3.7,,2025-11-11,32,London,culture,Royal Bistro,restaurant,Manchester,4.9,1,Snow,19.5,49,24.38
-f972565,u005,p_ma020,Royal Museum,2.0,,2025-11-11,32,London,culture,Royal Museum,hotel,Manchester,3.9,3,Snow,19.5,49,24.38
-f406039,u005,p_le014,Heritage Bistro,3.9,,2025-11-11,32,London,culture,Heritage Bistro,attraction,Leeds,4.6,2,Clear,10.1,13,22.39
-f975271,u005,p_ma008,Royal Inn,2.5,,2025-11-11,32,London,culture,Royal Inn,attraction,Manchester,4.0,2,Snow,19.5,49,24.38
-f678043,u006,p_ma019,Heritage Park,2.3,,2025-11-11,59,Birmingham,culture,Heritage Park,attraction,Manchester,3.9,4,Snow,19.5,49,24.38
-f728492,u006,p_lo006,Royal Gallery,2.4,,2025-11-11,59,Birmingham,culture,Royal Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f173201,u006,p_le017,Royal Bistro,3.6,,2025-11-11,59,Birmingham,culture,Royal Bistro,attraction,Leeds,4.7,2,Clear,10.1,13,22.39
-f535098,u006,p_lo008,Heritage Cafe,3.5,,2025-11-11,59,Birmingham,culture,Heritage Cafe,restaurant,London,3.6,2,Snow,13.7,43,30.37
-f380150,u006,p_ma021,Sunset Bistro,3.8,,2025-11-11,59,Birmingham,culture,Sunset Bistro,restaurant,Manchester,3.7,2,Snow,19.5,49,24.38
-f413058,u006,p_lo007,Green Museum,2.8,,2025-11-11,59,Birmingham,culture,Green Museum,hotel,London,4.3,4,Snow,13.7,43,30.37
-f791998,u006,p_le016,Heritage Museum,3.2,,2025-11-11,59,Birmingham,culture,Heritage Museum,hotel,Leeds,4.1,2,Clear,10.1,13,22.39
-f664742,u006,p_lo014,Green Museum,2.3,,2025-11-11,59,Birmingham,culture,Green Museum,hotel,London,4.7,4,Snow,13.7,43,30.37
-f669827,u007,p_bi016,Central Park,3.0,,2025-11-11,46,Leeds,food,Central Park,restaurant,Birmingham,4.8,3,Clear,19.5,25,50.4
-f297816,u007,p_lo010,Urban Inn,4.2,,2025-11-11,46,Leeds,food,Urban Inn,restaurant,London,4.0,1,Snow,13.7,43,30.37
-f501574,u007,p_lo007,Green Museum,2.3,,2025-11-11,46,Leeds,food,Green Museum,hotel,London,4.3,4,Snow,13.7,43,30.37
-f145767,u007,p_le021,Urban Cafe,3.4,,2025-11-11,46,Leeds,food,Urban Cafe,hotel,Leeds,4.9,4,Clear,10.1,13,22.39
-f950823,u007,p_bi022,Heritage Park,2.9,,2025-11-11,46,Leeds,food,Heritage Park,hotel,Birmingham,4.9,3,Clear,19.5,25,50.4
-f930884,u007,p_bi003,Sunset Bistro,4.2,,2025-11-11,46,Leeds,food,Sunset Bistro,attraction,Birmingham,4.8,1,Clear,19.5,25,50.4
-f619389,u007,p_le019,Heritage Cafe,4.2,,2025-11-11,46,Leeds,food,Heritage Cafe,hotel,Leeds,4.3,3,Clear,10.1,13,22.39
-f718849,u008,p_bi000,Green Park,2.9,,2025-11-11,28,Birmingham,nature,Green Park,attraction,Birmingham,4.4,4,Clear,19.5,25,50.4
-f986088,u008,p_lo005,Royal Museum,2.2,,2025-11-11,28,Birmingham,nature,Royal Museum,hotel,London,4.7,1,Snow,13.7,43,30.37
-f579123,u008,p_le007,Royal Gallery,2.8,,2025-11-11,28,Birmingham,nature,Royal Gallery,hotel,Leeds,4.0,4,Clear,10.1,13,22.39
-f786587,u008,p_le021,Urban Cafe,2.6,,2025-11-11,28,Birmingham,nature,Urban Cafe,hotel,Leeds,4.9,4,Clear,10.1,13,22.39
-f919488,u008,p_le011,Royal Inn,2.4,,2025-11-11,28,Birmingham,nature,Royal Inn,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f826353,u008,p_ma022,Urban Museum,2.6,,2025-11-11,28,Birmingham,nature,Urban Museum,restaurant,Manchester,4.6,1,Snow,19.5,49,24.38
-f993744,u009,p_lo013,Green Inn,3.8,,2025-11-11,35,Manchester,culture,Green Inn,restaurant,London,4.8,1,Snow,13.7,43,30.37
-f432043,u009,p_bi014,Sunset Cafe,3.1,,2025-11-11,35,Manchester,culture,Sunset Cafe,attraction,Birmingham,4.3,3,Clear,19.5,25,50.4
-f611650,u009,p_le006,Central Park,4.0,,2025-11-11,35,Manchester,culture,Central Park,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f171744,u009,p_ma001,Heritage Gallery,1.9,,2025-11-11,35,Manchester,culture,Heritage Gallery,attraction,Manchester,4.1,4,Snow,19.5,49,24.38
-f401338,u009,p_lo000,Heritage Museum,3.7,,2025-11-11,35,Manchester,culture,Heritage Museum,attraction,London,3.5,3,Snow,13.7,43,30.37
-f203225,u010,p_bi024,Heritage Museum,2.3,,2025-11-11,39,London,food,Heritage Museum,restaurant,Birmingham,4.9,2,Clear,19.5,25,50.4
-f205389,u010,p_ma001,Heritage Gallery,3.4,,2025-11-11,39,London,food,Heritage Gallery,attraction,Manchester,4.1,4,Snow,19.5,49,24.38
-f130353,u010,p_bi010,Green Cafe,3.1,,2025-11-11,39,London,food,Green Cafe,attraction,Birmingham,3.8,1,Clear,19.5,25,50.4
-f407618,u010,p_ma002,Central Gallery,3.5,,2025-11-11,39,London,food,Central Gallery,attraction,Manchester,3.7,4,Snow,19.5,49,24.38
-f356059,u010,p_lo010,Urban Inn,2.9,,2025-11-11,39,London,food,Urban Inn,restaurant,London,4.0,1,Snow,13.7,43,30.37
-f931016,u010,p_lo022,Urban Bistro,2.9,,2025-11-11,39,London,food,Urban Bistro,attraction,London,3.7,2,Snow,13.7,43,30.37
-f739098,u010,p_lo017,Sunset Gallery,2.6,,2025-11-11,39,London,food,Sunset Gallery,restaurant,London,3.8,2,Snow,13.7,43,30.37
-f352528,u010,p_lo021,Royal Cafe,3.2,,2025-11-11,39,London,food,Royal Cafe,attraction,London,4.2,3,Snow,13.7,43,30.37
-f343467,u010,p_le006,Central Park,3.1,,2025-11-11,39,London,food,Central Park,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f367729,u010,p_bi022,Heritage Park,2.6,,2025-11-11,39,London,food,Heritage Park,hotel,Birmingham,4.9,3,Clear,19.5,25,50.4
-f810526,u011,p_ma013,Urban Inn,3.8,,2025-11-11,42,London,nature,Urban Inn,restaurant,Manchester,4.7,4,Snow,19.5,49,24.38
-f462351,u011,p_ma011,Central Museum,2.4,,2025-11-11,42,London,nature,Central Museum,hotel,Manchester,4.2,2,Snow,19.5,49,24.38
-f544920,u011,p_ma009,Green Cafe,2.7,,2025-11-11,42,London,nature,Green Cafe,restaurant,Manchester,3.9,4,Snow,19.5,49,24.38
-f416797,u011,p_le005,Urban Bistro,2.7,,2025-11-11,42,London,nature,Urban Bistro,attraction,Leeds,4.5,1,Clear,10.1,13,22.39
-f606680,u011,p_lo009,Heritage Cafe,2.5,,2025-11-11,42,London,nature,Heritage Cafe,hotel,London,4.4,2,Snow,13.7,43,30.37
-f476395,u011,p_ma001,Heritage Gallery,2.8,,2025-11-11,42,London,nature,Heritage Gallery,attraction,Manchester,4.1,4,Snow,19.5,49,24.38
-f409571,u011,p_le011,Royal Inn,3.7,,2025-11-11,42,London,nature,Royal Inn,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f515032,u011,p_lo003,Central Gallery,3.5,,2025-11-11,42,London,nature,Central Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f916118,u012,p_ma013,Urban Inn,3.9,,2025-11-11,40,Leeds,food,Urban Inn,restaurant,Manchester,4.7,4,Snow,19.5,49,24.38
-f735863,u012,p_bi023,Heritage Park,2.2,,2025-11-11,40,Leeds,food,Heritage Park,hotel,Birmingham,4.4,1,Clear,19.5,25,50.4
-f400096,u012,p_bi020,Green Inn,3.8,,2025-11-11,40,Leeds,food,Green Inn,attraction,Birmingham,4.9,1,Clear,19.5,25,50.4
-f940886,u012,p_bi018,Sunset Park,2.4,,2025-11-11,40,Leeds,food,Sunset Park,restaurant,Birmingham,4.7,4,Clear,19.5,25,50.4
-f751051,u012,p_lo002,Central Bistro,3.1,,2025-11-11,40,Leeds,food,Central Bistro,restaurant,London,3.9,2,Snow,13.7,43,30.37
-f904751,u012,p_le003,Urban Gallery,3.6,,2025-11-11,40,Leeds,food,Urban Gallery,attraction,Leeds,4.5,4,Clear,10.1,13,22.39
-f758765,u012,p_bi004,Heritage Inn,3.4,,2025-11-11,40,Leeds,food,Heritage Inn,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f141337,u012,p_ma007,Central Inn,3.1,,2025-11-11,40,Leeds,food,Central Inn,attraction,Manchester,3.6,3,Snow,19.5,49,24.38
-f707727,u012,p_ma004,Heritage Bistro,2.8,,2025-11-11,40,Leeds,food,Heritage Bistro,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f409445,u013,p_lo010,Urban Inn,2.1,,2025-11-11,47,London,shopping,Urban Inn,restaurant,London,4.0,1,Snow,13.7,43,30.37
-f310548,u013,p_ma024,Royal Inn,2.6,,2025-11-11,47,London,shopping,Royal Inn,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f483629,u013,p_le011,Royal Inn,3.1,,2025-11-11,47,London,shopping,Royal Inn,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f970813,u013,p_ma001,Heritage Gallery,3.6,,2025-11-11,47,London,shopping,Heritage Gallery,attraction,Manchester,4.1,4,Snow,19.5,49,24.38
-f605254,u013,p_bi013,Royal Inn,4.1,,2025-11-11,47,London,shopping,Royal Inn,hotel,Birmingham,3.8,2,Clear,19.5,25,50.4
-f455168,u013,p_le024,Sunset Inn,2.8,,2025-11-11,47,London,shopping,Sunset Inn,restaurant,Leeds,3.9,4,Clear,10.1,13,22.39
-f247594,u014,p_le005,Urban Bistro,4.1,,2025-11-11,23,Leeds,nature,Urban Bistro,attraction,Leeds,4.5,1,Clear,10.1,13,22.39
-f809176,u014,p_bi017,Urban Park,2.6,,2025-11-11,23,Leeds,nature,Urban Park,hotel,Birmingham,4.0,1,Clear,19.5,25,50.4
-f986827,u014,p_le022,Central Inn,4.1,,2025-11-11,23,Leeds,nature,Central Inn,hotel,Leeds,3.8,3,Clear,10.1,13,22.39
-f929090,u014,p_lo008,Heritage Cafe,2.7,,2025-11-11,23,Leeds,nature,Heritage Cafe,restaurant,London,3.6,2,Snow,13.7,43,30.37
-f229592,u014,p_ma011,Central Museum,2.5,,2025-11-11,23,Leeds,nature,Central Museum,hotel,Manchester,4.2,2,Snow,19.5,49,24.38
-f805000,u014,p_ma015,Urban Inn,3.2,,2025-11-11,23,Leeds,nature,Urban Inn,hotel,Manchester,4.5,3,Snow,19.5,49,24.38
-f769567,u014,p_bi022,Heritage Park,3.0,,2025-11-11,23,Leeds,nature,Heritage Park,hotel,Birmingham,4.9,3,Clear,19.5,25,50.4
-f345180,u014,p_ma007,Central Inn,2.2,,2025-11-11,23,Leeds,nature,Central Inn,attraction,Manchester,3.6,3,Snow,19.5,49,24.38
-f688678,u015,p_bi012,Central Park,3.7,,2025-11-11,54,Manchester,food,Central Park,hotel,Birmingham,4.6,3,Clear,19.5,25,50.4
-f779112,u015,p_bi004,Heritage Inn,3.0,,2025-11-11,54,Manchester,food,Heritage Inn,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f835132,u015,p_lo023,Sunset Cafe,3.5,,2025-11-11,54,Manchester,food,Sunset Cafe,attraction,London,4.2,2,Snow,13.7,43,30.37
-f246566,u015,p_le017,Royal Bistro,2.5,,2025-11-11,54,Manchester,food,Royal Bistro,attraction,Leeds,4.7,2,Clear,10.1,13,22.39
-f616554,u015,p_lo017,Sunset Gallery,1.8,,2025-11-11,54,Manchester,food,Sunset Gallery,restaurant,London,3.8,2,Snow,13.7,43,30.37
-f663658,u015,p_lo024,Sunset Park,2.3,,2025-11-11,54,Manchester,food,Sunset Park,restaurant,London,4.9,3,Snow,13.7,43,30.37
-f803055,u015,p_lo003,Central Gallery,3.2,,2025-11-11,54,Manchester,food,Central Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f666432,u015,p_lo018,Urban Gallery,3.3,,2025-11-11,54,Manchester,food,Urban Gallery,hotel,London,4.8,3,Snow,13.7,43,30.37
-f262029,u015,p_le012,Green Inn,3.7,,2025-11-11,54,Manchester,food,Green Inn,hotel,Leeds,4.5,2,Clear,10.1,13,22.39
-f613117,u016,p_ma016,Urban Bistro,2.3,,2025-11-11,20,Manchester,nature,Urban Bistro,attraction,Manchester,4.8,4,Snow,19.5,49,24.38
-f393328,u016,p_le016,Heritage Museum,3.6,,2025-11-11,20,Manchester,nature,Heritage Museum,hotel,Leeds,4.1,2,Clear,10.1,13,22.39
-f564920,u016,p_le008,Sunset Gallery,2.7,,2025-11-11,20,Manchester,nature,Sunset Gallery,hotel,Leeds,3.9,4,Clear,10.1,13,22.39
-f480303,u016,p_lo012,Sunset Bistro,2.2,,2025-11-11,20,Manchester,nature,Sunset Bistro,hotel,London,5.0,2,Snow,13.7,43,30.37
-f670913,u016,p_le002,Urban Inn,3.6,,2025-11-11,20,Manchester,nature,Urban Inn,hotel,Leeds,4.2,1,Clear,10.1,13,22.39
-f163491,u016,p_bi000,Green Park,3.2,,2025-11-11,20,Manchester,nature,Green Park,attraction,Birmingham,4.4,4,Clear,19.5,25,50.4
-f228093,u016,p_le005,Urban Bistro,2.6,,2025-11-11,20,Manchester,nature,Urban Bistro,attraction,Leeds,4.5,1,Clear,10.1,13,22.39
-f196126,u016,p_bi023,Heritage Park,3.7,,2025-11-11,20,Manchester,nature,Heritage Park,hotel,Birmingham,4.4,1,Clear,19.5,25,50.4
-f726152,u016,p_lo010,Urban Inn,3.6,,2025-11-11,20,Manchester,nature,Urban Inn,restaurant,London,4.0,1,Snow,13.7,43,30.37
-f449709,u016,p_ma000,Heritage Gallery,1.9,,2025-11-11,20,Manchester,nature,Heritage Gallery,attraction,Manchester,4.8,3,Snow,19.5,49,24.38
-f315173,u017,p_bi002,Urban Inn,3.3,,2025-11-11,23,Manchester,food,Urban Inn,hotel,Birmingham,4.7,3,Clear,19.5,25,50.4
-f317220,u017,p_ma005,Sunset Gallery,3.6,,2025-11-11,23,Manchester,food,Sunset Gallery,restaurant,Manchester,4.1,3,Snow,19.5,49,24.38
-f344316,u017,p_le007,Royal Gallery,3.5,,2025-11-11,23,Manchester,food,Royal Gallery,hotel,Leeds,4.0,4,Clear,10.1,13,22.39
-f724932,u017,p_lo023,Sunset Cafe,2.0,,2025-11-11,23,Manchester,food,Sunset Cafe,attraction,London,4.2,2,Snow,13.7,43,30.37
-f251716,u017,p_lo008,Heritage Cafe,4.0,,2025-11-11,23,Manchester,food,Heritage Cafe,restaurant,London,3.6,2,Snow,13.7,43,30.37
-f937302,u017,p_le011,Royal Inn,2.9,,2025-11-11,23,Manchester,food,Royal Inn,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f238205,u018,p_lo011,Sunset Inn,3.4,,2025-11-11,42,Leeds,shopping,Sunset Inn,attraction,London,3.9,1,Snow,13.7,43,30.37
-f349489,u018,p_bi017,Urban Park,3.6,,2025-11-11,42,Leeds,shopping,Urban Park,hotel,Birmingham,4.0,1,Clear,19.5,25,50.4
-f378258,u018,p_lo014,Green Museum,1.8,,2025-11-11,42,Leeds,shopping,Green Museum,hotel,London,4.7,4,Snow,13.7,43,30.37
-f651640,u018,p_le015,Sunset Cafe,3.3,,2025-11-11,42,Leeds,shopping,Sunset Cafe,attraction,Leeds,3.5,3,Clear,10.1,13,22.39
-f570050,u018,p_le022,Central Inn,2.3,,2025-11-11,42,Leeds,shopping,Central Inn,hotel,Leeds,3.8,3,Clear,10.1,13,22.39
-f214351,u018,p_lo023,Sunset Cafe,3.0,,2025-11-11,42,Leeds,shopping,Sunset Cafe,attraction,London,4.2,2,Snow,13.7,43,30.37
-f744986,u018,p_le020,Royal Bistro,2.2,,2025-11-11,42,Leeds,shopping,Royal Bistro,attraction,Leeds,4.0,4,Clear,10.1,13,22.39
-f790909,u018,p_lo017,Sunset Gallery,3.6,,2025-11-11,42,Leeds,shopping,Sunset Gallery,restaurant,London,3.8,2,Snow,13.7,43,30.37
-f132663,u018,p_bi004,Heritage Inn,2.7,,2025-11-11,42,Leeds,shopping,Heritage Inn,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f521126,u018,p_le007,Royal Gallery,2.9,,2025-11-11,42,Leeds,shopping,Royal Gallery,hotel,Leeds,4.0,4,Clear,10.1,13,22.39
-f565108,u019,p_lo011,Sunset Inn,2.7,,2025-11-11,58,Leeds,culture,Sunset Inn,attraction,London,3.9,1,Snow,13.7,43,30.37
-f737846,u019,p_lo004,Heritage Park,2.0,,2025-11-11,58,Leeds,culture,Heritage Park,hotel,London,4.9,1,Snow,13.7,43,30.37
-f754644,u019,p_lo021,Royal Cafe,2.3,,2025-11-11,58,Leeds,culture,Royal Cafe,attraction,London,4.2,3,Snow,13.7,43,30.37
-f440981,u019,p_ma006,Urban Park,3.0,,2025-11-11,58,Leeds,culture,Urban Park,hotel,Manchester,4.5,4,Snow,19.5,49,24.38
-f409222,u019,p_bi010,Green Cafe,3.2,,2025-11-11,58,Leeds,culture,Green Cafe,attraction,Birmingham,3.8,1,Clear,19.5,25,50.4
-f931621,u020,p_ma014,Royal Bistro,3.0,,2025-11-11,41,Leeds,culture,Royal Bistro,restaurant,Manchester,4.9,1,Snow,19.5,49,24.38
-f782535,u020,p_lo009,Heritage Cafe,3.9,,2025-11-11,41,Leeds,culture,Heritage Cafe,hotel,London,4.4,2,Snow,13.7,43,30.37
-f325468,u020,p_ma000,Heritage Gallery,3.1,,2025-11-11,41,Leeds,culture,Heritage Gallery,attraction,Manchester,4.8,3,Snow,19.5,49,24.38
-f533914,u020,p_le014,Heritage Bistro,3.7,,2025-11-11,41,Leeds,culture,Heritage Bistro,attraction,Leeds,4.6,2,Clear,10.1,13,22.39
-f536196,u020,p_le009,Sunset Cafe,3.0,,2025-11-11,41,Leeds,culture,Sunset Cafe,hotel,Leeds,3.5,1,Clear,10.1,13,22.39
-f427704,u020,p_bi017,Urban Park,2.7,,2025-11-11,41,Leeds,culture,Urban Park,hotel,Birmingham,4.0,1,Clear,19.5,25,50.4
-f260053,u020,p_lo007,Green Museum,2.9,,2025-11-11,41,Leeds,culture,Green Museum,hotel,London,4.3,4,Snow,13.7,43,30.37
-f195656,u020,p_ma011,Central Museum,3.1,,2025-11-11,41,Leeds,culture,Central Museum,hotel,Manchester,4.2,2,Snow,19.5,49,24.38
-f201255,u020,p_le000,Heritage Park,2.3,,2025-11-11,41,Leeds,culture,Heritage Park,hotel,Leeds,3.5,3,Clear,10.1,13,22.39
-f683397,u021,p_le011,Royal Inn,3.4,,2025-11-11,60,Leeds,food,Royal Inn,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f688967,u021,p_le013,Urban Museum,3.8,,2025-11-11,60,Leeds,food,Urban Museum,hotel,Leeds,4.7,2,Clear,10.1,13,22.39
-f470774,u021,p_le021,Urban Cafe,2.5,,2025-11-11,60,Leeds,food,Urban Cafe,hotel,Leeds,4.9,4,Clear,10.1,13,22.39
-f543481,u021,p_le012,Green Inn,4.1,,2025-11-11,60,Leeds,food,Green Inn,hotel,Leeds,4.5,2,Clear,10.1,13,22.39
-f401601,u021,p_ma008,Royal Inn,3.5,,2025-11-11,60,Leeds,food,Royal Inn,attraction,Manchester,4.0,2,Snow,19.5,49,24.38
-f705991,u021,p_le008,Sunset Gallery,2.7,,2025-11-11,60,Leeds,food,Sunset Gallery,hotel,Leeds,3.9,4,Clear,10.1,13,22.39
-f605612,u021,p_le015,Sunset Cafe,2.1,,2025-11-11,60,Leeds,food,Sunset Cafe,attraction,Leeds,3.5,3,Clear,10.1,13,22.39
-f683286,u022,p_ma010,Heritage Cafe,2.6,,2025-11-11,56,Manchester,culture,Heritage Cafe,hotel,Manchester,4.1,2,Snow,19.5,49,24.38
-f701987,u022,p_bi004,Heritage Inn,3.4,,2025-11-11,56,Manchester,culture,Heritage Inn,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f688215,u022,p_ma001,Heritage Gallery,3.1,,2025-11-11,56,Manchester,culture,Heritage Gallery,attraction,Manchester,4.1,4,Snow,19.5,49,24.38
-f743378,u022,p_lo009,Heritage Cafe,3.7,,2025-11-11,56,Manchester,culture,Heritage Cafe,hotel,London,4.4,2,Snow,13.7,43,30.37
-f738577,u022,p_lo016,Urban Cafe,3.4,,2025-11-11,56,Manchester,culture,Urban Cafe,hotel,London,3.8,4,Snow,13.7,43,30.37
-f289179,u023,p_bi006,Urban Cafe,2.4,,2025-11-11,28,Birmingham,shopping,Urban Cafe,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f456331,u023,p_lo014,Green Museum,3.4,,2025-11-11,28,Birmingham,shopping,Green Museum,hotel,London,4.7,4,Snow,13.7,43,30.37
-f250210,u023,p_lo024,Sunset Park,2.4,,2025-11-11,28,Birmingham,shopping,Sunset Park,restaurant,London,4.9,3,Snow,13.7,43,30.37
-f248766,u023,p_ma023,Urban Park,2.9,,2025-11-11,28,Birmingham,shopping,Urban Park,hotel,Manchester,4.3,4,Snow,19.5,49,24.38
-f196214,u023,p_le012,Green Inn,4.1,,2025-11-11,28,Birmingham,shopping,Green Inn,hotel,Leeds,4.5,2,Clear,10.1,13,22.39
-f540226,u023,p_lo005,Royal Museum,2.4,,2025-11-11,28,Birmingham,shopping,Royal Museum,hotel,London,4.7,1,Snow,13.7,43,30.37
-f426775,u023,p_le022,Central Inn,2.4,,2025-11-11,28,Birmingham,shopping,Central Inn,hotel,Leeds,3.8,3,Clear,10.1,13,22.39
-f695164,u023,p_ma021,Sunset Bistro,3.6,,2025-11-11,28,Birmingham,shopping,Sunset Bistro,restaurant,Manchester,3.7,2,Snow,19.5,49,24.38
-f263137,u023,p_bi021,Green Cafe,3.6,,2025-11-11,28,Birmingham,shopping,Green Cafe,attraction,Birmingham,4.6,2,Clear,19.5,25,50.4
-f806707,u023,p_ma007,Central Inn,3.0,,2025-11-11,28,Birmingham,shopping,Central Inn,attraction,Manchester,3.6,3,Snow,19.5,49,24.38
-f609253,u024,p_ma015,Urban Inn,3.4,,2025-11-11,35,Manchester,nature,Urban Inn,hotel,Manchester,4.5,3,Snow,19.5,49,24.38
-f326040,u024,p_ma010,Heritage Cafe,3.0,,2025-11-11,35,Manchester,nature,Heritage Cafe,hotel,Manchester,4.1,2,Snow,19.5,49,24.38
-f550797,u024,p_lo021,Royal Cafe,2.0,,2025-11-11,35,Manchester,nature,Royal Cafe,attraction,London,4.2,3,Snow,13.7,43,30.37
-f721946,u024,p_ma003,Central Park,3.3,,2025-11-11,35,Manchester,nature,Central Park,attraction,Manchester,4.6,2,Snow,19.5,49,24.38
-f147623,u024,p_lo001,Central Cafe,3.2,,2025-11-11,35,Manchester,nature,Central Cafe,restaurant,London,3.9,1,Snow,13.7,43,30.37
-f157443,u024,p_ma007,Central Inn,3.7,,2025-11-11,35,Manchester,nature,Central Inn,attraction,Manchester,3.6,3,Snow,19.5,49,24.38
-f321494,u024,p_ma012,Green Museum,2.8,,2025-11-11,35,Manchester,nature,Green Museum,attraction,Manchester,3.5,1,Snow,19.5,49,24.38
-f403507,u024,p_bi018,Sunset Park,3.4,,2025-11-11,35,Manchester,nature,Sunset Park,restaurant,Birmingham,4.7,4,Clear,19.5,25,50.4
-f551574,u025,p_le016,Heritage Museum,2.8,,2025-11-11,21,Manchester,food,Heritage Museum,hotel,Leeds,4.1,2,Clear,10.1,13,22.39
-f837852,u025,p_ma009,Green Cafe,2.6,,2025-11-11,21,Manchester,food,Green Cafe,restaurant,Manchester,3.9,4,Snow,19.5,49,24.38
-f800499,u025,p_ma016,Urban Bistro,3.3,,2025-11-11,21,Manchester,food,Urban Bistro,attraction,Manchester,4.8,4,Snow,19.5,49,24.38
-f878086,u025,p_bi018,Sunset Park,1.9,,2025-11-11,21,Manchester,food,Sunset Park,restaurant,Birmingham,4.7,4,Clear,19.5,25,50.4
-f181644,u025,p_le021,Urban Cafe,2.3,,2025-11-11,21,Manchester,food,Urban Cafe,hotel,Leeds,4.9,4,Clear,10.1,13,22.39
-f524068,u026,p_le011,Royal Inn,3.0,,2025-11-11,38,Birmingham,nature,Royal Inn,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f220768,u026,p_le002,Urban Inn,2.8,,2025-11-11,38,Birmingham,nature,Urban Inn,hotel,Leeds,4.2,1,Clear,10.1,13,22.39
-f280222,u026,p_le019,Heritage Cafe,4.1,,2025-11-11,38,Birmingham,nature,Heritage Cafe,hotel,Leeds,4.3,3,Clear,10.1,13,22.39
-f972442,u026,p_bi001,Sunset Cafe,3.4,,2025-11-11,38,Birmingham,nature,Sunset Cafe,hotel,Birmingham,4.8,2,Clear,19.5,25,50.4
-f557925,u026,p_bi008,Urban Bistro,2.9,,2025-11-11,38,Birmingham,nature,Urban Bistro,attraction,Birmingham,4.0,3,Clear,19.5,25,50.4
-f717476,u026,p_ma024,Royal Inn,2.4,,2025-11-11,38,Birmingham,nature,Royal Inn,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f425346,u026,p_bi005,Urban Bistro,2.3,,2025-11-11,38,Birmingham,nature,Urban Bistro,restaurant,Birmingham,4.5,4,Clear,19.5,25,50.4
-f916964,u026,p_ma014,Royal Bistro,2.2,,2025-11-11,38,Birmingham,nature,Royal Bistro,restaurant,Manchester,4.9,1,Snow,19.5,49,24.38
-f219565,u026,p_bi011,Central Bistro,3.0,,2025-11-11,38,Birmingham,nature,Central Bistro,attraction,Birmingham,3.8,2,Clear,19.5,25,50.4
-f466346,u027,p_ma014,Royal Bistro,3.7,,2025-11-11,22,Manchester,nature,Royal Bistro,restaurant,Manchester,4.9,1,Snow,19.5,49,24.38
-f776796,u027,p_ma003,Central Park,4.1,,2025-11-11,22,Manchester,nature,Central Park,attraction,Manchester,4.6,2,Snow,19.5,49,24.38
-f253557,u027,p_bi012,Central Park,2.3,,2025-11-11,22,Manchester,nature,Central Park,hotel,Birmingham,4.6,3,Clear,19.5,25,50.4
-f260295,u027,p_ma017,Heritage Park,2.5,,2025-11-11,22,Manchester,nature,Heritage Park,restaurant,Manchester,4.6,4,Snow,19.5,49,24.38
-f285751,u027,p_le019,Heritage Cafe,3.6,,2025-11-11,22,Manchester,nature,Heritage Cafe,hotel,Leeds,4.3,3,Clear,10.1,13,22.39
-f586490,u027,p_le024,Sunset Inn,3.4,,2025-11-11,22,Manchester,nature,Sunset Inn,restaurant,Leeds,3.9,4,Clear,10.1,13,22.39
-f691912,u028,p_ma024,Royal Inn,3.0,,2025-11-11,31,Birmingham,shopping,Royal Inn,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f438908,u028,p_lo021,Royal Cafe,4.2,,2025-11-11,31,Birmingham,shopping,Royal Cafe,attraction,London,4.2,3,Snow,13.7,43,30.37
-f258290,u028,p_le017,Royal Bistro,3.2,,2025-11-11,31,Birmingham,shopping,Royal Bistro,attraction,Leeds,4.7,2,Clear,10.1,13,22.39
-f762055,u028,p_ma017,Heritage Park,2.8,,2025-11-11,31,Birmingham,shopping,Heritage Park,restaurant,Manchester,4.6,4,Snow,19.5,49,24.38
-f158900,u028,p_bi009,Sunset Museum,2.5,,2025-11-11,31,Birmingham,shopping,Sunset Museum,hotel,Birmingham,3.9,3,Clear,19.5,25,50.4
-f584172,u028,p_lo004,Heritage Park,2.1,,2025-11-11,31,Birmingham,shopping,Heritage Park,hotel,London,4.9,1,Snow,13.7,43,30.37
-f972097,u028,p_ma023,Urban Park,2.0,,2025-11-11,31,Birmingham,shopping,Urban Park,hotel,Manchester,4.3,4,Snow,19.5,49,24.38
-f996840,u028,p_ma014,Royal Bistro,3.0,,2025-11-11,31,Birmingham,shopping,Royal Bistro,restaurant,Manchester,4.9,1,Snow,19.5,49,24.38
-f503159,u028,p_le011,Royal Inn,3.2,,2025-11-11,31,Birmingham,shopping,Royal Inn,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f874814,u029,p_lo010,Urban Inn,4.1,,2025-11-11,59,Birmingham,culture,Urban Inn,restaurant,London,4.0,1,Snow,13.7,43,30.37
-f949153,u029,p_le015,Sunset Cafe,2.9,,2025-11-11,59,Birmingham,culture,Sunset Cafe,attraction,Leeds,3.5,3,Clear,10.1,13,22.39
-f734394,u029,p_ma023,Urban Park,2.4,,2025-11-11,59,Birmingham,culture,Urban Park,hotel,Manchester,4.3,4,Snow,19.5,49,24.38
-f164879,u029,p_le023,Heritage Bistro,2.3,,2025-11-11,59,Birmingham,culture,Heritage Bistro,hotel,Leeds,4.2,3,Clear,10.1,13,22.39
-f978053,u029,p_bi019,Urban Cafe,3.5,,2025-11-11,59,Birmingham,culture,Urban Cafe,attraction,Birmingham,4.4,1,Clear,19.5,25,50.4
-f629057,u029,p_bi018,Sunset Park,3.5,,2025-11-11,59,Birmingham,culture,Sunset Park,restaurant,Birmingham,4.7,4,Clear,19.5,25,50.4
-f841995,u029,p_bi024,Heritage Museum,2.0,,2025-11-11,59,Birmingham,culture,Heritage Museum,restaurant,Birmingham,4.9,2,Clear,19.5,25,50.4
-f648141,u029,p_lo024,Sunset Park,2.9,,2025-11-11,59,Birmingham,culture,Sunset Park,restaurant,London,4.9,3,Snow,13.7,43,30.37
-f396635,u029,p_lo016,Urban Cafe,2.7,,2025-11-11,59,Birmingham,culture,Urban Cafe,hotel,London,3.8,4,Snow,13.7,43,30.37
-f154909,u030,p_bi014,Sunset Cafe,3.5,,2025-11-11,34,Manchester,culture,Sunset Cafe,attraction,Birmingham,4.3,3,Clear,19.5,25,50.4
-f169113,u030,p_bi015,Royal Cafe,3.2,,2025-11-11,34,Manchester,culture,Royal Cafe,attraction,Birmingham,3.9,2,Clear,19.5,25,50.4
-f505341,u030,p_lo017,Sunset Gallery,3.0,,2025-11-11,34,Manchester,culture,Sunset Gallery,restaurant,London,3.8,2,Snow,13.7,43,30.37
-f788457,u030,p_lo006,Royal Gallery,3.7,,2025-11-11,34,Manchester,culture,Royal Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f257677,u030,p_bi021,Green Cafe,3.1,,2025-11-11,34,Manchester,culture,Green Cafe,attraction,Birmingham,4.6,2,Clear,19.5,25,50.4
-f248298,u030,p_lo016,Urban Cafe,3.4,,2025-11-11,34,Manchester,culture,Urban Cafe,hotel,London,3.8,4,Snow,13.7,43,30.37
-f787923,u030,p_bi016,Central Park,2.7,,2025-11-11,34,Manchester,culture,Central Park,restaurant,Birmingham,4.8,3,Clear,19.5,25,50.4
-f843266,u031,p_lo022,Urban Bistro,2.5,,2025-11-11,53,Leeds,shopping,Urban Bistro,attraction,London,3.7,2,Snow,13.7,43,30.37
-f494976,u031,p_le019,Heritage Cafe,2.7,,2025-11-11,53,Leeds,shopping,Heritage Cafe,hotel,Leeds,4.3,3,Clear,10.1,13,22.39
-f234001,u031,p_le007,Royal Gallery,2.8,,2025-11-11,53,Leeds,shopping,Royal Gallery,hotel,Leeds,4.0,4,Clear,10.1,13,22.39
-f874661,u031,p_ma018,Urban Gallery,4.0,,2025-11-11,53,Leeds,shopping,Urban Gallery,restaurant,Manchester,4.8,3,Snow,19.5,49,24.38
-f197992,u031,p_bi018,Sunset Park,3.9,,2025-11-11,53,Leeds,shopping,Sunset Park,restaurant,Birmingham,4.7,4,Clear,19.5,25,50.4
-f479404,u031,p_ma023,Urban Park,2.6,,2025-11-11,53,Leeds,shopping,Urban Park,hotel,Manchester,4.3,4,Snow,19.5,49,24.38
-f324597,u031,p_ma016,Urban Bistro,2.5,,2025-11-11,53,Leeds,shopping,Urban Bistro,attraction,Manchester,4.8,4,Snow,19.5,49,24.38
-f301332,u031,p_le018,Royal Museum,3.4,,2025-11-11,53,Leeds,shopping,Royal Museum,hotel,Leeds,4.8,1,Clear,10.1,13,22.39
-f410160,u032,p_bi004,Heritage Inn,2.5,,2025-11-11,55,Birmingham,nature,Heritage Inn,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f908320,u032,p_ma016,Urban Bistro,2.2,,2025-11-11,55,Birmingham,nature,Urban Bistro,attraction,Manchester,4.8,4,Snow,19.5,49,24.38
-f652108,u032,p_ma022,Urban Museum,3.2,,2025-11-11,55,Birmingham,nature,Urban Museum,restaurant,Manchester,4.6,1,Snow,19.5,49,24.38
-f903531,u032,p_ma005,Sunset Gallery,2.7,,2025-11-11,55,Birmingham,nature,Sunset Gallery,restaurant,Manchester,4.1,3,Snow,19.5,49,24.38
-f261745,u032,p_lo001,Central Cafe,3.0,,2025-11-11,55,Birmingham,nature,Central Cafe,restaurant,London,3.9,1,Snow,13.7,43,30.37
-f908554,u032,p_bi000,Green Park,3.7,,2025-11-11,55,Birmingham,nature,Green Park,attraction,Birmingham,4.4,4,Clear,19.5,25,50.4
-f145814,u033,p_ma002,Central Gallery,3.4,,2025-11-11,32,Manchester,shopping,Central Gallery,attraction,Manchester,3.7,4,Snow,19.5,49,24.38
-f349068,u033,p_bi021,Green Cafe,3.6,,2025-11-11,32,Manchester,shopping,Green Cafe,attraction,Birmingham,4.6,2,Clear,19.5,25,50.4
-f888939,u033,p_bi000,Green Park,3.4,,2025-11-11,32,Manchester,shopping,Green Park,attraction,Birmingham,4.4,4,Clear,19.5,25,50.4
-f659951,u033,p_bi024,Heritage Museum,2.7,,2025-11-11,32,Manchester,shopping,Heritage Museum,restaurant,Birmingham,4.9,2,Clear,19.5,25,50.4
-f922471,u033,p_ma020,Royal Museum,3.9,,2025-11-11,32,Manchester,shopping,Royal Museum,hotel,Manchester,3.9,3,Snow,19.5,49,24.38
-f485709,u033,p_le023,Heritage Bistro,3.8,,2025-11-11,32,Manchester,shopping,Heritage Bistro,hotel,Leeds,4.2,3,Clear,10.1,13,22.39
-f584106,u034,p_lo001,Central Cafe,4.1,,2025-11-11,23,London,food,Central Cafe,restaurant,London,3.9,1,Snow,13.7,43,30.37
-f627335,u034,p_lo000,Heritage Museum,3.6,,2025-11-11,23,London,food,Heritage Museum,attraction,London,3.5,3,Snow,13.7,43,30.37
-f956572,u034,p_le011,Royal Inn,3.8,,2025-11-11,23,London,food,Royal Inn,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f362147,u034,p_ma006,Urban Park,2.9,,2025-11-11,23,London,food,Urban Park,hotel,Manchester,4.5,4,Snow,19.5,49,24.38
-f489244,u034,p_lo023,Sunset Cafe,3.0,,2025-11-11,23,London,food,Sunset Cafe,attraction,London,4.2,2,Snow,13.7,43,30.37
-f986982,u034,p_ma016,Urban Bistro,2.2,,2025-11-11,23,London,food,Urban Bistro,attraction,Manchester,4.8,4,Snow,19.5,49,24.38
-f187949,u034,p_lo010,Urban Inn,2.4,,2025-11-11,23,London,food,Urban Inn,restaurant,London,4.0,1,Snow,13.7,43,30.37
-f638289,u034,p_lo003,Central Gallery,2.3,,2025-11-11,23,London,food,Central Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f332823,u034,p_ma018,Urban Gallery,3.1,,2025-11-11,23,London,food,Urban Gallery,restaurant,Manchester,4.8,3,Snow,19.5,49,24.38
-f535050,u035,p_bi008,Urban Bistro,3.6,,2025-11-11,27,Manchester,shopping,Urban Bistro,attraction,Birmingham,4.0,3,Clear,19.5,25,50.4
-f347231,u035,p_bi024,Heritage Museum,2.9,,2025-11-11,27,Manchester,shopping,Heritage Museum,restaurant,Birmingham,4.9,2,Clear,19.5,25,50.4
-f335445,u035,p_lo019,Sunset Museum,1.9,,2025-11-11,27,Manchester,shopping,Sunset Museum,attraction,London,4.1,3,Snow,13.7,43,30.37
-f979940,u035,p_le003,Urban Gallery,4.0,,2025-11-11,27,Manchester,shopping,Urban Gallery,attraction,Leeds,4.5,4,Clear,10.1,13,22.39
-f253143,u035,p_le016,Heritage Museum,2.5,,2025-11-11,27,Manchester,shopping,Heritage Museum,hotel,Leeds,4.1,2,Clear,10.1,13,22.39
-f970068,u035,p_le023,Heritage Bistro,2.6,,2025-11-11,27,Manchester,shopping,Heritage Bistro,hotel,Leeds,4.2,3,Clear,10.1,13,22.39
-f895702,u035,p_bi005,Urban Bistro,3.8,,2025-11-11,27,Manchester,shopping,Urban Bistro,restaurant,Birmingham,4.5,4,Clear,19.5,25,50.4
-f183074,u036,p_le023,Heritage Bistro,2.9,,2025-11-11,56,London,shopping,Heritage Bistro,hotel,Leeds,4.2,3,Clear,10.1,13,22.39
-f256782,u036,p_lo004,Heritage Park,2.5,,2025-11-11,56,London,shopping,Heritage Park,hotel,London,4.9,1,Snow,13.7,43,30.37
-f653408,u036,p_lo017,Sunset Gallery,3.4,,2025-11-11,56,London,shopping,Sunset Gallery,restaurant,London,3.8,2,Snow,13.7,43,30.37
-f349183,u036,p_lo015,Central Museum,3.4,,2025-11-11,56,London,shopping,Central Museum,restaurant,London,3.9,1,Snow,13.7,43,30.37
-f540218,u036,p_le009,Sunset Cafe,2.2,,2025-11-11,56,London,shopping,Sunset Cafe,hotel,Leeds,3.5,1,Clear,10.1,13,22.39
-f165858,u036,p_ma007,Central Inn,3.0,,2025-11-11,56,London,shopping,Central Inn,attraction,Manchester,3.6,3,Snow,19.5,49,24.38
-f725726,u036,p_le016,Heritage Museum,3.8,,2025-11-11,56,London,shopping,Heritage Museum,hotel,Leeds,4.1,2,Clear,10.1,13,22.39
-f702980,u036,p_ma004,Heritage Bistro,3.1,,2025-11-11,56,London,shopping,Heritage Bistro,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f101640,u037,p_ma003,Central Park,2.7,,2025-11-11,42,Birmingham,nature,Central Park,attraction,Manchester,4.6,2,Snow,19.5,49,24.38
-f536802,u037,p_lo023,Sunset Cafe,2.3,,2025-11-11,42,Birmingham,nature,Sunset Cafe,attraction,London,4.2,2,Snow,13.7,43,30.37
-f648913,u037,p_ma010,Heritage Cafe,3.6,,2025-11-11,42,Birmingham,nature,Heritage Cafe,hotel,Manchester,4.1,2,Snow,19.5,49,24.38
-f651613,u037,p_le016,Heritage Museum,2.2,,2025-11-11,42,Birmingham,nature,Heritage Museum,hotel,Leeds,4.1,2,Clear,10.1,13,22.39
-f632280,u037,p_lo014,Green Museum,3.6,,2025-11-11,42,Birmingham,nature,Green Museum,hotel,London,4.7,4,Snow,13.7,43,30.37
-f592972,u037,p_bi016,Central Park,2.5,,2025-11-11,42,Birmingham,nature,Central Park,restaurant,Birmingham,4.8,3,Clear,19.5,25,50.4
-f365971,u038,p_ma016,Urban Bistro,4.1,,2025-11-11,53,London,food,Urban Bistro,attraction,Manchester,4.8,4,Snow,19.5,49,24.38
-f170841,u038,p_bi021,Green Cafe,2.6,,2025-11-11,53,London,food,Green Cafe,attraction,Birmingham,4.6,2,Clear,19.5,25,50.4
-f758775,u038,p_le015,Sunset Cafe,3.2,,2025-11-11,53,London,food,Sunset Cafe,attraction,Leeds,3.5,3,Clear,10.1,13,22.39
-f893435,u038,p_ma003,Central Park,3.1,,2025-11-11,53,London,food,Central Park,attraction,Manchester,4.6,2,Snow,19.5,49,24.38
-f672536,u038,p_ma023,Urban Park,2.0,,2025-11-11,53,London,food,Urban Park,hotel,Manchester,4.3,4,Snow,19.5,49,24.38
-f970720,u038,p_bi016,Central Park,3.5,,2025-11-11,53,London,food,Central Park,restaurant,Birmingham,4.8,3,Clear,19.5,25,50.4
-f829168,u038,p_bi001,Sunset Cafe,2.9,,2025-11-11,53,London,food,Sunset Cafe,hotel,Birmingham,4.8,2,Clear,19.5,25,50.4
-f241403,u038,p_lo008,Heritage Cafe,2.1,,2025-11-11,53,London,food,Heritage Cafe,restaurant,London,3.6,2,Snow,13.7,43,30.37
-f311383,u039,p_ma024,Royal Inn,1.8,,2025-11-11,52,Leeds,nature,Royal Inn,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f143941,u039,p_bi005,Urban Bistro,2.3,,2025-11-11,52,Leeds,nature,Urban Bistro,restaurant,Birmingham,4.5,4,Clear,19.5,25,50.4
-f517568,u039,p_le007,Royal Gallery,2.9,,2025-11-11,52,Leeds,nature,Royal Gallery,hotel,Leeds,4.0,4,Clear,10.1,13,22.39
-f365618,u039,p_lo006,Royal Gallery,2.8,,2025-11-11,52,Leeds,nature,Royal Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f400009,u039,p_le021,Urban Cafe,3.2,,2025-11-11,52,Leeds,nature,Urban Cafe,hotel,Leeds,4.9,4,Clear,10.1,13,22.39
-f787584,u039,p_ma005,Sunset Gallery,3.5,,2025-11-11,52,Leeds,nature,Sunset Gallery,restaurant,Manchester,4.1,3,Snow,19.5,49,24.38
-f485896,u039,p_bi017,Urban Park,2.2,,2025-11-11,52,Leeds,nature,Urban Park,hotel,Birmingham,4.0,1,Clear,19.5,25,50.4
-f561097,u039,p_le015,Sunset Cafe,3.0,,2025-11-11,52,Leeds,nature,Sunset Cafe,attraction,Leeds,3.5,3,Clear,10.1,13,22.39
-f295892,u040,p_le024,Sunset Inn,2.7,,2025-11-11,25,Leeds,shopping,Sunset Inn,restaurant,Leeds,3.9,4,Clear,10.1,13,22.39
-f936020,u040,p_bi012,Central Park,3.0,,2025-11-11,25,Leeds,shopping,Central Park,hotel,Birmingham,4.6,3,Clear,19.5,25,50.4
-f862400,u040,p_ma017,Heritage Park,3.6,,2025-11-11,25,Leeds,shopping,Heritage Park,restaurant,Manchester,4.6,4,Snow,19.5,49,24.38
-f962287,u040,p_bi008,Urban Bistro,2.7,,2025-11-11,25,Leeds,shopping,Urban Bistro,attraction,Birmingham,4.0,3,Clear,19.5,25,50.4
-f207581,u040,p_lo009,Heritage Cafe,2.3,,2025-11-11,25,Leeds,shopping,Heritage Cafe,hotel,London,4.4,2,Snow,13.7,43,30.37
-f421384,u040,p_bi017,Urban Park,3.3,,2025-11-11,25,Leeds,shopping,Urban Park,hotel,Birmingham,4.0,1,Clear,19.5,25,50.4
-f274739,u040,p_lo003,Central Gallery,3.5,,2025-11-11,25,Leeds,shopping,Central Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f144412,u040,p_bi013,Royal Inn,2.8,,2025-11-11,25,Leeds,shopping,Royal Inn,hotel,Birmingham,3.8,2,Clear,19.5,25,50.4
-f556068,u041,p_ma022,Urban Museum,3.1,,2025-11-11,28,Birmingham,food,Urban Museum,restaurant,Manchester,4.6,1,Snow,19.5,49,24.38
-f160144,u041,p_bi017,Urban Park,3.7,,2025-11-11,28,Birmingham,food,Urban Park,hotel,Birmingham,4.0,1,Clear,19.5,25,50.4
-f480959,u041,p_le003,Urban Gallery,3.3,,2025-11-11,28,Birmingham,food,Urban Gallery,attraction,Leeds,4.5,4,Clear,10.1,13,22.39
-f267758,u041,p_lo012,Sunset Bistro,3.8,,2025-11-11,28,Birmingham,food,Sunset Bistro,hotel,London,5.0,2,Snow,13.7,43,30.37
-f737086,u041,p_bi008,Urban Bistro,2.4,,2025-11-11,28,Birmingham,food,Urban Bistro,attraction,Birmingham,4.0,3,Clear,19.5,25,50.4
-f232361,u041,p_lo024,Sunset Park,2.6,,2025-11-11,28,Birmingham,food,Sunset Park,restaurant,London,4.9,3,Snow,13.7,43,30.37
-f484123,u041,p_bi024,Heritage Museum,3.5,,2025-11-11,28,Birmingham,food,Heritage Museum,restaurant,Birmingham,4.9,2,Clear,19.5,25,50.4
-f260891,u042,p_le005,Urban Bistro,2.2,,2025-11-11,34,Manchester,food,Urban Bistro,attraction,Leeds,4.5,1,Clear,10.1,13,22.39
-f490084,u042,p_lo000,Heritage Museum,3.9,,2025-11-11,34,Manchester,food,Heritage Museum,attraction,London,3.5,3,Snow,13.7,43,30.37
-f244383,u042,p_ma013,Urban Inn,2.2,,2025-11-11,34,Manchester,food,Urban Inn,restaurant,Manchester,4.7,4,Snow,19.5,49,24.38
-f781113,u042,p_le011,Royal Inn,2.7,,2025-11-11,34,Manchester,food,Royal Inn,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f127172,u042,p_bi020,Green Inn,4.1,,2025-11-11,34,Manchester,food,Green Inn,attraction,Birmingham,4.9,1,Clear,19.5,25,50.4
-f505785,u042,p_bi023,Heritage Park,3.2,,2025-11-11,34,Manchester,food,Heritage Park,hotel,Birmingham,4.4,1,Clear,19.5,25,50.4
-f912609,u042,p_ma022,Urban Museum,2.1,,2025-11-11,34,Manchester,food,Urban Museum,restaurant,Manchester,4.6,1,Snow,19.5,49,24.38
-f741599,u042,p_bi012,Central Park,2.8,,2025-11-11,34,Manchester,food,Central Park,hotel,Birmingham,4.6,3,Clear,19.5,25,50.4
-f615060,u042,p_lo017,Sunset Gallery,3.7,,2025-11-11,34,Manchester,food,Sunset Gallery,restaurant,London,3.8,2,Snow,13.7,43,30.37
-f574001,u043,p_ma017,Heritage Park,3.5,,2025-11-11,58,Leeds,culture,Heritage Park,restaurant,Manchester,4.6,4,Snow,19.5,49,24.38
-f192055,u043,p_lo017,Sunset Gallery,3.6,,2025-11-11,58,Leeds,culture,Sunset Gallery,restaurant,London,3.8,2,Snow,13.7,43,30.37
-f435112,u043,p_ma002,Central Gallery,4.0,,2025-11-11,58,Leeds,culture,Central Gallery,attraction,Manchester,3.7,4,Snow,19.5,49,24.38
-f676713,u043,p_bi006,Urban Cafe,3.4,,2025-11-11,58,Leeds,culture,Urban Cafe,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f992717,u043,p_lo024,Sunset Park,3.6,,2025-11-11,58,Leeds,culture,Sunset Park,restaurant,London,4.9,3,Snow,13.7,43,30.37
-f834233,u043,p_lo018,Urban Gallery,3.5,,2025-11-11,58,Leeds,culture,Urban Gallery,hotel,London,4.8,3,Snow,13.7,43,30.37
-f227257,u044,p_bi007,Central Inn,3.3,,2025-11-11,27,Leeds,culture,Central Inn,hotel,Birmingham,4.5,3,Clear,19.5,25,50.4
-f348235,u044,p_lo023,Sunset Cafe,3.8,,2025-11-11,27,Leeds,culture,Sunset Cafe,attraction,London,4.2,2,Snow,13.7,43,30.37
-f680933,u044,p_le020,Royal Bistro,2.1,,2025-11-11,27,Leeds,culture,Royal Bistro,attraction,Leeds,4.0,4,Clear,10.1,13,22.39
-f678443,u044,p_ma001,Heritage Gallery,2.7,,2025-11-11,27,Leeds,culture,Heritage Gallery,attraction,Manchester,4.1,4,Snow,19.5,49,24.38
-f168941,u044,p_lo018,Urban Gallery,3.7,,2025-11-11,27,Leeds,culture,Urban Gallery,hotel,London,4.8,3,Snow,13.7,43,30.37
-f853789,u044,p_lo003,Central Gallery,4.0,,2025-11-11,27,Leeds,culture,Central Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f529322,u044,p_lo004,Heritage Park,3.0,,2025-11-11,27,Leeds,culture,Heritage Park,hotel,London,4.9,1,Snow,13.7,43,30.37
-f432427,u045,p_ma003,Central Park,2.3,,2025-11-11,52,London,nature,Central Park,attraction,Manchester,4.6,2,Snow,19.5,49,24.38
-f813145,u045,p_lo011,Sunset Inn,2.9,,2025-11-11,52,London,nature,Sunset Inn,attraction,London,3.9,1,Snow,13.7,43,30.37
-f969325,u045,p_le001,Sunset Park,2.4,,2025-11-11,52,London,nature,Sunset Park,hotel,Leeds,4.3,2,Clear,10.1,13,22.39
-f290802,u045,p_ma018,Urban Gallery,3.4,,2025-11-11,52,London,nature,Urban Gallery,restaurant,Manchester,4.8,3,Snow,19.5,49,24.38
-f627290,u045,p_le014,Heritage Bistro,2.5,,2025-11-11,52,London,nature,Heritage Bistro,attraction,Leeds,4.6,2,Clear,10.1,13,22.39
-f643269,u046,p_bi013,Royal Inn,3.5,,2025-11-11,49,London,food,Royal Inn,hotel,Birmingham,3.8,2,Clear,19.5,25,50.4
-f438334,u046,p_ma020,Royal Museum,2.6,,2025-11-11,49,London,food,Royal Museum,hotel,Manchester,3.9,3,Snow,19.5,49,24.38
-f644103,u046,p_ma009,Green Cafe,2.7,,2025-11-11,49,London,food,Green Cafe,restaurant,Manchester,3.9,4,Snow,19.5,49,24.38
-f362778,u046,p_lo005,Royal Museum,3.5,,2025-11-11,49,London,food,Royal Museum,hotel,London,4.7,1,Snow,13.7,43,30.37
-f387782,u046,p_bi011,Central Bistro,3.7,,2025-11-11,49,London,food,Central Bistro,attraction,Birmingham,3.8,2,Clear,19.5,25,50.4
-f197966,u047,p_le019,Heritage Cafe,3.2,,2025-11-11,41,Leeds,culture,Heritage Cafe,hotel,Leeds,4.3,3,Clear,10.1,13,22.39
-f708851,u047,p_bi009,Sunset Museum,2.1,,2025-11-11,41,Leeds,culture,Sunset Museum,hotel,Birmingham,3.9,3,Clear,19.5,25,50.4
-f855638,u047,p_le007,Royal Gallery,3.6,,2025-11-11,41,Leeds,culture,Royal Gallery,hotel,Leeds,4.0,4,Clear,10.1,13,22.39
-f690996,u047,p_bi024,Heritage Museum,2.4,,2025-11-11,41,Leeds,culture,Heritage Museum,restaurant,Birmingham,4.9,2,Clear,19.5,25,50.4
-f185168,u047,p_bi012,Central Park,3.5,,2025-11-11,41,Leeds,culture,Central Park,hotel,Birmingham,4.6,3,Clear,19.5,25,50.4
-f704788,u047,p_bi003,Sunset Bistro,3.1,,2025-11-11,41,Leeds,culture,Sunset Bistro,attraction,Birmingham,4.8,1,Clear,19.5,25,50.4
-f699929,u047,p_ma016,Urban Bistro,2.4,,2025-11-11,41,Leeds,culture,Urban Bistro,attraction,Manchester,4.8,4,Snow,19.5,49,24.38
-f757629,u048,p_lo010,Urban Inn,2.1,,2025-11-11,21,Manchester,food,Urban Inn,restaurant,London,4.0,1,Snow,13.7,43,30.37
-f416768,u048,p_ma001,Heritage Gallery,3.3,,2025-11-11,21,Manchester,food,Heritage Gallery,attraction,Manchester,4.1,4,Snow,19.5,49,24.38
-f818264,u048,p_ma011,Central Museum,3.6,,2025-11-11,21,Manchester,food,Central Museum,hotel,Manchester,4.2,2,Snow,19.5,49,24.38
-f822063,u048,p_lo013,Green Inn,2.6,,2025-11-11,21,Manchester,food,Green Inn,restaurant,London,4.8,1,Snow,13.7,43,30.37
-f607774,u048,p_lo006,Royal Gallery,2.9,,2025-11-11,21,Manchester,food,Royal Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f250647,u048,p_bi015,Royal Cafe,2.6,,2025-11-11,21,Manchester,food,Royal Cafe,attraction,Birmingham,3.9,2,Clear,19.5,25,50.4
-f869864,u048,p_bi017,Urban Park,3.7,,2025-11-11,21,Manchester,food,Urban Park,hotel,Birmingham,4.0,1,Clear,19.5,25,50.4
-f518084,u048,p_bi007,Central Inn,2.5,,2025-11-11,21,Manchester,food,Central Inn,hotel,Birmingham,4.5,3,Clear,19.5,25,50.4
-f688933,u048,p_le015,Sunset Cafe,2.5,,2025-11-11,21,Manchester,food,Sunset Cafe,attraction,Leeds,3.5,3,Clear,10.1,13,22.39
-f228473,u048,p_lo015,Central Museum,2.3,,2025-11-11,21,Manchester,food,Central Museum,restaurant,London,3.9,1,Snow,13.7,43,30.37
-f153063,u049,p_le003,Urban Gallery,2.2,,2025-11-11,23,Birmingham,food,Urban Gallery,attraction,Leeds,4.5,4,Clear,10.1,13,22.39
-f745270,u049,p_lo012,Sunset Bistro,2.7,,2025-11-11,23,Birmingham,food,Sunset Bistro,hotel,London,5.0,2,Snow,13.7,43,30.37
-f267457,u049,p_lo013,Green Inn,4.1,,2025-11-11,23,Birmingham,food,Green Inn,restaurant,London,4.8,1,Snow,13.7,43,30.37
-f856157,u049,p_ma014,Royal Bistro,3.8,,2025-11-11,23,Birmingham,food,Royal Bistro,restaurant,Manchester,4.9,1,Snow,19.5,49,24.38
-f622469,u049,p_lo020,Royal Cafe,3.8,,2025-11-11,23,Birmingham,food,Royal Cafe,hotel,London,3.8,3,Snow,13.7,43,30.37
-f423528,u049,p_bi015,Royal Cafe,2.9,,2025-11-11,23,Birmingham,food,Royal Cafe,attraction,Birmingham,3.9,2,Clear,19.5,25,50.4
-f629996,u050,p_ma008,Royal Inn,3.9,,2025-11-11,52,Manchester,culture,Royal Inn,attraction,Manchester,4.0,2,Snow,19.5,49,24.38
-f711680,u050,p_ma022,Urban Museum,2.4,,2025-11-11,52,Manchester,culture,Urban Museum,restaurant,Manchester,4.6,1,Snow,19.5,49,24.38
-f618934,u050,p_ma018,Urban Gallery,2.2,,2025-11-11,52,Manchester,culture,Urban Gallery,restaurant,Manchester,4.8,3,Snow,19.5,49,24.38
-f805188,u050,p_ma011,Central Museum,3.7,,2025-11-11,52,Manchester,culture,Central Museum,hotel,Manchester,4.2,2,Snow,19.5,49,24.38
-f988324,u050,p_le019,Heritage Cafe,2.8,,2025-11-11,52,Manchester,culture,Heritage Cafe,hotel,Leeds,4.3,3,Clear,10.1,13,22.39
-f862847,u051,p_lo007,Green Museum,3.7,,2025-11-11,60,Birmingham,culture,Green Museum,hotel,London,4.3,4,Snow,13.7,43,30.37
-f147440,u051,p_le015,Sunset Cafe,2.7,,2025-11-11,60,Birmingham,culture,Sunset Cafe,attraction,Leeds,3.5,3,Clear,10.1,13,22.39
-f304110,u051,p_ma018,Urban Gallery,3.1,,2025-11-11,60,Birmingham,culture,Urban Gallery,restaurant,Manchester,4.8,3,Snow,19.5,49,24.38
-f505116,u051,p_ma010,Heritage Cafe,2.6,,2025-11-11,60,Birmingham,culture,Heritage Cafe,hotel,Manchester,4.1,2,Snow,19.5,49,24.38
-f393308,u051,p_bi013,Royal Inn,3.7,,2025-11-11,60,Birmingham,culture,Royal Inn,hotel,Birmingham,3.8,2,Clear,19.5,25,50.4
-f740725,u051,p_le010,Sunset Inn,3.0,,2025-11-11,60,Birmingham,culture,Sunset Inn,attraction,Leeds,3.6,1,Clear,10.1,13,22.39
-f933510,u052,p_le002,Urban Inn,3.1,,2025-11-11,34,Birmingham,culture,Urban Inn,hotel,Leeds,4.2,1,Clear,10.1,13,22.39
-f483366,u052,p_lo002,Central Bistro,3.3,,2025-11-11,34,Birmingham,culture,Central Bistro,restaurant,London,3.9,2,Snow,13.7,43,30.37
-f633853,u052,p_bi017,Urban Park,2.3,,2025-11-11,34,Birmingham,culture,Urban Park,hotel,Birmingham,4.0,1,Clear,19.5,25,50.4
-f140804,u052,p_lo010,Urban Inn,1.9,,2025-11-11,34,Birmingham,culture,Urban Inn,restaurant,London,4.0,1,Snow,13.7,43,30.37
-f596756,u052,p_le022,Central Inn,2.7,,2025-11-11,34,Birmingham,culture,Central Inn,hotel,Leeds,3.8,3,Clear,10.1,13,22.39
-f640546,u053,p_ma012,Green Museum,3.0,,2025-11-11,52,Manchester,nature,Green Museum,attraction,Manchester,3.5,1,Snow,19.5,49,24.38
-f434002,u053,p_ma022,Urban Museum,3.7,,2025-11-11,52,Manchester,nature,Urban Museum,restaurant,Manchester,4.6,1,Snow,19.5,49,24.38
-f875232,u053,p_ma010,Heritage Cafe,4.2,,2025-11-11,52,Manchester,nature,Heritage Cafe,hotel,Manchester,4.1,2,Snow,19.5,49,24.38
-f631958,u053,p_lo016,Urban Cafe,3.4,,2025-11-11,52,Manchester,nature,Urban Cafe,hotel,London,3.8,4,Snow,13.7,43,30.37
-f843167,u053,p_lo024,Sunset Park,3.1,,2025-11-11,52,Manchester,nature,Sunset Park,restaurant,London,4.9,3,Snow,13.7,43,30.37
-f117445,u053,p_le006,Central Park,2.9,,2025-11-11,52,Manchester,nature,Central Park,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f536774,u054,p_bi014,Sunset Cafe,2.3,,2025-11-11,43,Leeds,shopping,Sunset Cafe,attraction,Birmingham,4.3,3,Clear,19.5,25,50.4
-f860557,u054,p_ma002,Central Gallery,3.8,,2025-11-11,43,Leeds,shopping,Central Gallery,attraction,Manchester,3.7,4,Snow,19.5,49,24.38
-f725905,u054,p_bi003,Sunset Bistro,3.2,,2025-11-11,43,Leeds,shopping,Sunset Bistro,attraction,Birmingham,4.8,1,Clear,19.5,25,50.4
-f920934,u054,p_le016,Heritage Museum,4.2,,2025-11-11,43,Leeds,shopping,Heritage Museum,hotel,Leeds,4.1,2,Clear,10.1,13,22.39
-f338596,u054,p_ma010,Heritage Cafe,3.3,,2025-11-11,43,Leeds,shopping,Heritage Cafe,hotel,Manchester,4.1,2,Snow,19.5,49,24.38
-f278794,u054,p_bi013,Royal Inn,3.2,,2025-11-11,43,Leeds,shopping,Royal Inn,hotel,Birmingham,3.8,2,Clear,19.5,25,50.4
-f912233,u054,p_bi005,Urban Bistro,3.6,,2025-11-11,43,Leeds,shopping,Urban Bistro,restaurant,Birmingham,4.5,4,Clear,19.5,25,50.4
-f813793,u054,p_bi023,Heritage Park,2.1,,2025-11-11,43,Leeds,shopping,Heritage Park,hotel,Birmingham,4.4,1,Clear,19.5,25,50.4
-f834549,u054,p_bi018,Sunset Park,2.9,,2025-11-11,43,Leeds,shopping,Sunset Park,restaurant,Birmingham,4.7,4,Clear,19.5,25,50.4
-f428930,u054,p_le017,Royal Bistro,2.0,,2025-11-11,43,Leeds,shopping,Royal Bistro,attraction,Leeds,4.7,2,Clear,10.1,13,22.39
-f530311,u055,p_ma005,Sunset Gallery,3.4,,2025-11-11,51,Birmingham,food,Sunset Gallery,restaurant,Manchester,4.1,3,Snow,19.5,49,24.38
-f594514,u055,p_bi001,Sunset Cafe,3.4,,2025-11-11,51,Birmingham,food,Sunset Cafe,hotel,Birmingham,4.8,2,Clear,19.5,25,50.4
-f165306,u055,p_ma024,Royal Inn,3.6,,2025-11-11,51,Birmingham,food,Royal Inn,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f688132,u055,p_bi012,Central Park,2.9,,2025-11-11,51,Birmingham,food,Central Park,hotel,Birmingham,4.6,3,Clear,19.5,25,50.4
-f651002,u055,p_bi006,Urban Cafe,3.3,,2025-11-11,51,Birmingham,food,Urban Cafe,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f581992,u055,p_lo021,Royal Cafe,4.2,,2025-11-11,51,Birmingham,food,Royal Cafe,attraction,London,4.2,3,Snow,13.7,43,30.37
-f471496,u055,p_le002,Urban Inn,2.8,,2025-11-11,51,Birmingham,food,Urban Inn,hotel,Leeds,4.2,1,Clear,10.1,13,22.39
-f813813,u055,p_lo017,Sunset Gallery,3.8,,2025-11-11,51,Birmingham,food,Sunset Gallery,restaurant,London,3.8,2,Snow,13.7,43,30.37
-f607699,u056,p_bi006,Urban Cafe,2.3,,2025-11-11,33,Manchester,food,Urban Cafe,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f685196,u056,p_lo001,Central Cafe,2.4,,2025-11-11,33,Manchester,food,Central Cafe,restaurant,London,3.9,1,Snow,13.7,43,30.37
-f412071,u056,p_lo000,Heritage Museum,4.0,,2025-11-11,33,Manchester,food,Heritage Museum,attraction,London,3.5,3,Snow,13.7,43,30.37
-f823769,u056,p_bi013,Royal Inn,3.5,,2025-11-11,33,Manchester,food,Royal Inn,hotel,Birmingham,3.8,2,Clear,19.5,25,50.4
-f465746,u056,p_ma023,Urban Park,2.7,,2025-11-11,33,Manchester,food,Urban Park,hotel,Manchester,4.3,4,Snow,19.5,49,24.38
-f856719,u056,p_lo009,Heritage Cafe,3.7,,2025-11-11,33,Manchester,food,Heritage Cafe,hotel,London,4.4,2,Snow,13.7,43,30.37
-f809489,u056,p_le009,Sunset Cafe,2.3,,2025-11-11,33,Manchester,food,Sunset Cafe,hotel,Leeds,3.5,1,Clear,10.1,13,22.39
-f513697,u056,p_ma006,Urban Park,4.0,,2025-11-11,33,Manchester,food,Urban Park,hotel,Manchester,4.5,4,Snow,19.5,49,24.38
-f943700,u056,p_lo006,Royal Gallery,3.7,,2025-11-11,33,Manchester,food,Royal Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f848831,u056,p_le019,Heritage Cafe,1.8,,2025-11-11,33,Manchester,food,Heritage Cafe,hotel,Leeds,4.3,3,Clear,10.1,13,22.39
-f883641,u057,p_ma002,Central Gallery,3.3,,2025-11-11,39,London,culture,Central Gallery,attraction,Manchester,3.7,4,Snow,19.5,49,24.38
-f664739,u057,p_lo018,Urban Gallery,2.3,,2025-11-11,39,London,culture,Urban Gallery,hotel,London,4.8,3,Snow,13.7,43,30.37
-f384815,u057,p_ma021,Sunset Bistro,2.9,,2025-11-11,39,London,culture,Sunset Bistro,restaurant,Manchester,3.7,2,Snow,19.5,49,24.38
-f715336,u057,p_lo014,Green Museum,3.1,,2025-11-11,39,London,culture,Green Museum,hotel,London,4.7,4,Snow,13.7,43,30.37
-f656837,u057,p_bi022,Heritage Park,1.9,,2025-11-11,39,London,culture,Heritage Park,hotel,Birmingham,4.9,3,Clear,19.5,25,50.4
-f205065,u057,p_bi014,Sunset Cafe,2.4,,2025-11-11,39,London,culture,Sunset Cafe,attraction,Birmingham,4.3,3,Clear,19.5,25,50.4
-f205428,u057,p_le012,Green Inn,3.5,,2025-11-11,39,London,culture,Green Inn,hotel,Leeds,4.5,2,Clear,10.1,13,22.39
-f677086,u057,p_le005,Urban Bistro,2.6,,2025-11-11,39,London,culture,Urban Bistro,attraction,Leeds,4.5,1,Clear,10.1,13,22.39
-f598807,u058,p_bi014,Sunset Cafe,2.8,,2025-11-11,55,Manchester,food,Sunset Cafe,attraction,Birmingham,4.3,3,Clear,19.5,25,50.4
-f401198,u058,p_ma023,Urban Park,2.3,,2025-11-11,55,Manchester,food,Urban Park,hotel,Manchester,4.3,4,Snow,19.5,49,24.38
-f906066,u058,p_le018,Royal Museum,3.0,,2025-11-11,55,Manchester,food,Royal Museum,hotel,Leeds,4.8,1,Clear,10.1,13,22.39
-f661147,u058,p_le015,Sunset Cafe,3.3,,2025-11-11,55,Manchester,food,Sunset Cafe,attraction,Leeds,3.5,3,Clear,10.1,13,22.39
-f139110,u058,p_le005,Urban Bistro,3.9,,2025-11-11,55,Manchester,food,Urban Bistro,attraction,Leeds,4.5,1,Clear,10.1,13,22.39
-f978292,u058,p_bi001,Sunset Cafe,2.2,,2025-11-11,55,Manchester,food,Sunset Cafe,hotel,Birmingham,4.8,2,Clear,19.5,25,50.4
-f516278,u059,p_le020,Royal Bistro,4.2,,2025-11-11,22,London,culture,Royal Bistro,attraction,Leeds,4.0,4,Clear,10.1,13,22.39
-f885386,u059,p_ma007,Central Inn,2.6,,2025-11-11,22,London,culture,Central Inn,attraction,Manchester,3.6,3,Snow,19.5,49,24.38
-f139286,u059,p_ma024,Royal Inn,3.6,,2025-11-11,22,London,culture,Royal Inn,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f212512,u059,p_lo012,Sunset Bistro,3.4,,2025-11-11,22,London,culture,Sunset Bistro,hotel,London,5.0,2,Snow,13.7,43,30.37
-f576419,u059,p_ma016,Urban Bistro,3.0,,2025-11-11,22,London,culture,Urban Bistro,attraction,Manchester,4.8,4,Snow,19.5,49,24.38
-f240718,u060,p_le004,Central Inn,3.3,,2025-11-11,22,London,nature,Central Inn,hotel,Leeds,4.9,1,Clear,10.1,13,22.39
-f302177,u060,p_ma020,Royal Museum,3.1,,2025-11-11,22,London,nature,Royal Museum,hotel,Manchester,3.9,3,Snow,19.5,49,24.38
-f866634,u060,p_le008,Sunset Gallery,2.6,,2025-11-11,22,London,nature,Sunset Gallery,hotel,Leeds,3.9,4,Clear,10.1,13,22.39
-f295243,u060,p_ma023,Urban Park,2.2,,2025-11-11,22,London,nature,Urban Park,hotel,Manchester,4.3,4,Snow,19.5,49,24.38
-f409355,u060,p_lo004,Heritage Park,2.7,,2025-11-11,22,London,nature,Heritage Park,hotel,London,4.9,1,Snow,13.7,43,30.37
-f284019,u060,p_ma011,Central Museum,3.6,,2025-11-11,22,London,nature,Central Museum,hotel,Manchester,4.2,2,Snow,19.5,49,24.38
-f525187,u060,p_bi004,Heritage Inn,3.5,,2025-11-11,22,London,nature,Heritage Inn,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f190951,u060,p_le023,Heritage Bistro,3.0,,2025-11-11,22,London,nature,Heritage Bistro,hotel,Leeds,4.2,3,Clear,10.1,13,22.39
-f247442,u060,p_bi012,Central Park,2.2,,2025-11-11,22,London,nature,Central Park,hotel,Birmingham,4.6,3,Clear,19.5,25,50.4
-f502206,u061,p_lo011,Sunset Inn,1.9,,2025-11-11,22,Manchester,nature,Sunset Inn,attraction,London,3.9,1,Snow,13.7,43,30.37
-f445637,u061,p_bi004,Heritage Inn,3.4,,2025-11-11,22,Manchester,nature,Heritage Inn,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f111991,u061,p_ma013,Urban Inn,3.3,,2025-11-11,22,Manchester,nature,Urban Inn,restaurant,Manchester,4.7,4,Snow,19.5,49,24.38
-f347781,u061,p_bi003,Sunset Bistro,2.5,,2025-11-11,22,Manchester,nature,Sunset Bistro,attraction,Birmingham,4.8,1,Clear,19.5,25,50.4
-f421709,u061,p_ma017,Heritage Park,2.0,,2025-11-11,22,Manchester,nature,Heritage Park,restaurant,Manchester,4.6,4,Snow,19.5,49,24.38
-f837733,u061,p_lo008,Heritage Cafe,3.5,,2025-11-11,22,Manchester,nature,Heritage Cafe,restaurant,London,3.6,2,Snow,13.7,43,30.37
-f409369,u062,p_lo018,Urban Gallery,2.2,,2025-11-11,60,Birmingham,culture,Urban Gallery,hotel,London,4.8,3,Snow,13.7,43,30.37
-f240057,u062,p_ma008,Royal Inn,2.4,,2025-11-11,60,Birmingham,culture,Royal Inn,attraction,Manchester,4.0,2,Snow,19.5,49,24.38
-f735163,u062,p_ma010,Heritage Cafe,2.8,,2025-11-11,60,Birmingham,culture,Heritage Cafe,hotel,Manchester,4.1,2,Snow,19.5,49,24.38
-f593699,u062,p_bi020,Green Inn,3.6,,2025-11-11,60,Birmingham,culture,Green Inn,attraction,Birmingham,4.9,1,Clear,19.5,25,50.4
-f965708,u062,p_lo000,Heritage Museum,3.4,,2025-11-11,60,Birmingham,culture,Heritage Museum,attraction,London,3.5,3,Snow,13.7,43,30.37
-f891401,u062,p_bi019,Urban Cafe,2.6,,2025-11-11,60,Birmingham,culture,Urban Cafe,attraction,Birmingham,4.4,1,Clear,19.5,25,50.4
-f651033,u062,p_ma013,Urban Inn,3.5,,2025-11-11,60,Birmingham,culture,Urban Inn,restaurant,Manchester,4.7,4,Snow,19.5,49,24.38
-f181896,u062,p_lo003,Central Gallery,3.7,,2025-11-11,60,Birmingham,culture,Central Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f969032,u062,p_ma024,Royal Inn,2.3,,2025-11-11,60,Birmingham,culture,Royal Inn,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f700521,u062,p_bi017,Urban Park,3.0,,2025-11-11,60,Birmingham,culture,Urban Park,hotel,Birmingham,4.0,1,Clear,19.5,25,50.4
-f645617,u063,p_le018,Royal Museum,2.6,,2025-11-11,52,Manchester,shopping,Royal Museum,hotel,Leeds,4.8,1,Clear,10.1,13,22.39
-f851742,u063,p_lo000,Heritage Museum,3.4,,2025-11-11,52,Manchester,shopping,Heritage Museum,attraction,London,3.5,3,Snow,13.7,43,30.37
-f635167,u063,p_le016,Heritage Museum,2.1,,2025-11-11,52,Manchester,shopping,Heritage Museum,hotel,Leeds,4.1,2,Clear,10.1,13,22.39
-f238353,u063,p_le008,Sunset Gallery,2.1,,2025-11-11,52,Manchester,shopping,Sunset Gallery,hotel,Leeds,3.9,4,Clear,10.1,13,22.39
-f160541,u063,p_le003,Urban Gallery,2.9,,2025-11-11,52,Manchester,shopping,Urban Gallery,attraction,Leeds,4.5,4,Clear,10.1,13,22.39
-f423139,u063,p_bi002,Urban Inn,3.5,,2025-11-11,52,Manchester,shopping,Urban Inn,hotel,Birmingham,4.7,3,Clear,19.5,25,50.4
-f103161,u064,p_ma024,Royal Inn,2.7,,2025-11-11,33,Birmingham,shopping,Royal Inn,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f147489,u064,p_le010,Sunset Inn,3.1,,2025-11-11,33,Birmingham,shopping,Sunset Inn,attraction,Leeds,3.6,1,Clear,10.1,13,22.39
-f667451,u064,p_lo007,Green Museum,3.7,,2025-11-11,33,Birmingham,shopping,Green Museum,hotel,London,4.3,4,Snow,13.7,43,30.37
-f172371,u064,p_le021,Urban Cafe,4.2,,2025-11-11,33,Birmingham,shopping,Urban Cafe,hotel,Leeds,4.9,4,Clear,10.1,13,22.39
-f401036,u064,p_ma023,Urban Park,2.9,,2025-11-11,33,Birmingham,shopping,Urban Park,hotel,Manchester,4.3,4,Snow,19.5,49,24.38
-f903028,u064,p_lo008,Heritage Cafe,3.6,,2025-11-11,33,Birmingham,shopping,Heritage Cafe,restaurant,London,3.6,2,Snow,13.7,43,30.37
-f540781,u064,p_le009,Sunset Cafe,3.4,,2025-11-11,33,Birmingham,shopping,Sunset Cafe,hotel,Leeds,3.5,1,Clear,10.1,13,22.39
-f570325,u064,p_bi007,Central Inn,4.0,,2025-11-11,33,Birmingham,shopping,Central Inn,hotel,Birmingham,4.5,3,Clear,19.5,25,50.4
-f815894,u065,p_bi010,Green Cafe,3.0,,2025-11-11,30,London,food,Green Cafe,attraction,Birmingham,3.8,1,Clear,19.5,25,50.4
-f239449,u065,p_ma016,Urban Bistro,3.8,,2025-11-11,30,London,food,Urban Bistro,attraction,Manchester,4.8,4,Snow,19.5,49,24.38
-f287143,u065,p_le010,Sunset Inn,3.0,,2025-11-11,30,London,food,Sunset Inn,attraction,Leeds,3.6,1,Clear,10.1,13,22.39
-f233533,u065,p_bi014,Sunset Cafe,2.9,,2025-11-11,30,London,food,Sunset Cafe,attraction,Birmingham,4.3,3,Clear,19.5,25,50.4
-f103642,u065,p_bi018,Sunset Park,2.6,,2025-11-11,30,London,food,Sunset Park,restaurant,Birmingham,4.7,4,Clear,19.5,25,50.4
-f585494,u065,p_le019,Heritage Cafe,4.1,,2025-11-11,30,London,food,Heritage Cafe,hotel,Leeds,4.3,3,Clear,10.1,13,22.39
-f657772,u065,p_bi013,Royal Inn,3.0,,2025-11-11,30,London,food,Royal Inn,hotel,Birmingham,3.8,2,Clear,19.5,25,50.4
-f583000,u065,p_ma001,Heritage Gallery,2.4,,2025-11-11,30,London,food,Heritage Gallery,attraction,Manchester,4.1,4,Snow,19.5,49,24.38
-f860242,u066,p_le012,Green Inn,2.5,,2025-11-11,60,Birmingham,nature,Green Inn,hotel,Leeds,4.5,2,Clear,10.1,13,22.39
-f792267,u066,p_ma022,Urban Museum,2.0,,2025-11-11,60,Birmingham,nature,Urban Museum,restaurant,Manchester,4.6,1,Snow,19.5,49,24.38
-f116405,u066,p_lo023,Sunset Cafe,3.4,,2025-11-11,60,Birmingham,nature,Sunset Cafe,attraction,London,4.2,2,Snow,13.7,43,30.37
-f722795,u066,p_bi009,Sunset Museum,1.9,,2025-11-11,60,Birmingham,nature,Sunset Museum,hotel,Birmingham,3.9,3,Clear,19.5,25,50.4
-f837449,u066,p_le001,Sunset Park,3.4,,2025-11-11,60,Birmingham,nature,Sunset Park,hotel,Leeds,4.3,2,Clear,10.1,13,22.39
-f146385,u066,p_ma006,Urban Park,2.4,,2025-11-11,60,Birmingham,nature,Urban Park,hotel,Manchester,4.5,4,Snow,19.5,49,24.38
-f327823,u066,p_lo009,Heritage Cafe,2.6,,2025-11-11,60,Birmingham,nature,Heritage Cafe,hotel,London,4.4,2,Snow,13.7,43,30.37
-f403314,u067,p_lo017,Sunset Gallery,2.1,,2025-11-11,45,Birmingham,shopping,Sunset Gallery,restaurant,London,3.8,2,Snow,13.7,43,30.37
-f704095,u067,p_bi006,Urban Cafe,3.7,,2025-11-11,45,Birmingham,shopping,Urban Cafe,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f805200,u067,p_le018,Royal Museum,3.4,,2025-11-11,45,Birmingham,shopping,Royal Museum,hotel,Leeds,4.8,1,Clear,10.1,13,22.39
-f250219,u067,p_lo004,Heritage Park,2.8,,2025-11-11,45,Birmingham,shopping,Heritage Park,hotel,London,4.9,1,Snow,13.7,43,30.37
-f533649,u067,p_le009,Sunset Cafe,2.9,,2025-11-11,45,Birmingham,shopping,Sunset Cafe,hotel,Leeds,3.5,1,Clear,10.1,13,22.39
-f720407,u068,p_ma008,Royal Inn,3.3,,2025-11-11,21,London,food,Royal Inn,attraction,Manchester,4.0,2,Snow,19.5,49,24.38
-f756401,u068,p_le022,Central Inn,3.9,,2025-11-11,21,London,food,Central Inn,hotel,Leeds,3.8,3,Clear,10.1,13,22.39
-f149161,u068,p_bi018,Sunset Park,3.4,,2025-11-11,21,London,food,Sunset Park,restaurant,Birmingham,4.7,4,Clear,19.5,25,50.4
-f803953,u068,p_ma001,Heritage Gallery,3.8,,2025-11-11,21,London,food,Heritage Gallery,attraction,Manchester,4.1,4,Snow,19.5,49,24.38
-f830132,u068,p_lo010,Urban Inn,3.0,,2025-11-11,21,London,food,Urban Inn,restaurant,London,4.0,1,Snow,13.7,43,30.37
-f292811,u069,p_lo015,Central Museum,2.8,,2025-11-11,43,Leeds,food,Central Museum,restaurant,London,3.9,1,Snow,13.7,43,30.37
-f990598,u069,p_le023,Heritage Bistro,2.8,,2025-11-11,43,Leeds,food,Heritage Bistro,hotel,Leeds,4.2,3,Clear,10.1,13,22.39
-f251363,u069,p_bi023,Heritage Park,3.9,,2025-11-11,43,Leeds,food,Heritage Park,hotel,Birmingham,4.4,1,Clear,19.5,25,50.4
-f689704,u069,p_le019,Heritage Cafe,3.8,,2025-11-11,43,Leeds,food,Heritage Cafe,hotel,Leeds,4.3,3,Clear,10.1,13,22.39
-f655736,u069,p_lo018,Urban Gallery,2.6,,2025-11-11,43,Leeds,food,Urban Gallery,hotel,London,4.8,3,Snow,13.7,43,30.37
-f313214,u069,p_bi001,Sunset Cafe,2.4,,2025-11-11,43,Leeds,food,Sunset Cafe,hotel,Birmingham,4.8,2,Clear,19.5,25,50.4
-f988283,u070,p_bi003,Sunset Bistro,3.8,,2025-11-11,33,Manchester,culture,Sunset Bistro,attraction,Birmingham,4.8,1,Clear,19.5,25,50.4
-f969695,u070,p_lo021,Royal Cafe,2.9,,2025-11-11,33,Manchester,culture,Royal Cafe,attraction,London,4.2,3,Snow,13.7,43,30.37
-f806396,u070,p_bi015,Royal Cafe,2.6,,2025-11-11,33,Manchester,culture,Royal Cafe,attraction,Birmingham,3.9,2,Clear,19.5,25,50.4
-f176319,u070,p_le007,Royal Gallery,1.9,,2025-11-11,33,Manchester,culture,Royal Gallery,hotel,Leeds,4.0,4,Clear,10.1,13,22.39
-f859489,u070,p_ma001,Heritage Gallery,3.6,,2025-11-11,33,Manchester,culture,Heritage Gallery,attraction,Manchester,4.1,4,Snow,19.5,49,24.38
-f449138,u071,p_ma023,Urban Park,2.8,,2025-11-11,52,Birmingham,culture,Urban Park,hotel,Manchester,4.3,4,Snow,19.5,49,24.38
-f322096,u071,p_le002,Urban Inn,4.1,,2025-11-11,52,Birmingham,culture,Urban Inn,hotel,Leeds,4.2,1,Clear,10.1,13,22.39
-f223014,u071,p_bi009,Sunset Museum,4.1,,2025-11-11,52,Birmingham,culture,Sunset Museum,hotel,Birmingham,3.9,3,Clear,19.5,25,50.4
-f354377,u071,p_lo016,Urban Cafe,3.6,,2025-11-11,52,Birmingham,culture,Urban Cafe,hotel,London,3.8,4,Snow,13.7,43,30.37
-f515898,u071,p_lo003,Central Gallery,3.7,,2025-11-11,52,Birmingham,culture,Central Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f913185,u071,p_ma003,Central Park,3.0,,2025-11-11,52,Birmingham,culture,Central Park,attraction,Manchester,4.6,2,Snow,19.5,49,24.38
-f476710,u072,p_ma002,Central Gallery,3.0,,2025-11-11,45,Manchester,nature,Central Gallery,attraction,Manchester,3.7,4,Snow,19.5,49,24.38
-f621433,u072,p_ma021,Sunset Bistro,2.7,,2025-11-11,45,Manchester,nature,Sunset Bistro,restaurant,Manchester,3.7,2,Snow,19.5,49,24.38
-f857505,u072,p_bi020,Green Inn,3.6,,2025-11-11,45,Manchester,nature,Green Inn,attraction,Birmingham,4.9,1,Clear,19.5,25,50.4
-f312994,u072,p_lo020,Royal Cafe,3.6,,2025-11-11,45,Manchester,nature,Royal Cafe,hotel,London,3.8,3,Snow,13.7,43,30.37
-f689849,u072,p_ma018,Urban Gallery,3.0,,2025-11-11,45,Manchester,nature,Urban Gallery,restaurant,Manchester,4.8,3,Snow,19.5,49,24.38
-f117007,u072,p_lo022,Urban Bistro,3.3,,2025-11-11,45,Manchester,nature,Urban Bistro,attraction,London,3.7,2,Snow,13.7,43,30.37
-f707275,u072,p_lo014,Green Museum,4.0,,2025-11-11,45,Manchester,nature,Green Museum,hotel,London,4.7,4,Snow,13.7,43,30.37
-f305721,u072,p_ma019,Heritage Park,2.5,,2025-11-11,45,Manchester,nature,Heritage Park,attraction,Manchester,3.9,4,Snow,19.5,49,24.38
-f357666,u073,p_bi015,Royal Cafe,3.1,,2025-11-11,47,Manchester,food,Royal Cafe,attraction,Birmingham,3.9,2,Clear,19.5,25,50.4
-f818113,u073,p_ma012,Green Museum,3.2,,2025-11-11,47,Manchester,food,Green Museum,attraction,Manchester,3.5,1,Snow,19.5,49,24.38
-f612356,u073,p_le010,Sunset Inn,3.8,,2025-11-11,47,Manchester,food,Sunset Inn,attraction,Leeds,3.6,1,Clear,10.1,13,22.39
-f614426,u073,p_ma024,Royal Inn,3.3,,2025-11-11,47,Manchester,food,Royal Inn,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f469283,u073,p_lo000,Heritage Museum,3.3,,2025-11-11,47,Manchester,food,Heritage Museum,attraction,London,3.5,3,Snow,13.7,43,30.37
-f612036,u073,p_bi012,Central Park,3.3,,2025-11-11,47,Manchester,food,Central Park,hotel,Birmingham,4.6,3,Clear,19.5,25,50.4
-f772985,u073,p_bi016,Central Park,4.1,,2025-11-11,47,Manchester,food,Central Park,restaurant,Birmingham,4.8,3,Clear,19.5,25,50.4
-f979827,u073,p_ma001,Heritage Gallery,3.3,,2025-11-11,47,Manchester,food,Heritage Gallery,attraction,Manchester,4.1,4,Snow,19.5,49,24.38
-f106693,u074,p_le009,Sunset Cafe,2.0,,2025-11-11,46,London,food,Sunset Cafe,hotel,Leeds,3.5,1,Clear,10.1,13,22.39
-f342675,u074,p_ma016,Urban Bistro,3.4,,2025-11-11,46,London,food,Urban Bistro,attraction,Manchester,4.8,4,Snow,19.5,49,24.38
-f329344,u074,p_le018,Royal Museum,2.3,,2025-11-11,46,London,food,Royal Museum,hotel,Leeds,4.8,1,Clear,10.1,13,22.39
-f747847,u074,p_bi015,Royal Cafe,2.8,,2025-11-11,46,London,food,Royal Cafe,attraction,Birmingham,3.9,2,Clear,19.5,25,50.4
-f606676,u074,p_bi022,Heritage Park,4.0,,2025-11-11,46,London,food,Heritage Park,hotel,Birmingham,4.9,3,Clear,19.5,25,50.4
-f658065,u074,p_lo015,Central Museum,2.1,,2025-11-11,46,London,food,Central Museum,restaurant,London,3.9,1,Snow,13.7,43,30.37
-f655134,u074,p_ma021,Sunset Bistro,2.2,,2025-11-11,46,London,food,Sunset Bistro,restaurant,Manchester,3.7,2,Snow,19.5,49,24.38
-f400614,u074,p_lo005,Royal Museum,2.8,,2025-11-11,46,London,food,Royal Museum,hotel,London,4.7,1,Snow,13.7,43,30.37
-f806774,u074,p_ma010,Heritage Cafe,3.6,,2025-11-11,46,London,food,Heritage Cafe,hotel,Manchester,4.1,2,Snow,19.5,49,24.38
-f287974,u074,p_ma009,Green Cafe,3.6,,2025-11-11,46,London,food,Green Cafe,restaurant,Manchester,3.9,4,Snow,19.5,49,24.38
-f352674,u075,p_bi016,Central Park,2.9,,2025-11-11,59,London,food,Central Park,restaurant,Birmingham,4.8,3,Clear,19.5,25,50.4
-f954814,u075,p_ma003,Central Park,3.0,,2025-11-11,59,London,food,Central Park,attraction,Manchester,4.6,2,Snow,19.5,49,24.38
-f182857,u075,p_lo019,Sunset Museum,3.5,,2025-11-11,59,London,food,Sunset Museum,attraction,London,4.1,3,Snow,13.7,43,30.37
-f692447,u075,p_ma014,Royal Bistro,2.7,,2025-11-11,59,London,food,Royal Bistro,restaurant,Manchester,4.9,1,Snow,19.5,49,24.38
-f414546,u075,p_le017,Royal Bistro,3.5,,2025-11-11,59,London,food,Royal Bistro,attraction,Leeds,4.7,2,Clear,10.1,13,22.39
-f999908,u076,p_ma000,Heritage Gallery,3.4,,2025-11-11,33,Manchester,shopping,Heritage Gallery,attraction,Manchester,4.8,3,Snow,19.5,49,24.38
-f524965,u076,p_ma024,Royal Inn,2.0,,2025-11-11,33,Manchester,shopping,Royal Inn,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f158840,u076,p_bi009,Sunset Museum,3.2,,2025-11-11,33,Manchester,shopping,Sunset Museum,hotel,Birmingham,3.9,3,Clear,19.5,25,50.4
-f186702,u076,p_lo001,Central Cafe,3.4,,2025-11-11,33,Manchester,shopping,Central Cafe,restaurant,London,3.9,1,Snow,13.7,43,30.37
-f922478,u076,p_bi014,Sunset Cafe,2.8,,2025-11-11,33,Manchester,shopping,Sunset Cafe,attraction,Birmingham,4.3,3,Clear,19.5,25,50.4
-f144618,u077,p_bi012,Central Park,3.6,,2025-11-11,49,Birmingham,culture,Central Park,hotel,Birmingham,4.6,3,Clear,19.5,25,50.4
-f825916,u077,p_le004,Central Inn,4.0,,2025-11-11,49,Birmingham,culture,Central Inn,hotel,Leeds,4.9,1,Clear,10.1,13,22.39
-f148823,u077,p_le003,Urban Gallery,3.2,,2025-11-11,49,Birmingham,culture,Urban Gallery,attraction,Leeds,4.5,4,Clear,10.1,13,22.39
-f393992,u077,p_bi020,Green Inn,3.6,,2025-11-11,49,Birmingham,culture,Green Inn,attraction,Birmingham,4.9,1,Clear,19.5,25,50.4
-f134500,u077,p_bi017,Urban Park,2.9,,2025-11-11,49,Birmingham,culture,Urban Park,hotel,Birmingham,4.0,1,Clear,19.5,25,50.4
-f317221,u078,p_lo019,Sunset Museum,2.1,,2025-11-11,43,London,culture,Sunset Museum,attraction,London,4.1,3,Snow,13.7,43,30.37
-f847332,u078,p_ma001,Heritage Gallery,3.7,,2025-11-11,43,London,culture,Heritage Gallery,attraction,Manchester,4.1,4,Snow,19.5,49,24.38
-f413814,u078,p_ma004,Heritage Bistro,3.7,,2025-11-11,43,London,culture,Heritage Bistro,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f975194,u078,p_bi022,Heritage Park,2.7,,2025-11-11,43,London,culture,Heritage Park,hotel,Birmingham,4.9,3,Clear,19.5,25,50.4
-f666820,u078,p_lo003,Central Gallery,3.3,,2025-11-11,43,London,culture,Central Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f246748,u078,p_ma007,Central Inn,3.7,,2025-11-11,43,London,culture,Central Inn,attraction,Manchester,3.6,3,Snow,19.5,49,24.38
-f182237,u078,p_bi018,Sunset Park,3.4,,2025-11-11,43,London,culture,Sunset Park,restaurant,Birmingham,4.7,4,Clear,19.5,25,50.4
-f558320,u079,p_bi002,Urban Inn,1.9,,2025-11-11,42,London,shopping,Urban Inn,hotel,Birmingham,4.7,3,Clear,19.5,25,50.4
-f734565,u079,p_lo019,Sunset Museum,2.3,,2025-11-11,42,London,shopping,Sunset Museum,attraction,London,4.1,3,Snow,13.7,43,30.37
-f515973,u079,p_ma016,Urban Bistro,4.2,,2025-11-11,42,London,shopping,Urban Bistro,attraction,Manchester,4.8,4,Snow,19.5,49,24.38
-f764926,u079,p_ma008,Royal Inn,2.5,,2025-11-11,42,London,shopping,Royal Inn,attraction,Manchester,4.0,2,Snow,19.5,49,24.38
-f614435,u079,p_lo010,Urban Inn,3.8,,2025-11-11,42,London,shopping,Urban Inn,restaurant,London,4.0,1,Snow,13.7,43,30.37
-f493663,u079,p_lo009,Heritage Cafe,3.1,,2025-11-11,42,London,shopping,Heritage Cafe,hotel,London,4.4,2,Snow,13.7,43,30.37
-f792764,u079,p_le023,Heritage Bistro,3.3,,2025-11-11,42,London,shopping,Heritage Bistro,hotel,Leeds,4.2,3,Clear,10.1,13,22.39
-f358421,u080,p_bi010,Green Cafe,2.7,,2025-11-11,34,Birmingham,nature,Green Cafe,attraction,Birmingham,3.8,1,Clear,19.5,25,50.4
-f261712,u080,p_ma015,Urban Inn,2.1,,2025-11-11,34,Birmingham,nature,Urban Inn,hotel,Manchester,4.5,3,Snow,19.5,49,24.38
-f261771,u080,p_lo010,Urban Inn,3.7,,2025-11-11,34,Birmingham,nature,Urban Inn,restaurant,London,4.0,1,Snow,13.7,43,30.37
-f211726,u080,p_lo024,Sunset Park,2.4,,2025-11-11,34,Birmingham,nature,Sunset Park,restaurant,London,4.9,3,Snow,13.7,43,30.37
-f566339,u080,p_bi005,Urban Bistro,3.8,,2025-11-11,34,Birmingham,nature,Urban Bistro,restaurant,Birmingham,4.5,4,Clear,19.5,25,50.4
-f238943,u080,p_lo006,Royal Gallery,2.3,,2025-11-11,34,Birmingham,nature,Royal Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f684041,u080,p_lo019,Sunset Museum,2.9,,2025-11-11,34,Birmingham,nature,Sunset Museum,attraction,London,4.1,3,Snow,13.7,43,30.37
-f127537,u080,p_le010,Sunset Inn,2.6,,2025-11-11,34,Birmingham,nature,Sunset Inn,attraction,Leeds,3.6,1,Clear,10.1,13,22.39
-f725920,u080,p_le011,Royal Inn,3.2,,2025-11-11,34,Birmingham,nature,Royal Inn,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f112940,u081,p_lo014,Green Museum,3.6,,2025-11-11,45,Birmingham,culture,Green Museum,hotel,London,4.7,4,Snow,13.7,43,30.37
-f188813,u081,p_lo006,Royal Gallery,2.9,,2025-11-11,45,Birmingham,culture,Royal Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f354533,u081,p_lo017,Sunset Gallery,3.2,,2025-11-11,45,Birmingham,culture,Sunset Gallery,restaurant,London,3.8,2,Snow,13.7,43,30.37
-f499226,u081,p_ma017,Heritage Park,2.1,,2025-11-11,45,Birmingham,culture,Heritage Park,restaurant,Manchester,4.6,4,Snow,19.5,49,24.38
-f381444,u081,p_bi006,Urban Cafe,2.5,,2025-11-11,45,Birmingham,culture,Urban Cafe,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f555791,u081,p_bi011,Central Bistro,2.0,,2025-11-11,45,Birmingham,culture,Central Bistro,attraction,Birmingham,3.8,2,Clear,19.5,25,50.4
-f920685,u081,p_ma002,Central Gallery,2.3,,2025-11-11,45,Birmingham,culture,Central Gallery,attraction,Manchester,3.7,4,Snow,19.5,49,24.38
-f855917,u082,p_lo003,Central Gallery,4.0,,2025-11-11,30,Leeds,culture,Central Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f305047,u082,p_bi018,Sunset Park,3.2,,2025-11-11,30,Leeds,culture,Sunset Park,restaurant,Birmingham,4.7,4,Clear,19.5,25,50.4
-f107096,u082,p_ma015,Urban Inn,2.5,,2025-11-11,30,Leeds,culture,Urban Inn,hotel,Manchester,4.5,3,Snow,19.5,49,24.38
-f750318,u082,p_lo011,Sunset Inn,2.6,,2025-11-11,30,Leeds,culture,Sunset Inn,attraction,London,3.9,1,Snow,13.7,43,30.37
-f561607,u082,p_le019,Heritage Cafe,3.6,,2025-11-11,30,Leeds,culture,Heritage Cafe,hotel,Leeds,4.3,3,Clear,10.1,13,22.39
-f782661,u082,p_ma008,Royal Inn,3.9,,2025-11-11,30,Leeds,culture,Royal Inn,attraction,Manchester,4.0,2,Snow,19.5,49,24.38
-f436241,u082,p_bi023,Heritage Park,2.3,,2025-11-11,30,Leeds,culture,Heritage Park,hotel,Birmingham,4.4,1,Clear,19.5,25,50.4
-f429445,u083,p_bi014,Sunset Cafe,2.2,,2025-11-11,21,London,nature,Sunset Cafe,attraction,Birmingham,4.3,3,Clear,19.5,25,50.4
-f434640,u083,p_le022,Central Inn,2.7,,2025-11-11,21,London,nature,Central Inn,hotel,Leeds,3.8,3,Clear,10.1,13,22.39
-f614858,u083,p_le012,Green Inn,3.7,,2025-11-11,21,London,nature,Green Inn,hotel,Leeds,4.5,2,Clear,10.1,13,22.39
-f441716,u083,p_ma009,Green Cafe,3.5,,2025-11-11,21,London,nature,Green Cafe,restaurant,Manchester,3.9,4,Snow,19.5,49,24.38
-f512022,u083,p_ma013,Urban Inn,3.6,,2025-11-11,21,London,nature,Urban Inn,restaurant,Manchester,4.7,4,Snow,19.5,49,24.38
-f309505,u083,p_bi013,Royal Inn,3.9,,2025-11-11,21,London,nature,Royal Inn,hotel,Birmingham,3.8,2,Clear,19.5,25,50.4
-f814827,u083,p_lo002,Central Bistro,3.3,,2025-11-11,21,London,nature,Central Bistro,restaurant,London,3.9,2,Snow,13.7,43,30.37
-f862538,u083,p_bi024,Heritage Museum,2.0,,2025-11-11,21,London,nature,Heritage Museum,restaurant,Birmingham,4.9,2,Clear,19.5,25,50.4
-f559753,u083,p_lo020,Royal Cafe,3.6,,2025-11-11,21,London,nature,Royal Cafe,hotel,London,3.8,3,Snow,13.7,43,30.37
-f172518,u083,p_ma005,Sunset Gallery,3.9,,2025-11-11,21,London,nature,Sunset Gallery,restaurant,Manchester,4.1,3,Snow,19.5,49,24.38
-f245939,u084,p_ma022,Urban Museum,3.4,,2025-11-11,21,London,shopping,Urban Museum,restaurant,Manchester,4.6,1,Snow,19.5,49,24.38
-f790658,u084,p_le004,Central Inn,2.3,,2025-11-11,21,London,shopping,Central Inn,hotel,Leeds,4.9,1,Clear,10.1,13,22.39
-f495303,u084,p_bi021,Green Cafe,2.6,,2025-11-11,21,London,shopping,Green Cafe,attraction,Birmingham,4.6,2,Clear,19.5,25,50.4
-f602514,u084,p_le008,Sunset Gallery,4.0,,2025-11-11,21,London,shopping,Sunset Gallery,hotel,Leeds,3.9,4,Clear,10.1,13,22.39
-f825309,u084,p_le005,Urban Bistro,3.0,,2025-11-11,21,London,shopping,Urban Bistro,attraction,Leeds,4.5,1,Clear,10.1,13,22.39
-f476993,u084,p_le021,Urban Cafe,2.2,,2025-11-11,21,London,shopping,Urban Cafe,hotel,Leeds,4.9,4,Clear,10.1,13,22.39
-f722665,u084,p_le007,Royal Gallery,3.7,,2025-11-11,21,London,shopping,Royal Gallery,hotel,Leeds,4.0,4,Clear,10.1,13,22.39
-f906306,u084,p_le009,Sunset Cafe,2.0,,2025-11-11,21,London,shopping,Sunset Cafe,hotel,Leeds,3.5,1,Clear,10.1,13,22.39
-f778428,u085,p_bi002,Urban Inn,2.8,,2025-11-11,50,Manchester,food,Urban Inn,hotel,Birmingham,4.7,3,Clear,19.5,25,50.4
-f776364,u085,p_bi023,Heritage Park,3.2,,2025-11-11,50,Manchester,food,Heritage Park,hotel,Birmingham,4.4,1,Clear,19.5,25,50.4
-f889245,u085,p_le008,Sunset Gallery,2.7,,2025-11-11,50,Manchester,food,Sunset Gallery,hotel,Leeds,3.9,4,Clear,10.1,13,22.39
-f211090,u085,p_ma017,Heritage Park,3.3,,2025-11-11,50,Manchester,food,Heritage Park,restaurant,Manchester,4.6,4,Snow,19.5,49,24.38
-f635482,u085,p_lo011,Sunset Inn,2.7,,2025-11-11,50,Manchester,food,Sunset Inn,attraction,London,3.9,1,Snow,13.7,43,30.37
-f821068,u085,p_ma019,Heritage Park,3.2,,2025-11-11,50,Manchester,food,Heritage Park,attraction,Manchester,3.9,4,Snow,19.5,49,24.38
-f510133,u085,p_lo007,Green Museum,2.9,,2025-11-11,50,Manchester,food,Green Museum,hotel,London,4.3,4,Snow,13.7,43,30.37
-f823975,u085,p_le002,Urban Inn,3.4,,2025-11-11,50,Manchester,food,Urban Inn,hotel,Leeds,4.2,1,Clear,10.1,13,22.39
-f125755,u085,p_le006,Central Park,2.7,,2025-11-11,50,Manchester,food,Central Park,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f190025,u085,p_ma011,Central Museum,2.4,,2025-11-11,50,Manchester,food,Central Museum,hotel,Manchester,4.2,2,Snow,19.5,49,24.38
-f427040,u086,p_le017,Royal Bistro,2.2,,2025-11-11,50,London,culture,Royal Bistro,attraction,Leeds,4.7,2,Clear,10.1,13,22.39
-f646428,u086,p_ma014,Royal Bistro,3.6,,2025-11-11,50,London,culture,Royal Bistro,restaurant,Manchester,4.9,1,Snow,19.5,49,24.38
-f559450,u086,p_ma005,Sunset Gallery,3.1,,2025-11-11,50,London,culture,Sunset Gallery,restaurant,Manchester,4.1,3,Snow,19.5,49,24.38
-f170437,u086,p_bi021,Green Cafe,2.8,,2025-11-11,50,London,culture,Green Cafe,attraction,Birmingham,4.6,2,Clear,19.5,25,50.4
-f220675,u086,p_ma022,Urban Museum,3.3,,2025-11-11,50,London,culture,Urban Museum,restaurant,Manchester,4.6,1,Snow,19.5,49,24.38
-f214675,u086,p_bi016,Central Park,2.8,,2025-11-11,50,London,culture,Central Park,restaurant,Birmingham,4.8,3,Clear,19.5,25,50.4
-f876459,u086,p_lo018,Urban Gallery,2.2,,2025-11-11,50,London,culture,Urban Gallery,hotel,London,4.8,3,Snow,13.7,43,30.37
-f267914,u086,p_lo006,Royal Gallery,2.2,,2025-11-11,50,London,culture,Royal Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f584498,u086,p_le002,Urban Inn,2.7,,2025-11-11,50,London,culture,Urban Inn,hotel,Leeds,4.2,1,Clear,10.1,13,22.39
-f293411,u086,p_lo014,Green Museum,2.6,,2025-11-11,50,London,culture,Green Museum,hotel,London,4.7,4,Snow,13.7,43,30.37
-f130610,u087,p_bi005,Urban Bistro,3.0,,2025-11-11,22,London,culture,Urban Bistro,restaurant,Birmingham,4.5,4,Clear,19.5,25,50.4
-f571413,u087,p_le019,Heritage Cafe,3.8,,2025-11-11,22,London,culture,Heritage Cafe,hotel,Leeds,4.3,3,Clear,10.1,13,22.39
-f838968,u087,p_bi021,Green Cafe,2.6,,2025-11-11,22,London,culture,Green Cafe,attraction,Birmingham,4.6,2,Clear,19.5,25,50.4
-f837945,u087,p_ma011,Central Museum,2.7,,2025-11-11,22,London,culture,Central Museum,hotel,Manchester,4.2,2,Snow,19.5,49,24.38
-f206694,u087,p_le008,Sunset Gallery,2.3,,2025-11-11,22,London,culture,Sunset Gallery,hotel,Leeds,3.9,4,Clear,10.1,13,22.39
-f483561,u087,p_ma009,Green Cafe,3.0,,2025-11-11,22,London,culture,Green Cafe,restaurant,Manchester,3.9,4,Snow,19.5,49,24.38
-f375097,u087,p_lo018,Urban Gallery,3.0,,2025-11-11,22,London,culture,Urban Gallery,hotel,London,4.8,3,Snow,13.7,43,30.37
-f770153,u087,p_ma020,Royal Museum,2.9,,2025-11-11,22,London,culture,Royal Museum,hotel,Manchester,3.9,3,Snow,19.5,49,24.38
-f511612,u087,p_lo005,Royal Museum,2.8,,2025-11-11,22,London,culture,Royal Museum,hotel,London,4.7,1,Snow,13.7,43,30.37
-f986589,u087,p_ma024,Royal Inn,2.7,,2025-11-11,22,London,culture,Royal Inn,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f840282,u088,p_ma003,Central Park,3.8,,2025-11-11,43,London,culture,Central Park,attraction,Manchester,4.6,2,Snow,19.5,49,24.38
-f718836,u088,p_lo013,Green Inn,3.6,,2025-11-11,43,London,culture,Green Inn,restaurant,London,4.8,1,Snow,13.7,43,30.37
-f223586,u088,p_bi011,Central Bistro,2.1,,2025-11-11,43,London,culture,Central Bistro,attraction,Birmingham,3.8,2,Clear,19.5,25,50.4
-f491439,u088,p_lo009,Heritage Cafe,2.3,,2025-11-11,43,London,culture,Heritage Cafe,hotel,London,4.4,2,Snow,13.7,43,30.37
-f538555,u088,p_ma009,Green Cafe,3.1,,2025-11-11,43,London,culture,Green Cafe,restaurant,Manchester,3.9,4,Snow,19.5,49,24.38
-f543588,u088,p_bi002,Urban Inn,3.0,,2025-11-11,43,London,culture,Urban Inn,hotel,Birmingham,4.7,3,Clear,19.5,25,50.4
-f776604,u089,p_le020,Royal Bistro,3.3,,2025-11-11,55,London,food,Royal Bistro,attraction,Leeds,4.0,4,Clear,10.1,13,22.39
-f274971,u089,p_ma024,Royal Inn,2.3,,2025-11-11,55,London,food,Royal Inn,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f429861,u089,p_ma015,Urban Inn,2.5,,2025-11-11,55,London,food,Urban Inn,hotel,Manchester,4.5,3,Snow,19.5,49,24.38
-f476479,u089,p_ma022,Urban Museum,3.5,,2025-11-11,55,London,food,Urban Museum,restaurant,Manchester,4.6,1,Snow,19.5,49,24.38
-f304607,u089,p_lo019,Sunset Museum,3.2,,2025-11-11,55,London,food,Sunset Museum,attraction,London,4.1,3,Snow,13.7,43,30.37
-f629990,u089,p_ma009,Green Cafe,4.0,,2025-11-11,55,London,food,Green Cafe,restaurant,Manchester,3.9,4,Snow,19.5,49,24.38
-f615611,u089,p_lo017,Sunset Gallery,2.8,,2025-11-11,55,London,food,Sunset Gallery,restaurant,London,3.8,2,Snow,13.7,43,30.37
-f612438,u089,p_lo011,Sunset Inn,3.5,,2025-11-11,55,London,food,Sunset Inn,attraction,London,3.9,1,Snow,13.7,43,30.37
-f934541,u089,p_lo008,Heritage Cafe,3.3,,2025-11-11,55,London,food,Heritage Cafe,restaurant,London,3.6,2,Snow,13.7,43,30.37
-f388204,u089,p_le001,Sunset Park,2.4,,2025-11-11,55,London,food,Sunset Park,hotel,Leeds,4.3,2,Clear,10.1,13,22.39
-f579536,u090,p_lo011,Sunset Inn,2.4,,2025-11-11,44,Leeds,nature,Sunset Inn,attraction,London,3.9,1,Snow,13.7,43,30.37
-f619373,u090,p_ma013,Urban Inn,3.6,,2025-11-11,44,Leeds,nature,Urban Inn,restaurant,Manchester,4.7,4,Snow,19.5,49,24.38
-f219754,u090,p_lo009,Heritage Cafe,2.1,,2025-11-11,44,Leeds,nature,Heritage Cafe,hotel,London,4.4,2,Snow,13.7,43,30.37
-f484682,u090,p_lo018,Urban Gallery,3.1,,2025-11-11,44,Leeds,nature,Urban Gallery,hotel,London,4.8,3,Snow,13.7,43,30.37
-f896922,u090,p_le015,Sunset Cafe,3.6,,2025-11-11,44,Leeds,nature,Sunset Cafe,attraction,Leeds,3.5,3,Clear,10.1,13,22.39
-f545807,u090,p_bi022,Heritage Park,2.9,,2025-11-11,44,Leeds,nature,Heritage Park,hotel,Birmingham,4.9,3,Clear,19.5,25,50.4
-f887842,u090,p_le001,Sunset Park,3.5,,2025-11-11,44,Leeds,nature,Sunset Park,hotel,Leeds,4.3,2,Clear,10.1,13,22.39
-f465509,u091,p_ma008,Royal Inn,3.1,,2025-11-11,31,Leeds,culture,Royal Inn,attraction,Manchester,4.0,2,Snow,19.5,49,24.38
-f223088,u091,p_ma010,Heritage Cafe,2.3,,2025-11-11,31,Leeds,culture,Heritage Cafe,hotel,Manchester,4.1,2,Snow,19.5,49,24.38
-f950083,u091,p_ma013,Urban Inn,2.6,,2025-11-11,31,Leeds,culture,Urban Inn,restaurant,Manchester,4.7,4,Snow,19.5,49,24.38
-f845279,u091,p_lo023,Sunset Cafe,3.4,,2025-11-11,31,Leeds,culture,Sunset Cafe,attraction,London,4.2,2,Snow,13.7,43,30.37
-f746081,u091,p_lo012,Sunset Bistro,2.6,,2025-11-11,31,Leeds,culture,Sunset Bistro,hotel,London,5.0,2,Snow,13.7,43,30.37
-f944565,u092,p_le015,Sunset Cafe,3.4,,2025-11-11,34,Birmingham,culture,Sunset Cafe,attraction,Leeds,3.5,3,Clear,10.1,13,22.39
-f394739,u092,p_lo022,Urban Bistro,2.8,,2025-11-11,34,Birmingham,culture,Urban Bistro,attraction,London,3.7,2,Snow,13.7,43,30.37
-f838253,u092,p_ma002,Central Gallery,2.2,,2025-11-11,34,Birmingham,culture,Central Gallery,attraction,Manchester,3.7,4,Snow,19.5,49,24.38
-f999695,u092,p_lo020,Royal Cafe,3.2,,2025-11-11,34,Birmingham,culture,Royal Cafe,hotel,London,3.8,3,Snow,13.7,43,30.37
-f954779,u092,p_le019,Heritage Cafe,3.6,,2025-11-11,34,Birmingham,culture,Heritage Cafe,hotel,Leeds,4.3,3,Clear,10.1,13,22.39
-f923856,u092,p_le020,Royal Bistro,3.9,,2025-11-11,34,Birmingham,culture,Royal Bistro,attraction,Leeds,4.0,4,Clear,10.1,13,22.39
-f787757,u093,p_ma018,Urban Gallery,3.8,,2025-11-11,60,Leeds,shopping,Urban Gallery,restaurant,Manchester,4.8,3,Snow,19.5,49,24.38
-f361805,u093,p_bi003,Sunset Bistro,3.5,,2025-11-11,60,Leeds,shopping,Sunset Bistro,attraction,Birmingham,4.8,1,Clear,19.5,25,50.4
-f359579,u093,p_lo020,Royal Cafe,2.8,,2025-11-11,60,Leeds,shopping,Royal Cafe,hotel,London,3.8,3,Snow,13.7,43,30.37
-f613234,u093,p_lo016,Urban Cafe,3.1,,2025-11-11,60,Leeds,shopping,Urban Cafe,hotel,London,3.8,4,Snow,13.7,43,30.37
-f758309,u093,p_ma009,Green Cafe,3.2,,2025-11-11,60,Leeds,shopping,Green Cafe,restaurant,Manchester,3.9,4,Snow,19.5,49,24.38
-f933197,u094,p_ma000,Heritage Gallery,2.4,,2025-11-11,38,London,food,Heritage Gallery,attraction,Manchester,4.8,3,Snow,19.5,49,24.38
-f640659,u094,p_bi021,Green Cafe,2.3,,2025-11-11,38,London,food,Green Cafe,attraction,Birmingham,4.6,2,Clear,19.5,25,50.4
-f486999,u094,p_bi017,Urban Park,3.4,,2025-11-11,38,London,food,Urban Park,hotel,Birmingham,4.0,1,Clear,19.5,25,50.4
-f710224,u094,p_lo003,Central Gallery,2.7,,2025-11-11,38,London,food,Central Gallery,restaurant,London,4.5,3,Snow,13.7,43,30.37
-f868316,u094,p_lo000,Heritage Museum,3.3,,2025-11-11,38,London,food,Heritage Museum,attraction,London,3.5,3,Snow,13.7,43,30.37
-f765678,u094,p_lo016,Urban Cafe,4.0,,2025-11-11,38,London,food,Urban Cafe,hotel,London,3.8,4,Snow,13.7,43,30.37
-f166407,u094,p_ma020,Royal Museum,2.9,,2025-11-11,38,London,food,Royal Museum,hotel,Manchester,3.9,3,Snow,19.5,49,24.38
-f550513,u094,p_ma013,Urban Inn,3.0,,2025-11-11,38,London,food,Urban Inn,restaurant,Manchester,4.7,4,Snow,19.5,49,24.38
-f968581,u095,p_le021,Urban Cafe,2.4,,2025-11-11,47,London,food,Urban Cafe,hotel,Leeds,4.9,4,Clear,10.1,13,22.39
-f236937,u095,p_le016,Heritage Museum,3.1,,2025-11-11,47,London,food,Heritage Museum,hotel,Leeds,4.1,2,Clear,10.1,13,22.39
-f460437,u095,p_bi003,Sunset Bistro,3.2,,2025-11-11,47,London,food,Sunset Bistro,attraction,Birmingham,4.8,1,Clear,19.5,25,50.4
-f148174,u095,p_lo004,Heritage Park,3.3,,2025-11-11,47,London,food,Heritage Park,hotel,London,4.9,1,Snow,13.7,43,30.37
-f581906,u095,p_lo015,Central Museum,3.3,,2025-11-11,47,London,food,Central Museum,restaurant,London,3.9,1,Snow,13.7,43,30.37
-f265657,u095,p_ma009,Green Cafe,3.8,,2025-11-11,47,London,food,Green Cafe,restaurant,Manchester,3.9,4,Snow,19.5,49,24.38
-f548580,u095,p_le006,Central Park,1.8,,2025-11-11,47,London,food,Central Park,restaurant,Leeds,4.8,2,Clear,10.1,13,22.39
-f238320,u095,p_le018,Royal Museum,3.6,,2025-11-11,47,London,food,Royal Museum,hotel,Leeds,4.8,1,Clear,10.1,13,22.39
-f387330,u096,p_bi007,Central Inn,2.1,,2025-11-11,52,Manchester,nature,Central Inn,hotel,Birmingham,4.5,3,Clear,19.5,25,50.4
-f186424,u096,p_ma021,Sunset Bistro,2.6,,2025-11-11,52,Manchester,nature,Sunset Bistro,restaurant,Manchester,3.7,2,Snow,19.5,49,24.38
-f273565,u096,p_ma017,Heritage Park,3.5,,2025-11-11,52,Manchester,nature,Heritage Park,restaurant,Manchester,4.6,4,Snow,19.5,49,24.38
-f861253,u096,p_lo007,Green Museum,3.4,,2025-11-11,52,Manchester,nature,Green Museum,hotel,London,4.3,4,Snow,13.7,43,30.37
-f787326,u096,p_bi020,Green Inn,2.2,,2025-11-11,52,Manchester,nature,Green Inn,attraction,Birmingham,4.9,1,Clear,19.5,25,50.4
-f323788,u096,p_lo018,Urban Gallery,2.2,,2025-11-11,52,Manchester,nature,Urban Gallery,hotel,London,4.8,3,Snow,13.7,43,30.37
-f337178,u096,p_ma020,Royal Museum,2.3,,2025-11-11,52,Manchester,nature,Royal Museum,hotel,Manchester,3.9,3,Snow,19.5,49,24.38
-f829386,u097,p_lo017,Sunset Gallery,1.9,,2025-11-11,26,Leeds,food,Sunset Gallery,restaurant,London,3.8,2,Snow,13.7,43,30.37
-f542828,u097,p_bi012,Central Park,2.4,,2025-11-11,26,Leeds,food,Central Park,hotel,Birmingham,4.6,3,Clear,19.5,25,50.4
-f340068,u097,p_ma020,Royal Museum,2.9,,2025-11-11,26,Leeds,food,Royal Museum,hotel,Manchester,3.9,3,Snow,19.5,49,24.38
-f207402,u097,p_lo024,Sunset Park,3.2,,2025-11-11,26,Leeds,food,Sunset Park,restaurant,London,4.9,3,Snow,13.7,43,30.37
-f413791,u097,p_ma018,Urban Gallery,2.5,,2025-11-11,26,Leeds,food,Urban Gallery,restaurant,Manchester,4.8,3,Snow,19.5,49,24.38
-f889743,u097,p_ma015,Urban Inn,3.8,,2025-11-11,26,Leeds,food,Urban Inn,hotel,Manchester,4.5,3,Snow,19.5,49,24.38
-f810029,u097,p_lo022,Urban Bistro,3.1,,2025-11-11,26,Leeds,food,Urban Bistro,attraction,London,3.7,2,Snow,13.7,43,30.37
-f108886,u097,p_le016,Heritage Museum,3.1,,2025-11-11,26,Leeds,food,Heritage Museum,hotel,Leeds,4.1,2,Clear,10.1,13,22.39
-f857524,u098,p_le023,Heritage Bistro,2.7,,2025-11-11,33,Leeds,nature,Heritage Bistro,hotel,Leeds,4.2,3,Clear,10.1,13,22.39
-f531709,u098,p_bi014,Sunset Cafe,3.6,,2025-11-11,33,Leeds,nature,Sunset Cafe,attraction,Birmingham,4.3,3,Clear,19.5,25,50.4
-f327797,u098,p_lo024,Sunset Park,2.6,,2025-11-11,33,Leeds,nature,Sunset Park,restaurant,London,4.9,3,Snow,13.7,43,30.37
-f888996,u098,p_le002,Urban Inn,2.0,,2025-11-11,33,Leeds,nature,Urban Inn,hotel,Leeds,4.2,1,Clear,10.1,13,22.39
-f468611,u098,p_ma004,Heritage Bistro,3.7,,2025-11-11,33,Leeds,nature,Heritage Bistro,hotel,Manchester,4.1,1,Snow,19.5,49,24.38
-f246622,u098,p_bi007,Central Inn,2.5,,2025-11-11,33,Leeds,nature,Central Inn,hotel,Birmingham,4.5,3,Clear,19.5,25,50.4
-f680278,u099,p_bi011,Central Bistro,2.2,,2025-11-11,28,Birmingham,nature,Central Bistro,attraction,Birmingham,3.8,2,Clear,19.5,25,50.4
-f398761,u099,p_lo015,Central Museum,3.6,,2025-11-11,28,Birmingham,nature,Central Museum,restaurant,London,3.9,1,Snow,13.7,43,30.37
-f989079,u099,p_ma016,Urban Bistro,3.6,,2025-11-11,28,Birmingham,nature,Urban Bistro,attraction,Manchester,4.8,4,Snow,19.5,49,24.38
-f315425,u099,p_bi022,Heritage Park,3.8,,2025-11-11,28,Birmingham,nature,Heritage Park,hotel,Birmingham,4.9,3,Clear,19.5,25,50.4
-f884170,u099,p_le010,Sunset Inn,3.0,,2025-11-11,28,Birmingham,nature,Sunset Inn,attraction,Leeds,3.6,1,Clear,10.1,13,22.39
-f921875,u099,p_ma018,Urban Gallery,3.5,,2025-11-11,28,Birmingham,nature,Urban Gallery,restaurant,Manchester,4.8,3,Snow,19.5,49,24.38
-f618927,u099,p_bi006,Urban Cafe,3.8,,2025-11-11,28,Birmingham,nature,Urban Cafe,restaurant,Birmingham,3.9,4,Clear,19.5,25,50.4
-f769077,u099,p_bi010,Green Cafe,2.5,,2025-11-11,28,Birmingham,nature,Green Cafe,attraction,Birmingham,3.8,1,Clear,19.5,25,50.4
-f112653,u099,p_le001,Sunset Park,3.3,,2025-11-11,28,Birmingham,nature,Sunset Park,hotel,Leeds,4.3,2,Clear,10.1,13,22.39
-f238394,u099,p_le020,Royal Bistro,3.8,,2025-11-11,28,Birmingham,nature,Royal Bistro,attraction,Leeds,4.0,4,Clear,10.1,13,22.39
+user_id,age,home_city,preference,place_id,place_name,category,city,place_rating,price_level,feedback_rating
+u000,58,London,food,p_ma003,Central Park,,,,3,2.2
+u000,58,London,food,p_lo024,Sunset Park,,,,3,2.2
+u000,58,London,food,p_lo002,Central Bistro,,,,3,2.1
+u000,58,London,food,p_ma004,Heritage Bistro,,,,3,2.8
+u000,58,London,food,p_le014,Heritage Bistro,,,,3,3.6
+u000,58,London,food,p_ma000,Heritage Gallery,,,,3,2.4
+u000,58,London,food,p_le018,Royal Museum,,,,3,3.6
+u000,58,London,food,p_bi005,Urban Bistro,,,,3,3.6
+u000,58,London,food,p_bi006,Urban Cafe,,,,3,2.9
+u000,58,London,food,p_bi019,Urban Cafe,,,,3,2.3
+u001,35,Manchester,culture,p_ma024,Royal Inn,,,,3,3.7
+u001,35,Manchester,culture,p_le010,Sunset Inn,,,,3,3.1
+u001,35,Manchester,culture,p_bi011,Central Bistro,,,,3,3.1
+u001,35,Manchester,culture,p_lo010,Urban Inn,,,,3,3.9
+u001,35,Manchester,culture,p_lo015,Central Museum,,,,3,2.6
+u001,35,Manchester,culture,p_bi020,Green Inn,,,,3,2.9
+u002,26,London,food,p_bi009,Sunset Museum,,,,3,2.4
+u002,26,London,food,p_bi016,Central Park,,,,3,3.5
+u002,26,London,food,p_le004,Central Inn,,,,3,3.4
+u002,26,London,food,p_bi017,Urban Park,,,,3,3.5
+u002,26,London,food,p_le012,Green Inn,,,,3,3.1
+u003,55,Birmingham,food,p_le009,Sunset Cafe,,,,3,2.9
+u003,55,Birmingham,food,p_ma015,Urban Inn,,,,3,2.1
+u003,55,Birmingham,food,p_le006,Central Park,,,,3,2.9
+u003,55,Birmingham,food,p_bi013,Royal Inn,,,,3,2.7
+u003,55,Birmingham,food,p_lo000,Heritage Museum,,,,3,3.5
+u003,55,Birmingham,food,p_bi007,Central Inn,,,,3,2.9
+u003,55,Birmingham,food,p_lo007,Green Museum,,,,3,2.8
+u003,55,Birmingham,food,p_lo024,Sunset Park,,,,3,3.0
+u003,55,Birmingham,food,p_le011,Royal Inn,,,,3,2.0
+u004,19,London,culture,p_le015,Sunset Cafe,,,,3,2.4
+u004,19,London,culture,p_bi012,Central Park,,,,3,3.2
+u004,19,London,culture,p_ma001,Heritage Gallery,,,,3,2.2
+u004,19,London,culture,p_le023,Heritage Bistro,,,,3,2.6
+u004,19,London,culture,p_lo010,Urban Inn,,,,3,2.1
+u005,32,London,culture,p_ma018,Urban Gallery,,,,3,3.5
+u005,32,London,culture,p_le021,Urban Cafe,,,,3,2.9
+u005,32,London,culture,p_ma014,Royal Bistro,,,,3,3.7
+u005,32,London,culture,p_ma020,Royal Museum,,,,3,2.0
+u005,32,London,culture,p_le014,Heritage Bistro,,,,3,3.9
+u005,32,London,culture,p_ma008,Royal Inn,,,,3,2.5
+u006,59,Birmingham,culture,p_ma019,Heritage Park,,,,3,2.3
+u006,59,Birmingham,culture,p_lo006,Royal Gallery,,,,3,2.4
+u006,59,Birmingham,culture,p_le017,Royal Bistro,,,,3,3.6
+u006,59,Birmingham,culture,p_lo008,Heritage Cafe,,,,3,3.5
+u006,59,Birmingham,culture,p_ma021,Sunset Bistro,,,,3,3.8
+u006,59,Birmingham,culture,p_lo007,Green Museum,,,,3,2.8
+u006,59,Birmingham,culture,p_le016,Heritage Museum,,,,3,3.2
+u006,59,Birmingham,culture,p_lo014,Green Museum,,,,3,2.3
+u007,46,Leeds,food,p_bi016,Central Park,,,,3,3.0
+u007,46,Leeds,food,p_lo010,Urban Inn,,,,3,4.2
+u007,46,Leeds,food,p_lo007,Green Museum,,,,3,2.3
+u007,46,Leeds,food,p_le021,Urban Cafe,,,,3,3.4
+u007,46,Leeds,food,p_bi022,Heritage Park,,,,3,2.9
+u007,46,Leeds,food,p_bi003,Sunset Bistro,,,,3,4.2
+u007,46,Leeds,food,p_le019,Heritage Cafe,,,,3,4.2
+u008,28,Birmingham,nature,p_bi000,Green Park,,,,3,2.9
+u008,28,Birmingham,nature,p_lo005,Royal Museum,,,,3,2.2
+u008,28,Birmingham,nature,p_le007,Royal Gallery,,,,3,2.8
+u008,28,Birmingham,nature,p_le021,Urban Cafe,,,,3,2.6
+u008,28,Birmingham,nature,p_le011,Royal Inn,,,,3,2.4
+u008,28,Birmingham,nature,p_ma022,Urban Museum,,,,3,2.6
+u009,35,Manchester,culture,p_lo013,Green Inn,,,,3,3.8
+u009,35,Manchester,culture,p_bi014,Sunset Cafe,,,,3,3.1
+u009,35,Manchester,culture,p_le006,Central Park,,,,3,4.0
+u009,35,Manchester,culture,p_ma001,Heritage Gallery,,,,3,1.9
+u009,35,Manchester,culture,p_lo000,Heritage Museum,,,,3,3.7
+u010,39,London,food,p_bi024,Heritage Museum,,,,3,2.3
+u010,39,London,food,p_ma001,Heritage Gallery,,,,3,3.4
+u010,39,London,food,p_bi010,Green Cafe,,,,3,3.1
+u010,39,London,food,p_ma002,Central Gallery,,,,3,3.5
+u010,39,London,food,p_lo010,Urban Inn,,,,3,2.9
+u010,39,London,food,p_lo022,Urban Bistro,,,,3,2.9
+u010,39,London,food,p_lo017,Sunset Gallery,,,,3,2.6
+u010,39,London,food,p_lo021,Royal Cafe,,,,3,3.2
+u010,39,London,food,p_le006,Central Park,,,,3,3.1
+u010,39,London,food,p_bi022,Heritage Park,,,,3,2.6
+u011,42,London,nature,p_ma013,Urban Inn,,,,3,3.8
+u011,42,London,nature,p_ma011,Central Museum,,,,3,2.4
+u011,42,London,nature,p_ma009,Green Cafe,,,,3,2.7
+u011,42,London,nature,p_le005,Urban Bistro,,,,3,2.7
+u011,42,London,nature,p_lo009,Heritage Cafe,,,,3,2.5
+u011,42,London,nature,p_ma001,Heritage Gallery,,,,3,2.8
+u011,42,London,nature,p_le011,Royal Inn,,,,3,3.7
+u011,42,London,nature,p_lo003,Central Gallery,,,,3,3.5
+u012,40,Leeds,food,p_ma013,Urban Inn,,,,3,3.9
+u012,40,Leeds,food,p_bi023,Heritage Park,,,,3,2.2
+u012,40,Leeds,food,p_bi020,Green Inn,,,,3,3.8
+u012,40,Leeds,food,p_bi018,Sunset Park,,,,3,2.4
+u012,40,Leeds,food,p_lo002,Central Bistro,,,,3,3.1
+u012,40,Leeds,food,p_le003,Urban Gallery,,,,3,3.6
+u012,40,Leeds,food,p_bi004,Heritage Inn,,,,3,3.4
+u012,40,Leeds,food,p_ma007,Central Inn,,,,3,3.1
+u012,40,Leeds,food,p_ma004,Heritage Bistro,,,,3,2.8
+u013,47,London,shopping,p_lo010,Urban Inn,,,,3,2.1
+u013,47,London,shopping,p_ma024,Royal Inn,,,,3,2.6
+u013,47,London,shopping,p_le011,Royal Inn,,,,3,3.1
+u013,47,London,shopping,p_ma001,Heritage Gallery,,,,3,3.6
+u013,47,London,shopping,p_bi013,Royal Inn,,,,3,4.1
+u013,47,London,shopping,p_le024,Sunset Inn,,,,3,2.8
+u014,23,Leeds,nature,p_le005,Urban Bistro,,,,3,4.1
+u014,23,Leeds,nature,p_bi017,Urban Park,,,,3,2.6
+u014,23,Leeds,nature,p_le022,Central Inn,,,,3,4.1
+u014,23,Leeds,nature,p_lo008,Heritage Cafe,,,,3,2.7
+u014,23,Leeds,nature,p_ma011,Central Museum,,,,3,2.5
+u014,23,Leeds,nature,p_ma015,Urban Inn,,,,3,3.2
+u014,23,Leeds,nature,p_bi022,Heritage Park,,,,3,3.0
+u014,23,Leeds,nature,p_ma007,Central Inn,,,,3,2.2
+u015,54,Manchester,food,p_bi012,Central Park,,,,3,3.7
+u015,54,Manchester,food,p_bi004,Heritage Inn,,,,3,3.0
+u015,54,Manchester,food,p_lo023,Sunset Cafe,,,,3,3.5
+u015,54,Manchester,food,p_le017,Royal Bistro,,,,3,2.5
+u015,54,Manchester,food,p_lo017,Sunset Gallery,,,,3,1.8
+u015,54,Manchester,food,p_lo024,Sunset Park,,,,3,2.3
+u015,54,Manchester,food,p_lo003,Central Gallery,,,,3,3.2
+u015,54,Manchester,food,p_lo018,Urban Gallery,,,,3,3.3
+u015,54,Manchester,food,p_le012,Green Inn,,,,3,3.7
+u016,20,Manchester,nature,p_ma016,Urban Bistro,,,,3,2.3
+u016,20,Manchester,nature,p_le016,Heritage Museum,,,,3,3.6
+u016,20,Manchester,nature,p_le008,Sunset Gallery,,,,3,2.7
+u016,20,Manchester,nature,p_lo012,Sunset Bistro,,,,3,2.2
+u016,20,Manchester,nature,p_le002,Urban Inn,,,,3,3.6
+u016,20,Manchester,nature,p_bi000,Green Park,,,,3,3.2
+u016,20,Manchester,nature,p_le005,Urban Bistro,,,,3,2.6
+u016,20,Manchester,nature,p_bi023,Heritage Park,,,,3,3.7
+u016,20,Manchester,nature,p_lo010,Urban Inn,,,,3,3.6
+u016,20,Manchester,nature,p_ma000,Heritage Gallery,,,,3,1.9
+u017,23,Manchester,food,p_bi002,Urban Inn,,,,3,3.3
+u017,23,Manchester,food,p_ma005,Sunset Gallery,,,,3,3.6
+u017,23,Manchester,food,p_le007,Royal Gallery,,,,3,3.5
+u017,23,Manchester,food,p_lo023,Sunset Cafe,,,,3,2.0
+u017,23,Manchester,food,p_lo008,Heritage Cafe,,,,3,4.0
+u017,23,Manchester,food,p_le011,Royal Inn,,,,3,2.9
+u018,42,Leeds,shopping,p_lo011,Sunset Inn,,,,3,3.4
+u018,42,Leeds,shopping,p_bi017,Urban Park,,,,3,3.6
+u018,42,Leeds,shopping,p_lo014,Green Museum,,,,3,1.8
+u018,42,Leeds,shopping,p_le015,Sunset Cafe,,,,3,3.3
+u018,42,Leeds,shopping,p_le022,Central Inn,,,,3,2.3
+u018,42,Leeds,shopping,p_lo023,Sunset Cafe,,,,3,3.0
+u018,42,Leeds,shopping,p_le020,Royal Bistro,,,,3,2.2
+u018,42,Leeds,shopping,p_lo017,Sunset Gallery,,,,3,3.6
+u018,42,Leeds,shopping,p_bi004,Heritage Inn,,,,3,2.7
+u018,42,Leeds,shopping,p_le007,Royal Gallery,,,,3,2.9
+u019,58,Leeds,culture,p_lo011,Sunset Inn,,,,3,2.7
+u019,58,Leeds,culture,p_lo004,Heritage Park,,,,3,2.0
+u019,58,Leeds,culture,p_lo021,Royal Cafe,,,,3,2.3
+u019,58,Leeds,culture,p_ma006,Urban Park,,,,3,3.0
+u019,58,Leeds,culture,p_bi010,Green Cafe,,,,3,3.2
+u020,41,Leeds,culture,p_ma014,Royal Bistro,,,,3,3.0
+u020,41,Leeds,culture,p_lo009,Heritage Cafe,,,,3,3.9
+u020,41,Leeds,culture,p_ma000,Heritage Gallery,,,,3,3.1
+u020,41,Leeds,culture,p_le014,Heritage Bistro,,,,3,3.7
+u020,41,Leeds,culture,p_le009,Sunset Cafe,,,,3,3.0
+u020,41,Leeds,culture,p_bi017,Urban Park,,,,3,2.7
+u020,41,Leeds,culture,p_lo007,Green Museum,,,,3,2.9
+u020,41,Leeds,culture,p_ma011,Central Museum,,,,3,3.1
+u020,41,Leeds,culture,p_le000,Heritage Park,,,,3,2.3
+u021,60,Leeds,food,p_le011,Royal Inn,,,,3,3.4
+u021,60,Leeds,food,p_le013,Urban Museum,,,,3,3.8
+u021,60,Leeds,food,p_le021,Urban Cafe,,,,3,2.5
+u021,60,Leeds,food,p_le012,Green Inn,,,,3,4.1
+u021,60,Leeds,food,p_ma008,Royal Inn,,,,3,3.5
+u021,60,Leeds,food,p_le008,Sunset Gallery,,,,3,2.7
+u021,60,Leeds,food,p_le015,Sunset Cafe,,,,3,2.1
+u022,56,Manchester,culture,p_ma010,Heritage Cafe,,,,3,2.6
+u022,56,Manchester,culture,p_bi004,Heritage Inn,,,,3,3.4
+u022,56,Manchester,culture,p_ma001,Heritage Gallery,,,,3,3.1
+u022,56,Manchester,culture,p_lo009,Heritage Cafe,,,,3,3.7
+u022,56,Manchester,culture,p_lo016,Urban Cafe,,,,3,3.4
+u023,28,Birmingham,shopping,p_bi006,Urban Cafe,,,,3,2.4
+u023,28,Birmingham,shopping,p_lo014,Green Museum,,,,3,3.4
+u023,28,Birmingham,shopping,p_lo024,Sunset Park,,,,3,2.4
+u023,28,Birmingham,shopping,p_ma023,Urban Park,,,,3,2.9
+u023,28,Birmingham,shopping,p_le012,Green Inn,,,,3,4.1
+u023,28,Birmingham,shopping,p_lo005,Royal Museum,,,,3,2.4
+u023,28,Birmingham,shopping,p_le022,Central Inn,,,,3,2.4
+u023,28,Birmingham,shopping,p_ma021,Sunset Bistro,,,,3,3.6
+u023,28,Birmingham,shopping,p_bi021,Green Cafe,,,,3,3.6
+u023,28,Birmingham,shopping,p_ma007,Central Inn,,,,3,3.0
+u024,35,Manchester,nature,p_ma015,Urban Inn,,,,3,3.4
+u024,35,Manchester,nature,p_ma010,Heritage Cafe,,,,3,3.0
+u024,35,Manchester,nature,p_lo021,Royal Cafe,,,,3,2.0
+u024,35,Manchester,nature,p_ma003,Central Park,,,,3,3.3
+u024,35,Manchester,nature,p_lo001,Central Cafe,,,,3,3.2
+u024,35,Manchester,nature,p_ma007,Central Inn,,,,3,3.7
+u024,35,Manchester,nature,p_ma012,Green Museum,,,,3,2.8
+u024,35,Manchester,nature,p_bi018,Sunset Park,,,,3,3.4
+u025,21,Manchester,food,p_le016,Heritage Museum,,,,3,2.8
+u025,21,Manchester,food,p_ma009,Green Cafe,,,,3,2.6
+u025,21,Manchester,food,p_ma016,Urban Bistro,,,,3,3.3
+u025,21,Manchester,food,p_bi018,Sunset Park,,,,3,1.9
+u025,21,Manchester,food,p_le021,Urban Cafe,,,,3,2.3
+u026,38,Birmingham,nature,p_le011,Royal Inn,,,,3,3.0
+u026,38,Birmingham,nature,p_le002,Urban Inn,,,,3,2.8
+u026,38,Birmingham,nature,p_le019,Heritage Cafe,,,,3,4.1
+u026,38,Birmingham,nature,p_bi001,Sunset Cafe,,,,3,3.4
+u026,38,Birmingham,nature,p_bi008,Urban Bistro,,,,3,2.9
+u026,38,Birmingham,nature,p_ma024,Royal Inn,,,,3,2.4
+u026,38,Birmingham,nature,p_bi005,Urban Bistro,,,,3,2.3
+u026,38,Birmingham,nature,p_ma014,Royal Bistro,,,,3,2.2
+u026,38,Birmingham,nature,p_bi011,Central Bistro,,,,3,3.0
+u027,22,Manchester,nature,p_ma014,Royal Bistro,,,,3,3.7
+u027,22,Manchester,nature,p_ma003,Central Park,,,,3,4.1
+u027,22,Manchester,nature,p_bi012,Central Park,,,,3,2.3
+u027,22,Manchester,nature,p_ma017,Heritage Park,,,,3,2.5
+u027,22,Manchester,nature,p_le019,Heritage Cafe,,,,3,3.6
+u027,22,Manchester,nature,p_le024,Sunset Inn,,,,3,3.4
+u028,31,Birmingham,shopping,p_ma024,Royal Inn,,,,3,3.0
+u028,31,Birmingham,shopping,p_lo021,Royal Cafe,,,,3,4.2
+u028,31,Birmingham,shopping,p_le017,Royal Bistro,,,,3,3.2
+u028,31,Birmingham,shopping,p_ma017,Heritage Park,,,,3,2.8
+u028,31,Birmingham,shopping,p_bi009,Sunset Museum,,,,3,2.5
+u028,31,Birmingham,shopping,p_lo004,Heritage Park,,,,3,2.1
+u028,31,Birmingham,shopping,p_ma023,Urban Park,,,,3,2.0
+u028,31,Birmingham,shopping,p_ma014,Royal Bistro,,,,3,3.0
+u028,31,Birmingham,shopping,p_le011,Royal Inn,,,,3,3.2
+u029,59,Birmingham,culture,p_lo010,Urban Inn,,,,3,4.1
+u029,59,Birmingham,culture,p_le015,Sunset Cafe,,,,3,2.9
+u029,59,Birmingham,culture,p_ma023,Urban Park,,,,3,2.4
+u029,59,Birmingham,culture,p_le023,Heritage Bistro,,,,3,2.3
+u029,59,Birmingham,culture,p_bi019,Urban Cafe,,,,3,3.5
+u029,59,Birmingham,culture,p_bi018,Sunset Park,,,,3,3.5
+u029,59,Birmingham,culture,p_bi024,Heritage Museum,,,,3,2.0
+u029,59,Birmingham,culture,p_lo024,Sunset Park,,,,3,2.9
+u029,59,Birmingham,culture,p_lo016,Urban Cafe,,,,3,2.7
+u030,34,Manchester,culture,p_bi014,Sunset Cafe,,,,3,3.5
+u030,34,Manchester,culture,p_bi015,Royal Cafe,,,,3,3.2
+u030,34,Manchester,culture,p_lo017,Sunset Gallery,,,,3,3.0
+u030,34,Manchester,culture,p_lo006,Royal Gallery,,,,3,3.7
+u030,34,Manchester,culture,p_bi021,Green Cafe,,,,3,3.1
+u030,34,Manchester,culture,p_lo016,Urban Cafe,,,,3,3.4
+u030,34,Manchester,culture,p_bi016,Central Park,,,,3,2.7
+u031,53,Leeds,shopping,p_lo022,Urban Bistro,,,,3,2.5
+u031,53,Leeds,shopping,p_le019,Heritage Cafe,,,,3,2.7
+u031,53,Leeds,shopping,p_le007,Royal Gallery,,,,3,2.8
+u031,53,Leeds,shopping,p_ma018,Urban Gallery,,,,3,4.0
+u031,53,Leeds,shopping,p_bi018,Sunset Park,,,,3,3.9
+u031,53,Leeds,shopping,p_ma023,Urban Park,,,,3,2.6
+u031,53,Leeds,shopping,p_ma016,Urban Bistro,,,,3,2.5
+u031,53,Leeds,shopping,p_le018,Royal Museum,,,,3,3.4
+u032,55,Birmingham,nature,p_bi004,Heritage Inn,,,,3,2.5
+u032,55,Birmingham,nature,p_ma016,Urban Bistro,,,,3,2.2
+u032,55,Birmingham,nature,p_ma022,Urban Museum,,,,3,3.2
+u032,55,Birmingham,nature,p_ma005,Sunset Gallery,,,,3,2.7
+u032,55,Birmingham,nature,p_lo001,Central Cafe,,,,3,3.0
+u032,55,Birmingham,nature,p_bi000,Green Park,,,,3,3.7
+u033,32,Manchester,shopping,p_ma002,Central Gallery,,,,3,3.4
+u033,32,Manchester,shopping,p_bi021,Green Cafe,,,,3,3.6
+u033,32,Manchester,shopping,p_bi000,Green Park,,,,3,3.4
+u033,32,Manchester,shopping,p_bi024,Heritage Museum,,,,3,2.7
+u033,32,Manchester,shopping,p_ma020,Royal Museum,,,,3,3.9
+u033,32,Manchester,shopping,p_le023,Heritage Bistro,,,,3,3.8
+u034,23,London,food,p_lo001,Central Cafe,,,,3,4.1
+u034,23,London,food,p_lo000,Heritage Museum,,,,3,3.6
+u034,23,London,food,p_le011,Royal Inn,,,,3,3.8
+u034,23,London,food,p_ma006,Urban Park,,,,3,2.9
+u034,23,London,food,p_lo023,Sunset Cafe,,,,3,3.0
+u034,23,London,food,p_ma016,Urban Bistro,,,,3,2.2
+u034,23,London,food,p_lo010,Urban Inn,,,,3,2.4
+u034,23,London,food,p_lo003,Central Gallery,,,,3,2.3
+u034,23,London,food,p_ma018,Urban Gallery,,,,3,3.1
+u035,27,Manchester,shopping,p_bi008,Urban Bistro,,,,3,3.6
+u035,27,Manchester,shopping,p_bi024,Heritage Museum,,,,3,2.9
+u035,27,Manchester,shopping,p_lo019,Sunset Museum,,,,3,1.9
+u035,27,Manchester,shopping,p_le003,Urban Gallery,,,,3,4.0
+u035,27,Manchester,shopping,p_le016,Heritage Museum,,,,3,2.5
+u035,27,Manchester,shopping,p_le023,Heritage Bistro,,,,3,2.6
+u035,27,Manchester,shopping,p_bi005,Urban Bistro,,,,3,3.8
+u036,56,London,shopping,p_le023,Heritage Bistro,,,,3,2.9
+u036,56,London,shopping,p_lo004,Heritage Park,,,,3,2.5
+u036,56,London,shopping,p_lo017,Sunset Gallery,,,,3,3.4
+u036,56,London,shopping,p_lo015,Central Museum,,,,3,3.4
+u036,56,London,shopping,p_le009,Sunset Cafe,,,,3,2.2
+u036,56,London,shopping,p_ma007,Central Inn,,,,3,3.0
+u036,56,London,shopping,p_le016,Heritage Museum,,,,3,3.8
+u036,56,London,shopping,p_ma004,Heritage Bistro,,,,3,3.1
+u037,42,Birmingham,nature,p_ma003,Central Park,,,,3,2.7
+u037,42,Birmingham,nature,p_lo023,Sunset Cafe,,,,3,2.3
+u037,42,Birmingham,nature,p_ma010,Heritage Cafe,,,,3,3.6
+u037,42,Birmingham,nature,p_le016,Heritage Museum,,,,3,2.2
+u037,42,Birmingham,nature,p_lo014,Green Museum,,,,3,3.6
+u037,42,Birmingham,nature,p_bi016,Central Park,,,,3,2.5
+u038,53,London,food,p_ma016,Urban Bistro,,,,3,4.1
+u038,53,London,food,p_bi021,Green Cafe,,,,3,2.6
+u038,53,London,food,p_le015,Sunset Cafe,,,,3,3.2
+u038,53,London,food,p_ma003,Central Park,,,,3,3.1
+u038,53,London,food,p_ma023,Urban Park,,,,3,2.0
+u038,53,London,food,p_bi016,Central Park,,,,3,3.5
+u038,53,London,food,p_bi001,Sunset Cafe,,,,3,2.9
+u038,53,London,food,p_lo008,Heritage Cafe,,,,3,2.1
+u039,52,Leeds,nature,p_ma024,Royal Inn,,,,3,1.8
+u039,52,Leeds,nature,p_bi005,Urban Bistro,,,,3,2.3
+u039,52,Leeds,nature,p_le007,Royal Gallery,,,,3,2.9
+u039,52,Leeds,nature,p_lo006,Royal Gallery,,,,3,2.8
+u039,52,Leeds,nature,p_le021,Urban Cafe,,,,3,3.2
+u039,52,Leeds,nature,p_ma005,Sunset Gallery,,,,3,3.5
+u039,52,Leeds,nature,p_bi017,Urban Park,,,,3,2.2
+u039,52,Leeds,nature,p_le015,Sunset Cafe,,,,3,3.0
+u040,25,Leeds,shopping,p_le024,Sunset Inn,,,,3,2.7
+u040,25,Leeds,shopping,p_bi012,Central Park,,,,3,3.0
+u040,25,Leeds,shopping,p_ma017,Heritage Park,,,,3,3.6
+u040,25,Leeds,shopping,p_bi008,Urban Bistro,,,,3,2.7
+u040,25,Leeds,shopping,p_lo009,Heritage Cafe,,,,3,2.3
+u040,25,Leeds,shopping,p_bi017,Urban Park,,,,3,3.3
+u040,25,Leeds,shopping,p_lo003,Central Gallery,,,,3,3.5
+u040,25,Leeds,shopping,p_bi013,Royal Inn,,,,3,2.8
+u041,28,Birmingham,food,p_ma022,Urban Museum,,,,3,3.1
+u041,28,Birmingham,food,p_bi017,Urban Park,,,,3,3.7
+u041,28,Birmingham,food,p_le003,Urban Gallery,,,,3,3.3
+u041,28,Birmingham,food,p_lo012,Sunset Bistro,,,,3,3.8
+u041,28,Birmingham,food,p_bi008,Urban Bistro,,,,3,2.4
+u041,28,Birmingham,food,p_lo024,Sunset Park,,,,3,2.6
+u041,28,Birmingham,food,p_bi024,Heritage Museum,,,,3,3.5
+u042,34,Manchester,food,p_le005,Urban Bistro,,,,3,2.2
+u042,34,Manchester,food,p_lo000,Heritage Museum,,,,3,3.9
+u042,34,Manchester,food,p_ma013,Urban Inn,,,,3,2.2
+u042,34,Manchester,food,p_le011,Royal Inn,,,,3,2.7
+u042,34,Manchester,food,p_bi020,Green Inn,,,,3,4.1
+u042,34,Manchester,food,p_bi023,Heritage Park,,,,3,3.2
+u042,34,Manchester,food,p_ma022,Urban Museum,,,,3,2.1
+u042,34,Manchester,food,p_bi012,Central Park,,,,3,2.8
+u042,34,Manchester,food,p_lo017,Sunset Gallery,,,,3,3.7
+u043,58,Leeds,culture,p_ma017,Heritage Park,,,,3,3.5
+u043,58,Leeds,culture,p_lo017,Sunset Gallery,,,,3,3.6
+u043,58,Leeds,culture,p_ma002,Central Gallery,,,,3,4.0
+u043,58,Leeds,culture,p_bi006,Urban Cafe,,,,3,3.4
+u043,58,Leeds,culture,p_lo024,Sunset Park,,,,3,3.6
+u043,58,Leeds,culture,p_lo018,Urban Gallery,,,,3,3.5
+u044,27,Leeds,culture,p_bi007,Central Inn,,,,3,3.3
+u044,27,Leeds,culture,p_lo023,Sunset Cafe,,,,3,3.8
+u044,27,Leeds,culture,p_le020,Royal Bistro,,,,3,2.1
+u044,27,Leeds,culture,p_ma001,Heritage Gallery,,,,3,2.7
+u044,27,Leeds,culture,p_lo018,Urban Gallery,,,,3,3.7
+u044,27,Leeds,culture,p_lo003,Central Gallery,,,,3,4.0
+u044,27,Leeds,culture,p_lo004,Heritage Park,,,,3,3.0
+u045,52,London,nature,p_ma003,Central Park,,,,3,2.3
+u045,52,London,nature,p_lo011,Sunset Inn,,,,3,2.9
+u045,52,London,nature,p_le001,Sunset Park,,,,3,2.4
+u045,52,London,nature,p_ma018,Urban Gallery,,,,3,3.4
+u045,52,London,nature,p_le014,Heritage Bistro,,,,3,2.5
+u046,49,London,food,p_bi013,Royal Inn,,,,3,3.5
+u046,49,London,food,p_ma020,Royal Museum,,,,3,2.6
+u046,49,London,food,p_ma009,Green Cafe,,,,3,2.7
+u046,49,London,food,p_lo005,Royal Museum,,,,3,3.5
+u046,49,London,food,p_bi011,Central Bistro,,,,3,3.7
+u047,41,Leeds,culture,p_le019,Heritage Cafe,,,,3,3.2
+u047,41,Leeds,culture,p_bi009,Sunset Museum,,,,3,2.1
+u047,41,Leeds,culture,p_le007,Royal Gallery,,,,3,3.6
+u047,41,Leeds,culture,p_bi024,Heritage Museum,,,,3,2.4
+u047,41,Leeds,culture,p_bi012,Central Park,,,,3,3.5
+u047,41,Leeds,culture,p_bi003,Sunset Bistro,,,,3,3.1
+u047,41,Leeds,culture,p_ma016,Urban Bistro,,,,3,2.4
+u048,21,Manchester,food,p_lo010,Urban Inn,,,,3,2.1
+u048,21,Manchester,food,p_ma001,Heritage Gallery,,,,3,3.3
+u048,21,Manchester,food,p_ma011,Central Museum,,,,3,3.6
+u048,21,Manchester,food,p_lo013,Green Inn,,,,3,2.6
+u048,21,Manchester,food,p_lo006,Royal Gallery,,,,3,2.9
+u048,21,Manchester,food,p_bi015,Royal Cafe,,,,3,2.6
+u048,21,Manchester,food,p_bi017,Urban Park,,,,3,3.7
+u048,21,Manchester,food,p_bi007,Central Inn,,,,3,2.5
+u048,21,Manchester,food,p_le015,Sunset Cafe,,,,3,2.5
+u048,21,Manchester,food,p_lo015,Central Museum,,,,3,2.3
+u049,23,Birmingham,food,p_le003,Urban Gallery,,,,3,2.2
+u049,23,Birmingham,food,p_lo012,Sunset Bistro,,,,3,2.7
+u049,23,Birmingham,food,p_lo013,Green Inn,,,,3,4.1
+u049,23,Birmingham,food,p_ma014,Royal Bistro,,,,3,3.8
+u049,23,Birmingham,food,p_lo020,Royal Cafe,,,,3,3.8
+u049,23,Birmingham,food,p_bi015,Royal Cafe,,,,3,2.9
+u050,52,Manchester,culture,p_ma008,Royal Inn,,,,3,3.9
+u050,52,Manchester,culture,p_ma022,Urban Museum,,,,3,2.4
+u050,52,Manchester,culture,p_ma018,Urban Gallery,,,,3,2.2
+u050,52,Manchester,culture,p_ma011,Central Museum,,,,3,3.7
+u050,52,Manchester,culture,p_le019,Heritage Cafe,,,,3,2.8
+u051,60,Birmingham,culture,p_lo007,Green Museum,,,,3,3.7
+u051,60,Birmingham,culture,p_le015,Sunset Cafe,,,,3,2.7
+u051,60,Birmingham,culture,p_ma018,Urban Gallery,,,,3,3.1
+u051,60,Birmingham,culture,p_ma010,Heritage Cafe,,,,3,2.6
+u051,60,Birmingham,culture,p_bi013,Royal Inn,,,,3,3.7
+u051,60,Birmingham,culture,p_le010,Sunset Inn,,,,3,3.0
+u052,34,Birmingham,culture,p_le002,Urban Inn,,,,3,3.1
+u052,34,Birmingham,culture,p_lo002,Central Bistro,,,,3,3.3
+u052,34,Birmingham,culture,p_bi017,Urban Park,,,,3,2.3
+u052,34,Birmingham,culture,p_lo010,Urban Inn,,,,3,1.9
+u052,34,Birmingham,culture,p_le022,Central Inn,,,,3,2.7
+u053,52,Manchester,nature,p_ma012,Green Museum,,,,3,3.0
+u053,52,Manchester,nature,p_ma022,Urban Museum,,,,3,3.7
+u053,52,Manchester,nature,p_ma010,Heritage Cafe,,,,3,4.2
+u053,52,Manchester,nature,p_lo016,Urban Cafe,,,,3,3.4
+u053,52,Manchester,nature,p_lo024,Sunset Park,,,,3,3.1
+u053,52,Manchester,nature,p_le006,Central Park,,,,3,2.9
+u054,43,Leeds,shopping,p_bi014,Sunset Cafe,,,,3,2.3
+u054,43,Leeds,shopping,p_ma002,Central Gallery,,,,3,3.8
+u054,43,Leeds,shopping,p_bi003,Sunset Bistro,,,,3,3.2
+u054,43,Leeds,shopping,p_le016,Heritage Museum,,,,3,4.2
+u054,43,Leeds,shopping,p_ma010,Heritage Cafe,,,,3,3.3
+u054,43,Leeds,shopping,p_bi013,Royal Inn,,,,3,3.2
+u054,43,Leeds,shopping,p_bi005,Urban Bistro,,,,3,3.6
+u054,43,Leeds,shopping,p_bi023,Heritage Park,,,,3,2.1
+u054,43,Leeds,shopping,p_bi018,Sunset Park,,,,3,2.9
+u054,43,Leeds,shopping,p_le017,Royal Bistro,,,,3,2.0
+u055,51,Birmingham,food,p_ma005,Sunset Gallery,,,,3,3.4
+u055,51,Birmingham,food,p_bi001,Sunset Cafe,,,,3,3.4
+u055,51,Birmingham,food,p_ma024,Royal Inn,,,,3,3.6
+u055,51,Birmingham,food,p_bi012,Central Park,,,,3,2.9
+u055,51,Birmingham,food,p_bi006,Urban Cafe,,,,3,3.3
+u055,51,Birmingham,food,p_lo021,Royal Cafe,,,,3,4.2
+u055,51,Birmingham,food,p_le002,Urban Inn,,,,3,2.8
+u055,51,Birmingham,food,p_lo017,Sunset Gallery,,,,3,3.8
+u056,33,Manchester,food,p_bi006,Urban Cafe,,,,3,2.3
+u056,33,Manchester,food,p_lo001,Central Cafe,,,,3,2.4
+u056,33,Manchester,food,p_lo000,Heritage Museum,,,,3,4.0
+u056,33,Manchester,food,p_bi013,Royal Inn,,,,3,3.5
+u056,33,Manchester,food,p_ma023,Urban Park,,,,3,2.7
+u056,33,Manchester,food,p_lo009,Heritage Cafe,,,,3,3.7
+u056,33,Manchester,food,p_le009,Sunset Cafe,,,,3,2.3
+u056,33,Manchester,food,p_ma006,Urban Park,,,,3,4.0
+u056,33,Manchester,food,p_lo006,Royal Gallery,,,,3,3.7
+u056,33,Manchester,food,p_le019,Heritage Cafe,,,,3,1.8
+u057,39,London,culture,p_ma002,Central Gallery,,,,3,3.3
+u057,39,London,culture,p_lo018,Urban Gallery,,,,3,2.3
+u057,39,London,culture,p_ma021,Sunset Bistro,,,,3,2.9
+u057,39,London,culture,p_lo014,Green Museum,,,,3,3.1
+u057,39,London,culture,p_bi022,Heritage Park,,,,3,1.9
+u057,39,London,culture,p_bi014,Sunset Cafe,,,,3,2.4
+u057,39,London,culture,p_le012,Green Inn,,,,3,3.5
+u057,39,London,culture,p_le005,Urban Bistro,,,,3,2.6
+u058,55,Manchester,food,p_bi014,Sunset Cafe,,,,3,2.8
+u058,55,Manchester,food,p_ma023,Urban Park,,,,3,2.3
+u058,55,Manchester,food,p_le018,Royal Museum,,,,3,3.0
+u058,55,Manchester,food,p_le015,Sunset Cafe,,,,3,3.3
+u058,55,Manchester,food,p_le005,Urban Bistro,,,,3,3.9
+u058,55,Manchester,food,p_bi001,Sunset Cafe,,,,3,2.2
+u059,22,London,culture,p_le020,Royal Bistro,,,,3,4.2
+u059,22,London,culture,p_ma007,Central Inn,,,,3,2.6
+u059,22,London,culture,p_ma024,Royal Inn,,,,3,3.6
+u059,22,London,culture,p_lo012,Sunset Bistro,,,,3,3.4
+u059,22,London,culture,p_ma016,Urban Bistro,,,,3,3.0
+u060,22,London,nature,p_le004,Central Inn,,,,3,3.3
+u060,22,London,nature,p_ma020,Royal Museum,,,,3,3.1
+u060,22,London,nature,p_le008,Sunset Gallery,,,,3,2.6
+u060,22,London,nature,p_ma023,Urban Park,,,,3,2.2
+u060,22,London,nature,p_lo004,Heritage Park,,,,3,2.7
+u060,22,London,nature,p_ma011,Central Museum,,,,3,3.6
+u060,22,London,nature,p_bi004,Heritage Inn,,,,3,3.5
+u060,22,London,nature,p_le023,Heritage Bistro,,,,3,3.0
+u060,22,London,nature,p_bi012,Central Park,,,,3,2.2
+u061,22,Manchester,nature,p_lo011,Sunset Inn,,,,3,1.9
+u061,22,Manchester,nature,p_bi004,Heritage Inn,,,,3,3.4
+u061,22,Manchester,nature,p_ma013,Urban Inn,,,,3,3.3
+u061,22,Manchester,nature,p_bi003,Sunset Bistro,,,,3,2.5
+u061,22,Manchester,nature,p_ma017,Heritage Park,,,,3,2.0
+u061,22,Manchester,nature,p_lo008,Heritage Cafe,,,,3,3.5
+u062,60,Birmingham,culture,p_lo018,Urban Gallery,,,,3,2.2
+u062,60,Birmingham,culture,p_ma008,Royal Inn,,,,3,2.4
+u062,60,Birmingham,culture,p_ma010,Heritage Cafe,,,,3,2.8
+u062,60,Birmingham,culture,p_bi020,Green Inn,,,,3,3.6
+u062,60,Birmingham,culture,p_lo000,Heritage Museum,,,,3,3.4
+u062,60,Birmingham,culture,p_bi019,Urban Cafe,,,,3,2.6
+u062,60,Birmingham,culture,p_ma013,Urban Inn,,,,3,3.5
+u062,60,Birmingham,culture,p_lo003,Central Gallery,,,,3,3.7
+u062,60,Birmingham,culture,p_ma024,Royal Inn,,,,3,2.3
+u062,60,Birmingham,culture,p_bi017,Urban Park,,,,3,3.0
+u063,52,Manchester,shopping,p_le018,Royal Museum,,,,3,2.6
+u063,52,Manchester,shopping,p_lo000,Heritage Museum,,,,3,3.4
+u063,52,Manchester,shopping,p_le016,Heritage Museum,,,,3,2.1
+u063,52,Manchester,shopping,p_le008,Sunset Gallery,,,,3,2.1
+u063,52,Manchester,shopping,p_le003,Urban Gallery,,,,3,2.9
+u063,52,Manchester,shopping,p_bi002,Urban Inn,,,,3,3.5
+u064,33,Birmingham,shopping,p_ma024,Royal Inn,,,,3,2.7
+u064,33,Birmingham,shopping,p_le010,Sunset Inn,,,,3,3.1
+u064,33,Birmingham,shopping,p_lo007,Green Museum,,,,3,3.7
+u064,33,Birmingham,shopping,p_le021,Urban Cafe,,,,3,4.2
+u064,33,Birmingham,shopping,p_ma023,Urban Park,,,,3,2.9
+u064,33,Birmingham,shopping,p_lo008,Heritage Cafe,,,,3,3.6
+u064,33,Birmingham,shopping,p_le009,Sunset Cafe,,,,3,3.4
+u064,33,Birmingham,shopping,p_bi007,Central Inn,,,,3,4.0
+u065,30,London,food,p_bi010,Green Cafe,,,,3,3.0
+u065,30,London,food,p_ma016,Urban Bistro,,,,3,3.8
+u065,30,London,food,p_le010,Sunset Inn,,,,3,3.0
+u065,30,London,food,p_bi014,Sunset Cafe,,,,3,2.9
+u065,30,London,food,p_bi018,Sunset Park,,,,3,2.6
+u065,30,London,food,p_le019,Heritage Cafe,,,,3,4.1
+u065,30,London,food,p_bi013,Royal Inn,,,,3,3.0
+u065,30,London,food,p_ma001,Heritage Gallery,,,,3,2.4
+u066,60,Birmingham,nature,p_le012,Green Inn,,,,3,2.5
+u066,60,Birmingham,nature,p_ma022,Urban Museum,,,,3,2.0
+u066,60,Birmingham,nature,p_lo023,Sunset Cafe,,,,3,3.4
+u066,60,Birmingham,nature,p_bi009,Sunset Museum,,,,3,1.9
+u066,60,Birmingham,nature,p_le001,Sunset Park,,,,3,3.4
+u066,60,Birmingham,nature,p_ma006,Urban Park,,,,3,2.4
+u066,60,Birmingham,nature,p_lo009,Heritage Cafe,,,,3,2.6
+u067,45,Birmingham,shopping,p_lo017,Sunset Gallery,,,,3,2.1
+u067,45,Birmingham,shopping,p_bi006,Urban Cafe,,,,3,3.7
+u067,45,Birmingham,shopping,p_le018,Royal Museum,,,,3,3.4
+u067,45,Birmingham,shopping,p_lo004,Heritage Park,,,,3,2.8
+u067,45,Birmingham,shopping,p_le009,Sunset Cafe,,,,3,2.9
+u068,21,London,food,p_ma008,Royal Inn,,,,3,3.3
+u068,21,London,food,p_le022,Central Inn,,,,3,3.9
+u068,21,London,food,p_bi018,Sunset Park,,,,3,3.4
+u068,21,London,food,p_ma001,Heritage Gallery,,,,3,3.8
+u068,21,London,food,p_lo010,Urban Inn,,,,3,3.0
+u069,43,Leeds,food,p_lo015,Central Museum,,,,3,2.8
+u069,43,Leeds,food,p_le023,Heritage Bistro,,,,3,2.8
+u069,43,Leeds,food,p_bi023,Heritage Park,,,,3,3.9
+u069,43,Leeds,food,p_le019,Heritage Cafe,,,,3,3.8
+u069,43,Leeds,food,p_lo018,Urban Gallery,,,,3,2.6
+u069,43,Leeds,food,p_bi001,Sunset Cafe,,,,3,2.4
+u070,33,Manchester,culture,p_bi003,Sunset Bistro,,,,3,3.8
+u070,33,Manchester,culture,p_lo021,Royal Cafe,,,,3,2.9
+u070,33,Manchester,culture,p_bi015,Royal Cafe,,,,3,2.6
+u070,33,Manchester,culture,p_le007,Royal Gallery,,,,3,1.9
+u070,33,Manchester,culture,p_ma001,Heritage Gallery,,,,3,3.6
+u071,52,Birmingham,culture,p_ma023,Urban Park,,,,3,2.8
+u071,52,Birmingham,culture,p_le002,Urban Inn,,,,3,4.1
+u071,52,Birmingham,culture,p_bi009,Sunset Museum,,,,3,4.1
+u071,52,Birmingham,culture,p_lo016,Urban Cafe,,,,3,3.6
+u071,52,Birmingham,culture,p_lo003,Central Gallery,,,,3,3.7
+u071,52,Birmingham,culture,p_ma003,Central Park,,,,3,3.0
+u072,45,Manchester,nature,p_ma002,Central Gallery,,,,3,3.0
+u072,45,Manchester,nature,p_ma021,Sunset Bistro,,,,3,2.7
+u072,45,Manchester,nature,p_bi020,Green Inn,,,,3,3.6
+u072,45,Manchester,nature,p_lo020,Royal Cafe,,,,3,3.6
+u072,45,Manchester,nature,p_ma018,Urban Gallery,,,,3,3.0
+u072,45,Manchester,nature,p_lo022,Urban Bistro,,,,3,3.3
+u072,45,Manchester,nature,p_lo014,Green Museum,,,,3,4.0
+u072,45,Manchester,nature,p_ma019,Heritage Park,,,,3,2.5
+u073,47,Manchester,food,p_bi015,Royal Cafe,,,,3,3.1
+u073,47,Manchester,food,p_ma012,Green Museum,,,,3,3.2
+u073,47,Manchester,food,p_le010,Sunset Inn,,,,3,3.8
+u073,47,Manchester,food,p_ma024,Royal Inn,,,,3,3.3
+u073,47,Manchester,food,p_lo000,Heritage Museum,,,,3,3.3
+u073,47,Manchester,food,p_bi012,Central Park,,,,3,3.3
+u073,47,Manchester,food,p_bi016,Central Park,,,,3,4.1
+u073,47,Manchester,food,p_ma001,Heritage Gallery,,,,3,3.3
+u074,46,London,food,p_le009,Sunset Cafe,,,,3,2.0
+u074,46,London,food,p_ma016,Urban Bistro,,,,3,3.4
+u074,46,London,food,p_le018,Royal Museum,,,,3,2.3
+u074,46,London,food,p_bi015,Royal Cafe,,,,3,2.8
+u074,46,London,food,p_bi022,Heritage Park,,,,3,4.0
+u074,46,London,food,p_lo015,Central Museum,,,,3,2.1
+u074,46,London,food,p_ma021,Sunset Bistro,,,,3,2.2
+u074,46,London,food,p_lo005,Royal Museum,,,,3,2.8
+u074,46,London,food,p_ma010,Heritage Cafe,,,,3,3.6
+u074,46,London,food,p_ma009,Green Cafe,,,,3,3.6
+u075,59,London,food,p_bi016,Central Park,,,,3,2.9
+u075,59,London,food,p_ma003,Central Park,,,,3,3.0
+u075,59,London,food,p_lo019,Sunset Museum,,,,3,3.5
+u075,59,London,food,p_ma014,Royal Bistro,,,,3,2.7
+u075,59,London,food,p_le017,Royal Bistro,,,,3,3.5
+u076,33,Manchester,shopping,p_ma000,Heritage Gallery,,,,3,3.4
+u076,33,Manchester,shopping,p_ma024,Royal Inn,,,,3,2.0
+u076,33,Manchester,shopping,p_bi009,Sunset Museum,,,,3,3.2
+u076,33,Manchester,shopping,p_lo001,Central Cafe,,,,3,3.4
+u076,33,Manchester,shopping,p_bi014,Sunset Cafe,,,,3,2.8
+u077,49,Birmingham,culture,p_bi012,Central Park,,,,3,3.6
+u077,49,Birmingham,culture,p_le004,Central Inn,,,,3,4.0
+u077,49,Birmingham,culture,p_le003,Urban Gallery,,,,3,3.2
+u077,49,Birmingham,culture,p_bi020,Green Inn,,,,3,3.6
+u077,49,Birmingham,culture,p_bi017,Urban Park,,,,3,2.9
+u078,43,London,culture,p_lo019,Sunset Museum,,,,3,2.1
+u078,43,London,culture,p_ma001,Heritage Gallery,,,,3,3.7
+u078,43,London,culture,p_ma004,Heritage Bistro,,,,3,3.7
+u078,43,London,culture,p_bi022,Heritage Park,,,,3,2.7
+u078,43,London,culture,p_lo003,Central Gallery,,,,3,3.3
+u078,43,London,culture,p_ma007,Central Inn,,,,3,3.7
+u078,43,London,culture,p_bi018,Sunset Park,,,,3,3.4
+u079,42,London,shopping,p_bi002,Urban Inn,,,,3,1.9
+u079,42,London,shopping,p_lo019,Sunset Museum,,,,3,2.3
+u079,42,London,shopping,p_ma016,Urban Bistro,,,,3,4.2
+u079,42,London,shopping,p_ma008,Royal Inn,,,,3,2.5
+u079,42,London,shopping,p_lo010,Urban Inn,,,,3,3.8
+u079,42,London,shopping,p_lo009,Heritage Cafe,,,,3,3.1
+u079,42,London,shopping,p_le023,Heritage Bistro,,,,3,3.3
+u080,34,Birmingham,nature,p_bi010,Green Cafe,,,,3,2.7
+u080,34,Birmingham,nature,p_ma015,Urban Inn,,,,3,2.1
+u080,34,Birmingham,nature,p_lo010,Urban Inn,,,,3,3.7
+u080,34,Birmingham,nature,p_lo024,Sunset Park,,,,3,2.4
+u080,34,Birmingham,nature,p_bi005,Urban Bistro,,,,3,3.8
+u080,34,Birmingham,nature,p_lo006,Royal Gallery,,,,3,2.3
+u080,34,Birmingham,nature,p_lo019,Sunset Museum,,,,3,2.9
+u080,34,Birmingham,nature,p_le010,Sunset Inn,,,,3,2.6
+u080,34,Birmingham,nature,p_le011,Royal Inn,,,,3,3.2
+u081,45,Birmingham,culture,p_lo014,Green Museum,,,,3,3.6
+u081,45,Birmingham,culture,p_lo006,Royal Gallery,,,,3,2.9
+u081,45,Birmingham,culture,p_lo017,Sunset Gallery,,,,3,3.2
+u081,45,Birmingham,culture,p_ma017,Heritage Park,,,,3,2.1
+u081,45,Birmingham,culture,p_bi006,Urban Cafe,,,,3,2.5
+u081,45,Birmingham,culture,p_bi011,Central Bistro,,,,3,2.0
+u081,45,Birmingham,culture,p_ma002,Central Gallery,,,,3,2.3
+u082,30,Leeds,culture,p_lo003,Central Gallery,,,,3,4.0
+u082,30,Leeds,culture,p_bi018,Sunset Park,,,,3,3.2
+u082,30,Leeds,culture,p_ma015,Urban Inn,,,,3,2.5
+u082,30,Leeds,culture,p_lo011,Sunset Inn,,,,3,2.6
+u082,30,Leeds,culture,p_le019,Heritage Cafe,,,,3,3.6
+u082,30,Leeds,culture,p_ma008,Royal Inn,,,,3,3.9
+u082,30,Leeds,culture,p_bi023,Heritage Park,,,,3,2.3
+u083,21,London,nature,p_bi014,Sunset Cafe,,,,3,2.2
+u083,21,London,nature,p_le022,Central Inn,,,,3,2.7
+u083,21,London,nature,p_le012,Green Inn,,,,3,3.7
+u083,21,London,nature,p_ma009,Green Cafe,,,,3,3.5
+u083,21,London,nature,p_ma013,Urban Inn,,,,3,3.6
+u083,21,London,nature,p_bi013,Royal Inn,,,,3,3.9
+u083,21,London,nature,p_lo002,Central Bistro,,,,3,3.3
+u083,21,London,nature,p_bi024,Heritage Museum,,,,3,2.0
+u083,21,London,nature,p_lo020,Royal Cafe,,,,3,3.6
+u083,21,London,nature,p_ma005,Sunset Gallery,,,,3,3.9
+u084,21,London,shopping,p_ma022,Urban Museum,,,,3,3.4
+u084,21,London,shopping,p_le004,Central Inn,,,,3,2.3
+u084,21,London,shopping,p_bi021,Green Cafe,,,,3,2.6
+u084,21,London,shopping,p_le008,Sunset Gallery,,,,3,4.0
+u084,21,London,shopping,p_le005,Urban Bistro,,,,3,3.0
+u084,21,London,shopping,p_le021,Urban Cafe,,,,3,2.2
+u084,21,London,shopping,p_le007,Royal Gallery,,,,3,3.7
+u084,21,London,shopping,p_le009,Sunset Cafe,,,,3,2.0
+u085,50,Manchester,food,p_bi002,Urban Inn,,,,3,2.8
+u085,50,Manchester,food,p_bi023,Heritage Park,,,,3,3.2
+u085,50,Manchester,food,p_le008,Sunset Gallery,,,,3,2.7
+u085,50,Manchester,food,p_ma017,Heritage Park,,,,3,3.3
+u085,50,Manchester,food,p_lo011,Sunset Inn,,,,3,2.7
+u085,50,Manchester,food,p_ma019,Heritage Park,,,,3,3.2
+u085,50,Manchester,food,p_lo007,Green Museum,,,,3,2.9
+u085,50,Manchester,food,p_le002,Urban Inn,,,,3,3.4
+u085,50,Manchester,food,p_le006,Central Park,,,,3,2.7
+u085,50,Manchester,food,p_ma011,Central Museum,,,,3,2.4
+u086,50,London,culture,p_le017,Royal Bistro,,,,3,2.2
+u086,50,London,culture,p_ma014,Royal Bistro,,,,3,3.6
+u086,50,London,culture,p_ma005,Sunset Gallery,,,,3,3.1
+u086,50,London,culture,p_bi021,Green Cafe,,,,3,2.8
+u086,50,London,culture,p_ma022,Urban Museum,,,,3,3.3
+u086,50,London,culture,p_bi016,Central Park,,,,3,2.8
+u086,50,London,culture,p_lo018,Urban Gallery,,,,3,2.2
+u086,50,London,culture,p_lo006,Royal Gallery,,,,3,2.2
+u086,50,London,culture,p_le002,Urban Inn,,,,3,2.7
+u086,50,London,culture,p_lo014,Green Museum,,,,3,2.6
+u087,22,London,culture,p_bi005,Urban Bistro,,,,3,3.0
+u087,22,London,culture,p_le019,Heritage Cafe,,,,3,3.8
+u087,22,London,culture,p_bi021,Green Cafe,,,,3,2.6
+u087,22,London,culture,p_ma011,Central Museum,,,,3,2.7
+u087,22,London,culture,p_le008,Sunset Gallery,,,,3,2.3
+u087,22,London,culture,p_ma009,Green Cafe,,,,3,3.0
+u087,22,London,culture,p_lo018,Urban Gallery,,,,3,3.0
+u087,22,London,culture,p_ma020,Royal Museum,,,,3,2.9
+u087,22,London,culture,p_lo005,Royal Museum,,,,3,2.8
+u087,22,London,culture,p_ma024,Royal Inn,,,,3,2.7
+u088,43,London,culture,p_ma003,Central Park,,,,3,3.8
+u088,43,London,culture,p_lo013,Green Inn,,,,3,3.6
+u088,43,London,culture,p_bi011,Central Bistro,,,,3,2.1
+u088,43,London,culture,p_lo009,Heritage Cafe,,,,3,2.3
+u088,43,London,culture,p_ma009,Green Cafe,,,,3,3.1
+u088,43,London,culture,p_bi002,Urban Inn,,,,3,3.0
+u089,55,London,food,p_le020,Royal Bistro,,,,3,3.3
+u089,55,London,food,p_ma024,Royal Inn,,,,3,2.3
+u089,55,London,food,p_ma015,Urban Inn,,,,3,2.5
+u089,55,London,food,p_ma022,Urban Museum,,,,3,3.5
+u089,55,London,food,p_lo019,Sunset Museum,,,,3,3.2
+u089,55,London,food,p_ma009,Green Cafe,,,,3,4.0
+u089,55,London,food,p_lo017,Sunset Gallery,,,,3,2.8
+u089,55,London,food,p_lo011,Sunset Inn,,,,3,3.5
+u089,55,London,food,p_lo008,Heritage Cafe,,,,3,3.3
+u089,55,London,food,p_le001,Sunset Park,,,,3,2.4
+u090,44,Leeds,nature,p_lo011,Sunset Inn,,,,3,2.4
+u090,44,Leeds,nature,p_ma013,Urban Inn,,,,3,3.6
+u090,44,Leeds,nature,p_lo009,Heritage Cafe,,,,3,2.1
+u090,44,Leeds,nature,p_lo018,Urban Gallery,,,,3,3.1
+u090,44,Leeds,nature,p_le015,Sunset Cafe,,,,3,3.6
+u090,44,Leeds,nature,p_bi022,Heritage Park,,,,3,2.9
+u090,44,Leeds,nature,p_le001,Sunset Park,,,,3,3.5
+u091,31,Leeds,culture,p_ma008,Royal Inn,,,,3,3.1
+u091,31,Leeds,culture,p_ma010,Heritage Cafe,,,,3,2.3
+u091,31,Leeds,culture,p_ma013,Urban Inn,,,,3,2.6
+u091,31,Leeds,culture,p_lo023,Sunset Cafe,,,,3,3.4
+u091,31,Leeds,culture,p_lo012,Sunset Bistro,,,,3,2.6
+u092,34,Birmingham,culture,p_le015,Sunset Cafe,,,,3,3.4
+u092,34,Birmingham,culture,p_lo022,Urban Bistro,,,,3,2.8
+u092,34,Birmingham,culture,p_ma002,Central Gallery,,,,3,2.2
+u092,34,Birmingham,culture,p_lo020,Royal Cafe,,,,3,3.2
+u092,34,Birmingham,culture,p_le019,Heritage Cafe,,,,3,3.6
+u092,34,Birmingham,culture,p_le020,Royal Bistro,,,,3,3.9
+u093,60,Leeds,shopping,p_ma018,Urban Gallery,,,,3,3.8
+u093,60,Leeds,shopping,p_bi003,Sunset Bistro,,,,3,3.5
+u093,60,Leeds,shopping,p_lo020,Royal Cafe,,,,3,2.8
+u093,60,Leeds,shopping,p_lo016,Urban Cafe,,,,3,3.1
+u093,60,Leeds,shopping,p_ma009,Green Cafe,,,,3,3.2
+u094,38,London,food,p_ma000,Heritage Gallery,,,,3,2.4
+u094,38,London,food,p_bi021,Green Cafe,,,,3,2.3
+u094,38,London,food,p_bi017,Urban Park,,,,3,3.4
+u094,38,London,food,p_lo003,Central Gallery,,,,3,2.7
+u094,38,London,food,p_lo000,Heritage Museum,,,,3,3.3
+u094,38,London,food,p_lo016,Urban Cafe,,,,3,4.0
+u094,38,London,food,p_ma020,Royal Museum,,,,3,2.9
+u094,38,London,food,p_ma013,Urban Inn,,,,3,3.0
+u095,47,London,food,p_le021,Urban Cafe,,,,3,2.4
+u095,47,London,food,p_le016,Heritage Museum,,,,3,3.1
+u095,47,London,food,p_bi003,Sunset Bistro,,,,3,3.2
+u095,47,London,food,p_lo004,Heritage Park,,,,3,3.3
+u095,47,London,food,p_lo015,Central Museum,,,,3,3.3
+u095,47,London,food,p_ma009,Green Cafe,,,,3,3.8
+u095,47,London,food,p_le006,Central Park,,,,3,1.8
+u095,47,London,food,p_le018,Royal Museum,,,,3,3.6
+u096,52,Manchester,nature,p_bi007,Central Inn,,,,3,2.1
+u096,52,Manchester,nature,p_ma021,Sunset Bistro,,,,3,2.6
+u096,52,Manchester,nature,p_ma017,Heritage Park,,,,3,3.5
+u096,52,Manchester,nature,p_lo007,Green Museum,,,,3,3.4
+u096,52,Manchester,nature,p_bi020,Green Inn,,,,3,2.2
+u096,52,Manchester,nature,p_lo018,Urban Gallery,,,,3,2.2
+u096,52,Manchester,nature,p_ma020,Royal Museum,,,,3,2.3
+u097,26,Leeds,food,p_lo017,Sunset Gallery,,,,3,1.9
+u097,26,Leeds,food,p_bi012,Central Park,,,,3,2.4
+u097,26,Leeds,food,p_ma020,Royal Museum,,,,3,2.9
+u097,26,Leeds,food,p_lo024,Sunset Park,,,,3,3.2
+u097,26,Leeds,food,p_ma018,Urban Gallery,,,,3,2.5
+u097,26,Leeds,food,p_ma015,Urban Inn,,,,3,3.8
+u097,26,Leeds,food,p_lo022,Urban Bistro,,,,3,3.1
+u097,26,Leeds,food,p_le016,Heritage Museum,,,,3,3.1
+u098,33,Leeds,nature,p_le023,Heritage Bistro,,,,3,2.7
+u098,33,Leeds,nature,p_bi014,Sunset Cafe,,,,3,3.6
+u098,33,Leeds,nature,p_lo024,Sunset Park,,,,3,2.6
+u098,33,Leeds,nature,p_le002,Urban Inn,,,,3,2.0
+u098,33,Leeds,nature,p_ma004,Heritage Bistro,,,,3,3.7
+u098,33,Leeds,nature,p_bi007,Central Inn,,,,3,2.5
+u099,28,Birmingham,nature,p_bi011,Central Bistro,,,,3,2.2
+u099,28,Birmingham,nature,p_lo015,Central Museum,,,,3,3.6
+u099,28,Birmingham,nature,p_ma016,Urban Bistro,,,,3,3.6
+u099,28,Birmingham,nature,p_bi022,Heritage Park,,,,3,3.8
+u099,28,Birmingham,nature,p_le010,Sunset Inn,,,,3,3.0
+u099,28,Birmingham,nature,p_ma018,Urban Gallery,,,,3,3.5
+u099,28,Birmingham,nature,p_bi006,Urban Cafe,,,,3,3.8
+u099,28,Birmingham,nature,p_bi010,Green Cafe,,,,3,2.5
+u099,28,Birmingham,nature,p_le001,Sunset Park,,,,3,3.3
+u099,28,Birmingham,nature,p_le020,Royal Bistro,,,,3,3.8
