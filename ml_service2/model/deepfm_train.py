@@ -82,18 +82,15 @@ def train():
     
     print("✅ Filled missing numeric and target values and ensured correct types.")
 
-    # 4️⃣ Scale Dense Features (CRITICAL STEP ADDED)
+    # 4️⃣ Scale Dense Features
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     scaler = StandardScaler()
     
-    # Filter dense features to only include those present in the DataFrame
     active_dense_features = [feat for feat in dense_features if feat in df.columns]
 
     if active_dense_features:
-        # Fit and transform the dense features
         df[active_dense_features] = scaler.fit_transform(df[active_dense_features])
         
-        # Save the scaler object for later prediction
         with open(SCALER_PATH, "wb") as f:
             pickle.dump(scaler, f)
         print(f"✅ Scaled dense features and saved scaler → {SCALER_PATH}")
@@ -102,14 +99,22 @@ def train():
 
     # 5️⃣ Encode categorical features
     label_encoders = {}
+    # Dictionary to store the correct vocabulary size (num classes)
+    vocab_sizes = {} 
+    
     for feat in sparse_features:
         if feat not in df.columns:
             print(f"⚠️ Missing sparse feature: {feat}, skipping.")
             continue
-        df[feat] = df[feat].astype(str)
+        df[feat] = df[feat].astype(str).fillna("Unknown") # Handle NaNs in strings
         le = LabelEncoder()
+        
+        # Fit on all data
         df[feat] = le.fit_transform(df[feat])
         label_encoders[feat] = le
+        
+        # Store the actual number of unique classes found
+        vocab_sizes[feat] = len(le.classes_)
 
     # Save label encoders
     with open(ENCODER_PATH, "wb") as f:
@@ -119,10 +124,12 @@ def train():
     # 6️⃣ Split train/test
     train_df, test_df = train_test_split(df, test_size=0.2, random_state=42)
 
-    # 7️⃣ Define DeepFM feature columns
+    # 7️⃣ Define DeepFM feature columns (CRITICAL FIX HERE)
+    # We use the explicitly calculated vocab_sizes from step 5
     fixlen_feature_columns = (
-        [SparseFeat(feat, vocabulary_size=df[feat].nunique(), embedding_dim=8) for feat in sparse_features if feat in df.columns]
-        + [DenseFeat(feat, 1) for feat in active_dense_features] # Use active features only
+        [SparseFeat(feat, vocabulary_size=vocab_sizes[feat], embedding_dim=8) 
+         for feat in sparse_features if feat in df.columns]
+        + [DenseFeat(feat, 1) for feat in active_dense_features]
     )
     feature_names = get_feature_names(fixlen_feature_columns)
 
@@ -132,7 +139,7 @@ def train():
     
     train_model_input = {name: train_df[name].values for name in final_feature_names}
     test_model_input = {name: test_df[name].values for name in final_feature_names}
-
+    
     # 9️⃣ Build & compile model
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = DeepFM(
@@ -141,7 +148,7 @@ def train():
         task="regression",
         device=device,
     )
-    # Using a slightly smaller learning rate can also help stability
+    
     model.compile(optimizer=torch.optim.Adam(model.parameters(), lr=0.001), loss="mse", metrics=["mae"]) 
 
     # 🔟 Train model
@@ -160,8 +167,10 @@ def train():
     print(f"✅ Model saved → {MODEL_PATH}")
 
     # 1️⃣2️⃣ Evaluate
-    preds = model.predict(test_model_input)
-    # Ensure predictions are finite and clean
+    print("\n📊 Evaluating trained model...")
+    # The error occurred here. If the fix works, this should pass.
+    preds = model.predict(test_model_input) 
+    
     preds = pd.Series(preds.reshape(-1)).replace([float("inf"), -float("inf")], 0).fillna(0)
     
     true_labels = test_df[target[0]].values
