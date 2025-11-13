@@ -5,11 +5,21 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    working_dir: /app
+    volumes:
+      # 1. Mounts your local source code into the container for development
+      - ./backend:/app
+      # 2. **FIX**: This line creates an anonymous volume that masks
+      #    the node_modules directory on the host, ensuring the dependencies
+      #    installed during the image build are preserved inside the container.
+      - /app/node_modules
     ports:
       - "5000:5000"
+    command: node src/index.js  
     environment:
       - NODE_ENV=development
       - MONGO_URI=mongodb://mongo:27017/smarttravel
+      - PG_URI=postgres://admin:admin@postgres:5432/smarttravel
       - REDIS_HOST=redis
     depends_on:
       - mongo
@@ -19,8 +29,12 @@ services:
 
   ml_service:
     build:
-      context: ./ml_service
+      context: ./ml_service2 #CHANGED
       dockerfile: Dockerfile
+    working_dir: /app/ml_service2  # 👈 this is the key CHANGED
+    volumes:
+      - .:/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     ports:
       - "8000:8000"
     environment:
@@ -34,6 +48,7 @@ services:
       - "27017:27017"
     volumes:
       - mongo_data:/data/db
+      - ./database/init_mongo.js:/docker-entrypoint-initdb.d/init_mongo.js
     networks:
       - smarttravel
 
@@ -47,6 +62,7 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./database/init_postgres.sql:/docker-entrypoint-initdb.d/init_postgres.sql
     networks:
       - smarttravel
 
