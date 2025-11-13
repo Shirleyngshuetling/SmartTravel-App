@@ -37,7 +37,14 @@ class InteractionDataset(Dataset):
         row = self.df.iloc[idx]
         cat_feats = [int(row[c]) for c in self.cat_cols]
         num_feats = [float(row[c]) for c in self.num_cols] if self.num_cols else []
-        y = float(row["rating"])
+        # 柔性获取 rating：如果不存在，则当作正交互 (1.0)
+        if "rating" in row.index:
+            try:
+                y = float(row["rating"])
+            except Exception:
+                y = 1.0
+        else:
+            y = 1.0
         return {
             "cat": torch.tensor(cat_feats, dtype=torch.long),
             "num": torch.tensor(num_feats, dtype=torch.float) if num_feats else torch.tensor([], dtype=torch.float),
@@ -112,10 +119,23 @@ def load_and_prepare(data_dir):
     else:
         items_df = pd.DataFrame(columns=["place_id", "name", "category"])
 
-    # feedback expected columns: user_id, place_id, rating
+    # feedback expected columns: user_id, place_id, rating (or score)
     df = feedback.copy()
-    # drop rows without rating
-    df = df.dropna(subset=["rating"]) if "rating" in df.columns else df
+    # ensure we have a numeric 'rating' column; try common alternatives
+    if "rating" in df.columns:
+        # coerce to numeric where possible
+        df["rating"] = pd.to_numeric(df["rating"], errors="coerce")
+        # if all ratings are NaN, we'll fallback
+        if df["rating"].isna().all():
+            df["rating"] = 1.0
+        else:
+            # drop rows where rating is missing
+            df = df.dropna(subset=["rating"]) 
+    elif "score" in df.columns:
+        df["rating"] = pd.to_numeric(df["score"], errors="coerce").fillna(1.0)
+    else:
+        # 没有显式评分时，使用二元反馈：存在即为 1.0
+        df["rating"] = 1.0
 
     # Merge user attributes and item attributes
     if "user_id" in df.columns:
@@ -145,7 +165,7 @@ def load_and_prepare(data_dir):
     return df, cat_cols, num_cols, encoders
 
 
-def train_and_save(data_dir, model_dir, epochs=5, batch_size=128, lr=1e-3, test=False):
+def train_and_save(data_dir, model_dir, epochs=500, batch_size=128, lr=1e-3, test=False):
     os.makedirs(model_dir, exist_ok=True)
     df, cat_cols, num_cols, encoders = load_and_prepare(data_dir)
 
@@ -213,7 +233,7 @@ def train_and_save(data_dir, model_dir, epochs=5, batch_size=128, lr=1e-3, test=
     print("Saved model to", model_path)
 
 
-def recommend_for_user(user_id, k=10, data_dir="../../../Data_czx", model_dir="."):
+def recommend_for_user(user_id, k=10, data_dir="/Users/chenzixin/Desktop/group_project/team12_project/ml_service/Data_czx", model_dir="."):
     # load encoders and model
     enc_path = os.path.join(model_dir, "encoders.joblib")
     model_path = os.path.join(model_dir, "deepfm_model.pth")
@@ -289,9 +309,9 @@ def recommend_for_user(user_id, k=10, data_dir="../../../Data_czx", model_dir=".
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data_dir", default="../../../Data_czx", help="path to Data_czx folder")
+    parser.add_argument("--data_dir", default="/Users/chenzixin/Desktop/group_project/team12_project/ml_service/Data_czx", help="path to Data_czx folder")
     parser.add_argument("--model_dir", default=".")
-    parser.add_argument("--epochs", type=int, default=5)
+    parser.add_argument("--epochs", type=int, default=500)
     parser.add_argument("--batch_size", type=int, default=128)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--test", action="store_true", help="run a small quick training for smoke test")
