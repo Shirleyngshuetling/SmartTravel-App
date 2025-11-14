@@ -52,3 +52,10 @@ export async function mlUserOnboarding({ user_id, preferences }) {
   });
   return res.data;
 }
+
+export async function mlGetCurrentWeather({ city }) {
+  const res = await mlClient.get("/api/weather/current", {
+    params: { city },
+  });
+  return res.data;
+}
