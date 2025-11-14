@@ -7,6 +7,8 @@ import cors from 'cors';
 import feedRoutes from "./routes/feed.js";
 import authRoutes from "./routes/auth.js";
 import destinationRoutes from "./routes/destination.js";
+import weatherRoutes from "./routes/weather.js";
+
 
 // Mongo client
 export const mongoClient = new MongoClient("mongodb://mongo:27017");
@@ -31,6 +33,7 @@ app.use("/api/feed", feedRoutes);
 app.use("/api/destination", destinationRoutes);
 
 // Health check 
+app.use("/api", weatherRoutes);
 app.get('/', (req, res) => res.send('Backend running!'));
 
 // Start server
