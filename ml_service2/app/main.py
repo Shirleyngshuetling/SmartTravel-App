@@ -87,16 +87,16 @@ def get_recommended(user_id: str, city: str, travel_date: str):
     except Exception:
         events = []
 
-    valid_events = [e for e in events if isinstance(e, dict)]
+    valid_events = events.to_dict(orient="records")
     event_count = len(valid_events)
     
-    avg_rank = (
+    avg_event_rank = (
         sum(e.get("rank", 0) for e in valid_events) / event_count 
         if event_count > 0 
         else 0
     )
 
-    context = {"weather": weather, "temp": temp, "event_count": event_count, "avg_rank": avg_rank}
+    context = {"weather": weather, "temp": temp, "event_count": event_count, "avg_event_rank": avg_event_rank}
 
     # Candidates
     places = load_places()
