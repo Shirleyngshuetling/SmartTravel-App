@@ -79,6 +79,8 @@ def get_openweather_forecast(city: str, travel_date: datetime):
 # ==========================================================
 def get_openmeteo_average(city: str, month: int):
     """Fetch monthly climate averages from Open-Meteo."""
+    import calendar
+
     geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={city}"
     try:
         geo = requests.get(geo_url, timeout=10).json()
@@ -86,29 +88,40 @@ def get_openmeteo_average(city: str, month: int):
             return None, None
         lat = geo["results"][0]["latitude"]
         lon = geo["results"][0]["longitude"]
-    except requests.RequestException:
+    except Exception as e:
+        print(f"Geo error: {e}")
         return None, None
 
-    climate_url = "https://climate-api.open-meteo.com/v1/climate"
+    # Use ERA5 archive with a fixed reference year (2020 is safe)
+    year = 2020
+    start_date = f"{year}-{month:02d}-01"
+    end_date = f"{year}-{month:02d}-{calendar.monthrange(year, month)[1]}"
+
+    url = "https://archive-api.open-meteo.com/v1/era5"
     params = {
         "latitude": lat,
         "longitude": lon,
-        "start_year": 1991,
-        "end_year": 2020,
-        "models": "ERA5",
-        "month": month,
+        "start_date": start_date,
+        "end_date": end_date,
+        "daily": "temperature_2m_mean",
+        "timezone": "UTC"
     }
 
     try:
-        r = requests.get(climate_url, params=params, timeout=10).json()
-        temp = r.get("data", {}).get("temperature_2m_mean", {}).get("value")
-        if temp is None:
-            return None, None
-        weather = "Clear" if temp > 20 else "Clouds"
-        return weather, temp
-    except requests.RequestException:
-        return None, None
+        r = requests.get(url, params=params, timeout=10).json()
+        temps = r.get("daily", {}).get("temperature_2m_mean")
 
+        if not temps:
+            return None, None
+
+        avg_temp = sum(temps) / len(temps)
+        weather = "Clear" if avg_temp > 20 else "Clouds"
+
+        return weather, avg_temp
+
+    except Exception as e:
+        print(f"ERA5 error: {e}")
+        return None, None
 
 # ==========================================================
 # 4️⃣ Unified Selector: Automatic API Choice

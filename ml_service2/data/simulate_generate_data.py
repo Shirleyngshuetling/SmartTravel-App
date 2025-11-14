@@ -103,7 +103,7 @@ def generate_context():
             "weather": random.choice(["Clear", "Clouds", "Rain", "Snow"]),
             "temp": round(random.uniform(10, 20), 1),
             "event_count": random.randint(0, 60),
-            "avg_rank": round(random.uniform(20, 80), 2),
+            "avg_event_rank": round(random.uniform(20, 80), 2),
         })
     df = pd.DataFrame(context)
     df.to_csv(DATA_DIR / "processed" / "context.csv", index=False)
@@ -127,7 +127,7 @@ def merge_all(users_df, places_df, feedback_df, context_df):
     merged["weather"] = merged["weather"].fillna("Clear")
     merged["temp"] = merged["temp"].fillna(merged["temp"].mean())
     merged["event_count"] = merged["event_count"].fillna(0)
-    merged["avg_rank"] = merged["avg_rank"].fillna(0)
+    merged["avg_event_rank"] = merged["avg_event_rank"].fillna(0)
 
     merged.to_csv(DATA_DIR / "processed" / "user_place_context.csv", index=False)
     print(f"✅ Merged final dataset with {len(merged)} rows -> user_place_context.csv")

@@ -1,4 +1,4 @@
-city,event_count,avg_rank
+city,event_count,avg_event_rank
 Birmingham,50,40.08
 Edinburgh,50,35.36
 Glasgow,50,38.28

@@ -137,6 +137,7 @@ def fetch_live_events(city: str, travel_date: str) -> pd.DataFrame:
     end = (dt + timedelta(days=1)).strftime("%Y-%m-%d")
 
     events = query_events(lat, lon, start, end)
+
     rows = [{
         "city": city,
         "title": e.get("title"),
