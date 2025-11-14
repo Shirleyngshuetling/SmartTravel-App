@@ -11,9 +11,11 @@
 
 | Method | Path | Description |
 | :---- | :---- | :---- |
-| GET | /api/profile/ | Returns profile data |
-| PATCH | /api/profile | Update and modify profile data |
-| GET | /api/profile/wishlist | Returns wishlist |
+| GET | /api/user/profile/ | Returns profile data |
+| PATCH | /api/user/profile | Update and modify profile data |
+| GET | /api/user/profile/wishlist | Returns wishlist |
+| POST | /api/user/onboarding | Initial tinder style preference submission |
+
 
 ### **Recommendations**
 
@@ -42,12 +44,6 @@
 | GET | /api/destination/related | Gets related destinations |
 | GET | /api/destination/recommendation\_score | Gets recommendation score |
 | GET | /api/destination/search | Searches for nearby POIs in the database |
-
-### **Onboarding/Cold Start**
-
-| Method | Path | Description |
-| :---- | :---- | :---- |
-| POST | /api/user/onboarding | Initial tinder style preference submission |
 
 ## **What's needed from the ML backend**
 
