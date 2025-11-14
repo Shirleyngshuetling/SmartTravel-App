@@ -1,7 +1,12 @@
 FROM node:18
 WORKDIR /app
+
 COPY package*.json ./
 RUN npm install
+
+# Copy the rest of the application code
 COPY . .
+
 EXPOSE 5000
-CMD ["npm", "run", "start"]
+# Define the command to run the application
+CMD [ "node", "app/index.js" ]
