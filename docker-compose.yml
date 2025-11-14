@@ -33,8 +33,10 @@ services:
       dockerfile: Dockerfile
     working_dir: /app/ml_service2  # 👈 this is the key CHANGED
     volumes:
-      - .:/app
+      - ./ml_service2:/app/ml_service2 #only mount the ml_service2 into the container
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    env_file:
+      - .env #read variables from your local .env file
     ports:
       - "8000:8000"
     environment:
@@ -53,7 +55,7 @@ services:
       - smarttravel
 
   postgres:
-    image: postgres:15
+    image: postgis/postgis:15-3.4 #Changed from postgres:15 to postgis for the GEOGRAPHY field
     environment:
       - POSTGRES_USER=admin
       - POSTGRES_PASSWORD=admin
@@ -68,8 +70,11 @@ services:
 
   redis:
     image: redis:alpine
+    command: ["redis-server", "/etc/redis/redis.conf"]
     ports:
       - "6379:6379"
+    volumes:
+    - ./database/redis.conf:/etc/redis/redis.conf
     networks:
       - smarttravel
 
