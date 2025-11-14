@@ -8,7 +8,7 @@ services:
     working_dir: /app
     volumes:
       # 1. Mounts your local source code into the container for development
-      - ./backend:/app
+      - ./backend:/src
       # 2. **FIX**: This line creates an anonymous volume that masks
       #    the node_modules directory on the host, ensuring the dependencies
       #    installed during the image build are preserved inside the container.
