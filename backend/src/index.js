@@ -6,6 +6,7 @@ import cors from 'cors';
 
 import feedRoutes from "./routes/feed.js";
 import authRoutes from "./routes/auth.js";
+import weatherRoutes from "./routes/weather.js";
 
 
 
@@ -29,6 +30,7 @@ export const pgPool = new Pool({
 
 // Routes
 app.use("/api/feed", feedRoutes);
+app.use("/api", weatherRoutes);
 app.get('/', (req, res) => res.send('Backend running!'));
 
 // Start server
