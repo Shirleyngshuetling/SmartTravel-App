@@ -1,11 +1,19 @@
 import express from "express";
-import feedRoutes from "./routes/feed.js";
 import { MongoClient } from "mongodb";
 import pkg from "pg";
-
 const { Pool } = pkg;
+import cors from 'cors';
+
+import feedRoutes from "./routes/feed.js";
+import authRoutes from "./routes/auth.js";
+
+
 
 const app = express();
+app.use(cors());
+app.use(express.json());
+
+app.use("/api/auth", authRoutes);
 
 // Mongo client
 export const mongoClient = new MongoClient("mongodb://mongo:27017");

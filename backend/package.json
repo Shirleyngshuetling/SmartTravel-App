@@ -8,10 +8,15 @@
     "start": "node src/index.js"
   },
   "dependencies": {
-    "express": "^4.19.2",
     "mongodb": "^4.0.0",
     "pg": "^8.11.5",
     "axios": "^1.6.0",
-    "ioredis": "^5.3.2"
-  }
+    "ioredis": "^5.3.2",
+    "bcrypt": "^6.0.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2"
+  },
+  "type": "module"
 }
