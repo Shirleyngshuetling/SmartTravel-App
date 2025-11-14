@@ -187,6 +187,6 @@ class DeepFMPredictor:
         # The 'category' and 'city' columns in final_results_df are still the original strings
         return (
             final_results_df.sort_values("prediction", ascending=False)
-            .head(top_k)[["place_name", "category", "city", "prediction"]]
+            .head(top_k)[["place_id", "place_name", "category", "city", "prediction"]]
             .to_dict(orient="records")
         )
