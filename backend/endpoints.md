@@ -21,9 +21,9 @@
 
 | Method | Path | Description |
 | :---- | :---- | :---- |
-| GET | /api/feed/recommended | Gets recommendation from database - request if needed|
-| GET | /api/feed/trending | Gets trending data from database |
-| GET | /api/feed/nearby | Gets nearby data from database |
+| GET | /api/feed/recommended | Gets recommendation from ML backend |
+| GET | /api/feed/trending | Gets trending data from ML backend |
+| GET | /api/feed/related | Gets related POIs |
 
      
 ### **Interactions (All used with an ID)**
@@ -41,7 +41,7 @@
 | Method | Path | Description |
 | :---- | :---- | :---- |
 | GET | /api/destination/details | Gets the details of the destination (POI) |
-| GET | /api/destination/related | Gets related destinations |
+| GET | /api/destination/nearby | Gets nearby destinations |
 | GET | /api/destination/recommendation\_score | Gets recommendation score |
 | GET | /api/destination/search | Searches for nearby POIs in the database |
 
