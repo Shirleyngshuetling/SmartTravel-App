@@ -1,4 +1,6 @@
 import pool from "../utils/pgClient.js";
+import getMongo from "../utils/mongoClient.js";
+
 
 export const addToWishlist = async (user_id, place_id, note, user_rating) => {
     // Implementation to fetch destination details from database
@@ -41,5 +43,120 @@ export const removeFromWishlist = async (user_id, place_id) => {
     }
 
     return { message: "Place removed from wishlist" };
+}
+/*
+local_events
 
+event_id, city_id, event_name, category, start_date, end_date, event_rating, source, is_active
+*/
+
+export const recordViewDetails = async (rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface) => {
+    try {
+        const mongo = await getMongo();
+        const interactions = mongo.collection("user_interactions");
+
+        // get travel date from postgres
+        // get weather from postgres
+        // get events from postgres
+        // get rank
+        // get algo
+
+        const client = await pool.connect();
+        let travel_date;
+        let weather;
+        let rank;
+        let algo;
+        let events;
+        
+        try {
+            const recRes = await client.query(
+                `SELECT travel_date, algorithm
+                 FROM recommendations
+                 WHERE rec_id = $1`,
+                [rec_id]
+            );
+
+            if (recRes.rows.length > 0) {
+                travel_date = recRes.rows[0].travel_date;
+                algo = recRes.rows[0].algorithm;
+            }
+
+            const weatherRes = await client.query(
+                `SELECT w.condition, w.temp
+                 FROM weather_context w
+                 JOIN recommendations r ON w.city_id = r.city_id AND w.date = r.travel_date
+                 WHERE r.rec_id = $1
+                 LIMIT 1`,
+                [rec_id]
+            );
+
+            if (weatherRes.rows.length > 0) {
+                weather = {
+                    condition: weatherRes.rows[0].condition,
+                    temp: weatherRes.rows[0].temp
+                };
+            }
+
+            const rankRes = await client.query(
+                `SELECT rank
+                 FROM recommendation_places
+                 WHERE rec_id = $1 AND place_id = $2
+                 LIMIT 1`,
+                [rec_id, entity_id]
+            );
+
+            if (rankRes.rows.length > 0) {
+                rank = rankRes.rows[0].rank;
+            }
+
+            // TODO: Fetch events if needed
+
+            const eventRes = await client.query(
+                `SELECT le.event_id, le.rank
+                 FROM local_events le
+                 WHERE le.city_id = $1 AND $2 BETWEEN le.start_date AND le.end_date
+                 ORDER BY le.rank DESC
+                 LIMIT 5`,
+                [city_id, travel_date]
+            );
+
+            if (eventRes.rows.length > 0) {
+                events = eventRes.rows.map(row => ({
+                    event_id: row.event_id,
+                    rank: row.rank
+                }));
+            } else {
+                events = [];
+            }
+
+
+        } finally {
+            client.release();
+        }
+
+        await interactions.insertOne({
+            rec_id,
+            ts: new Date(),
+            user_id,
+            session_id,
+            event,
+            entity_type,
+            entity_id,
+            city_id,
+            context: {
+                travel_date,
+                weather,
+                surface,
+                rank,
+                algo,
+                events
+            },
+            metrics,
+            device,
+            ab
+        });
+
+    } catch (err) {
+        console.error("❌ Mongo insert error:", err);
+    }
 }
