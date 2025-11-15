@@ -1,3 +1,7 @@
+import { registerUser, loginUser } from "../services/authService.js";
+
+export const registerUserHandler = async (req, res) => {
+  const { username, password, full_name, email } = req.body;
 import bcrypt from "bcrypt"; // for hashing passwords
 import pool from "../utils/pgClient.js"; // for postgreSQL client to connect to database
 import jwt from "jsonwebtoken";       // for generating JWTs for login
