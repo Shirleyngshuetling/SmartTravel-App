@@ -40,6 +40,7 @@ app.use("/api/travelplan", travelPlanRoutes);
 // Health check 
 app.use("/api", weatherRoutes);
 app.use("/api/destination", destinationRoutes);
+app.use("/api/interactions", interactionRoutes);
 
 // Health check 
 app.get('/', (req, res) => res.send('Backend running!'));
