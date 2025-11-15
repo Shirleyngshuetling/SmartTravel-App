@@ -131,11 +131,11 @@ def train():
     feature_names = get_feature_names(fixlen_feature_columns)
 
     # 8️⃣ Prepare model input
-    final_feature_names = [name for name in feature_names if name in train_df.columns]
-    
+    final_feature_names = feature_names
+
     train_model_input = {name: train_df[name].values for name in final_feature_names}
     test_model_input = {name: test_df[name].values for name in final_feature_names}
-    
+
     # 9️⃣ Build & compile model
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = DeepFM(
@@ -145,18 +145,40 @@ def train():
         device=device,
     )
     
-    model.compile(optimizer=torch.optim.Adam(model.parameters(), lr=0.001), loss="mse", metrics=["mae"]) 
+    model.compile(
+        optimizer=torch.optim.Adam(model.parameters(), lr=0.001),
+        loss="mse",
+        metrics=["mse"],  # 👈 IMPORTANT
+    )
 
-    # 🔟 Train model
+    # 🔟 Train model (capture history)
     print("🧠 Training DeepFM...")
-    model.fit(
+
+    history = model.fit(
         train_model_input,
         train_df[target[0]].values,
         batch_size=64,
         epochs=15,
         verbose=1,
-        validation_split=0.1,
+        validation_data=(
+            {name: test_df[name].values for name in final_feature_names},
+            test_df[target[0]].values,
+        )
     )
+
+    # 1️⃣0️⃣b Print training & validation metrics (generic)
+    print("\n📉 Training & Validation Metrics per Epoch")
+    print("Available history keys:", list(history.history.keys()))
+
+    epochs = len(next(iter(history.history.values())))  # length of any metric list
+
+    for i in range(epochs):
+        print(
+            f"Epoch {i+1:02d} | "
+            f"train_loss={history.history['loss'][i]:.4f} | "
+            f"train_mse={history.history['mse'][i]:.4f} | "
+            f"val_mse={history.history['val_mse'][i]:.4f}"
+        )
 
     # 1️⃣1️⃣ Save model
     torch.save(model.state_dict(), MODEL_PATH)
