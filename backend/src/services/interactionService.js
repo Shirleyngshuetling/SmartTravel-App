@@ -63,7 +63,21 @@ export const removeFromWishlist = async (user_id, place_id) => {
 /*
 local_events
 
-event_id, city_id, event_name, category, start_date, end_date, event_rating, source, is_active
+/* mongodb
+
+{
+  "_id": "user:123",
+  "type": "user",
+  "user_id": 123,
+  "updated_at": { "$date": "2025-11-08T10:20:00Z" },
+  "features": {
+    "avg_click_rate": 0.27,
+    "preferred_categories": ["nature", "art"], // on boarding here
+    "time_decay_click_hist": { "museum": 5.2, "beach": 3.1 },
+    "recency_days_since_last_trip": 42
+  }
+}
+
 */
 
 export const recordViewDetails = async (rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface) => {
