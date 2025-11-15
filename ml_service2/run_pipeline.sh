@@ -16,16 +16,10 @@ echo "📦 Fetching POI datasets (training mode)..."
 # python -m data.data_fetch.fetch_data_pipeline --mode training
 
 # ----------------------------------------------------------
-# 2️⃣ STEP: Generate synthetic users based on UK traveller segments
-# ----------------------------------------------------------
-echo "👤 Generating synthetic users..."
-python -m data.synthetic.generate_users
-
-# ----------------------------------------------------------
-# 3️⃣ STEP: Generate synthetic feedback based on places_combined.csv
+# 3️⃣ STEP: Generate synthetic user and feedback based on places_combined.csv
 # ----------------------------------------------------------
 echo "⭐ Generating synthetic feedback from places_combined..."
-python -m data.synthetic.generate_feedback_from_places
+python -m data.synthetic.generate_realistic_behavior.py
 
 # ----------------------------------------------------------
 # 4️⃣ STEP: (Optional) Generate context (weather/events)
