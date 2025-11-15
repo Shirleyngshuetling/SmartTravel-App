@@ -25,14 +25,14 @@ export async function mlGetNearby({ city }) {
 }
 
 export async function mlGetDestinationDetails({ place_id }) {
-  const res = await mlClient.get("/api/destination/details", {
+  const res = await mlClient.get("/api/destination/details", { //
     params: { place_id },
   });
   return res.data;
 }
 
 export async function mlGetRecommendationScore({ user_id, place_id }) {
-  const res = await mlClient.get("/api/destination/recommendation_score", {
+  const res = await mlClient.get("/api/destination/recommendation_score", { //
     params: { user_id, place_id },
   });
   return res.data;

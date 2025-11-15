@@ -6,14 +6,7 @@ import cors from 'cors';
 
 import feedRoutes from "./routes/feed.js";
 import authRoutes from "./routes/auth.js";
-
-
-
-const app = express();
-app.use(cors());
-app.use(express.json());
-
-app.use("/api/auth", authRoutes);
+import destinationRoutes from "./routes/destination.js";
 
 // Mongo client
 export const mongoClient = new MongoClient("mongodb://mongo:27017");
@@ -27,8 +20,17 @@ export const pgPool = new Pool({
   port: 5432,
 });
 
+const app = express();
+app.use(cors());
+app.use(express.json());
+
 // Routes
+
+app.use("/api/auth", authRoutes);
 app.use("/api/feed", feedRoutes);
+app.use("/api/destination", destinationRoutes);
+
+// Health check 
 app.get('/', (req, res) => res.send('Backend running!'));
 
 // Start server
