@@ -44,10 +44,22 @@ export const removeFromWishlist = async (user_id, place_id) => {
 
     return { message: "Place removed from wishlist" };
 }
-/*
-local_events
 
-event_id, city_id, event_name, category, start_date, end_date, event_rating, source, is_active
+/* mongodb
+
+{
+  "_id": "user:123",
+  "type": "user",
+  "user_id": 123,
+  "updated_at": { "$date": "2025-11-08T10:20:00Z" },
+  "features": {
+    "avg_click_rate": 0.27,
+    "preferred_categories": ["nature", "art"], // on boarding here
+    "time_decay_click_hist": { "museum": 5.2, "beach": 3.1 },
+    "recency_days_since_last_trip": 42
+  }
+}
+
 */
 
 export const recordViewDetails = async (rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface) => {
@@ -158,5 +170,42 @@ export const recordViewDetails = async (rec_id, user_id, session_id, event, enti
 
     } catch (err) {
         console.error("❌ Mongo insert error:", err);
+    }
+
+    // update mongodb feature store: avg_click_rate
+
+    try {
+        const featuresCol = mongo.collection("user_features");
+        const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000); // last 30 days
+
+        const agg = await interactions.aggregate([ // check for all previous dwell time events and see if they are clicks
+            { $match: { user_id, ts: { $gte: since } } },
+            {
+                $group: {
+                    _id: null,
+                    total: { $sum: 1 },
+                    clicks: { $sum: { $cond: [{ $eq: ["$event", "click"] }, 1, 0] } }
+                }
+            }
+        ]).toArray();
+
+        const total = (agg[0] && agg[0].total) || 0;
+        const clicks = (agg[0] && agg[0].clicks) || 0;
+        const avg_click_rate = total > 0 ? clicks / total : 0;
+
+        await featuresCol.updateOne(
+            { user_id },
+            {
+                $set: {
+                    type: "user",
+                    user_id,
+                    updated_at: new Date(),
+                    "features.avg_click_rate": avg_click_rate
+                }
+            },
+            { upsert: true }
+        );
+    } catch (err) {
+        console.error("❌ Feature update error:", err);
     }
 }
