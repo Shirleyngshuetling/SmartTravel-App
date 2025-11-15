@@ -8,6 +8,7 @@ import feedRoutes from "./routes/feed.js";
 import authRoutes from "./routes/auth.js";
 import weatherRoutes from "./routes/weather.js";
 import destinationRoutes from "./routes/destination.js";
+import interactionRoutes from "./routes/interactions.js";
 
 // Mongo client
 export const mongoClient = new MongoClient("mongodb://mongo:27017");
@@ -31,6 +32,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/feed", feedRoutes);
 app.use("/api", weatherRoutes);
 app.use("/api/destination", destinationRoutes);
+app.use("/api/interactions", interactionRoutes);
 
 // Health check 
 app.get('/', (req, res) => res.send('Backend running!'));
