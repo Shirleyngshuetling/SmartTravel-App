@@ -1,21 +1,28 @@
+import { registerUser, loginUser } from "../services/authService.js";
 
-export const registerUser = async (req, res) => {
-  const { username, password } = req.body;
+export const registerUserHandler = async (req, res) => {
+  const { username, password, full_name, email } = req.body;
 
   if (!username || !password)
     return res.status(400).json({ message: "Username and password required" });
 
-  res.status(201).json({ message: "User registered successfully!" });
+  const user = await registerUser(username, password, full_name, email);
+
+  if (!user)
+    return res.status(409).json({ message: "Username already exists" });
+
+  res.status(201).json({ message: "User registered successfully!", user_id: user.user_id });
 };
 
-export const loginUser = async (req, res) => {
+export const loginUserHandler = async (req, res) => {
     const { username, password } = req.body;
     if (!username || !password)
       return res.status(400).json({ message: "Username and password required" });
 
-    if (username !== "testuser" || password !== "testpass")
-      return res.json({ message: "Login unsuccessful" });
-        
+    const user = await loginUser(username, password);
+
+    if (!user)
+      return res.status(401).json({ message: "Invalid credentials" });
 
     const token = "jwt"
     res.json({ message: "Login successful", token });
