@@ -17,9 +17,23 @@ echo "📦 Fetching training datasets..."
 python -m data.data_fetch.fetch_data_pipeline --mode training
 
 # ----------------------------------------------------------
-# 2️⃣ STEP: Merge users + feedback + places for DeepFM
+# 3️⃣ STEP: Generate synthetic user and feedback based on places_combined.csv
 # ----------------------------------------------------------
-echo "🔗 Merging user, feedback, and place data..."
+echo "⭐ Generating synthetic feedback from places_combined..."
+python -m data.synthetic.generate_realistic_behavior.py
+
+# ----------------------------------------------------------
+# 4️⃣ STEP: (Optional) Generate context (weather/events)
+# ----------------------------------------------------------
+if [ -f data/synthetic/generate_context.py ]; then
+    echo "🌤️ Generating synthetic context..."
+    python -m data.synthetic.generate_context
+fi
+
+# ----------------------------------------------------------
+# 5️⃣ STEP: Merge users + feedback + places → DeepFM dataset
+# ----------------------------------------------------------
+echo "🔗 Merging user, feedback, and POI data..."
 python -m data.merge_user_place_context
 
 # ----------------------------------------------------------
