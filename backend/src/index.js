@@ -39,6 +39,9 @@ app.use("/api/travelplan", travelPlanRoutes);
 
 // Health check 
 app.use("/api", weatherRoutes);
+app.use("/api/destination", destinationRoutes);
+
+// Health check 
 app.get('/', (req, res) => res.send('Backend running!'));
 
 // Start server
