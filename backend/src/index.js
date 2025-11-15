@@ -10,6 +10,7 @@ import destinationRoutes from "./routes/destination.js";
 import weatherRoutes from "./routes/weather.js";
 import interactionRoutes from "./routes/interactions.js";
 import userRoutes from "./routes/user.js";
+import travelPlanRoutes from "./routes/travelPlan.js";
 
 
 // Mongo client
@@ -35,6 +36,7 @@ app.use("/api/feed", feedRoutes);
 app.use("/api/destination", destinationRoutes);
 app.use("/api/interactions", interactionRoutes);
 app.use("/api/user", userRoutes);
+app.use("/api/travelplan", travelPlanRoutes);
 
 // Health check 
 app.use("/api", weatherRoutes);
