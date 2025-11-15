@@ -15,6 +15,9 @@ export async function recommendedHandler(req, res) {
     }
 
     const result = await getRecommendedFeed({ user_id, city, travel_date });
+
+    // 
+
     return res.json(result);
   } catch (err) {
     console.error("❌ /api/feed/recommended error:", err);
