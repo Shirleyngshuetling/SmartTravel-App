@@ -1,5 +1,6 @@
+import { registerUser, loginUser } from "../services/authService.js";
 import bcrypt from "bcrypt"; // for hashing passwords
-import pool from "../database/pgClient.js"; // for postgreSQL client to connect to database
+import pool from "../utils/pgClient.js"; // for postgreSQL client to connect to database
 import jwt from "jsonwebtoken";       // for generating JWTs for login
 
 /**
@@ -8,7 +9,7 @@ import jwt from "jsonwebtoken";       // for generating JWTs for login
  * @param {*} res - Express response object
  * @returns - sends a JSON response with success or error message
  */
-export const registerUser = async (req, res) => {
+export const registerUserHandler = async (req, res) => {
   const { username, password, full_name, email } = req.body; //getting input from user in registration form. 
 
   if (!username || !password) //Check both fields have been entered
@@ -52,7 +53,7 @@ export const registerUser = async (req, res) => {
  * @param {*} res Express response object
  * @returns sends a JSON message if login has been successful or not.
  */
-export const loginUser = async (req, res) => {
+export const loginUserHandler = async (req, res) => {
   // Extracting the username and password from the request body.
     const { username, password } = req.body;
 
