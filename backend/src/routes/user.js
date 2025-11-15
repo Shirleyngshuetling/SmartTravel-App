@@ -1,19 +1,26 @@
 import express from "express";
 
+import {
+    getUserProfileHandler,
+    updateUserProfileHandler,
+    getUserWishlistHandler,
+    submitOnboardingPreferencesHandler
+} from "../controllers/userController.js";
+
 
 const router = express.Router();
 
 // GET /api/user/profile/
-router.get("/profile", getUserProfile);
+router.get("/profile", getUserProfileHandler);
 
 // PATCH /api/user/profile
-router.patch("/profile", updateUserProfile);
+router.patch("/profile", updateUserProfileHandler);
 
 // GET /api/user/profile/wishlist
-router.get("/profile/wishlist", getUserWishlist);
+router.get("/profile/wishlist", getUserWishlistHandler);
 
 // POST /api/user/onboarding
-router.post("/onboarding", submitOnboardingPreferences);
+router.post("/onboarding", submitOnboardingPreferencesHandler);
 
 export default router;
 
