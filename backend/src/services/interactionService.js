@@ -60,6 +60,10 @@ export const removeFromWishlist = async (user_id, place_id) => {
   }
 }
 
+/*
+local_events
+
+event_id, city_id, event_name, category, start_date, end_date, event_rating, source, is_active
 */
 
 export const recordViewDetails = async (rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface) => {
