@@ -71,22 +71,6 @@ export async function getUserWishlist(userId) {
     return res.rows;
 }
 
-/*
-
-{
-  "_id": "user:123",
-  "type": "user",
-  "user_id": 123,
-  "updated_at": { "$date": "2025-11-08T10:20:00Z" },
-  "features": {
-    "avg_click_rate": 0.27,
-    "preferred_categories": ["nature", "art"], // on boarding here
-    "time_decay_click_hist": { "museum": 5.2, "beach": 3.1 },
-    "recency_days_since_last_trip": 42
-  }
-}
-
-*/
 
 export async function submitOnboardingPreferences(userId, preferences) {
     const mongo = await getMongo();
