@@ -18,7 +18,7 @@ ChIJ4zA6bSUFdkgRhoa6uOKCjAo,Machine Gun Corps Memorial,tourist_attraction,London
 ChIJLzVDusQEdkgRelObBaL_jto,Westminster Abbey,tourist_attraction,London,51.49936950000001,-0.1272993,4.6,
 ChIJ2dGMjMMEdkgRqVqkuXQkj7c,Big Ben,tourist_attraction,London,51.50072919999999,-0.1246254,4.6,
 ChIJpwrHSNAEdkgR1YO1RjflYXw,Institute of Contemporary Arts,tourist_attraction,London,51.50604609999999,-0.1311716,4.4,
-ChIJ0-48HywBdkgRh7MH0Igd1f4,Imperial War Museum,tourist_attraction,London,51.4958366,-0.1086584,4.7,
+ChIJ0-48HywBdkgRh7MH0Igd1f4,Imperial War Museum,tourist_attraction,London,51.4958366,-0.1086584,,
 ChIJq5XIW8oEdkgRqmg5RAC_ih8,One Aldwych,restaurant,London,51.5117908,-0.11934,4.6,
 ChIJZf2Jlc4EdkgRklHks51KYBo,"The Clermont London, Charing Cross",restaurant,London,51.5084092,-0.124743,4.5,
 ChIJc9zIO88EdkgRtiF_0UhDLZk,"The Royal Horseguards Hotel & One Whitehall Place, London",restaurant,London,51.5060478,-0.1241368,4.4,
@@ -40,13 +40,13 @@ ChIJ4_SIlCEFdkgRb8KIploTI3s,"The Clermont London, Victoria",restaurant,London,51
 ChIJP7zFsB8FdkgRn4IyV_CUcj8,Premier Inn London Victoria hotel,restaurant,London,51.49302309999999,-0.1429586,4.1,
 ChIJ_75-fbgEdkgRp4ql6Rq76ao,Premier Inn London Waterloo (Westminster Bridge) hotel,restaurant,London,51.5018864,-0.1165677,4.1,
 ChIJM4cpDTobdkgRx8LDQJ76Yu8,Generator London,cafe,London,51.52620449999999,-0.124825,3.7,
-ChIJSXkoEyYbdkgRpmQAturmT2k,The Wesley Euston,cafe,London,51.5266402,-0.135689,3.8,
+ChIJSXkoEyYbdkgRpmQAturmT2k,The Wesley Euston,cafe,London,51.5266402,-0.135689,3.9,
 ChIJm_mee7cEdkgRM0sbLsHGeWg,BFI IMAX,cafe,London,51.50487889999999,-0.1136318,4.6,
 ChIJU3VpMEMDdkgRpGZTvZ-x7jI,The Bermondsey Square Hotel,cafe,London,51.497719,-0.08131559999999999,4.1,
 ChIJpy-n8ygbdkgRblRTJU1WiXA,ODEON Tottenham Court Rd,cafe,London,51.5183526,-0.1324275,3.7,
 ChIJv2nJxtIEdkgR5BVDRcOlpog,L'Escargot Restaurant,cafe,London,51.5139706,-0.1309972,4.5,3.0
 ChIJ94DTm1cDdkgRibmgxzXy2EQ,Monmouth Coffee Company,cafe,London,51.5055334,-0.09140690000000001,4.5,1.0
-ChIJ8xZFCNIEdkgRh6ulrAY-hOw,ODEON Luxe West End,cafe,London,51.50992159999999,-0.1301796,4.6,
+ChIJ8xZFCNIEdkgRh6ulrAY-hOw,ODEON Luxe West End,cafe,London,51.50992159999999,-0.1301796,,
 ChIJ5574rdIEdkgRA9294QpXDhw,Foyles,cafe,London,51.5143097,-0.1298993,4.7,
 ChIJR_tP9tIEdkgR50LK64QCsck,Curzon Soho,cafe,London,51.5127004,-0.1305849,4.5,
 ChIJbc-9tKgEdkgR2qNGtGhKWLc,The Table Café,cafe,London,51.5054844,-0.0998167,4.4,2.0
