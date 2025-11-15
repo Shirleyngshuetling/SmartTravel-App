@@ -23,10 +23,9 @@ export async function registerUser(username, password, full_name, email) {
     let res;
 
     try {
-        // using the above template insert the row
         res = await client.query(
             'INSERT INTO users (username, full_name, password_hash, email, signup_date, is_active, created_at, updated_at) VALUES ($1, $2, $3, $4, NOW(), TRUE, NOW(), NOW()) RETURNING user_id, username',
-            [username, fullName, password, email]
+            [username, full_name, password, email]
         );
     } catch (err) {
         if (err.code === '23505') { // unique_violation
@@ -40,10 +39,10 @@ export async function registerUser(username, password, full_name, email) {
     // also add to mongo db feature store
 
     const mongoClient = getMongo();
-    const feature_store = mongoClient.collection("feature_store");
+    const db = mongoClient.db("feature_store");
+    const usersCollection = db.collection("users");
     
-    
-    await feature_store.insertOne({
+    await usersCollection.insertOne({
         _id: `user:${res.rows[0].user_id}`,
         type: "user",
         user_id: res.rows[0].user_id,
