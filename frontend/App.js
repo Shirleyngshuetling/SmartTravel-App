@@ -5,19 +5,19 @@ import { useFonts } from 'expo-font';
 import { View, Text, StyleSheet } from 'react-native';
 import { FavoritesProvider } from './contexts/FavoritesContext';
 import { TripProvider } from './contexts/TripContext';
+
+import CurrencySettings from './settings/CurrencySettings';
+import DistanceSettings from './settings/DistanceSettings';
+import TemperatureSettings from './settings/TemperatureSettings';
+
 import ExploreScreen from './screens/Explore';
 import Tripbag from './screens/Tripbag';
 import Roadmap from './screens/Roadmap.js';
+import ProfileScreen from './screens/Profile';
+
 
 const Stack = createNativeStackNavigator();
 
-// Placeholder Profile screen
-const ProfileScreen = () => (
-  <View style={styles.placeholderScreen}>
-    <Text style={styles.placeholderText}>Profile Screen</Text>
-    <Text style={styles.placeholderSubtext}>Coming soon...</Text>
-  </View>
-);
 
 const App = () => {
   const [hideSplashScreen, setHideSplashScreen] = React.useState(false);
@@ -82,6 +82,30 @@ const App = () => {
                 options={{
                   headerShown: false,
                   animation: 'none',
+                }}
+              />
+              <Stack.Screen
+                name="CurrencySettings"
+                component={CurrencySettings}
+                options={{
+                  animation: 'slide_from_right', 
+                  animationDuration: 350,
+                }}
+              />
+              <Stack.Screen
+                name="DistanceSettings"
+                component={DistanceSettings}
+                options={{
+                  animation: 'slide_from_right',
+                  animationDuration: 350,
+                }}
+              />
+              <Stack.Screen
+                name="TemperatureSettings"
+                component={TemperatureSettings}
+                options={{
+                  animation: 'slide_from_right',
+                  animationDuration: 350,
                 }}
               />
             </Stack.Navigator>
