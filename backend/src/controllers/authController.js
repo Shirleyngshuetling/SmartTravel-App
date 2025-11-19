@@ -1,3 +1,4 @@
+import bcrypt from "bcrypt";
 
 export const registerUser = async (req, res) => {
   const { username, password } = req.body;
@@ -5,7 +6,19 @@ export const registerUser = async (req, res) => {
   if (!username || !password)
     return res.status(400).json({ message: "Username and password required" });
 
-  res.status(201).json({ message: "User registered successfully!" });
+  try {
+    const hashPassword = await bcrypt.hash(password, 10);
+    //Need to then save username and password to DB so add here once done!!
+
+    res.status(201).json({
+      message: "User registered successfully!",
+      hashPassword, //I just added this for now to check it is working...
+    });
+    
+  } catch(err) {
+    res.status(500).json({error: err.message });
+  }
+ 
 };
 
 export const loginUser = async (req, res) => {
