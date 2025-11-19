@@ -63,10 +63,22 @@ def normalize_places(df: pd.DataFrame) -> pd.DataFrame:
         "place_id", "place_name", "category", "city",
         "place_rating", "price_level", "lat", "lon"
     ]
+    
+    tag_cols = [col for col in df.columns if col.startswith("is_")]
+    required_cols.extend(tag_cols)
 
+    # Ensure required columns exist
     for col in required_cols:
         if col not in df.columns:
             df[col] = None
+    
+    # 🆕 ADD: Fill missing binary features with 0
+    for col in tag_cols:
+        df[col] = df[col].fillna(0).astype(int)
+    
+    print(f"✅ Keeping {len(tag_cols)} multi-label tag features")
+    
+    
 
     # ======================================================
     # 4️⃣  Type conversions and cleanup
@@ -130,9 +142,9 @@ def normalize_places(df: pd.DataFrame) -> pd.DataFrame:
 if __name__ == "__main__":
     import os
     test_path = Path(__file__).resolve().parents[3] / "data" / "processed"
-    google_path = test_path / "google_places.csv"
+    google_path = test_path / "google_places_multilabel.csv"
     geopify_path = test_path / "geopify_places.csv"
-    osm_path = test_path / "osm_places.csv"
+    osm_path = test_path / "osm_places_multilabel.csv"
 
     if all(p.exists() for p in [google_path, geopify_path, osm_path]):
         df = pd.concat([
