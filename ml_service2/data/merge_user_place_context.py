@@ -4,11 +4,11 @@ SmartTravel - Enhanced DeepFM Training Data Merger
 --------------------------------------------------
 Merges:
   • Users (with personas)
-  • Places (20k UK POIs)
+  • Places (20k UK POIs with multi-label semantic tags: is_art, is_historic, etc)
   • Feedback (realistic trip-based interactions)
   • Context (weather, events - optional)
 
-Output: deepfm_training.csv with rich behavioral features
+Output: user_place_context_multilabel.csv with rich behavioral features
 """
 
 import pandas as pd
@@ -21,7 +21,7 @@ PROCESSED_DIR = DATA_DIR / "processed"
 
 def merge_enhanced_data():
     """
-    Merge all datasets with rich feature engineering.
+    Merge all datasets with multi-label features preserved.
     """
     print("📂 Loading datasets...")
     
@@ -30,15 +30,13 @@ def merge_enhanced_data():
     feedback = pd.read_csv(PROCESSED_DIR / "feedback.csv")
     places = pd.read_csv(PROCESSED_DIR / "places_combined.csv")
     
-    print(f"  ✓ Users: {len(users)}")
-    print(f"  ✓ Feedback: {len(feedback)}")
-    print(f"  ✓ Places: {len(places)}")
+    print(f"  ✓ Users: {len(users)} rows")
+    print(f"  ✓ Feedback: {len(feedback)} interactions")
+    print(f"  ✓ Places: {len(places)} places")
     
-    # Optional: load runtime context (weather, events)
-    context_path = PROCESSED_DIR / "runtime_context.csv"
-    context = pd.read_csv(context_path) if context_path.exists() else None
-    if context is not None:
-        print(f"  ✓ Context: {len(context)}")
+    # 🆕 Extract multi-label tag columns from places
+    tag_cols = [col for col in places.columns if col.startswith("is_")]
+    print(f"  ✓ Multi-label tags: {len(tag_cols)} semantic features")
     
     # ==========================================================
     # Step 1: Merge feedback with places
@@ -52,11 +50,21 @@ def merge_enhanced_data():
         print(f"  ⚠️ Warning: {orphaned} feedback entries have missing places. Dropping...")
         merged = merged.dropna(subset=["place_name"])
     
+    print(f"  ✓ After merge: {len(merged)} rows")
+    
     # ==========================================================
     # Step 2: Merge with users
     # ==========================================================
     print("🔗 Merging with users...")
     merged = merged.merge(users, on="user_id", how="left")
+    
+    # Check for missing users
+    missing_users = merged[merged["age"].isna()]
+    if len(missing_users) > 0:
+        print(f"  ⚠️ Warning: {len(missing_users)} rows have missing user data. Dropping...")
+        merged = merged.dropna(subset=["age"])
+    
+    print(f"  ✓ After merge: {len(merged)} rows")
     
     # ==========================================================
     # Step 3: Feature Engineering
@@ -65,86 +73,73 @@ def merge_enhanced_data():
     
     # --- Temporal Features ---
     if "timestamp" in merged.columns:
-        merged["timestamp"] = pd.to_datetime(merged["timestamp"])
+        merged["timestamp"] = pd.to_datetime(merged["timestamp"], errors="coerce")
         merged["hour"] = merged["timestamp"].dt.hour
         merged["day_of_week"] = merged["timestamp"].dt.dayofweek
         merged["month"] = merged["timestamp"].dt.month
     
-    # --- Distance Buckets (for DeepFM categorical embeddings) ---
+    # --- Distance Buckets (for categorical embeddings) ---
     if "distance_from_home_km" in merged.columns:
         merged["distance_bucket"] = pd.cut(
             merged["distance_from_home_km"],
             bins=[0, 10, 30, 60, 100, 200, 1000],
             labels=["very_close", "close", "medium", "far", "very_far", "extreme"]
-        )
+        ).astype(str)
     
     # --- Price-Age Interaction ---
-    merged["price_age_interaction"] = merged["price_level"] * (merged["age"] / 100)
-    
-    # --- Category Preference Match (binary) ---
-    if "persona" in merged.columns:
-        # This would require loading persona preferences, simplified here
-        merged["category_match"] = merged.apply(
-            lambda row: 1 if pd.notna(row.get("category")) else 0,
-            axis=1
-        )
-    
-    # --- Booking Success Rate (label for ranking) ---
-    merged["target"] = merged["booked"].astype(int) if "booked" in merged.columns else 0
+    if "price_level" in merged.columns and "age" in merged.columns:
+        merged["price_age_interaction"] = merged["price_level"] * (merged["age"] / 100)
     
     # ==========================================================
-    # Step 4: Add Context (if available)
-    # ==========================================================
-    if context is not None and "city" in context.columns:
-        print("🌦️ Merging runtime context...")
-        # Match on city (simplified - in production, match on city + date)
-        merged = merged.merge(
-            context[["city", "temperature", "condition"]],
-            on="city",
-            how="left"
-        )
-    
-    # ==========================================================
-    # Step 5: Select Final Features for DeepFM
+    # Step 4: Select Final Features for DeepFM
     # ==========================================================
     print("📋 Selecting DeepFM features...")
     
-    # Define feature columns
-    feature_cols = [
+    # Define core feature columns
+    core_features = [
         # User features
         "user_id", "age", "home_city", "persona", "price_sensitivity",
         
-        # Place features
+        # Place features (base)
         "place_id", "place_name", "category", "city", 
         "place_rating", "price_level", "lat", "lon",
         
         # Interaction features
-        "distance_from_home_km", "distance_bucket",
+        "distance_from_home_km",
         "dwell_time_seconds", "clicked",
         
         # Temporal features
         "season", "is_weekend",
         
-        # Engineered features
-        "price_age_interaction",
-        
         # Target
-        "feedback_rating", "booked", "target"
+        "feedback_rating", "booked"
     ]
+    
+    # 🆕 Add ALL multi-label tag features
+    feature_cols = core_features + tag_cols
     
     # Keep only existing columns
     available_cols = [col for col in feature_cols if col in merged.columns]
     final = merged[available_cols].copy()
     
+    print(f"  ✓ Selected {len(available_cols)} features")
+    print(f"    • Core features: {len([c for c in core_features if c in available_cols])}")
+    print(f"    • Multi-label tags: {len([c for c in tag_cols if c in available_cols])}")
+    
     # ==========================================================
-    # Step 6: Handle Missing Values
+    # Step 5: Handle Missing Values
     # ==========================================================
     print("🧹 Cleaning data...")
     
-    # Fill numeric nulls
+    # 🆕 Fill binary tag features with 0 (not median!)
+    for col in tag_cols:
+        if col in final.columns:
+            final[col] = final[col].fillna(0).astype(int)
+    
+    # Fill other numeric nulls with median
     numeric_cols = final.select_dtypes(include=[np.number]).columns
     for col in numeric_cols:
-        if col not in ["target", "feedback_rating", "booked"]:
+        if col not in tag_cols and col not in ["feedback_rating", "booked"]:
             final[col] = final[col].fillna(final[col].median())
     
     # Fill categorical nulls
@@ -152,32 +147,86 @@ def merge_enhanced_data():
     for col in categorical_cols:
         final[col] = final[col].fillna("unknown")
     
+    print("  ✓ All missing values handled")
+    
     # ==========================================================
-    # Step 7: Save Final Dataset
+    # Step 6: Rename 'persona' to 'preference' if needed
     # ==========================================================
-    out_path = PROCESSED_DIR / "deepfm_training.csv"
+    # DeepFM trainer expects 'preference' column
+    if "persona" in final.columns:
+        final = final.rename(columns={"persona": "preference"})
+    
+    # ==========================================================
+    # Step 7: Verify Data Quality
+    # ==========================================================
+    print("\n🔍 Data quality checks...")
+    
+    # Check for remaining NaNs
+    nan_counts = final.isna().sum()
+    if nan_counts.sum() > 0:
+        print("  ⚠️ Warning: Still have NaN values:")
+        print(nan_counts[nan_counts > 0])
+    else:
+        print("  ✓ No NaN values")
+    
+    # Check target distribution
+    if "feedback_rating" in final.columns:
+        rating_dist = final["feedback_rating"].value_counts().sort_index()
+        print(f"\n  Rating distribution:")
+        for rating, count in rating_dist.items():
+            print(f"    {rating}★: {count} ({count/len(final)*100:.1f}%)")
+    
+    # 🆕 Check multi-label tag usage
+    print(f"\n  Multi-label tag statistics:")
+    tag_usage = final[tag_cols].sum().sort_values(ascending=False)
+    print(f"    Most common tags:")
+    for tag, count in tag_usage.head(10).items():
+        print(f"      {tag}: {count} ({count/len(final)*100:.1f}%)")
+    
+    # ==========================================================
+    # Step 8: Save Final Dataset
+    # ==========================================================
+    out_path = PROCESSED_DIR / "user_place_context_multilabel.csv"
     final.to_csv(out_path, index=False)
     
     print(f"\n✅ Saved DeepFM training dataset → {out_path}")
-    print(f"📊 Rows: {len(final):,}")
-    print(f"📋 Columns: {len(final.columns)}")
-    print(f"\nFeature breakdown:")
-    print(f"  • User features: {len([c for c in final.columns if c in ['user_id', 'age', 'home_city', 'persona', 'price_sensitivity']])}")
-    print(f"  • Place features: {len([c for c in final.columns if c in ['place_id', 'place_name', 'category', 'city', 'place_rating', 'price_level']])}")
-    print(f"  • Interaction features: {len([c for c in final.columns if 'distance' in c or 'dwell' in c])}")
-    print(f"  • Target variables: {len([c for c in final.columns if c in ['feedback_rating', 'booked', 'target']])}")
+    print(f"📊 Final dataset:")
+    print(f"  • Rows: {len(final):,}")
+    print(f"  • Columns: {len(final.columns)}")
+    print(f"  • Memory: {final.memory_usage(deep=True).sum() / 1024**2:.1f} MB")
     
     # ==========================================================
-    # Step 8: Generate Statistics Report
+    # Step 9: Generate Statistics Report
     # ==========================================================
     print("\n📈 Dataset Statistics:")
     print(f"  • Unique users: {final['user_id'].nunique()}")
     print(f"  • Unique places: {final['place_id'].nunique()}")
+    print(f"  • Unique cities: {final['city'].nunique()}")
     print(f"  • Avg rating: {final['feedback_rating'].mean():.2f}")
+    print(f"  • Rating std: {final['feedback_rating'].std():.2f}")
+    
     if "booked" in final.columns:
         print(f"  • Booking rate: {final['booked'].mean():.1%}")
+    
     if "distance_from_home_km" in final.columns:
         print(f"  • Avg distance: {final['distance_from_home_km'].mean():.1f} km")
+    
+    if "dwell_time_seconds" in final.columns:
+        print(f"  • Avg dwell time: {final['dwell_time_seconds'].mean():.0f} seconds")
+    
+    # User persona distribution
+    if "preference" in final.columns:
+        print(f"\n  User persona distribution:")
+        persona_dist = final.groupby("preference")["user_id"].nunique()
+        for persona, count in persona_dist.items():
+            print(f"    {persona}: {count} users")
+    
+    # Category distribution
+    if "category" in final.columns:
+        print(f"\n  Top 10 categories:")
+        cat_dist = final["category"].value_counts().head(10)
+        for cat, count in cat_dist.items():
+            print(f"    {cat}: {count} ({count/len(final)*100:.1f}%)")
     
     return final
 
