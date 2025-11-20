@@ -25,6 +25,7 @@ python -m data.data_fetch.calibrate_poi_statistics
 # 3️⃣ STEP: Generate synthetic user and feedback based on places_combined.csv
 # ----------------------------------------------------------
 echo "⭐ Generating synthetic feedback from places_combined..."
+python -m data.synthetic.generate_users_with_swipes
 python -m data.synthetic.generate_realistic_behavior
 
 # ----------------------------------------------------------
