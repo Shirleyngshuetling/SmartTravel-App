@@ -34,7 +34,16 @@ def merge_enhanced_data():
     print(f"  ✓ Feedback: {len(feedback)} interactions")
     print(f"  ✓ Places: {len(places)} places")
     
-    # 🆕 Extract multi-label tag columns from places
+    # --- FIX: Convert all booleans in feedback to 0/1 ---
+    bool_cols = [c for c in feedback.columns 
+                if feedback[c].dtype == "bool" or feedback[c].dtype == "object" and feedback[c].isin([True, False]).any()]
+
+    print(f"📝 Normalizing {len(bool_cols)} boolean columns to numeric 0/1")
+
+    for col in bool_cols:
+        feedback[col] = feedback[col].replace({True:1, False:0}).astype(int)
+        
+    #  Extract multi-label tag columns from places
     tag_cols = [col for col in places.columns if col.startswith("is_")]
     print(f"  ✓ Multi-label tags: {len(tag_cols)} semantic features")
     
@@ -111,11 +120,22 @@ def merge_enhanced_data():
         # Temporal features
         "season", "is_weekend",
         
+        # Trip preference flags
+        "wants_cafe", "wants_dining", "wants_art", "wants_entertainment",
+        "wants_nature", "wants_shopping", "wants_accommodation", "wants_attractions",
+        
+        # Context features
+        "time_of_day", "hour", "temperature", "weather_condition",
+        "event_count", "event_rank",
+        
+        # Interaction metadata
+        "interaction_type", "review_count",
+        
         # Target
         "feedback_rating", "booked"
     ]
     
-    # 🆕 Add ALL multi-label tag features
+    #  Add ALL multi-label tag features
     feature_cols = core_features + tag_cols
     
     # Keep only existing columns
@@ -131,8 +151,14 @@ def merge_enhanced_data():
     # ==========================================================
     print("🧹 Cleaning data...")
     
-    # 🆕 Fill binary tag features with 0 (not median!)
-    for col in tag_cols:
+    #  Fill binary tag features with 0 (not median!)
+    binary_cols = tag_cols + [
+        "wants_cafe", "wants_dining", "wants_art", "wants_entertainment",
+        "wants_nature", "wants_shopping", "wants_accommodation", "wants_attractions",
+        "clicked", "is_weekend"
+    ]
+    
+    for col in binary_cols:
         if col in final.columns:
             final[col] = final[col].fillna(0).astype(int)
     
@@ -176,13 +202,27 @@ def merge_enhanced_data():
         for rating, count in rating_dist.items():
             print(f"    {rating}★: {count} ({count/len(final)*100:.1f}%)")
     
-    # 🆕 Check multi-label tag usage
+    #  Check multi-label tag usage
     print(f"\n  Multi-label tag statistics:")
-    tag_usage = final[tag_cols].sum().sort_values(ascending=False)
-    print(f"    Most common tags:")
-    for tag, count in tag_usage.head(10).items():
-        print(f"      {tag}: {count} ({count/len(final)*100:.1f}%)")
+    if tag_cols:
+        tag_usage = final[tag_cols].sum().sort_values(ascending=False)
+        print(f"    Most common tags:")
+        for tag, count in tag_usage.head(10).items():
+            print(f"      {tag}: {count} ({count/len(final)*100:.1f}%)")
+    # Check trip preference distribution
+    trip_pref_cols = [c for c in final.columns if c.startswith("wants_")]
+    if trip_pref_cols:
+        print(f"\n  Trip preference usage:")
+        for col in trip_pref_cols:
+            usage = final[col].sum()
+            print(f"    {col}: {usage} ({usage/len(final)*100:.1f}%)")
     
+    # Check interaction type distribution
+    if "interaction_type" in final.columns:
+        print(f"\n  Interaction type distribution:")
+        type_dist = final["interaction_type"].value_counts()
+        for itype, count in type_dist.items():
+            print(f"    {itype}: {count} ({count/len(final)*100:.1f}%)")
     # ==========================================================
     # Step 8: Save Final Dataset
     # ==========================================================
@@ -214,6 +254,10 @@ def merge_enhanced_data():
     if "dwell_time_seconds" in final.columns:
         print(f"  • Avg dwell time: {final['dwell_time_seconds'].mean():.0f} seconds")
     
+    # Review count stats
+    if "review_count" in final.columns:
+        print(f"  • Avg review count: {final['review_count'].mean():.0f}")
+        print(f"  • Median review count: {final['review_count'].median():.0f}")
     # User persona distribution
     if "preference" in final.columns:
         print(f"\n  User persona distribution:")
