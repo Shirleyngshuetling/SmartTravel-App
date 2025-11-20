@@ -64,8 +64,57 @@ def normalize_places(df: pd.DataFrame) -> pd.DataFrame:
         "place_rating", "price_level", "lat", "lon"
     ]
     
+    # ======================================================
+    # 🧹 3.1 Tag Filtering: Keep ONLY meaningful is_* columns
+    # ======================================================
+
+    ALLOWED_TAGS = {
+        # ---- Card 1: Chill & Cafe ----
+        "cafe", "bakery", "library", "book_store", "casual_dining",
+
+        # ---- Card 2: Dining & Nightlife ----
+        "food", "dining", "restaurant", "bar", "nightlife", "social",
+        "takeaway", "quick_service", "accessible",
+
+        # ---- Card 3: Art & History ----
+        "museum", "art_gallery", "church", "religious", "historic",
+        "cultural", "mosque",
+
+        # ---- Card 4: Entertainment ----
+        "movie_theater", "amusement_arcade", "aquarium", "entertainment",
+
+        # ---- Card 5: Nature ----
+        "park", "outdoor", "nature", "family", "recreation",
+
+        # ---- Card 6: Shopping ----
+        "shopping", "clothing_store", "department_store",
+        "jewelry_store", "indoor",
+
+        # ---- Card 7: Accommodation ----
+        "lodging", "spa", "accommodation", "wellness",
+
+        # ---- Card 8: Attractions ----
+        "tourist_attraction", "point_of_interest",
+    }
+
+    # Identify all is_* columns detected from all fetchers
     tag_cols = [col for col in df.columns if col.startswith("is_")]
-    required_cols.extend(tag_cols)
+
+    # Keep only allowed semantic tag columns
+    clean_tag_cols = [
+        col for col in tag_cols
+        if col.replace("is_", "") in ALLOWED_TAGS
+    ]
+
+    print(f"🧹 Removed {len(tag_cols) - len(clean_tag_cols)} noisy tag columns")
+    print(f"🏷️ Keeping {len(clean_tag_cols)} clean semantic tag features")
+
+    required_cols.extend(clean_tag_cols)
+
+    # Fill binary tag values
+    for col in clean_tag_cols:
+        df[col] = df[col].fillna(0).astype(int)
+
 
     # Ensure required columns exist
     for col in required_cols:
