@@ -48,15 +48,46 @@ export const registerUser = async (req, res) => {
 
 export const loginUser = async (req, res) => {
     const { username, password } = req.body;
+
     if (!username || !password)
       return res.status(400).json({ message: "Username and password required" });
 
-    if (username !== "testuser" || password !== "testpass")
-      return res.json({ message: "Login unsuccessful" });
-        
+    let client; 
+    try {
+      client = await pool.connect();
+      const result = await client.query(
+        `SELECT user_id, username, password_hash 
+         FROM users 
+         WHERE username = $1 AND is_active = TRUE`,
+         [username]
+      );
 
-    const token = "jwt"
+      if (result.rows.length === 0) {
+        return res.status(401).json({message: "Incorrect username or password."});
+      }
+
+      const user = result.rows[0];
+
+      const match = await bcrypt.compare(password, user.password_hash);
+      if(!match){
+        return res.status(401). json({message: "Incorrect username or password."});
+      }
+
+      const token = jwt.sign(
+        {user_id: user.user_id, username: user.username },
+        process.env.JWT || "yuH?H/68Gd#vg%2",
+        { expiresIn: "1h"}
+      );
+
     res.json({ message: "Login successful", token });
+    } catch (err) {
+        res.status(500).json({error: err.message});
+     } finally { 
+      if(client){
+        client.release();
+      }   
+    }
+       
 };
 
 
