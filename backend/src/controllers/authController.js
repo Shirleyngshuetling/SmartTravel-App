@@ -1,20 +1,45 @@
-import bcrypt from "bcrypt";
+import bcrypt from "bcrypt"; // for hashing passwords
+import pool from "../database/pgClient.js"; // for postgreSQL client to connect to database
+import jwt from "jsonwebtoken";       // for generating JWTs for login
 
+/**
+ * This function registers a new user in the system. 
+ * @param {*} req - Express request object
+ * @param {*} res - Express response object
+ * @returns - sends a JSON response with success or error message
+ */
 export const registerUser = async (req, res) => {
-  const { username, password } = req.body;
+  const { username, password, full_name, email } = req.body; //getting input from user in registration form. 
 
-  if (!username || !password)
+  if (!username || !password) //Check both fields have been entered
     return res.status(400).json({ message: "Username and password required" });
 
   try {
     const hashPassword = await bcrypt.hash(password, 10);
     //Need to then save username and password to DB so add here once done!!
 
-    res.status(201).json({
-      message: "User registered successfully!",
-      hashPassword, //I just added this for now to check it is working...
-    });
-    
+    const client = await pool.connect();
+    try{ 
+      const result = await client.query(
+        `INSERT INTO users 
+        (username, full_name, password_hash, email, signup_date, is_active, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, NOW(), TRUE, NOW(), NOW()) 
+        RETURNING user_id, username`,
+        [username, full_name, hashPassword, email]
+      ); //$1 acts as a placeholder for actual values in postgre sql
+
+      res.status(201).json({
+        message: "User registered successfully!",
+        user: result.rows[0], //To return the user _id and username!
+      });
+    } catch(err) {
+      if(err.code == 23505) { //postgre error code for unique violation as usernames need to be unique.
+        return resizeTo.status(409).json({message: "Username already exists, try another!"});
+    }
+    throw err;
+    } finally {
+      client.release();
+    }  
   } catch(err) {
     res.status(500).json({error: err.message });
   }
