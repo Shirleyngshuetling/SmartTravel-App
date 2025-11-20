@@ -13,14 +13,19 @@ echo "🚀 Starting SmartTravel ML pipeline..."
 # ----------------------------------------------------------
 # 1️⃣ STEP: Fetch training data (Google, Geopify, OSM)
 # ----------------------------------------------------------
-echo "📦 Fetching training datasets..."
+echo "📦 Fetching POI datasets (training mode)..."
 python -m data.data_fetch.fetch_data_pipeline --mode training
 
+# ----------------------------------------------------------
+# 2️⃣ STEP: Calibrate POI stats
+# ----------------------------------------------------------
+echo "📏 Calibrating POI stats"
+python -m data.data_fetch.calibrate_poi_statistics
 # ----------------------------------------------------------
 # 3️⃣ STEP: Generate synthetic user and feedback based on places_combined.csv
 # ----------------------------------------------------------
 echo "⭐ Generating synthetic feedback from places_combined..."
-python -m data.synthetic.generate_realistic_behavior.py
+python -m data.synthetic.generate_realistic_behavior
 
 # ----------------------------------------------------------
 # 4️⃣ STEP: (Optional) Generate context (weather/events)
