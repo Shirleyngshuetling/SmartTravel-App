@@ -5,6 +5,7 @@ db = db.getSiblingDB('smarttravel');
 // -----------------------------------------------------------------------------
 db.createCollection("user_events");
 db.user_events.createIndex({ user_id: 1, ts: -1 });
+db.user_events.createIndex({ rec_id: 1 }); 
 db.user_events.createIndex({ event: 1, ts: -1 });
 db.user_events.createIndex({ entity_type: 1, entity_id: 1, ts: -1 });
 db.user_events.createIndex({ ts: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 90 });
