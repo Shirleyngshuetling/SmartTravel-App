@@ -21,7 +21,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from model.deepfm_predict import DeepFMPredictor
-from data.data_fetch.runtime.fetch_weather_forecast import get_weather_for_date
+from data.data_fetch.runtime.fetch_weather_forecast import get_weather_for_date, get_openweather_forecast
 from data.data_fetch.runtime.fetch_event_predictHQ import fetch_live_events
 
 # ==========================================================
@@ -193,7 +193,15 @@ def search_destination(city: str, keyword: str):
         raise HTTPException(status_code=404, detail="No matching destinations found")
     return matches.head(10).to_dict(orient="records")
 
+# ==========================================================
+#  Weather Endpoints
+# ==========================================================
 
+@app.get("/api/weather/current")
+def get_current_weather(city: str):
+    today = datetime.now()
+    return {"status": "success", "weather": get_openweather_forecast(city, today)}
+    
 # ==========================================================
 #  Onboarding
 # ==========================================================

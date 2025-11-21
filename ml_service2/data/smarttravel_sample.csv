@@ -1,7 +1,0 @@
-user_id,destination,weather,temp,budget,rating
-u1,London,Clouds,16,1200,4.2
-u2,Paris,Clear,22,1500,4.5
-u3,Rome,Rain,18,900,3.8
-u1,Paris,Rain,19,1300,4.1
-u2,London,Clear,24,1100,4.7
-u3,Rome,Clouds,20,1000,4.0
