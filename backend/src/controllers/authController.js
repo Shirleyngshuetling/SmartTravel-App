@@ -34,7 +34,7 @@ export const registerUser = async (req, res) => {
       });
     } catch(err) {
       if(err.code == 23505) { //postgre error code for unique violation as usernames need to be unique in column.
-        return resizeTo.status(409).json({message: "Username already exists, try another!"});
+        return res.status(409).json({message: "Username already exists, try another!"});
     }
     throw err; //if any other error occurs, return it!
     } finally { //always runs to check if there is an error or not as we need to make sure the database connection is released back to the pool.
@@ -89,7 +89,7 @@ export const loginUser = async (req, res) => {
       //Creating a jwt token to contain the user_id and username, signed with a secret key which will expire in one hour.
       const token = jwt.sign(
         {user_id: user.user_id, username: user.username },
-        process.env.JWT || "yuH?H/68Gd#vg%2", //secret key 
+        process.env.JWT_SECRET || "yuH?H/68Gd#vg%2", //secret key 
         { expiresIn: "1h"} //valid period
       );
 
