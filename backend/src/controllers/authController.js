@@ -89,7 +89,7 @@ export const loginUserHandler = async (req, res) => {
       //Creating a jwt token to contain the user_id and username, signed with a secret key which will expire in one hour.
       const token = jwt.sign(
         {user_id: user.user_id, username: user.username },
-        process.env.JWT_SECRET || "yuH?H/68Gd#vg%2", //secret key 
+        process.env.JWT || "yuH?H/68Gd#vg%2", //secret key 
         { expiresIn: "1h"} //valid period
       );
 
