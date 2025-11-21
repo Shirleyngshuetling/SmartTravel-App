@@ -12,25 +12,28 @@ import {
   KeyboardAvoidingView,
   Image,
   TouchableOpacity,
+  Alert,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts } from 'expo-font'; 
 import { SafeAreaView } from "react-native-safe-area-context";
-import WeatherEveningHot1 from "../assets/Weather-Evening-Hot-1.svg";
-import China from "../assets/china.svg";
+import { useNavigation } from '@react-navigation/native';
 import BottomBar from "../components/BottomBar";
 import { useFavorites } from '../contexts/FavoritesContext';
+import { useTripContext } from '../contexts/TripContext';
 import {
   FontFamily,
   Color,
 } from "../GlobalStyles";
 
 const Tripbag = () => {
+  const navigation = useNavigation();
   const [fontsLoaded, fontError] = useFonts({
     'OceanTrace': require('../assets/fonts/OceanTrace.ttf'),
   });
 
   const { favoritePlaces, toggleFavorite, isFavorite } = useFavorites();
+  const { addPlaceToTrip } = useTripContext();
 
   useEffect(() => {
     if (fontError) {
@@ -49,7 +52,7 @@ const Tripbag = () => {
   const [collapsedSections, setCollapsedSections] = useState({});
 
   // Convert favorite places to Tripbag format
-  const tripbagPlaces = favoritePlaces.map(place => ({
+  const tripbagPlaces = (favoritePlaces || []).map(place => ({
     id: place.id,
     name: place.title,
     image: { uri: place.image },
@@ -183,6 +186,32 @@ const Tripbag = () => {
     }
   };
 
+  // Handle arrange button - add selected places to trip and navigate to Roadmap
+  const handleArrangeMap = () => {
+    const selectedPlaceIds = Object.keys(selectedForArrange).filter(id => selectedForArrange[id]);
+    
+    if (selectedPlaceIds.length === 0) {
+      Alert.alert(
+        'No Places Selected',
+        'Please select at least one place to create your roadmap.',
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    // Add selected places to trip context
+    const selectedPlaces = favoritePlaces.filter(place => 
+      selectedPlaceIds.includes(place.id)
+    );
+    
+    selectedPlaces.forEach(place => {
+      addPlaceToTrip(place);
+    });
+
+    // Navigate to Roadmap
+    navigation.navigate('Roadmap');
+  };
+
   const selectedCount = Object.values(selectedForArrange).filter(Boolean).length;
 
   // Empty state component
@@ -248,7 +277,10 @@ const Tripbag = () => {
               <Text style={styles.selectionText}>
                 Select places and Sketch your map !
               </Text>
-              <TouchableOpacity style={styles.arrangeButton}>
+              <TouchableOpacity 
+                style={styles.arrangeButton}
+                onPress={handleArrangeMap}
+              >
                 <Text style={styles.arrangeButtonText}>
                   Arrange your map ({selectedCount} places)
                 </Text>

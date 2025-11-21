@@ -1,64 +1,63 @@
-import React, { createContext, useState, useContext } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 
-// Create context for favorites
 const FavoritesContext = createContext();
 
-// Provider component
-export const FavoritesProvider = ({ children }) => {
-  const [favorites, setFavorites] = useState({});
-  const [favoritePlaces, setFavoritePlaces] = useState([]);
-
-  // Toggle favorite status
-  const toggleFavorite = (placeId, placeData) => {
-    setFavorites((prev) => {
-      const newFavorites = { ...prev };
-      
-      if (newFavorites[placeId]) {
-        // Remove from favorites
-        delete newFavorites[placeId];
-        setFavoritePlaces((prevPlaces) => 
-          prevPlaces.filter((place) => place.id !== placeId)
-        );
-      } else {
-        // Add to favorites
-        newFavorites[placeId] = true;
-        setFavoritePlaces((prevPlaces) => [...prevPlaces, placeData]);
-      }
-      
-      return newFavorites;
-    });
-  };
-
-  // Check if a place is favorited
-  const isFavorite = (placeId) => {
-    return !!favorites[placeId];
-  };
-
-  // Get all favorite places
-  const getFavoritePlaces = () => {
-    return favoritePlaces;
-  };
-
-  return (
-    <FavoritesContext.Provider
-      value={{
-        favorites,
-        favoritePlaces,
-        toggleFavorite,
-        isFavorite,
-        getFavoritePlaces,
-      }}
-    >
-      {children}
-    </FavoritesContext.Provider>
-  );
-};
-
-// Custom hook to use favorites context
 export const useFavorites = () => {
   const context = useContext(FavoritesContext);
   if (!context) {
-    throw new Error('useFavorites must be used within a FavoritesProvider');
+    throw new Error('useFavorites must be used within FavoritesProvider');
   }
   return context;
+};
+
+export const FavoritesProvider = ({ children }) => {
+  const [favorites, setFavorites] = useState([]);
+
+  // Toggle favorite status of a place
+  const toggleFavorite = useCallback((placeId, placeData = null) => {
+    setFavorites(prev => {
+      const exists = prev.find(item => item.id === placeId);
+      
+      if (exists) {
+        // Remove from favorites
+        return prev.filter(item => item.id !== placeId);
+      } else {
+        // Add to favorites
+        if (placeData) {
+          return [...prev, { ...placeData, id: placeId }];
+        }
+        return prev;
+      }
+    });
+  }, []);
+
+  // Check if a place is favorited
+  const isFavorite = useCallback((placeId) => {
+    return favorites.some(item => item.id === placeId);
+  }, [favorites]);
+
+  // Clear all favorites
+  const clearFavorites = useCallback(() => {
+    setFavorites([]);
+  }, []);
+
+  // Get favorite by ID
+  const getFavorite = useCallback((placeId) => {
+    return favorites.find(item => item.id === placeId);
+  }, [favorites]);
+
+  const value = {
+    favorites,
+    favoritePlaces: favorites, // Alias for compatibility with original Tripbag code
+    toggleFavorite,
+    isFavorite,
+    clearFavorites,
+    getFavorite,
+  };
+
+  return (
+    <FavoritesContext.Provider value={value}>
+      {children}
+    </FavoritesContext.Provider>
+  );
 };
