@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
+    "@react-native-community/datetimepicker": "8.4.4",
     "@react-navigation/bottom-tabs": "^6.6.1",
     "@react-navigation/core": "^6.4.17",
     "@react-navigation/drawer": "^6.7.2",

@@ -2,32 +2,26 @@ import * as React from "react";
 import { Text, StyleSheet, View, Pressable } from "react-native";
 import {
   FontFamily,
-  FontSize,
-  Width,
-  Padding,
-  Height,
   Color,
-  Gap,
 } from "../GlobalStyles";
 
-const ArrangeBar = ({ selectedCount = 2, onArrange }) => {
+const ArrangeBar = ({ selectedCount = 0, onArrange }) => {
+  if (selectedCount === 0) return null;
+  
   return (
     <View style={styles.arrangeBar}>
-      {/* Instruction text - now smaller (12px -> matching filter size) */}
+      {/* Instruction text */}
       <Text style={styles.instructionText}>
-        Select places and Sketch your map !
+        Select places and Sketch your map!
       </Text>
 
       {/* Arrange button */}
       <Pressable
         style={styles.arrangeButton}
-        onPress={onArrange || (() => {
-          // Navigate to Roadmap screen
-          console.log("Navigate to Roadmap");
-        })}
+        onPress={onArrange}
       >
         <Text style={styles.buttonText}>
-          Arrange your map ({selectedCount} places)
+          Arrange your map ({selectedCount} place{selectedCount !== 1 ? 's' : ''})
         </Text>
       </Pressable>
 
@@ -46,7 +40,7 @@ const styles = StyleSheet.create({
     backgroundColor: Color.colorWhite,
   },
   instructionText: {
-    fontSize: 12,  // Changed from 12.4 to 12 to match filter tabs
+    fontSize: 12,
     fontFamily: FontFamily.interMedium,
     fontWeight: "500",
     color: Color.colorBlack,
@@ -63,7 +57,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   buttonText: {
-    fontSize: 14,  // Changed from 12.4 to 14 to match previous instruction text
+    fontSize: 14,
     fontFamily: FontFamily.interSemiBold,
     fontWeight: "600",
     color: Color.colorLemonchiffon,
