@@ -107,6 +107,7 @@ CREATE TABLE user_place_feedback (
     scroll_depth DECIMAL(4,2),
 
     last_interaction TIMESTAMPTZ,
+    interaction_type VARCHAR(50),
 
     implicit_rating DECIMAL(3,2),    -- 1–5 rating used for DeepFM training
 
