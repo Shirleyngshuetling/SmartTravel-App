@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "smart_travel_prototype",
-    "slug": "smart_travel_prototype",
+    "name": "SmartTravel",
+    "slug": "smart-travel-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -19,19 +19,18 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.smarttravel.prototype"
+      "bundleIdentifier": "com.smarttravel.app"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
       },
-      "package": "com.smarttravel.prototype"
+      "package": "com.smarttravel.app"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "sdkVersion": "54.0.0",
     "plugins": [
       "expo-font"
     ]
