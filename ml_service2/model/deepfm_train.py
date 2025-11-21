@@ -30,6 +30,7 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 import sys
 
+
 # --- Ensure project root path ---
 CURRENT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = CURRENT_DIR.parent
@@ -392,7 +393,7 @@ def train_multilabel():
             constant_features.append(name)
     
     if constant_features:
-        print(f"\n   ⚠️ WARNING: Constant features detected: {constant_features}")
+        print(f"   ⚠️ WARNING: Constant features detected: {constant_features}")
     
     # Check for NaN/Inf
     has_nan = any(np.isnan(train_model_input[name]).any() for name in feature_names)
@@ -405,25 +406,67 @@ def train_multilabel():
     
     print(f"   ✅ Data checks passed")
 
-    # 9️⃣ Build & compile model
+    # 8.5 Using Optimized Hyperparameters (hardcoded values)
+    print("\n🔍 Using Optimized Hyperparameters...")
     device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    # Best parameters provided by the user
+    best_params = {
+        'n_layers': 2, 
+        'n_units_l0': 153, 
+        'n_units_l1': 135, 
+        'lr': 0.004724312589928426, 
+        'dnn_dropout': 0.1671502290701058, 
+        'l2_reg_embedding': 0.0039880756130083374, 
+        'l2_reg_dnn': 0.0013176990201905722
+    }
     
-    # 🔧 FIX 3: Add dropout and reduce DNN size
+    print(f"   Params: {best_params}")
+    
+    # Construct hidden units from best params
+    best_hidden_units = []
+    for i in range(best_params["n_layers"]):
+        best_hidden_units.append(best_params[f"n_units_l{i}"])
+    
+    print(f"   Best Hidden Units: {tuple(best_hidden_units)}")
+
+    # Save model configuration WITH hardcoded best params
+    MODEL_CONFIG = {
+        "embedding_dim": EMBEDDING_DIM,
+        "base_sparse_features": base_sparse_features,
+        "wants_features": wants_features,
+        "is_features": top_is_features,
+        "binary_features": binary_features,
+        "dense_features": dense_features,
+        "vocab_sizes": vocab_sizes,
+        "feature_names": feature_names,
+        "target": target,
+        "dnn_hidden_units": tuple(best_hidden_units),
+        "dnn_dropout": best_params["dnn_dropout"],
+        "l2_reg_embedding": best_params["l2_reg_embedding"],
+        "l2_reg_dnn": best_params["l2_reg_dnn"],
+    }
+    with open(CONFIG_PATH, "wb") as f:
+        pickle.dump(MODEL_CONFIG, f)
+    print(f"✅ Saved model configuration with best params → {CONFIG_PATH}")
+
+
+    # 9️⃣ Build & compile model with BEST parameters
     model = DeepFM(
         linear_feature_columns=[f for f in fixlen_feature_columns if isinstance(f, SparseFeat)],
         dnn_feature_columns=fixlen_feature_columns,
         task="regression",
         device=device,
-        dnn_hidden_units=(128, 64, 32),  # More capacity
-        dnn_dropout=0.2,  # Less dropout
-        l2_reg_embedding=1e-5,
-        l2_reg_dnn=1e-5,
+        dnn_hidden_units=tuple(best_hidden_units),
+        dnn_dropout=best_params["dnn_dropout"],
+        l2_reg_embedding=best_params["l2_reg_embedding"],
+        l2_reg_dnn=best_params["l2_reg_dnn"],
     )
     
     total_params = sum(p.numel() for p in model.parameters())
     trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     
-    print(f"\n🔧 Model Parameters:")
+    print(f"\n🔧 Model Parameters (Optimized):")
     print(f"   Total: {total_params:,}")
     print(f"   Trainable: {trainable_params:,}")
     
@@ -431,7 +474,7 @@ def train_multilabel():
         print(f"   ❌ ERROR: No trainable parameters!")
         return
     
-    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-5)
+    optimizer = torch.optim.Adam(model.parameters(), lr=best_params["lr"], weight_decay=1e-5)
 
     # Check initial prediction variance
     model.compile(
@@ -441,7 +484,9 @@ def train_multilabel():
     )
 
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer, mode='min', factor=0.5, patience=2, verbose=True
+        optimizer, mode='min', factor=0.5, patience=10
+        
+, verbose=True
     )
 
     # ✅ ADD: Test initial predictions
@@ -462,11 +507,11 @@ def train_multilabel():
     print("\n🧠 Training DeepFM with enhanced features...")
     print(f"   Device: {device}")
     print(f"   Embedding dim: {EMBEDDING_DIM}")
-    print(f"   DNN architecture: (64, 32) with 0.3 dropout")
+    print(f"   DNN architecture: {tuple(best_hidden_units)} with {best_params['dnn_dropout']:.2f} dropout")
     print(f"   Batch size: 64")
     print(f"   Max epochs: 20 (with early stopping)")
-    print(f"   Learning rate: 0.001")
-    print(f"   L2 regularization: 1e-4")
+    print(f"   Learning rate: {best_params['lr']:.5f}")
+    print(f"   L2 regularization: {best_params['l2_reg_dnn']:.5f}")
 
     # Debug: Check feature ranges and target correlation
     print(f"\n🔍 Feature-Target Correlation:")
@@ -492,7 +537,7 @@ def train_multilabel():
 
     best_val_mse = float('inf')
     best_epoch = 0
-    patience = 5
+    patience = 10
     patience_counter = 0
     best_model_state = None
 
@@ -511,9 +556,9 @@ def train_multilabel():
         )
         
         # ✅ Get CURRENT epoch values (ONCE!)
-        current_train_loss = history.history['loss'][0]
+        current_train_loss = history.history['loss'][-1]
         current_train_mse = current_train_loss
-        current_val_mse = history.history['val_mse'][0]
+        current_val_mse = history.history['val_mse'][-1]
         
         # ✅ ADD: Learning rate scheduling step
         scheduler.step(current_val_mse)
@@ -569,7 +614,7 @@ def train_multilabel():
     # 1️⃣1️⃣ Print training metrics
     print("\n📉 Training History:")
     epochs = len(all_train_loss)
-    print(f"{'Epoch':<7} {'Train Loss':<12} {'Train MSE':<12} {'Val MSE':<12} {'Status':<10}")
+    print(f"{ 'Epoch':<7} { 'Train Loss':<12} { 'Train MSE':<12} { 'Val MSE':<12} { 'Status':<10}")
     print("-" * 60)
     for i in range(epochs):
         status = "✅ BEST" if i + 1 == best_epoch else ""
