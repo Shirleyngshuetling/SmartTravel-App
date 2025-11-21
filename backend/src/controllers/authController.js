@@ -46,44 +46,61 @@ export const registerUser = async (req, res) => {
  
 };
 
+/**
+ * This function handles user login requests
+ * @param {*} req Express request object
+ * @param {*} res Express response object
+ * @returns sends a JSON message if login has been successful or not.
+ */
 export const loginUser = async (req, res) => {
+  // Extracting the username and password from the request body.
     const { username, password } = req.body;
 
+    //Checking both fields have been entered
     if (!username || !password)
       return res.status(400).json({ message: "Username and password required" });
 
     let client; 
     try {
-      client = await pool.connect();
+      client = await pool.connect(); //Connecting to postgreSQL
+      
+      //Query database for the user with the given username. 
+      //Then only set active users (i.e. is_active=TRUE)
       const result = await client.query(
         `SELECT user_id, username, password_hash 
          FROM users 
          WHERE username = $1 AND is_active = TRUE`,
-         [username]
+         [username] //Paramterised to prevent future SQL injections
       );
 
-      if (result.rows.length === 0) {
+      if (result.rows.length === 0) { //If no user is found, they do not have an account.
         return res.status(401).json({message: "Incorrect username or password."});
       }
 
       const user = result.rows[0];
 
+      //If password is inputted, compare this with the hashed password (stored in database) using bcrypt. 
       const match = await bcrypt.compare(password, user.password_hash);
       if(!match){
+        //If it doesn't match, user has not entered correct login details.
         return res.status(401). json({message: "Incorrect username or password."});
       }
 
+      //Creating a jwt token to contain the user_id and username, signed with a secret key which will expire in one hour.
       const token = jwt.sign(
         {user_id: user.user_id, username: user.username },
-        process.env.JWT || "yuH?H/68Gd#vg%2",
-        { expiresIn: "1h"}
+        process.env.JWT || "yuH?H/68Gd#vg%2", //secret key 
+        { expiresIn: "1h"} //valid period
       );
 
+      //If login details is succesfully, send a message with the token.
     res.json({ message: "Login successful", token });
     } catch (err) {
+      // Any unexpected errors will cause an internal server error. 
         res.status(500).json({error: err.message});
      } finally { 
       if(client){
+        //Release database connection.
         client.release();
       }   
     }
