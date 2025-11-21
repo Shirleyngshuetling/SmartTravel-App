@@ -146,14 +146,14 @@ class DeepFMPredictor:
         sparse_features_only = [f for f in fixlen_feature_columns if isinstance(f, SparseFeat)]
         
         self.model = DeepFM(
-            linear_feature_columns=sparse_features_only,  # ✅ Only base categorical features
-            dnn_feature_columns=fixlen_feature_columns,   # ✅ All features (sparse + dense + binary)
+            linear_feature_columns=sparse_features_only,
+            dnn_feature_columns=fixlen_feature_columns,
             task="regression",
             device=self.device,
-            dnn_hidden_units=(128, 64, 32),
-            dnn_dropout=0.2,
-            l2_reg_embedding=1e-5,
-            l2_reg_dnn=1e-5,
+            dnn_hidden_units=config.get("dnn_hidden_units", (128, 64, 32)),
+            dnn_dropout=config.get("dnn_dropout", 0.2),
+            l2_reg_embedding=config.get("l2_reg_embedding", 1e-5),
+            l2_reg_dnn=config.get("l2_reg_dnn", 1e-5),
         )
         
         try:
