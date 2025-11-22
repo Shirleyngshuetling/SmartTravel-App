@@ -14,6 +14,7 @@ echo "🚀 Starting SmartTravel ML pipeline..."
 # 1️⃣ STEP: Fetch training data (Google, Geopify, OSM)
 # ----------------------------------------------------------
 <<<<<<< HEAD
+<<<<<<< HEAD
 echo "📦 Fetching POI datasets (training mode)..."
 python -m data.data_fetch.fetch_data_pipeline --mode training
 
@@ -41,6 +42,15 @@ fi
 # 5️⃣ STEP: Merge users + feedback + places → DeepFM dataset
 # ----------------------------------------------------------
 echo "🔗 Merging user, feedback, and POI data..."
+=======
+echo "📦 Fetching training datasets..."
+python -m data.data_fetch.fetch_data_pipeline --mode training
+
+# ----------------------------------------------------------
+# 2️⃣ STEP: Merge users + feedback + places for DeepFM
+# ----------------------------------------------------------
+echo "🔗 Merging user, feedback, and place data..."
+>>>>>>> 41e1a94 (Revert "Merge branch '33-implement-password-hashing' into 'feature-backend'")
 =======
 echo "📦 Fetching training datasets..."
 python -m data.data_fetch.fetch_data_pipeline --mode training
