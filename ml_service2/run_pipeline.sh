@@ -1,16 +1,17 @@
 #!/bin/bash
 # ==========================================================
-# SmartTravel ML Pipeline (v3)
-# Full pipeline: fetch POIs → generate users+feedback → merge → train → evaluate
+# SmartTravel ML Pipeline (v2)
+# Full pipeline for data fetching → merging → training → evaluation
+# Usage: bash run_pipeline.sh
 # ==========================================================
 
-set -e
-cd "$(dirname "$0")"  # ensure we're inside ml_service2/
+set -e  # stop if any step fails
+cd "$(dirname "$0")"  # ensure we're in mlservice2/
 
 echo "🚀 Starting SmartTravel ML pipeline..."
 
 # ----------------------------------------------------------
-# 1️⃣ STEP: Fetch Places for Training (Google, Geoapify, OSM)
+# 1️⃣ STEP: Fetch training data (Google, Geopify, OSM)
 # ----------------------------------------------------------
 echo "📦 Fetching POI datasets (training mode)..."
 python -m data.data_fetch.fetch_data_pipeline --mode training
@@ -42,25 +43,27 @@ echo "🔗 Merging user, feedback, and POI data..."
 python -m data.merge_user_place_context
 
 # ----------------------------------------------------------
-# 6️⃣ STEP: Train DeepFM model
+# 3️⃣ STEP: Train DeepFM model
 # ----------------------------------------------------------
 echo "🧠 Training DeepFM model..."
+# NOTE: The deepfm_train script saves the model, label_encoders, and dense_scaler.
 python -m model.deepfm_train
 
 # ----------------------------------------------------------
-# 7️⃣ STEP: Evaluate DeepFM model
+# 4️⃣ STEP: Evaluate model and log metrics (FIXED)
 # ----------------------------------------------------------
-echo "📊 Evaluating model performance..."
+echo "📊 Evaluating trained model..."
+# CALL NEW STANDALONE EVALUATION SCRIPT THAT USES SAVED ARTIFACTS
 python -m model.deepfm_evaluate
 
 # ----------------------------------------------------------
-# 8️⃣ STEP: Fetch runtime context (weather + events)
+# 5️⃣ STEP: Fetch runtime context (weather/events)
 # ----------------------------------------------------------
 echo "🌦️ Fetching runtime context (weather & events)..."
 python -m data.data_fetch.fetch_data_pipeline --mode runtime
 
 # ----------------------------------------------------------
-# 9️⃣ STEP: Log version info
+# 6️⃣ STEP: Log version info
 # ----------------------------------------------------------
 echo "🕒 Pipeline completed on $(date)" >> data/processed/version_log.txt
-echo "🎉 SmartTravel ML pipeline finished successfully!"
+echo "🎉 SmartTravel pipeline finished successfully."
