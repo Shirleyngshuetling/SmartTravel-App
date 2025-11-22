@@ -70,14 +70,14 @@ CREATE TABLE trip_days (
 
 CREATE TABLE tripbag_items (
     tripbag_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    plan_id UUID NOT NULL REFERENCES travel_plans(plan_id) ON DELETE CASCADE,
     place_id UUID NOT NULL REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
     added_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     notes TEXT,
     user_rating INTEGER CHECK (user_rating BETWEEN 1 AND 5),
     is_removed BOOLEAN DEFAULT FALSE,
     removed_at TIMESTAMP WITH TIME ZONE,
-    UNIQUE(user_id, place_id)
+    UNIQUE(plan_id, place_id)
 );
 
 CREATE TABLE schedule_entries (
@@ -95,24 +95,15 @@ CREATE TABLE schedule_entries (
     scheduled_time TIME,
     estimated_duration_minutes INTEGER,
 
+    transport_mode VARCHAR(50),
+    transport_duration_minutes INTEGER,
+    distance_km DECIMAL(10,2),
+
     notes TEXT,
     is_completed BOOLEAN DEFAULT FALSE,
 
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE schedule_links (
-    link_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    from_schedule_id UUID NOT NULL REFERENCES schedule_entries(schedule_id) ON DELETE CASCADE,
-    to_schedule_id UUID NOT NULL REFERENCES schedule_entries(schedule_id) ON DELETE CASCADE,
-
-    transport_mode VARCHAR(50),               -- walk, drive, bus, rail
-    transport_duration_minutes INTEGER,
-    distance_km DECIMAL(10, 2),
-    route_polyline TEXT,                      -- optional (map path)
-
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE search_history (
@@ -130,6 +121,8 @@ CREATE TABLE weather_context (
     date DATE NOT NULL,
     condition VARCHAR(100),
     temp DECIMAL(5,2),
+    humidity INTEGER,
+    wind DECIMAL(5,2),
     provider VARCHAR(100),
     fetched_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
