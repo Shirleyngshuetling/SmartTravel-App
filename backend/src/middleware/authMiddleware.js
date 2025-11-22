@@ -2,10 +2,10 @@ import jwt from "jsonwebtoken"; //Import library for jsonwebtokens
 
 /**
  * This middleware acts as a way to authenticate a user using a JWT token. Also, a layer of secure endpoints is ensured to only logged-in users can access.
- * @param {*} req 
- * @param {*} res 
- * @param {*} next 
- * @returns 
+ * @param {*} req Express request object 
+ * @param {*} res Express response object 
+ * @param {*} next  Express next middleware function
+ * @returns  Sends a 401 or 403 response if authentication fails
  */
 export const authenticateToken = (req, res, next) => {
 
