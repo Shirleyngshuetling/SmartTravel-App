@@ -193,15 +193,7 @@ def search_destination(city: str, keyword: str):
         raise HTTPException(status_code=404, detail="No matching destinations found")
     return matches.head(10).to_dict(orient="records")
 
-# ==========================================================
-#  Weather Endpoints
-# ==========================================================
 
-@app.get("/api/weather/current")
-def get_current_weather(city: str):
-    today = datetime.now()
-    return {"status": "success", "weather": get_openweather_forecast(city, today)}
-    
 # ==========================================================
 #  Onboarding
 # ==========================================================
