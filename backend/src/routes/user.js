@@ -12,22 +12,15 @@ import {
 const router = express.Router();
 
 // GET /api/user/profile/
-router.get("/profile", authenticateToken, getUserProfileHandler);
+router.get("/profile", authenticateToken, getUserProfileHandler); // Returns profile data
 
 // PATCH /api/user/profile
-router.patch("/profile", authenticateToken, updateUserProfileHandler);
+router.patch("/profile", authenticateToken, updateUserProfileHandler); // Update and modify profile data
 
 // GET /api/user/profile/wishlist
-router.get("/profile/wishlist", authenticateToken, getUserWishlistHandler);
+router.get("/profile/wishlist", authenticateToken, getUserWishlistHandler); //Returns wishlist
 
 // POST /api/user/onboarding
-router.post("/onboarding", authenticateToken, submitOnboardingPreferencesHandler);
+router.post("/onboarding", authenticateToken, submitOnboardingPreferencesHandler); //Initial tinder style preference submission 
 
 export default router;
-
-/*
-| :---- | :---- | :---- |
-| GET | /api/user/profile/ | Returns profile data |
-| PATCH | /api/user/profile | Update and modify profile data |
-| GET | /api/user/profile/wishlist | Returns wishlist |
-| POST | /api/user/onboarding | Initial tinder style preference submission |*/
