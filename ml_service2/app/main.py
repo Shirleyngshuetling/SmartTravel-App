@@ -491,15 +491,7 @@ def smart_recommend(data: dict = Body(...)):
     }
 
 
-# ==========================================================
-#  Weather Endpoints
-# ==========================================================
 
-@app.get("/api/weather/current")
-def get_current_weather(city: str):
-    today = datetime.now()
-    return {"status": "success", "weather": get_openweather_forecast(city, today)}
-    
 # ==========================================================
 #  Onboarding
 # ==========================================================

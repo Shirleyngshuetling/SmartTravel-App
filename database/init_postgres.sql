@@ -77,7 +77,7 @@ CREATE TABLE tripbag_items (
     user_rating INTEGER CHECK (user_rating BETWEEN 1 AND 5),
     is_removed BOOLEAN DEFAULT FALSE,
     removed_at TIMESTAMP WITH TIME ZONE,
-    UNIQUE(user_id, place_id)
+    UNIQUE(plan_id, place_id)
 );
 
 CREATE TABLE schedule_entries (
@@ -94,6 +94,10 @@ CREATE TABLE schedule_entries (
     sequence_order INTEGER NOT NULL,
     scheduled_time TIME,
     estimated_duration_minutes INTEGER,
+
+    transport_mode VARCHAR(50),
+    transport_duration_minutes INTEGER,
+    distance_km DECIMAL(10,2),
 
     notes TEXT,
     is_completed BOOLEAN DEFAULT FALSE,
@@ -130,6 +134,8 @@ CREATE TABLE weather_context (
     date DATE NOT NULL,
     condition VARCHAR(100),
     temp DECIMAL(5,2),
+    humidity INTEGER,
+    wind DECIMAL(5,2),
     provider VARCHAR(100),
     fetched_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
