@@ -8,13 +8,6 @@ import {
     submitOnboardingPreferencesHandler
 } from "../controllers/userController.js";
 
-import {
-    getUserProfileHandler,
-    updateUserProfileHandler,
-    getUserWishlistHandler,
-    submitOnboardingPreferencesHandler
-} from "../controllers/userController.js";
-
 
 const router = express.Router();
 
