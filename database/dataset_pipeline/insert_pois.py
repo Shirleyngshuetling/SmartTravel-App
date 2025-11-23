@@ -7,12 +7,12 @@ from pathlib import Path
 # -------------------------------------
 # CONFIG
 # -------------------------------------
-CSV_PATH = Path("ml_service2/processed/places_for_db.csv")
+CSV_PATH = Path("../../ml_service2/data/processed/places_for_db.csv")
 
 DB_CONFIG = {
-    "dbname": "your_dbname",
-    "user": "your_user",
-    "password": "your_password",
+    "dbname": "smarttravel",
+    "user": "admin",
+    "password": "admin",
     "host": "localhost",
     "port": 5432
 }
