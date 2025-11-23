@@ -1,0 +1,11 @@
+city_name,country,lat,lon,geom_wkt
+London,United Kingdom,51.509865,-0.118092,"POINT(-0.118092 51.509865)"
+Manchester,United Kingdom,53.483959,-2.244644,"POINT(-2.244644 53.483959)"
+Birmingham,United Kingdom,52.4862,-1.8904,"POINT(-1.8904 52.4862)"
+Edinburgh,United Kingdom,55.953251,-3.188267,"POINT(-3.188267 55.953251)"
+Glasgow,United Kingdom,55.8642,-4.2518,"POINT(-4.2518 55.8642)"
+Liverpool,United Kingdom,53.4084,-2.9916,"POINT(-2.9916 53.4084)"
+Nottingham,United Kingdom,52.954,-1.155,"POINT(-1.155 52.954)"
+Paris,France,48.8566,2.3522,"POINT(2.3522 48.8566)"
+Berlin,Germany,52.52,13.405,"POINT(13.405 52.52)"
+Madrid,Spain,40.4168,-3.7038,"POINT(-3.7038 40.4168)"
