@@ -1,0 +1,22 @@
+{
+  "name": "smarttravel-database-tools",
+  "version": "1.0.0",
+  "description": "Database reset and population scripts for SmartTravel",
+  "main": "reset_and_populate.js",
+  "scripts": {
+    "reset": "node reset_and_populate.js",
+    "reset:docker": "docker exec -it team12_project-postgres-1 psql -U admin -d smarttravel -c 'SELECT 1' && node reset_and_populate.js"
+  },
+  "keywords": [
+    "database",
+    "postgresql",
+    "reset",
+    "seed"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "pg": "^8.11.3",
+    "csv-parse": "^5.5.3"
+  }
+}
