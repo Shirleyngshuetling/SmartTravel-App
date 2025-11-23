@@ -3,7 +3,6 @@ import redis from "../utils/redisClient.js";
 import getMongo from "../utils/mongoClient.js";
 import pool from "../utils/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
-import { getPlacePhotos, isGooglePlaceId, extractGooglePlaceId } from "../clients/googlePlacesClient.js";
 
 function buildCtxHash({ city, travel_date }) {
   const raw = JSON.stringify({ city, travel_date });
@@ -70,27 +69,13 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
       // Insert places into places_of_interest and recommendation_places
       for (const [i, item] of mlResponse.recommendations.entries()) {
         try {
-          // Fetch photos from Google Places API if it's a Google place
-          let imageUrls = item.image_urls || item.photos || null;
-          
-          if (isGooglePlaceId(item.place_id) && !imageUrls) {
-            const googlePlaceId = extractGooglePlaceId(item.place_id);
-            if (googlePlaceId) {
-              console.log(`📸 Fetching photos for Google place: ${item.place_name}`);
-              const photos = await getPlacePhotos(googlePlaceId, 5);
-              if (photos.length > 0) {
-                imageUrls = photos;
-              }
-            }
-          }
-
           // First, ensure the place exists in places_of_interest
           if (cityId) {
             await client.query(
               `INSERT INTO places_of_interest 
               (place_id, city_id, place_name, category, place_rating, price_level, 
-               address, lat, lon, description, image_urls)
-              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+               address, lat, lon, description)
+              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
               ON CONFLICT (place_id) DO UPDATE SET
                 place_name = EXCLUDED.place_name,
                 category = EXCLUDED.category,
@@ -113,7 +98,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
                 item.lat || item.latitude || null,
                 item.lon || item.lng || item.longitude || null,
                 item.description || null,
-                imageUrls
+                item.image_urls || item.photos || null
               ]
             );
           }
