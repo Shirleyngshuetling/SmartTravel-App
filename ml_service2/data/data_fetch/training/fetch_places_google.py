@@ -312,6 +312,7 @@ def fetch_google_places_multilabel(cities=None, place_types=None, radius=3000,
 
                     # Photo URL
                     base_data["image_url"] = build_photo_url(details.get("photo_reference"))
+                    base_data["photo_reference"] = details.get("photo_reference")
 
                 # Add price range mapping
                 base_data["price_range"] = map_price_range(base_data.get("price_level"))
