@@ -1,9 +1,9 @@
 -- TEXT & PostGIS Extensions
-CREATE EXTENSION IF NOT EXISTS "TEXT-ossp";
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS postgis;
 
 CREATE TABLE cities (
-    city_id TEXT PRIMARY KEY DEFAULT TEXT_generate_v4(),
+    city_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     city_name VARCHAR(255) NOT NULL,
     country VARCHAR(255) NOT NULL,
     lat DECIMAL(10, 8),
@@ -12,7 +12,7 @@ CREATE TABLE cities (
 );
 
 CREATE TABLE users (
-    user_id TEXT PRIMARY KEY DEFAULT TEXT_generate_v4(),
+    user_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     username VARCHAR(100) UNIQUE NOT NULL,
     full_name VARCHAR(255),
     email VARCHAR(255) UNIQUE NOT NULL,
@@ -41,7 +41,7 @@ CREATE TABLE users (
 );
 
 CREATE TABLE places_of_interest (
-    place_id TEXT PRIMARY KEY DEFAULT TEXT_generate_v4(),
+    place_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     city_id TEXT NOT NULL REFERENCES cities(city_id) ON DELETE CASCADE,
     place_name VARCHAR(255) NOT NULL,
     description TEXT,
@@ -66,7 +66,7 @@ CREATE TABLE places_of_interest (
 );
 
 CREATE TABLE travel_plans (
-    plan_id TEXT PRIMARY KEY DEFAULT TEXT_generate_v4(),
+    plan_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     plan_name VARCHAR(255),
     city_id TEXT REFERENCES cities(city_id),
@@ -90,7 +90,7 @@ CREATE TABLE travel_plans (
 );
 
 CREATE TABLE trip_days (
-    day_id TEXT PRIMARY KEY DEFAULT TEXT_generate_v4(),
+    day_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     plan_id TEXT NOT NULL REFERENCES travel_plans(plan_id) ON DELETE CASCADE,
     day_number INTEGER NOT NULL,
     date DATE,
@@ -114,7 +114,7 @@ CREATE TABLE user_place_feedback (
 );
 
 CREATE TABLE tripbag_items (
-    tripbag_id TEXT PRIMARY KEY DEFAULT TEXT_generate_v4(),
+    tripbag_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     plan_id TEXT NOT NULL REFERENCES travel_plans(plan_id) ON DELETE CASCADE,
     place_id TEXT NOT NULL REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
     added_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -126,7 +126,7 @@ CREATE TABLE tripbag_items (
 );
 
 CREATE TABLE schedule_entries (
-    schedule_id TEXT PRIMARY KEY DEFAULT TEXT_generate_v4(),
+    schedule_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
 
     day_id TEXT NOT NULL REFERENCES trip_days(day_id) ON DELETE CASCADE,
 
@@ -152,7 +152,7 @@ CREATE TABLE schedule_entries (
 );
 
 CREATE TABLE search_history (
-    search_id TEXT PRIMARY KEY DEFAULT TEXT_generate_v4(),
+    search_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     search_query VARCHAR(500) NOT NULL,
     search_filters JSONB,
@@ -161,7 +161,7 @@ CREATE TABLE search_history (
 );
 
 CREATE TABLE weather_context (
-    weather_id TEXT PRIMARY KEY DEFAULT TEXT_generate_v4(),
+    weather_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     city_id TEXT NOT NULL REFERENCES cities(city_id),
     date DATE NOT NULL,
     condition VARCHAR(100),
@@ -173,7 +173,7 @@ CREATE TABLE weather_context (
 );
 
 CREATE TABLE recommendations (
-    rec_id TEXT PRIMARY KEY DEFAULT TEXT_generate_v4(),
+    rec_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     city_id TEXT REFERENCES cities(city_id),
     weather_id TEXT REFERENCES weather_context(weather_id),
@@ -199,7 +199,7 @@ CREATE TABLE recommendation_places (
 );
 
 CREATE TABLE local_events (
-    event_id TEXT PRIMARY KEY DEFAULT TEXT_generate_v4(),
+    event_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     city_id TEXT NOT NULL REFERENCES cities(city_id),
     event_name VARCHAR(255),
     category VARCHAR(100),
