@@ -26,11 +26,11 @@ import json
 import pandas as pd
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parents[1]
-DATA_DIR = BASE_DIR / "ml_service2"/"processed"
+BASE_DIR = Path(__file__).resolve().parents[2]
+DATA_DIR = BASE_DIR / "ml_service2"/"data"/"processed"
 
 GOOGLE_PATH = DATA_DIR / "google_places_multilabel.csv"
-OSM_PATH = DATA_DIR / "osm_places_multilabel.csv"
+#OSM_PATH = DATA_DIR / "osm_places_multilabel.csv"
 CITIES_PATH = DATA_DIR / "cities.csv"
 
 OUTPUT_PATH = DATA_DIR / "places_for_db.csv"
@@ -71,7 +71,7 @@ def prepare_places_for_db():
 
     print("📥 Loading datasets...")
     google = pd.read_csv(GOOGLE_PATH) if GOOGLE_PATH.exists() else pd.DataFrame()
-    osm = pd.read_csv(OSM_PATH) if OSM_PATH.exists() else pd.DataFrame()
+    #osm = pd.read_csv(OSM_PATH) if OSM_PATH.exists() else pd.DataFrame()
     cities = pd.read_csv(CITIES_PATH)
 
     if cities.empty:
@@ -109,33 +109,32 @@ def prepare_places_for_db():
         frames.append(google_df)
 
 
-    # ======================================================
-    # 🟩 OSM
-    # ======================================================
-    if not osm.empty:
+#     # ======================================================
+#     # 🟩 OSM
+#     # ======================================================
+#    # if not osm.empty:
 
-        osm_df = pd.DataFrame({
-            "source": "osm",
-            "place_name": osm["place_name"],
-            "city": osm["city"],
-            "category": osm["category"],
-            "place_rating": None,   # OSM does not have ratings
-            "price_range": None,    # OSM does not have pricing
-            "total_reviews": 0,     # OSM does not have review count
-            "opening_hours": osm["opening_hours"].apply(
-                lambda x: safe_list(x) if pd.notna(x) else None
-            ),
-            "tags": osm["types_list"].apply(safe_tags),
-            "cuisine": osm.get("cuisine"),
-            "image_urls": [[] for _ in range(len(osm))],
-            "hotel_stars": None,  # requested None
-            "typical_duration_minutes": osm["category"].apply(typical_duration),
-            "lat": osm["lat"],
-            "lon": osm["lon"],
-        })
+#         osm_df = pd.DataFrame({
+#             "source": "osm",
+#             "place_name": osm["place_name"],
+#             "city": osm["city"],
+#             "category": osm["category"],
+#             "place_rating": None,   # OSM does not have ratings
+#             "price_range": None,    # OSM does not have pricing
+#             "total_reviews": 0,     # OSM does not have review count
+#             "opening_hours": osm["opening_hours"].apply(
+#                 lambda x: safe_list(x) if pd.notna(x) else None
+#             ),
+#             "tags": osm["types_list"].apply(safe_tags),
+#             "cuisine": osm.get("cuisine"),
+#             "image_urls": [[] for _ in range(len(osm))],
+#             "hotel_stars": None,  # requested None
+#             "typical_duration_minutes": osm["category"].apply(typical_duration),
+#             "lat": osm["lat"],
+#             "lon": osm["lon"],
+#         })
 
-        frames.append(osm_df)
-
+#         frames.append(osm_df)
 
     # ======================================================
     # 🟧 COMBINE

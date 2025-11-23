@@ -21,9 +21,9 @@ CITIES = {
 # PostgreSQL connection config
 # ----------------------------------------
 DB_CONFIG = {
-    "dbname": "your_dbname",
-    "user": "your_user",
-    "password": "your_password",
+    "dbname": "smarttravel",
+    "user": "admin",
+    "password": "admin",
     "host": "localhost",
     "port": 5432,
 }
@@ -34,7 +34,7 @@ DB_CONFIG = {
 INSERT_SQL = """
 INSERT INTO cities (city_id, city_name, country, lat, lon, geom)
 VALUES (%s, %s, %s, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326))
-ON CONFLICT (city_name) DO NOTHING;
+;
 """
 
 def seed_cities():
