@@ -158,9 +158,27 @@ def create_binary_tag_features(tags: set, all_possible_tags: set) -> dict:
 # Build photo URL
 # ==========================================================
 def build_photo_url(ref):
+    """
+    Fetch the actual image URL by following the redirect from Google Places Photo API.
+    Returns a permanent image URL instead of the API endpoint.
+    """
     if not ref:
         return None
-    return f"https://maps.googleapis.com/maps/api/place/photo?maxwidth=1600&photoreference={ref}&key={API_KEY}"
+    
+    photo_url = f"https://maps.googleapis.com/maps/api/place/photo?maxwidth=1600&photoreference={ref}&key={API_KEY}"
+    
+    try:
+        # Make a HEAD request with allow_redirects=True to get the final URL
+        response = requests.head(photo_url, allow_redirects=True, timeout=10)
+        if response.status_code == 200:
+            # Return the final URL after redirects
+            return response.url
+        else:
+            print(f"⚠️ Failed to fetch photo URL (status: {response.status_code})")
+            return None
+    except Exception as e:
+        print(f"⚠️ Error fetching photo URL: {e}")
+        return None
 
 # ==========================================================
 # 4️⃣ Google API Calls
