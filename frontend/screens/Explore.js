@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Platform,
   Animated,
+  Alert,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -33,8 +34,53 @@ const ExploreScreen = ({ navigation }) => {
   const [isMapVisible, setIsMapVisible] = useState(true);
   const mapHeight = useRef(new Animated.Value(280)).current;
 
-  // Sample data for recommendations
-  const allPlaces = [
+  // State for fetched places data
+  const [allPlaces, setAllPlaces] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Fetch recommendations on component load
+  useEffect(() => {
+    console.log('ExploreScreen useEffect is running');
+    const fetchRecommendations = async () => {
+      try {
+        console.log('Starting fetch request');
+        const res = await fetch('http://10.249.83.114:5000/api/feed/recommended?user_id=u0001&city=London&travel_date=2025-12-10', { method: 'GET' });
+        console.log('Fetch completed:', res.status);
+        
+        if (res.ok) {
+          const data = await res.json();
+          console.log('Data received:', data);
+          
+          // Transform the API data to match your component's expected format
+          const transformedPlaces = data.map((place, index) => ({
+            id: place.id || String(index + 1),
+            title: place.name || place.title || 'Unknown Place',
+            location: place.location || place.city || 'Unknown Location',
+            rating: place.rating || 4.5,
+            price: place.price || 0,
+            date: place.date || 'Available',
+            image: place.image || place.image_url || 'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?w=300&h=300&fit=crop',
+            category: place.category || 'All',
+          }));
+          
+          setAllPlaces(transformedPlaces);
+          console.log('Transformed places:', transformedPlaces.length);
+        } else {
+          console.error('Fetch failed with status:', res.status);
+          Alert.alert('Error', `Failed to fetch recommendations: ${res.status}`);
+        }
+      } catch (err) {
+        console.error('Fetch error:', err);
+        Alert.alert('Fetch error', String(err));
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchRecommendations();
+  }, []);
+
+  // Sample data for recommendations (fallback)
+  const fallbackPlaces = [
     {
       id: '1',
       title: 'Yosemite National Park',
@@ -217,9 +263,12 @@ const ExploreScreen = ({ navigation }) => {
   };
 
   const getFilteredSections = () => {
+    // Use allPlaces from state (fetched data) or fallback if empty
+    const placesToShow = allPlaces.length > 0 ? allPlaces : fallbackPlaces;
+    
     if (selectedFilter === 'All') {
       return [
-        { title: 'Place for you in Nottingham on 31 Oct !', data: allPlaces },
+        { title: 'Place for you in Nottingham on 31 Oct !', data: placesToShow },
         { title: 'Go to see hotels!', data: hotelPlaces },
         { title: 'Go to see restaurants!', data: restaurantPlaces },
         { title: 'Go to see clubs!', data: clubPlaces },
@@ -335,6 +384,13 @@ const ExploreScreen = ({ navigation }) => {
           <View style={styles.swipeIndicator} />
         </TouchableOpacity>
       </View>
+
+      {/* Loading Indicator */}
+      {isLoading && (
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>Loading recommendations...</Text>
+        </View>
+      )}
 
       {/* Scrollable Content */}
       <ScrollView
@@ -526,6 +582,16 @@ const styles = StyleSheet.create({
   },
   bottomSpacer: {
     height: 100,
+  },
+  loadingContainer: {
+    padding: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingText: {
+    fontSize: 16,
+    fontFamily: FontFamily.interMedium,
+    color: '#666',
   },
 });
 
