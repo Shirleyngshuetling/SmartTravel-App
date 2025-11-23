@@ -1,4 +1,4 @@
--- UUID & PostGIS Extensions
+-- TEXT & PostGIS Extensions
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS postgis;
 
@@ -97,8 +97,8 @@ CREATE TABLE trip_days (
 );
 
 CREATE TABLE user_place_feedback (
-    user_id UUID REFERENCES users(user_id),
-    place_id UUID REFERENCES places_of_interest(place_id),
+    user_id TEXT REFERENCES users(user_id),
+    place_id TEXT REFERENCES places_of_interest(place_id),
 
     total_clicks INTEGER DEFAULT 0,
     total_views INTEGER DEFAULT 0,
