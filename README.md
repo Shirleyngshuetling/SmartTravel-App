@@ -41,14 +41,6 @@ cd team12_project
 
 ### 2️⃣ Backend, ML, and Database Setup (Docker)
 
-Make sure to add a `.env` file to the project source directory filled with
-
-```OPENWEATHER_API_KEY=${OPENWEATHER_API_KEY}
-GEOPIFY_API_KEY=${GEOPIFY_API_KEY}
-GOOGLE_PLACES_API_KEY=${GOOGLE_PLACES_API_KEY}
-TICKETMASER_API_KEY=${TICKETMASER_API_KEY}
-PREDICTHQ_API_KEY=${PREDICTHQ_API_KEY}```
-
 Make sure you have **Docker** and **Docker Compose** installed.
 
 Start all backend-related services:
