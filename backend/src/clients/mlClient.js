@@ -4,7 +4,7 @@ const ML_SERVICE_URL = process.env.ML_SERVICE_URL || "http://10.249.84.179:8000"
 
 const mlClient = axios.create({
   baseURL: ML_SERVICE_URL,
-  timeout: 5000,
+  timeout: 60000,
 });
 
 export async function mlGetRecommended({ user_id, city, travel_date }) {
