@@ -32,7 +32,9 @@
   },
   "devDependencies": {
     "@babel/core": "^7.20.0",
-    "react-native-svg-transformer": "^1.5.0"
+    "@types/react": "~19.1.10",
+    "react-native-svg-transformer": "^1.5.0",
+    "typescript": "~5.9.2"
   },
   "main": "expo/AppEntry.js",
   "name": "smart_travel_prototype",
