@@ -3,6 +3,7 @@ import redis from "../utils/redisClient.js";
 import getMongo from "../utils/mongoClient.js";
 import pool from "../utils/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
+import { getPlacePhotos, isGooglePlaceId, extractGooglePlaceId } from "../clients/googlePlacesClient.js";
 
 function buildCtxHash({ city, travel_date }) {
   const raw = JSON.stringify({ city, travel_date });
@@ -59,23 +60,73 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
 
       recId = res.rows[0].rec_id;
 
-      // Only insert places that have valid UUID format
+      // Get city_id for place insertion
+      const cityResult = await client.query(
+        `SELECT city_id FROM cities WHERE LOWER(city_name)=LOWER($1) LIMIT 1`,
+        [city]
+      );
+      const cityId = cityResult.rows[0]?.city_id;
+
+      // Insert places into places_of_interest and recommendation_places
       for (const [i, item] of mlResponse.recommendations.entries()) {
-        // Check if place_id is a valid UUID format (skip OSM IDs like osm_london_3486)
-        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-        if (uuidRegex.test(item.place_id)) {
-          try {
-            await client.query(
-              `INSERT INTO recommendation_places
-              (rec_id, place_id, rank, confidence_score)
-              VALUES ($1, $2, $3, $4)`,
-              [recId, item.place_id, i + 1, item.prediction]
-            );
-          } catch (placeErr) {
-            console.warn(`⚠️  Skipping place ${item.place_id}:`, placeErr.message);
+        try {
+          // Fetch photos from Google Places API if it's a Google place
+          let imageUrls = item.image_urls || item.photos || null;
+          
+          if (isGooglePlaceId(item.place_id) && !imageUrls) {
+            const googlePlaceId = extractGooglePlaceId(item.place_id);
+            if (googlePlaceId) {
+              console.log(`📸 Fetching photos for Google place: ${item.place_name}`);
+              const photos = await getPlacePhotos(googlePlaceId, 5);
+              if (photos.length > 0) {
+                imageUrls = photos;
+              }
+            }
           }
-        } else {
-          console.warn(`⚠️  Skipping non-UUID place_id: ${item.place_id}`);
+
+          // First, ensure the place exists in places_of_interest
+          if (cityId) {
+            await client.query(
+              `INSERT INTO places_of_interest 
+              (place_id, city_id, place_name, category, place_rating, price_level, 
+               address, lat, lon, description, image_urls)
+              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+              ON CONFLICT (place_id) DO UPDATE SET
+                place_name = EXCLUDED.place_name,
+                category = EXCLUDED.category,
+                place_rating = EXCLUDED.place_rating,
+                price_level = EXCLUDED.price_level,
+                address = COALESCE(EXCLUDED.address, places_of_interest.address),
+                lat = COALESCE(EXCLUDED.lat, places_of_interest.lat),
+                lon = COALESCE(EXCLUDED.lon, places_of_interest.lon),
+                description = COALESCE(EXCLUDED.description, places_of_interest.description),
+                image_urls = COALESCE(EXCLUDED.image_urls, places_of_interest.image_urls),
+                updated_at = CURRENT_TIMESTAMP`,
+              [
+                item.place_id,
+                cityId,
+                item.place_name || item.name || 'Unknown',
+                item.category || 'other',
+                item.place_rating || item.rating || null,
+                item.price_level || null,
+                item.address || item.formatted_address || null,
+                item.lat || item.latitude || null,
+                item.lon || item.lng || item.longitude || null,
+                item.description || null,
+                imageUrls
+              ]
+            );
+          }
+
+          // Then insert into recommendation_places
+          await client.query(
+            `INSERT INTO recommendation_places
+            (rec_id, place_id, rank, confidence_score)
+            VALUES ($1, $2, $3, $4)`,
+            [recId, item.place_id, i + 1, item.prediction || item.score]
+          );
+        } catch (placeErr) {
+          console.warn(`⚠️  Skipping place ${item.place_id}:`, placeErr.message);
         }
       }
 
@@ -107,22 +158,19 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
     console.error("❌ Mongo insert error:", err);
   }
 
-  // 5. Enrich recommendations with place details (only for valid UUIDs)
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  const validPlaceIds = mlResponse.recommendations
-    .map(item => item.place_id)
-    .filter(id => uuidRegex.test(id));
+  // 5. Enrich recommendations with place details
+  const placeIds = mlResponse.recommendations.map(item => item.place_id);
   
   let enrichedRecommendations = [...mlResponse.recommendations];
 
-  if (validPlaceIds.length > 0) {
+  if (placeIds.length > 0) {
     try {
       const placesQuery = await pool.query(
         `SELECT place_id, place_name, category, address, place_rating, 
-                price_range, image_urls, description, lat, lon
+                price_range, price_level, image_urls, description, lat, lon
          FROM places_of_interest
-         WHERE place_id = ANY($1::uuid[])`,
-        [validPlaceIds]
+         WHERE place_id = ANY($1)`,
+        [placeIds]
       );
 
       // Create a map of place details
