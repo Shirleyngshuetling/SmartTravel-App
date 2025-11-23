@@ -117,7 +117,7 @@ CREATE TABLE tripbag_items (
     user_rating INTEGER CHECK (user_rating BETWEEN 1 AND 5),
     is_removed BOOLEAN DEFAULT FALSE,
     removed_at TIMESTAMP WITH TIME ZONE,
-    UNIQUE(user_id, place_id)
+    UNIQUE(plan_id, place_id)
 );
 
 CREATE TABLE schedule_entries (
