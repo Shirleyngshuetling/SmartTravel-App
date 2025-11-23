@@ -17,6 +17,20 @@ CREATE TABLE users (
     full_name VARCHAR(255),
     email VARCHAR(255) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
+
+    age INTEGER,
+    preference VARCHAR(50) 
+        CHECK (preference IN (
+            'culture_history',
+            'foodie',
+            'nature_outdoor',
+            'entertainment',
+            'shopper',
+            'chill_relax'
+        )),
+    price_sensitivity INTEGER,          -- 1–5
+    home_city VARCHAR(255),             -- for distance & context
+
     preferred_city_id UUID REFERENCES cities(city_id),
     profile_image_url TEXT,
     signup_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -34,11 +48,16 @@ CREATE TABLE places_of_interest (
     category VARCHAR(100),
     address TEXT,
     place_rating DECIMAL(3,2),
+    price_level INTEGER,
     price_range VARCHAR(50),
     total_reviews INTEGER DEFAULT 0,
     image_urls TEXT[],
     typical_duration_minutes INTEGER,
     opening_hours JSONB,
+
+     -- multi-label tags from Google/OSM
+    tags JSONB,                           -- { "is_museum": 1, "is_cafe": 0, ... }
+
     lat DECIMAL(10, 8),
     lon DECIMAL(11, 8),
     geom GEOGRAPHY(Point, 4326),
@@ -56,6 +75,16 @@ CREATE TABLE travel_plans (
     number_of_travelers INTEGER DEFAULT 1,
     budget_range VARCHAR(50),
     plan_status VARCHAR(50) DEFAULT 'planning',
+
+    wants_chill_cafe BOOLEAN DEFAULT FALSE,
+    wants_dining_nightlife BOOLEAN DEFAULT FALSE,
+    wants_art_history BOOLEAN DEFAULT FALSE,
+    wants_entertainment BOOLEAN DEFAULT FALSE,
+    wants_nature BOOLEAN DEFAULT FALSE,
+    wants_shopping BOOLEAN DEFAULT FALSE,
+    wants_accommodation BOOLEAN DEFAULT FALSE,
+    wants_attractions BOOLEAN DEFAULT FALSE,
+
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -66,6 +95,22 @@ CREATE TABLE trip_days (
     day_number INTEGER NOT NULL,
     date DATE,
     UNIQUE(plan_id, day_number)
+);
+
+CREATE TABLE user_place_feedback (
+    user_id UUID REFERENCES users(user_id),
+    place_id UUID REFERENCES places_of_interest(place_id),
+
+    total_clicks INTEGER DEFAULT 0,
+    total_views INTEGER DEFAULT 0,
+    total_dwell_seconds INTEGER DEFAULT 0,
+    scroll_depth DECIMAL(4,2),
+
+    last_interaction TIMESTAMPTZ,
+
+    implicit_rating DECIMAL(3,2),    -- 1–5 rating used for DeepFM training
+
+    PRIMARY KEY (user_id, place_id)
 );
 
 CREATE TABLE tripbag_items (
@@ -134,7 +179,8 @@ CREATE TABLE recommendations (
     weather_id UUID REFERENCES weather_context(weather_id),
     generated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     travel_date DATE,
-    algorithm VARCHAR(100)
+    algorithm VARCHAR(100),
+    session_id TEXT
 );
 
 CREATE TABLE recommendation_places (
@@ -142,8 +188,12 @@ CREATE TABLE recommendation_places (
     place_id UUID REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
     rank INTEGER,
     confidence_score DECIMAL(5,4),
+    viewed BOOLEAN DEFAULT FALSE,
     clicked BOOLEAN DEFAULT FALSE,
-    clicked_at TIMESTAMP WITH TIME ZONE,
+    clicked_at TIMESTAMPTZ,
+    dwell_time_seconds INTEGER,
+    scroll_depth DECIMAL(4,2),
+    impression_at TIMESTAMPTZ,
     feedback_score DECIMAL(3,2),
     PRIMARY KEY (rec_id, place_id)
 );

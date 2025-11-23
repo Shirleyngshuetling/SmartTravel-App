@@ -83,7 +83,7 @@ def get_recommended(user_id: str, city: str, travel_date: str):
         weather, temp = "Clear", 20
 
     try:
-        events = fetch_live_events(city, travel_date)
+        events = fetch_events_with_fallback(city, travel_date)
     except Exception:
         events = []
 

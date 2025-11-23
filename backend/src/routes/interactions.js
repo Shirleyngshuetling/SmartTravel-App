@@ -20,9 +20,9 @@ router.delete("/wishlist", removeFromWishlistHandler);
 router.put("/view", recordViewDetailsHandler);
 
 // PUT /api/interactions/like
-//router.put("/like", likeRecommendationHandler);
+router.put("/like", likeRecommendationHandler);
 // PUT /api/interactions/dislike
-//router.put("/dislike", dislikeRecommendationHandler);
+router.put("/dislike", dislikeRecommendationHandler);
 
 
 export default router;
