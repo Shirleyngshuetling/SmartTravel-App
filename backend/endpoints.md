@@ -7,7 +7,7 @@
 | POST | /api/auth/register | Registers a user given a username and password. Returns whether successful |
 | POST | /api/auth/login | Logs in a user given a username and password and will return a JWT for further requests |
 
-### **Profile (Authorized with JWT)**
+### **Profile** (authenticated with jwt)
 
 | Method | Path | Description |
 | :---- | :---- | :---- |
@@ -17,16 +17,16 @@
 | POST | /api/user/onboarding | Initial tinder style preference submission |
 
 
-### **Recommendations**
+### **Recommendations** (authenticated with jwt)
 
 | Method | Path | Description |
 | :---- | :---- | :---- |
-| GET | /api/feed/recommended | Gets recommendation from database - request if needed|
-| GET | /api/feed/trending | Gets trending data from database |
-| GET | /api/feed/nearby | Gets nearby data from database |
+| GET | /api/feed/recommended | Gets recommendation from ML backend |
+| GET | /api/feed/trending | Gets trending data from ML backend |
+| GET | /api/feed/related | Gets related POIs |
 
      
-### **Interactions (All used with an ID)**
+### **Interactions (All used with an ID)** (authenticated with jwt)
 
 | Method | Path | Description |
 | :---- | :---- | :---- |
@@ -41,11 +41,19 @@
 | Method | Path | Description |
 | :---- | :---- | :---- |
 | GET | /api/destination/details | Gets the details of the destination (POI) |
-| GET | /api/destination/related | Gets related destinations |
+| GET | /api/destination/nearby | Gets nearby destinations |
 | GET | /api/destination/recommendation\_score | Gets recommendation score |
 | GET | /api/destination/search | Searches for nearby POIs in the database |
 
+### **Travel Plan** (authenticated with JWT)
+
 ## **What's needed from the ML backend**
+| Method | Path | Description |
+| :---- | :---- | :---- |
+| GET | /api/travelplan | Will take a plan id and get the details of it |
+| POST | /api/travelplan/create | Will take details of a travel plan and add it to the DB |
+| DELETE | /api/travelplan/delete | Will take a plan id and delete it |
+| PATCH | /api/travelplan/update | Will make modifications to an already existing travel plan |
 
 The backend will make requests to the ML backend
 
