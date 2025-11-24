@@ -51,6 +51,7 @@ CREATE TABLE places_of_interest (
     price_range VARCHAR(50),
     total_reviews INTEGER DEFAULT 0,
     image_urls TEXT[],
+    photo_reference TEXT,
     typical_duration_minutes INTEGER,
     opening_hours JSONB,
     hotel_stars DECIMAL(3,1),
@@ -120,7 +121,7 @@ CREATE TABLE tripbag_items (
     user_rating INTEGER CHECK (user_rating BETWEEN 1 AND 5),
     is_removed BOOLEAN DEFAULT FALSE,
     removed_at TIMESTAMP WITH TIME ZONE,
-    UNIQUE(plan_id, place_id)
+    UNIQUE(user_id, place_id)
 );
 
 CREATE TABLE schedule_entries (
@@ -226,7 +227,7 @@ CREATE TABLE local_events (
 -- Instead of scanning every row, the database traverses the tree to jump directly to the data.
 
 CREATE INDEX idx_poi_city ON places_of_interest(city_id);
-CREATE INDEX idx_tripbag_plan ON tripbag_items(plan_id);
+CREATE INDEX idx_tripbag_plan ON tripbag_items(user_id);
 CREATE INDEX idx_days_plan ON trip_days(plan_id);
 CREATE INDEX idx_schedule_day ON schedule_entries(day_id);
 CREATE INDEX idx_recommendations_user ON recommendations(user_id);
