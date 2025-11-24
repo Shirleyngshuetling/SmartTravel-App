@@ -29,7 +29,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = BASE_DIR / "ml_service2"/"data"/"processed"
 
-# path for new deepfm CSV
+# path for new dataset CSV
 DATASET_PATH = DATA_DIR / "deepfm_training_dataset.csv"
 CITIES_PATH = DATA_DIR / "cities.csv"
 
@@ -179,7 +179,6 @@ def choose_popularity_column(df_row, raw_row=None):
 def prepare_places_for_db():
 
     print("📥 Loading datasets...")
-    #osm = pd.read_csv(OSM_PATH) if OSM_PATH.exists() else pd.DataFrame()
     cities = pd.read_csv(CITIES_PATH)
     dataset = pd.read_csv(DATASET_PATH)
 
@@ -333,6 +332,25 @@ def prepare_places_for_db():
         lambda r: f"POINT({r['lon']} {r['lat']})" if pd.notna(r["lon"]) else None,
         axis=1
     )
+
+    # ======================================================
+    # 🔍 CHECK FOR DUPLICATE place_id AND REMOVE
+    # ======================================================
+    initial_count = len(df)
+    duplicates = df[df.duplicated(subset=["place_id"], keep=False)]
+    
+    if not duplicates.empty:
+        print(f"⚠️  Found {len(duplicates)} rows with duplicate place_id values")
+        print(f"   Unique duplicate IDs: {duplicates['place_id'].nunique()}")
+        
+        # Keep first occurrence, remove duplicates
+        df = df.drop_duplicates(subset=["place_id"], keep="first")
+        removed_count = initial_count - len(df)
+        print(f"✅ Removed {removed_count} duplicate entries")
+    else:
+        print("✅ No duplicate place_id values found")
+    
+    print(f"📊 Final POI count: {len(df)}")
 
     # ======================================================
     # Save Final Output
