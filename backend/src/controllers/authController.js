@@ -1,3 +1,4 @@
+import { registerUser, loginUser } from "../services/authService.js";
 import bcrypt from "bcrypt"; // for hashing passwords
 import pool from "../utils/pgClient.js"; // for postgreSQL client to connect to database
 import jwt from "jsonwebtoken";       // for generating JWTs for login
@@ -106,5 +107,4 @@ export const loginUserHandler = async (req, res) => {
     }
        
 };
-
 

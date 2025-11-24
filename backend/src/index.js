@@ -12,6 +12,7 @@ import interactionRoutes from "./routes/interactions.js";
 import userRoutes from "./routes/user.js";
 import travelPlanRoutes from "./routes/travelPlan.js";
 
+
 // Mongo client
 export const mongoClient = new MongoClient("mongodb://mongo:27017");
 
