@@ -7,8 +7,8 @@ API_KEY = os.getenv("GOOGLE_PLACES_API_KEY")
 
 # Your processed folder
 CSV_PATH = "../../ml_service2/data/processed/google_places_multilabel.csv"
-IMG_DIR = Path("./poi_images")
-IMG_DIR.mkdir(exist_ok=True)
+IMG_DIR = Path("../../content_delivery/html/photos")
+IMG_DIR.mkdir(parents=True, exist_ok=True)
 
 df = pd.read_csv(CSV_PATH)
 
