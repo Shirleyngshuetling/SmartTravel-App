@@ -63,34 +63,73 @@ OSM_SEMANTIC_MAPPING = {
     "playground": ["family", "outdoor", "recreation"],
 }
 
+# allow ONLY these raw OSM keys to become category tags
+OSM_ALLOWED_RAW_TYPES = {
+    "restaurant", "cafe", "bar", "pub", "fast_food",
+    "museum", "hotel", "park",
+    "attraction", "artwork", "gallery", "viewpoint", "zoo", "aquarium",
+    "castle", "monument", "memorial", "archaeological_site",
+    "sports_centre", "swimming_pool", "playground"
+}
+
+# attributes that become *semantic features* (NOT tags)
+OSM_BOOLEAN_ATTRIBUTES = {
+    "outdoor_seating": "outdoor",
+    "wheelchair": "accessible",
+    "takeaway": "takeaway"
+}
 
 # ==========================================================
 # 2️⃣ Extract multi-label semantic tags
 # ==========================================================
-def extract_osm_semantic_tags(tags):
-    semantic = set()
+def extract_osm_semantic_tags(osm_tags: dict) -> set:
+    """
+    Convert OSM tags into safe, clean semantic tag sets.
+    No pollution from opening_hours, website, URLs, text strings.
+    """
 
-    for key, value in tags.items():
-        # primary tags (amenity, tourism, leisure)
-        semantic.add(value)
+    semantic_tags = set()
 
-        if value in OSM_SEMANTIC_MAPPING:
-            semantic.update(OSM_SEMANTIC_MAPPING[value])
+    # ------------ VALID RAW CATEGORY TAGS ----------------
+    # From amenity=
+    if "amenity" in osm_tags:
+        amen = osm_tags["amenity"]
+        if amen in OSM_ALLOWED_RAW_TYPES:
+            semantic_tags.add(amen)
+            if amen in OSM_SEMANTIC_MAPPING:
+                semantic_tags.update(OSM_SEMANTIC_MAPPING[amen])
 
-    # binary attributes
-    if tags.get("outdoor_seating") == "yes":
-        semantic.add("outdoor")
-    if tags.get("wheelchair") == "yes":
-        semantic.add("accessible")
-    if tags.get("takeaway") == "yes":
-        semantic.add("takeaway")
+    # From tourism=
+    if "tourism" in osm_tags:
+        tour = osm_tags["tourism"]
+        if tour in OSM_ALLOWED_RAW_TYPES:
+            semantic_tags.add(tour)
+            if tour in OSM_SEMANTIC_MAPPING:
+                semantic_tags.update(OSM_SEMANTIC_MAPPING[tour])
 
-    # cuisine
-    if "cuisine" in tags:
-        cuisine = tags["cuisine"]
-        semantic.add(f"cuisine_{cuisine}")
+    # From historic=
+    if "historic" in osm_tags and osm_tags["historic"] not in ["no", "0"]:
+        hist = osm_tags["historic"]
+        # Add "historic" tag only, not the actual string (e.g., "building")
+        semantic_tags.add("historic")
+        if hist in OSM_ALLOWED_RAW_TYPES:
+            semantic_tags.update(OSM_SEMANTIC_MAPPING.get(hist, []))
 
-    return semantic
+    # ------------ CUISINE TAGS ----------------
+    if "cuisine" in osm_tags:
+        cuisine = osm_tags["cuisine"]
+        # Clean cuisine values (OSM may have "italian;pizza")
+        cuisine_main = cuisine.split(";")[0]
+        semantic_tags.add(f"cuisine_{cuisine_main}")
+        if cuisine_main in OSM_SEMANTIC_MAPPING:
+            semantic_tags.update(OSM_SEMANTIC_MAPPING[cuisine_main])
+
+    # ------------ BOOLEAN ATTRIBUTE TAGS ----------------
+    for key, tag_label in OSM_BOOLEAN_ATTRIBUTES.items():
+        if osm_tags.get(key) == "yes":
+            semantic_tags.add(tag_label)
+
+    return semantic_tags
 
 
 # ==========================================================
@@ -194,8 +233,8 @@ def fetch_overpass_places_multilabel(cities=None, categories=None, radius=5000) 
                 # Multi-label tag output
                 "types_list": "|".join(sorted(semantic)),
 
-                # Hotel stars
-                "hotel_stars": tags.get("stars"),
+                # # Hotel stars
+                # "hotel_stars": tags.get("stars"),
 
                 # price not available in OSM
                 "price_range": None,
@@ -204,7 +243,7 @@ def fetch_overpass_places_multilabel(cities=None, categories=None, radius=5000) 
                 "image_url": None,
             })
         print(f"✅ {city}: {len(elements)} POIs fetched.")        
-        time.sleep(1.5)
+        # time.sleep(1.5)
 
     df = pd.DataFrame(rows)
 
@@ -215,12 +254,19 @@ def fetch_overpass_places_multilabel(cities=None, categories=None, radius=5000) 
     # 🆕 Create binary tag features
     print(f"\n🏷️  Creating binary features for {len(all_tags)} unique tags...")
     
+    binary_data_list = []
+
     for idx, row in df.iterrows():
         tags = set(row["types_list"].split("|")) if row["types_list"] else set()
         binary_features = create_binary_tag_features(tags, all_tags)
-        for feature, value in binary_features.items():
-            df.at[idx, feature] = value
+        binary_data_list.append(binary_features)
     
+    df_binary = pd.DataFrame(binary_data_list)
+    df = pd.concat([df, df_binary], axis=1)
+
+    binary_cols = [col for col in df.columns if col.startswith('is_')]
+    df[binary_cols] = df[binary_cols].fillna(0).astype(int)
+
     print(f"📊 Total OSM POIs: {len(df)} with {len(all_tags)} semantic tags")
     print(f"📊 Sample tags: {list(all_tags)[:15]}")
 
