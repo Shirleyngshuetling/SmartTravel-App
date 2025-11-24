@@ -1,6 +1,19 @@
 version: "3.9"
 services:
 
+ web:
+    image: nginx:alpine
+    container_name: content-delivery-server
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      # Map the 'html' subfolder to Nginx's internal web root
+      - ./content_delivery/html:/usr/share/nginx/html:ro
+      
+      # Map the config file found inside 'content_delivery'
+      - ./content_delivery/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
 
  backend:
    build:
