@@ -55,8 +55,6 @@ export const registerUserHandler = async (req, res) => {
  */
 export const loginUserHandler = async (req, res) => {
   // Extracting the username and password from the request body.
-export const loginUserHandler = async (req, res) => {
-  // Extracting the username and password from the request body.
     const { username, password } = req.body;
 
     //Checking both fields have been entered
