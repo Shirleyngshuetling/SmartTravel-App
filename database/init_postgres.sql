@@ -30,7 +30,6 @@ CREATE TABLE users (
         )),
     price_sensitivity INTEGER,          -- 1–5
     home_city VARCHAR(255),             -- for distance & context
-
     preferred_city_id TEXT REFERENCES cities(city_id),
     profile_image_url TEXT,
     signup_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
