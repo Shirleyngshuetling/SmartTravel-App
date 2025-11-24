@@ -40,21 +40,21 @@ BASE_URL = "https://maps.googleapis.com/maps/api/place/nearbysearch/json"
 DETAILS_URL = "https://maps.googleapis.com/maps/api/place/details/json"
 
 CITY_COORDS = {
-    "London": "51.509865,-0.118092",
-    "Manchester": "53.483959,-2.244644",
-    "Birmingham": "52.4862,-1.8904",
-    "Edinburgh": "55.953251,-3.188267",
-    "Glasgow": "55.8642,-4.2518",
-    "Paris": "48.8566,2.3522",
-    "Berlin": "52.52,13.405",
-    "Madrid": "40.4168,-3.7038",
-    "Nottingham": "52.9540,1.1550",
+    # "London": "51.509865,-0.118092",
+    # "Manchester": "53.483959,-2.244644",
+    # "Birmingham": "52.4862,-1.8904",
+    # "Edinburgh": "55.953251,-3.188267",
+    # "Glasgow": "55.8642,-4.2518",
+    # "Paris": "48.8566,2.3522",
+    # "Berlin": "52.52,13.405",
+    # "Madrid": "40.4168,-3.7038",
+    "Nottingham": "52.9540,-1.1550",
 }
 
-DEFAULT_PLACE_TYPES = ["tourist_attraction", "restaurant", "cafe", "museum", "park"]
+DEFAULT_PLACE_TYPES = ["tourist_attraction", "restaurant", "cafe", "museum", "park", "hotel", "art_gallery", "library", "historical_place", "landmark"]
 
 # ==========================================================
-# 🆕 2️⃣ Semantic Tag Taxonomy (Google Places → Semantic Tags)
+# 2️⃣ Semantic Tag Taxonomy (Google Places → Semantic Tags)
 # ==========================================================
 SEMANTIC_TAG_MAPPING = {
     # Museums & Culture
@@ -101,9 +101,24 @@ SEMANTIC_TAG_MAPPING = {
     "gym": ["sports", "recreation"],
 }
 
+# ==========================================================
+# Price Mapping 
+# ==========================================================
+PRICE_RANGE_MAPPING = {
+    0: "£0–£10",
+    1: "£10–£20",
+    2: "£20–£40",
+    3: "£40–£70",
+    4: "£70+"
+}
+
+def map_price_range(level):
+    if level is None:
+        return None
+    return PRICE_RANGE_MAPPING.get(level)
 
 # ==========================================================
-# 🆕 3️⃣ Extract Semantic Tags from Google Types
+# 3️⃣ Extract Semantic Tags from Google Types
 # ==========================================================
 def extract_semantic_tags(google_types: list) -> set:
     """
@@ -124,10 +139,9 @@ def extract_semantic_tags(google_types: list) -> set:
             semantic_tags.update(SEMANTIC_TAG_MAPPING[gtype])
     
     return semantic_tags
-
-
+    
 # ==========================================================
-# 🆕 4️⃣ Create Binary Tag Features
+# 4️⃣ Create Binary Tag Features
 # ==========================================================
 def create_binary_tag_features(tags: set, all_possible_tags: set) -> dict:
     """
@@ -140,9 +154,39 @@ def create_binary_tag_features(tags: set, all_possible_tags: set) -> dict:
     """
     return {f"is_{tag}": (1 if tag in tags else 0) for tag in all_possible_tags}
 
+# ==========================================================
+# Build photo URL
+# ==========================================================
+def build_photo_url(ref):
+    """
+    Fetches the final, permanent image URL by following the 302 redirect 
+    from the Google Places Photo API endpoint using a GET request.
+    """
+    if not ref:
+        return None
+    
+    # Use maxwidth=400 (or similar) to save on bandwidth and potentially cost
+    photo_api_url = f"https://maps.googleapis.com/maps/api/place/photo?maxwidth=1600&photoreference={ref}&key={API_KEY}"
+    
+    try:
+        # Use GET request to correctly trigger the redirect.
+        # allow_redirects=True is the default, but we set it explicitly.
+        response = requests.get(photo_api_url, allow_redirects=True, timeout=10)
+        
+        # Check if the final status code is successful (200)
+        if response.status_code == 200 and response.url != photo_api_url:
+            # The final URL after the redirect is the permanent image URL
+            return response.url
+        else:
+            print(f"⚠️ Failed to get final photo URL. Status: {response.status_code}. Final URL is still API endpoint.")
+            return None
+            
+    except Exception as e:
+        print(f"⚠️ Error fetching photo URL: {e}")
+        return None
 
 # ==========================================================
-# 5️⃣ Core Query Functions
+# 4️⃣ Google API Calls
 # ==========================================================
 def query_places(lat: str, lon: str, place_type: str, radius=3000):
     """Perform a single nearbysearch query."""
@@ -163,39 +207,53 @@ def get_place_details(place_id: str):
     """Fetch detailed information for a specific place."""
     params = {
         "place_id": place_id,
-        "fields": "opening_hours,reviews,user_ratings_total,photos,types",
+        "fields": "opening_hours,user_ratings_total,photos,types,price_level",
         "key": API_KEY
     }
-    
+
     try:
-        res = requests.get(DETAILS_URL, params=params, timeout=10)
-        if res.status_code != 200:
+        r = requests.get(DETAILS_URL, params=params, timeout=10)
+        data = r.json()
+
+        if data.get("status") != "OK":
             return {}
-        
-        result = res.json().get("result", {})
-        
+
+        res = data.get("result", {})
+
+        # Opening hours
         opening_hours = None
-        if "opening_hours" in result:
-            opening_hours = result["opening_hours"].get("weekday_text", [])
-            opening_hours = "|".join(opening_hours) if opening_hours else None
-        
-        photo_count = len(result.get("photos", []))
-        user_ratings_total = result.get("user_ratings_total", 0)
-        types = result.get("types", [])  # 🆕 IMPORTANT: Get all types
-        
+        if "opening_hours" in res:
+            opening_hours = "|".join(res["opening_hours"].get("weekday_text", []))
+
+        # Photos
+        photos = res.get("photos", [])
+        photo_ref = photos[0]["photo_reference"] if photos else None
+
+        # Types
+        types = res.get("types", [])
+
+        # Cuisine extraction (simple)
+        cuisine = None
+        for t in types:
+            if "_restaurant" in t:
+                cuisine = t.replace("_restaurant", "")
+                break
+
         return {
             "opening_hours": opening_hours,
-            "user_ratings_total": user_ratings_total,
-            "types": types,  # 🆕 Multi-label types
-            "photo_count": photo_count,
+            "user_ratings_total": res.get("user_ratings_total", 0),
+            "types": types,
+            "photo_reference": photo_ref,
+            "photo_count": len(photos),
+            "price_level": res.get("price_level"),
+            "cuisine": cuisine
         }
-    except Exception as e:
-        print(f"⚠️ Failed to get details for {place_id}: {e}")
+
+    except Exception:
         return {}
 
-
 # ==========================================================
-# 6️⃣ Fetch Places with Multi-Label Categories
+# 5️⃣ Main Fetcher
 # ==========================================================
 def fetch_google_places_multilabel(cities=None, place_types=None, radius=3000, 
                                     fetch_details=True) -> pd.DataFrame:
@@ -208,7 +266,7 @@ def fetch_google_places_multilabel(cities=None, place_types=None, radius=3000,
       - Binary tag features (is_museum, is_historic, etc.)
     """
     if cities is None:
-        cities = list(CITY_COORDS.keys())
+        cities = CITY_COORDS.keys()
     if place_types is None:
         place_types = DEFAULT_PLACE_TYPES
 
@@ -227,7 +285,7 @@ def fetch_google_places_multilabel(cities=None, place_types=None, radius=3000,
         for ptype in place_types:
             print(f"🔎 Fetching {ptype}s in {city}...")
             results = query_places(lat, lon, ptype, radius)
-            
+
             for p in results:
                 # Basic data
                 base_data = {
@@ -241,19 +299,30 @@ def fetch_google_places_multilabel(cities=None, place_types=None, radius=3000,
                     "price_level": p.get("price_level"),
                     "user_ratings_total": p.get("user_ratings_total", 0),
                 }
-                
-                # 🆕 Get types (basic search has some types)
+
+                # Collect types
                 google_types = p.get("types", [])
-                
-                # 🆕 Optionally fetch detailed types
+
+                # Add Details
                 if fetch_details:
                     details = get_place_details(p.get("place_id"))
                     base_data.update(details)
                     if "types" in details and details["types"]:
                         google_types = details["types"]  # More complete list
                     time.sleep(0.3)
-                
-                # 🆕 Extract semantic tags
+
+                    # Prefer details types
+                    if details.get("types"):
+                        google_types = details["types"]
+
+                    # Photo URL
+                    base_data["image_url"] = build_photo_url(details.get("photo_reference"))
+                    base_data["photo_reference"] = details.get("photo_reference")
+
+                # Add price range mapping
+                base_data["price_range"] = map_price_range(base_data.get("price_level"))
+
+                # Semantic tags
                 semantic_tags = extract_semantic_tags(google_types)
                 all_semantic_tags.update(semantic_tags)
                 
@@ -262,7 +331,7 @@ def fetch_google_places_multilabel(cities=None, place_types=None, radius=3000,
                 
                 all_rows.append(base_data)
             
-            time.sleep(1.5)
+            time.sleep(1)
 
     df = pd.DataFrame(all_rows)
     
@@ -286,7 +355,7 @@ def fetch_google_places_multilabel(cities=None, place_types=None, radius=3000,
 
 
 # ==========================================================
-# 7️⃣ Standalone execution
+# Run
 # ==========================================================
 if __name__ == "__main__":
     df = fetch_google_places_multilabel(fetch_details=True)
