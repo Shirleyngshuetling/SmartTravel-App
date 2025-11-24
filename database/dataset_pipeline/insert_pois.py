@@ -22,6 +22,7 @@ DB_CONFIG = {
 # -------------------------------------
 INSERT_SQL = """
 INSERT INTO places_of_interest (
+    place_id,
     city_id,
     place_name,
     description,
@@ -31,6 +32,7 @@ INSERT INTO places_of_interest (
     price_range,
     total_reviews,
     image_urls,
+    photo_reference,
     typical_duration_minutes,
     opening_hours,
     hotel_stars,
@@ -40,6 +42,7 @@ INSERT INTO places_of_interest (
     lon,
     geom
 ) VALUES (
+    %(place_id)s,
     %(city_id)s,
     %(place_name)s,
     %(description)s,
@@ -49,6 +52,7 @@ INSERT INTO places_of_interest (
     %(price_range)s,
     %(total_reviews)s,
     %(image_urls)s,
+    %(photo_reference)s,
     %(typical_duration_minutes)s,
     %(opening_hours)s,
     %(hotel_stars)s,
@@ -100,6 +104,7 @@ def insert_pois():
         for row in reader:
             try:
                 data = {
+                    "place_id": row["place_id"] or None,
                     "city_id": row["city_id"],
                     "place_name": row["place_name"],
                     "description": None,                         # your CSV has no description column
@@ -109,6 +114,7 @@ def insert_pois():
                     "price_range": row["price_range"] or None,
                     "total_reviews": int(row["total_reviews"]) if row["total_reviews"] else 0,
                     "image_urls": parse_list(row["image_urls"]),
+                    "photo_reference": row["photo_reference"] or None,
                     "typical_duration_minutes": int(row["typical_duration_minutes"]) if row["typical_duration_minutes"] else None,
                     "opening_hours": Json(parse_json(row["opening_hours"])),
                     "hotel_stars": float(row["hotel_stars"]) if row["hotel_stars"] else None,
