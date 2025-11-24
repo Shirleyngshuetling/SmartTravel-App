@@ -1,0 +1,65 @@
+import pool from "../utils/pgClient.js";
+import getMongo from "../utils/mongoClient.js";
+
+
+export async function registerUser(username, password, full_name, email) {
+    const client = await pool.connect();
+    let res;
+
+    try {
+        res = await client.query(
+            'INSERT INTO users (username, full_name, password_hash, email, signup_date, is_active, created_at, updated_at) VALUES ($1, $2, $3, $4, NOW(), TRUE, NOW(), NOW()) RETURNING user_id, username',
+            [username, full_name, password, email]
+        );
+    } catch (err) {
+        if (err.code === '23505') { // unique_violation
+            return null;
+        }
+        throw err;
+    } finally {
+        client.release();
+    }
+
+    // also add to mongo db feature store
+
+    const mongoClient = getMongo();
+    const feature_store = mongoClient.collection("feature_store");
+    
+    
+    await feature_store.insertOne({
+        _id: `user:${res.rows[0].user_id}`,
+        type: "user",
+        user_id: res.rows[0].user_id,
+        updated_at: new Date(),
+        features: {
+            avg_click_rate: 0.0,
+            preferred_categories: [],
+            time_decay_click_hist: {},
+            recency_days_since_last_trip: null
+        }
+    });
+
+    return res.rows[0];
+}
+
+export async function loginUser(username, password) {
+    const client = await pool.connect();
+    let res;
+
+    try {
+        res = await client.query(
+            `SELECT user_id, username
+            FROM users
+            WHERE username = $1 AND password = $2 AND is_active = TRUE`,
+            [username, password]
+        );
+    } finally {
+        client.release();
+    }
+
+    if (res.rows.length === 0) {
+        return null;
+    }
+
+    return res.rows[0];
+}

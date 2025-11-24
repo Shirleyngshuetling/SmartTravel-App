@@ -1,31 +1,34 @@
 #!/bin/bash
 # ==========================================================
-# SmartTravel ML Pipeline (v3)
-# Full pipeline: fetch POIs → generate users+feedback → merge → train → evaluate
+# SmartTravel ML Pipeline (v2)
+# Full pipeline for data fetching → merging → training → evaluation
+# Usage: bash run_pipeline.sh
 # ==========================================================
 
-set -e
-cd "$(dirname "$0")"  # ensure we're inside ml_service2/
+set -e  # stop if any step fails
+cd "$(dirname "$0")"  # ensure we're in mlservice2/
 
 echo "🚀 Starting SmartTravel ML pipeline..."
 
 # ----------------------------------------------------------
-# 1️⃣ STEP: Fetch Places for Training (Google, Geoapify, OSM)
+# 1️⃣ STEP: Fetch training data (Google, Geopify, OSM)
 # ----------------------------------------------------------
+<<<<<<< HEAD
+<<<<<<< HEAD
 echo "📦 Fetching POI datasets (training mode)..."
-# python -m data.data_fetch.fetch_data_pipeline --mode training
+python -m data.data_fetch.fetch_data_pipeline --mode training
 
 # ----------------------------------------------------------
-# 2️⃣ STEP: Generate synthetic users based on UK traveller segments
+# 2️⃣ STEP: Calibrate POI stats
 # ----------------------------------------------------------
-echo "👤 Generating synthetic users..."
-python -m data.synthetic.generate_users
-
+echo "📏 Calibrating POI stats"
+python -m data.data_fetch.calibrate_poi_statistics
 # ----------------------------------------------------------
-# 3️⃣ STEP: Generate synthetic feedback based on places_combined.csv
+# 3️⃣ STEP: Generate synthetic user and feedback based on places_combined.csv
 # ----------------------------------------------------------
 echo "⭐ Generating synthetic feedback from places_combined..."
-python -m data.synthetic.generate_feedback_from_places
+python -m data.synthetic.generate_users_with_swipes
+python -m data.synthetic.generate_realistic_behavior
 
 # ----------------------------------------------------------
 # 4️⃣ STEP: (Optional) Generate context (weather/events)
@@ -39,28 +42,48 @@ fi
 # 5️⃣ STEP: Merge users + feedback + places → DeepFM dataset
 # ----------------------------------------------------------
 echo "🔗 Merging user, feedback, and POI data..."
+=======
+echo "📦 Fetching training datasets..."
+python -m data.data_fetch.fetch_data_pipeline --mode training
+
+# ----------------------------------------------------------
+# 2️⃣ STEP: Merge users + feedback + places for DeepFM
+# ----------------------------------------------------------
+echo "🔗 Merging user, feedback, and place data..."
+>>>>>>> 41e1a94 (Revert "Merge branch '33-implement-password-hashing' into 'feature-backend'")
+=======
+echo "📦 Fetching training datasets..."
+python -m data.data_fetch.fetch_data_pipeline --mode training
+
+# ----------------------------------------------------------
+# 2️⃣ STEP: Merge users + feedback + places for DeepFM
+# ----------------------------------------------------------
+echo "🔗 Merging user, feedback, and place data..."
+>>>>>>> 41e1a94 (Revert "Merge branch '33-implement-password-hashing' into 'feature-backend'")
 python -m data.merge_user_place_context
 
 # ----------------------------------------------------------
-# 6️⃣ STEP: Train DeepFM model
+# 3️⃣ STEP: Train DeepFM model
 # ----------------------------------------------------------
 echo "🧠 Training DeepFM model..."
+# NOTE: The deepfm_train script saves the model, label_encoders, and dense_scaler.
 python -m model.deepfm_train
 
 # ----------------------------------------------------------
-# 7️⃣ STEP: Evaluate DeepFM model
+# 4️⃣ STEP: Evaluate model and log metrics (FIXED)
 # ----------------------------------------------------------
-echo "📊 Evaluating model performance..."
+echo "📊 Evaluating trained model..."
+# CALL NEW STANDALONE EVALUATION SCRIPT THAT USES SAVED ARTIFACTS
 python -m model.deepfm_evaluate
 
 # ----------------------------------------------------------
-# 8️⃣ STEP: Fetch runtime context (weather + events)
+# 5️⃣ STEP: Fetch runtime context (weather/events)
 # ----------------------------------------------------------
 echo "🌦️ Fetching runtime context (weather & events)..."
 python -m data.data_fetch.fetch_data_pipeline --mode runtime
 
 # ----------------------------------------------------------
-# 9️⃣ STEP: Log version info
+# 6️⃣ STEP: Log version info
 # ----------------------------------------------------------
 echo "🕒 Pipeline completed on $(date)" >> data/processed/version_log.txt
-echo "🎉 SmartTravel ML pipeline finished successfully!"
+echo "🎉 SmartTravel pipeline finished successfully."

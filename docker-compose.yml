@@ -30,82 +30,75 @@ services:
       - ./backend/src:/app/src
       - ./backend/package.json:/app/package.json
       - ./backend/package-lock.json:/app/package-lock.json
-      - /app/node_modules
-   ports:
-     - "5000:5000"
-   command: node src/index.js 
-   environment:
-     - NODE_ENV=development
-     - MONGO_URI=mongodb://mongo:27017/smarttravel
-     - PG_URI=postgres://admin:admin@postgres:5432/smarttravel
-     - REDIS_HOST=redis
-   depends_on:
-     - mongo
-     - redis
-   networks:
-     - smarttravel
+    ports:
+      - "5000:5000"
+    command: node src/index.js  
+    environment:
+      - NODE_ENV=development
+      - MONGO_URI=mongodb://mongo:27017/smarttravel
+      - PG_URI=postgres://admin:admin@postgres:5432/smarttravel
+      - REDIS_HOST=redis
+    depends_on:
+      - mongo
+      - redis
+    networks:
+      - smarttravel
 
+  ml_service:
+    build:
+      context: ./ml_service2 #CHANGED
+      dockerfile: Dockerfile
+    working_dir: /app/ml_service2  # 👈 this is the key CHANGED
+    volumes:
+      - ./ml_service2:/app/ml_service2 #only mount the ml_service2 into the container
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    env_file:
+      - .env #read variables from your local .env file
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+    networks:
+      - smarttravel
 
- ml_service:
-   build:
-     context: ./ml_service2 #CHANGED
-     dockerfile: Dockerfile
-   working_dir: /app/ml_service2  # 👈 this is the key CHANGED
-   volumes:
-     - ./ml_service2:/app/ml_service2 #only mount the ml_service2 into the container
-   command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-   env_file:
-     - .env #read variables from your local .env file
-   ports:
-     - "8000:8000"
-   environment:
-     - PYTHONUNBUFFERED=1
-   networks:
-     - smarttravel
+  mongo:
+    image: mongo:latest
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+      - ./database/init_mongo.js:/docker-entrypoint-initdb.d/init_mongo.js
+    networks:
+      - smarttravel
 
+  postgres:
+    image: postgis/postgis:15-3.4 #Changed from postgres:15 to postgis for the GEOGRAPHY field
+    environment:
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=admin
+      - POSTGRES_DB=smarttravel
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init_postgres.sql:/docker-entrypoint-initdb.d/init_postgres.sql
+    networks:
+      - smarttravel
 
- mongo:
-   image: mongo:latest
-   ports:
-     - "27017:27017"
-   volumes:
-     - mongo_data:/data/db
-     - ./database/init_mongo.js:/docker-entrypoint-initdb.d/init_mongo.js
-   networks:
-     - smarttravel
-
-
- postgres:
-   image: postgis/postgis:15-3.4 #Changed from postgres:15 to postgis for the GEOGRAPHY field
-   environment:
-     - POSTGRES_USER=admin
-     - POSTGRES_PASSWORD=admin
-     - POSTGRES_DB=smarttravel
-   ports:
-     - "5432:5432"
-   volumes:
-     - postgres_data:/var/lib/postgresql/data
-     - ./database/init_postgres.sql:/docker-entrypoint-initdb.d/init_postgres.sql
-   networks:
-     - smarttravel
-
-
- redis:
-   image: redis:alpine
-   command: ["redis-server", "/etc/redis/redis.conf"]
-   ports:
-     - "6379:6379"
-   volumes:
-   - ./database/redis.conf:/etc/redis/redis.conf
-   networks:
-     - smarttravel
-
+  redis:
+    image: redis:alpine
+    command: ["redis-server", "/etc/redis/redis.conf"]
+    ports:
+      - "6379:6379"
+    volumes:
+    - ./database/redis.conf:/etc/redis/redis.conf
+    networks:
+      - smarttravel
 
 networks:
- smarttravel:
-   driver: bridge
-
+  smarttravel:
+    driver: bridge
 
 volumes:
- mongo_data:
- postgres_data:
+  mongo_data:
+  postgres_data:
