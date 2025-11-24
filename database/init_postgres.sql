@@ -139,10 +139,6 @@ CREATE TABLE schedule_entries (
     scheduled_time TIME,
     estimated_duration_minutes INTEGER,
 
-    transport_mode VARCHAR(50),
-    transport_duration_minutes INTEGER,
-    distance_km DECIMAL(10,2),
-
     notes TEXT,
     is_completed BOOLEAN DEFAULT FALSE,
 
@@ -178,8 +174,6 @@ CREATE TABLE weather_context (
     date DATE NOT NULL,
     condition VARCHAR(100),
     temp DECIMAL(5,2),
-    humidity INTEGER,
-    wind DECIMAL(5,2),
     provider VARCHAR(100),
     fetched_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
