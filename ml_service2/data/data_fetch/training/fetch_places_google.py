@@ -159,23 +159,28 @@ def create_binary_tag_features(tags: set, all_possible_tags: set) -> dict:
 # ==========================================================
 def build_photo_url(ref):
     """
-    Fetch the actual image URL by following the redirect from Google Places Photo API.
-    Returns a permanent image URL instead of the API endpoint.
+    Fetches the final, permanent image URL by following the 302 redirect 
+    from the Google Places Photo API endpoint using a GET request.
     """
     if not ref:
         return None
     
-    photo_url = f"https://maps.googleapis.com/maps/api/place/photo?maxwidth=1600&photoreference={ref}&key={API_KEY}"
+    # Use maxwidth=400 (or similar) to save on bandwidth and potentially cost
+    photo_api_url = f"https://maps.googleapis.com/maps/api/place/photo?maxwidth=1600&photoreference={ref}&key={API_KEY}"
     
     try:
-        # Make a HEAD request with allow_redirects=True to get the final URL
-        response = requests.head(photo_url, allow_redirects=True, timeout=10)
-        if response.status_code == 200:
-            # Return the final URL after redirects
+        # Use GET request to correctly trigger the redirect.
+        # allow_redirects=True is the default, but we set it explicitly.
+        response = requests.get(photo_api_url, allow_redirects=True, timeout=10)
+        
+        # Check if the final status code is successful (200)
+        if response.status_code == 200 and response.url != photo_api_url:
+            # The final URL after the redirect is the permanent image URL
             return response.url
         else:
-            print(f"⚠️ Failed to fetch photo URL (status: {response.status_code})")
+            print(f"⚠️ Failed to get final photo URL. Status: {response.status_code}. Final URL is still API endpoint.")
             return None
+            
     except Exception as e:
         print(f"⚠️ Error fetching photo URL: {e}")
         return None
