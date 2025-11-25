@@ -19,14 +19,8 @@ import pandas as pd
 # ==========================================================
 def normalize_places(df: pd.DataFrame) -> pd.DataFrame:
     """
-    Clean, standardize, and deduplicate combined place data from multiple APIs.
-
-    Args:
-        df (pd.DataFrame): concatenated DataFrame of raw data from
-                           Google, Geoapify, and OSM fetchers.
-
-    Returns:
-        pd.DataFrame: normalized and cleaned dataset.
+    Clean, standardize, and deduplicate combined place data from Google Places,
+    Geoapify, and OSM, while preserving original case-sensitive API place IDs.
     """
 
     if df.empty:
@@ -36,9 +30,9 @@ def normalize_places(df: pd.DataFrame) -> pd.DataFrame:
             "place_rating", "price_level", "lat", "lon"
         ])
 
-    # ======================================================
-    # 2️⃣  Standardize column names (rename variations)
-    # ======================================================
+    # ------------------------------------------------------
+    # 1. Standardize column names
+    # ------------------------------------------------------
     rename_map = {
         "name": "place_name",
         "placeName": "place_name",
@@ -53,121 +47,119 @@ def normalize_places(df: pd.DataFrame) -> pd.DataFrame:
         "latitude": "lat",
         "longitude": "lon",
     }
-
     df = df.rename(columns=rename_map)
 
-    # ======================================================
-    # 3️⃣  Ensure required columns exist
-    # ======================================================
+    # ------------------------------------------------------
+    # 2. Identify is_* tag columns & keep allowed semantic ones
+    # ------------------------------------------------------
+    ALLOWED_TAGS = {
+        "cafe","bakery","library","book_store","casual_dining",
+        "food","dining","restaurant","bar","nightlife","social",
+        "takeaway","quick_service","accessible",
+        "museum","art_gallery","church","religious","historic",
+        "cultural","mosque",
+        "movie_theater","amusement_arcade","aquarium","entertainment",
+        "park","outdoor","nature","family","recreation",
+        "shopping","clothing_store","department_store","jewelry_store","indoor",
+        "lodging","spa","accommodation","wellness",
+        "tourist_attraction","point_of_interest",
+    }
+
+    tag_cols = [c for c in df.columns if c.startswith("is_")]
+    clean_tag_cols = [c for c in tag_cols if c.replace("is_", "") in ALLOWED_TAGS]
+
+    print(f"🧹 Removed {len(tag_cols) - len(clean_tag_cols)} noisy tag columns")
+    print(f"🏷️ Keeping {len(clean_tag_cols)} clean tag features")
+
+    # ------------------------------------------------------
+    # 3. Ensure required columns exist
+    # ------------------------------------------------------
     required_cols = [
         "place_id", "place_name", "category", "city",
         "place_rating", "price_level", "lat", "lon"
-    ]
-    
-    # ======================================================
-    # 🧹 3.1 Tag Filtering: Keep ONLY meaningful is_* columns
-    # ======================================================
+    ] + clean_tag_cols
 
-    ALLOWED_TAGS = {
-        # ---- Card 1: Chill & Cafe ----
-        "cafe", "bakery", "library", "book_store", "casual_dining",
-
-        # ---- Card 2: Dining & Nightlife ----
-        "food", "dining", "restaurant", "bar", "nightlife", "social",
-        "takeaway", "quick_service", "accessible",
-
-        # ---- Card 3: Art & History ----
-        "museum", "art_gallery", "church", "religious", "historic",
-        "cultural", "mosque",
-
-        # ---- Card 4: Entertainment ----
-        "movie_theater", "amusement_arcade", "aquarium", "entertainment",
-
-        # ---- Card 5: Nature ----
-        "park", "outdoor", "nature", "family", "recreation",
-
-        # ---- Card 6: Shopping ----
-        "shopping", "clothing_store", "department_store",
-        "jewelry_store", "indoor",
-
-        # ---- Card 7: Accommodation ----
-        "lodging", "spa", "accommodation", "wellness",
-
-        # ---- Card 8: Attractions ----
-        "tourist_attraction", "point_of_interest",
-    }
-
-    # Identify all is_* columns detected from all fetchers
-    tag_cols = [col for col in df.columns if col.startswith("is_")]
-
-    # Keep only allowed semantic tag columns
-    clean_tag_cols = [
-        col for col in tag_cols
-        if col.replace("is_", "") in ALLOWED_TAGS
-    ]
-
-    print(f"🧹 Removed {len(tag_cols) - len(clean_tag_cols)} noisy tag columns")
-    print(f"🏷️ Keeping {len(clean_tag_cols)} clean semantic tag features")
-
-    required_cols.extend(clean_tag_cols)
-
-    # Fill binary tag values
+    # Fill missing tag values
     for col in clean_tag_cols:
         df[col] = df[col].fillna(0).astype(int)
 
+    # ------------------------------------------------------
+    # 4. Clean & normalize place_id (NO lowercase)
+    # ------------------------------------------------------
+    # 4.1 Convert to string, strip whitespace, remove hidden unicode
+    df["place_id"] = (
+        df["place_id"]
+        .astype(str)
+        .str.strip()
+        .str.replace(r"\s+", "", regex=True)
+        .str.replace(r"[\u200B-\u200E\uFEFF]", "", regex=True)
+    )
 
-    # Ensure required columns exist
-    for col in required_cols:
-        if col not in df.columns:
-            df[col] = None
-    
-    # 🆕 ADD: Fill missing binary features with 0
-    for col in tag_cols:
-        df[col] = df[col].fillna(0).astype(int)
-    
-    print(f"✅ Keeping {len(tag_cols)} multi-label tag features")
-    
-    
+    # 4.2 Add stable prefixes WITHOUT altering original case-sensitive ID
+    def apply_prefix(pid):
+        pid_clean = pid.strip()
 
-    # ======================================================
-    # 4️⃣  Type conversions and cleanup
-    # ======================================================
-    df["place_id"] = df["place_id"].astype(str).fillna("unknown")
+        # Google Place ID pattern (ChIJ...)
+        if pid_clean.startswith("ChIJ") or pid_clean.startswith("EAIa") or len(pid_clean) == 27:
+            return "google_" + pid_clean
+
+        # Geoapify IDs start long & hashed
+        if len(pid_clean) > 40:
+            return "geo_" + pid_clean
+
+        # OSM IDs detected by numeric or "node/way/relation"
+        if pid_clean.startswith("osm"):
+            return pid_clean
+
+        # fallback
+        return "unknown_" + pid_clean
+
+    df["place_id"] = df["place_id"].apply(apply_prefix)
+
+    # ------------------------------------------------------
+    # 5. Standard cleanup of other fields
+    # ------------------------------------------------------
     df["place_name"] = df["place_name"].astype(str).str.strip()
     df["category"] = df["category"].astype(str).str.lower().str.replace("|", ", ")
     df["city"] = df["city"].astype(str).str.strip().str.title()
 
-    # Numeric fields
     df["place_rating"] = pd.to_numeric(df["place_rating"], errors="coerce")
+    
+    # Map Google Places API price_level strings to numeric values (0-4)
+    price_level_mapping = {
+        "PRICE_LEVEL_FREE": 0,
+        "PRICE_LEVEL_INEXPENSIVE": 1,
+        "PRICE_LEVEL_MODERATE": 2,
+        "PRICE_LEVEL_EXPENSIVE": 3,
+        "PRICE_LEVEL_VERY_EXPENSIVE": 4
+    }
+    df["price_level"] = df["price_level"].replace(price_level_mapping)
     df["price_level"] = pd.to_numeric(df["price_level"], errors="coerce")
+    
     df["lat"] = pd.to_numeric(df["lat"], errors="coerce")
     df["lon"] = pd.to_numeric(df["lon"], errors="coerce")
 
-    # ======================================================
-    # 5️⃣  Handle missing and out-of-range values
-    # ======================================================
-    # Replace null or invalid ratings with mean of available ones
+    # ------------------------------------------------------
+    # 6. Handle missing values
+    # ------------------------------------------------------
     if df["place_rating"].notna().any():
         avg_rating = round(df["place_rating"].mean(), 1)
     else:
         avg_rating = 4.0
+
     df["place_rating"] = df["place_rating"].fillna(avg_rating).clip(1, 5)
+    df["price_level"] = df["price_level"].fillna(3).clip(0, 4)
 
-    # Default price level = 3 if missing
-    df["price_level"] = df["price_level"].fillna(3).clip(1, 5)
+    df = df.dropna(subset=["place_name", "city"])
 
-    # Drop rows missing essential info (place_name or city)
-    df = df.dropna(subset=["place_name", "city"], how="any")
+    # ------------------------------------------------------
+    # 7. Deduplicate
+    # ------------------------------------------------------
+    df = df.drop_duplicates(subset=["place_id", "city"], keep="first").reset_index(drop=True)
 
-    # ======================================================
-    # 6️⃣  Deduplicate places
-    # ======================================================
-    df = df.drop_duplicates(subset=["place_name", "city"], keep="first").reset_index(drop=True)
-
-    # ======================================================
-    # 7️⃣  Optional: Clean category strings
-    # ======================================================
-    # Flatten nested or list-like strings (e.g., ['catering.restaurant'] → 'restaurant')
+    # ------------------------------------------------------
+    # 8. Clean categories
+    # ------------------------------------------------------
     df["category"] = df["category"].astype(str).str.replace(r"[\[\]'\" ]", "", regex=True)
     df["category"] = df["category"].str.replace("catering.restaurant", "restaurant")
     df["category"] = df["category"].str.replace("catering.cafe", "cafe")
@@ -176,9 +168,9 @@ def normalize_places(df: pd.DataFrame) -> pd.DataFrame:
     df["category"] = df["category"].str.replace("tourist_attraction", "attraction")
     df["category"] = df["category"].str.replace("food", "restaurant")
 
-    # ======================================================
-    # 8️⃣  Final tidy DataFrame
-    # ======================================================
+    # ------------------------------------------------------
+    # 9. Final tidy dataset
+    # ------------------------------------------------------
     normalized = df[required_cols].reset_index(drop=True)
     print(f"✅ Normalized {len(normalized)} places ({normalized['city'].nunique()} cities).")
 

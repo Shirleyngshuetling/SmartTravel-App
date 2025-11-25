@@ -36,22 +36,19 @@ API_KEY = os.getenv("GOOGLE_PLACES_API_KEY")
 if not API_KEY:
     raise ValueError("⚠️ GOOGLE_PLACES_API_KEY not set!")
 
-BASE_URL = "https://maps.googleapis.com/maps/api/place/nearbysearch/json"
+BASE_URL = "https://places.googleapis.com/v1/places:searchNearby"
 DETAILS_URL = "https://maps.googleapis.com/maps/api/place/details/json"
 
 CITY_COORDS = {
-    # "London": "51.509865,-0.118092",
-    # "Manchester": "53.483959,-2.244644",
-    # "Birmingham": "52.4862,-1.8904",
-    # "Edinburgh": "55.953251,-3.188267",
-    # "Glasgow": "55.8642,-4.2518",
-    # "Paris": "48.8566,2.3522",
-    # "Berlin": "52.52,13.405",
-    # "Madrid": "40.4168,-3.7038",
+    "London": "51.509865,-0.118092",
+    "Manchester": "53.483959,-2.244644",
+    "Birmingham": "52.4862,-1.8904",
+    "Edinburgh": "55.953251,-3.188267",
+    "Glasgow": "55.8642,-4.2518",
     "Nottingham": "52.9540,-1.1550",
 }
 
-DEFAULT_PLACE_TYPES = ["tourist_attraction", "restaurant", "cafe", "museum", "park", "hotel", "art_gallery", "library", "historical_place", "landmark"]
+DEFAULT_PLACE_TYPES = ["tourist_attraction", "restaurant", "cafe", "museum", "park", "hotel", "art_gallery", "library", "cultural_landmark", "historical_landmark"]
 
 # ==========================================================
 # 2️⃣ Semantic Tag Taxonomy (Google Places → Semantic Tags)
@@ -100,22 +97,6 @@ SEMANTIC_TAG_MAPPING = {
     "stadium": ["sports", "recreation"],
     "gym": ["sports", "recreation"],
 }
-
-# ==========================================================
-# Price Mapping 
-# ==========================================================
-PRICE_RANGE_MAPPING = {
-    0: "£0–£10",
-    1: "£10–£20",
-    2: "£20–£40",
-    3: "£40–£70",
-    4: "£70+"
-}
-
-def map_price_range(level):
-    if level is None:
-        return None
-    return PRICE_RANGE_MAPPING.get(level)
 
 # ==========================================================
 # 3️⃣ Extract Semantic Tags from Google Types
@@ -189,18 +170,33 @@ def build_photo_url(ref):
 # 4️⃣ Google API Calls
 # ==========================================================
 def query_places(lat: str, lon: str, place_type: str, radius=3000):
-    """Perform a single nearbysearch query."""
-    params = {
-        "location": f"{lat},{lon}",
-        "radius": radius,
-        "type": place_type,
-        "key": API_KEY
+    """Perform a single nearbysearch query using New Places API."""
+    headers = {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": API_KEY,
+        "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.priceLevel,places.priceRange,places.types,places.primaryType,places.photos,places.currentOpeningHours"
     }
-    res = requests.get(BASE_URL, params=params)
+    
+    payload = {
+        "includedTypes": [place_type],
+        "includedPrimaryTypes": [place_type],
+        "rankPreference": "POPULARITY",
+        "locationRestriction": {
+            "circle": {
+                "center": {
+                    "latitude": float(lat),
+                    "longitude": float(lon)
+                },
+                "radius": radius
+            }
+        }
+    }
+    
+    res = requests.post(BASE_URL, json=payload, headers=headers)
     if res.status_code != 200:
-        print(f"⚠️ Google Places request failed ({res.status_code})")
+        print(f"⚠️ Google Places request failed ({res.status_code}): {res.text}")
         return []
-    return res.json().get("results", [])
+    return res.json().get("places", [])
 
 
 def get_place_details(place_id: str):
@@ -256,9 +252,9 @@ def get_place_details(place_id: str):
 # 5️⃣ Main Fetcher
 # ==========================================================
 def fetch_google_places_multilabel(cities=None, place_types=None, radius=3000, 
-                                    fetch_details=True) -> pd.DataFrame:
+                                    fetch_details=False) -> pd.DataFrame:
     """
-    Fetch Google Places with MULTI-LABEL semantic tags.
+    Fetch Google Places with MULTI-LABEL semantic tags using New Places API.
     
     Returns DataFrame with:
       - Standard columns (place_id, place_name, etc.)
@@ -287,40 +283,81 @@ def fetch_google_places_multilabel(cities=None, place_types=None, radius=3000,
             results = query_places(lat, lon, ptype, radius)
 
             for p in results:
-                # Basic data
+                # Extract location data from new API format
+                location = p.get("location", {})
+                
+                # Basic data from New Places API
                 base_data = {
-                    "place_id": p.get("place_id"),
-                    "place_name": p.get("name"),
+                    "place_id": p.get("id"),
+                    "place_name": p.get("displayName", {}).get("text"),
                     "category": ptype,  # Primary category
                     "city": city,
-                    "lat": p["geometry"]["location"]["lat"],
-                    "lon": p["geometry"]["location"]["lng"],
+                    "lat": location.get("latitude"),
+                    "lon": location.get("longitude"),
                     "place_rating": p.get("rating"),
-                    "price_level": p.get("price_level"),
-                    "user_ratings_total": p.get("user_ratings_total", 0),
+                    "price_level": p.get("priceLevel"),
+                    "user_ratings_total": p.get("userRatingCount", 0),
                 }
 
-                # Collect types
+                # Collect types from new API
                 google_types = p.get("types", [])
+                primary_type = p.get("primaryType")
+                if primary_type and primary_type not in google_types:
+                    google_types.append(primary_type)
 
-                # Add Details
-                if fetch_details:
-                    details = get_place_details(p.get("place_id"))
-                    base_data.update(details)
-                    if "types" in details and details["types"]:
-                        google_types = details["types"]  # More complete list
-                    time.sleep(0.3)
+                # Extract opening hours
+                opening_hours_data = p.get("currentOpeningHours", {})
+                if opening_hours_data and "weekdayDescriptions" in opening_hours_data:
+                    base_data["opening_hours"] = "|".join(opening_hours_data["weekdayDescriptions"])
+                else:
+                    base_data["opening_hours"] = None
 
-                    # Prefer details types
-                    if details.get("types"):
-                        google_types = details["types"]
+                # Extract photos
+                photos = p.get("photos", [])
+                base_data["photo_count"] = len(photos)
+                if photos:
+                    # Get first photo reference (name field in new API)
+                    photo_name = photos[0].get("name", "")
+                    base_data["photo_reference"] = photo_name
+                    # For new API, photo URL construction is different
+                    # We'll store the photo name and can construct URL later if needed
+                    base_data["image_url"] = None  # Will need different handling for new API
+                else:
+                    base_data["photo_reference"] = None
+                    base_data["image_url"] = None
 
-                    # Photo URL
-                    base_data["image_url"] = build_photo_url(details.get("photo_reference"))
-                    base_data["photo_reference"] = details.get("photo_reference")
+                # Extract price range directly from API
+                price_range_data = p.get("priceRange", {})
+                if price_range_data:
+                    # New API provides startPrice and endPrice
+                    start = price_range_data.get("startPrice", {})
+                    end = price_range_data.get("endPrice", {})
+                    if start and end:
+                        start_currency = start.get("currencyCode", "GBP")
+                        start_units = start.get("units", "0")
+                        start_nanos = start.get("nanos", 0)
+                        
+                        end_units = end.get("units", "0")
+                        end_nanos = end.get("nanos", 0)
+                        
+                        # Format with currency symbol
+                        currency_symbol = "£" if start_currency == "GBP" else start_currency
+                        start_amount = f"{start_units}.{start_nanos:02d}" if start_nanos else start_units
+                        end_amount = f"{end_units}.{end_nanos:02d}" if end_nanos else end_units
+                        
+                        base_data["price_range"] = f"{currency_symbol}{start_amount}–{currency_symbol}{end_amount}"
+                    else:
+                        base_data["price_range"] = None
+                else:
+                    base_data["price_range"] = None
 
-                # Add price range mapping
-                base_data["price_range"] = map_price_range(base_data.get("price_level"))
+                # Extract cuisine (simplified)
+                cuisine = None
+                for t in google_types:
+                    if "_restaurant" in t:
+                        cuisine = t.replace("_restaurant", "")
+                        break
+                base_data["cuisine"] = cuisine
 
                 # Semantic tags
                 semantic_tags = extract_semantic_tags(google_types)
@@ -358,7 +395,7 @@ def fetch_google_places_multilabel(cities=None, place_types=None, radius=3000,
 # Run
 # ==========================================================
 if __name__ == "__main__":
-    df = fetch_google_places_multilabel(fetch_details=True)
+    df = fetch_google_places_multilabel(fetch_details=False)
     out_path = PROCESSED_DIR / "google_places_multilabel.csv"
     df.to_csv(out_path, index=False)
     print(f"💾 Saved → {out_path}")
