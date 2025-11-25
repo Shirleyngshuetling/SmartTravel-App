@@ -71,8 +71,12 @@ def fetch_wikidata_entity(wikidata_id: str) -> Optional[Dict[str, Any]]:
         "props": "claims|sitelinks|labels|descriptions"
     }
     
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/100.0.4896.127 Safari/537.36"
+    }
+    
     try:
-        response = requests.get(WIKIDATA_API, params=params, timeout=15)
+        response = requests.get(WIKIDATA_API, params=params, headers=headers, timeout=15)
         response.raise_for_status()
         data = response.json()
         
