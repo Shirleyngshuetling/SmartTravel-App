@@ -189,6 +189,49 @@ def extract_keywords(entity: Dict[str, Any]) -> List[str]:
     
     return keywords[:10]  # Limit to top 10
 
+def extract_ticket_price(entity: Dict[str, Any]) -> Optional[str]:
+    """
+    Extract ticket/entrance fee price (P2555) from Wikidata entity.
+    
+    Args:
+        entity: Wikidata entity dictionary
+        
+    Returns:
+        Price string with currency or None
+    """
+    claims = entity.get("claims", {})
+    
+    # P2555 is the property for entrance fee
+    price_claims = claims.get("P2555", [])
+    
+    if not price_claims:
+        return None
+    
+    prices = []
+    for claim in price_claims:
+        try:
+            mainsnak = claim.get("mainsnak", {})
+            datavalue = mainsnak.get("datavalue", {})
+            value = datavalue.get("value", {})
+            
+            if isinstance(value, dict):
+                amount = value.get("amount")
+                currency = value.get("unit", "")
+                
+                # Extract currency code from unit URL
+                if currency and "/" in currency:
+                    currency_code = currency.split("/")[-1]
+                else:
+                    currency_code = currency
+                
+                if amount:
+                    # Remove leading + from amount
+                    amount = amount.lstrip("+")
+                    prices.append(f"{amount} {currency_code}")
+        except:
+            continue
+    
+    return "; ".join(prices) if prices else None
 
 def get_wikipedia_pageviews(wikipedia_url: str) -> Optional[int]:
     """
@@ -286,8 +329,10 @@ def enrich_poi_with_wikidata(poi_row: pd.Series) -> Dict[str, Any]:
             "images": None,
             "sitelinks_count": None,
             "wikipedia_pageviews_avg": None,
-            "keywords": None
+            "keywords": None,
+            "ticket_price": None
         }
+    
     
     # Fetch Wikidata entity
     entity = fetch_wikidata_entity(wikidata_id)
@@ -301,7 +346,8 @@ def enrich_poi_with_wikidata(poi_row: pd.Series) -> Dict[str, Any]:
             "images": None,
             "sitelinks_count": None,
             "wikipedia_pageviews_avg": None,
-            "keywords": None
+            "keywords": None,
+            "ticket_price":None
         }
     
     # Extract data
@@ -309,6 +355,7 @@ def enrich_poi_with_wikidata(poi_row: pd.Series) -> Dict[str, Any]:
     images = extract_images(entity)
     sitelinks_count = extract_sitelinks_count(entity)
     keywords = extract_keywords(entity)
+    ticket_price = extract_ticket_price(entity)
     
     # Get Wikipedia pageviews if available
     pageviews = None
@@ -327,7 +374,8 @@ def enrich_poi_with_wikidata(poi_row: pd.Series) -> Dict[str, Any]:
         "images": json.dumps(images) if images else None,
         "sitelinks_count": sitelinks_count,
         "wikipedia_pageviews_avg": pageviews,
-        "keywords": json.dumps(keywords) if keywords else None
+        "keywords": json.dumps(keywords) if keywords else None,
+        "ticket_price": ticket_price
     }
 
 
@@ -391,6 +439,7 @@ def main():
     print(f"   POIs with sitelinks: {df_enriched['sitelinks_count'].notna().sum()}")
     print(f"   POIs with pageview data: {df_enriched['wikipedia_pageviews_avg'].notna().sum()}")
     print(f"   POIs with keywords: {df_enriched['keywords'].notna().sum()}")
+    print(f"   POIs with ticket price: {df_enriched['ticket_price'].notna().sum()}")
     
     # Top categories by sitelinks
     if df_enriched['sitelinks_count'].notna().sum() > 0:
@@ -405,6 +454,13 @@ def main():
         top_pageviews = df_enriched.nlargest(10, 'wikipedia_pageviews_avg')[['name', 'city', 'wikipedia_pageviews_avg', 'category']]
         for _, row in top_pageviews.iterrows():
             print(f"   {row['name']} ({row['city']}) - {int(row['wikipedia_pageviews_avg'])} avg daily views [{row['category']}]")
+    
+    # Show some ticket prices
+    if df_enriched['ticket_price'].notna().sum() > 0:
+        print("\n💰 Sample POIs with ticket prices:")
+        with_prices = df_enriched[df_enriched['ticket_price'].notna()][['name', 'city', 'ticket_price', 'category']].head(10)
+        for _, row in with_prices.iterrows():
+            print(f"   {row['name']} ({row['city']}) - {row['ticket_price']} [{row['category']}]")
 
 
 if __name__ == "__main__":
