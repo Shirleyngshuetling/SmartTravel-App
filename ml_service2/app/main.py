@@ -507,173 +507,120 @@ def smart_recommend(data: dict = Body(...)):
 @app.post("/api/tripbag/smart_recommend")
 def smart_recommend(data: dict = Body(...)):
     """
-    Recommend additional destinations based on trip bag items (content-based similarity).
-    Recommends places similar to what's in the trip bag, NOT based on user preferences.
+    Recommend additional destinations based on trip bag items.
+    Uses semantic tag similarity + real weather + real events + DeepFM scoring.
     """
-    user_id = data.get("user_id", "u0001")
+
+    user_id = data.get("user_id")
     saved_place_ids = data.get("saved_places", [])
+    travel_date = data.get("travel_date")
 
-    if not saved_place_ids:
-        raise HTTPException(status_code=400, detail="No saved places provided.")
+    if not user_id or not saved_place_ids:
+        raise HTTPException(400, "Missing user_id or saved_places")
 
-    # Load resources
+    # --- Load data ---
     users = load_users()
     places = load_places()
 
-    user_row = users.query("user_id == @user_id")
+    # --- Validate user ---
+    user_row = users[users["user_id"].astype(str) == str(user_id)]
     if user_row.empty:
-        raise HTTPException(status_code=404, detail=f"User '{user_id}' not found")
-
+        raise HTTPException(404, "User not found")
     user_info = user_row.iloc[0].to_dict()
 
-    # Get saved places
-    saved_places = places[places["place_id"].isin(saved_place_ids)]
+    # --- Validate saved places ---
+    saved_places = places[places["osm_id"].astype(str).isin([str(x) for x in saved_place_ids])]
     if saved_places.empty:
-        raise HTTPException(status_code=404, detail="Saved POIs missing")
+        raise HTTPException(404, "Saved POIs not found")
 
     user_city = saved_places.iloc[0]["city"]
 
-    # ✅ Extract collective tags from ALL saved places (trip bag profile)
-    is_cols = [col for col in places.columns if col.startswith("is_")]
-    
-    # Aggregate tags: if ANY saved place has a tag, include it in trip bag profile
-    tripbag_tags = {}
-    for col in is_cols:
-        tripbag_tags[col] = int(saved_places[col].sum() > 0)  # 1 if any place has this tag
-    
-    # Get categories from saved places
-    saved_categories = set(saved_places["category"].dropna().unique())
-    
-    # Get average price level from saved places
-    avg_saved_price = saved_places["price_level"].mean()
+    # =====================================================
+    # CONTEXT GENERATION (not hardcoded anymore)
+    # =====================================================
+    try:
+        date_obj = datetime.fromisoformat(travel_date) if travel_date else datetime.now()
+    except Exception:
+        date_obj = datetime.now()
 
-    # Simple context
+    season = determine_season(date_obj)
+    hour = datetime.now().hour
+    time_of_day = determine_time_of_day(hour)
+
+    # Weather
+    try:
+        weather_condition, temperature = get_weather_for_date(user_city, date_obj.date().isoformat())
+    except Exception:
+        weather_condition, temperature = "Clear", 18.0
+
+    # Events
+    try:
+        events = fetch_events_with_fallback(user_city, date_obj.date().isoformat())
+        event_count = len(events)
+        event_rank = events["rank"].mean() if event_count > 0 and "rank" in events else 0
+    except Exception:
+        event_count, event_rank = 0, 0
+
     context = {
-        "weather_condition": "Clear",
-        "season": "summer",
-        "temperature": 22,
-        "hour": 14,
-        "time_of_day": "afternoon",
-        "event_count": 0,
-        "event_rank": 0,
+        "weather_condition": weather_condition,
+        "season": season,
+        "temperature": temperature,
+        "hour": hour,
+        "time_of_day": time_of_day,
+        "event_count": float(event_count),
+        "event_rank": float(event_rank),
     }
 
-    # Candidate POIs (same city, excluding saved)
+    # =====================================================
+    # TAG SIMILARITY (unchanged)
+    # =====================================================
+    tag_cols = [c for c in places.columns if c.startswith("tag_") or c.startswith("cuisine_")]
+
+    tripbag_tags = {c: int(saved_places[c].sum() > 0) for c in tag_cols}
+
     candidates = places[
-        (places["city"] == user_city)
-        & (~places["place_id"].isin(saved_place_ids))
+        (places["city"] == user_city) &
+        (~places["osm_id"].astype(str).isin([str(x) for x in saved_place_ids]))
     ].copy()
 
-    # ✅ Compute similarity scores based on trip bag content
-    similarity_scores = []
-    
-    for idx, candidate in candidates.iterrows():
-        # Tag overlap with trip bag profile
-        candidate_tags = {col: candidate[col] for col in is_cols}
-        tag_overlap = sum(tripbag_tags[col] == 1 and candidate_tags[col] == 1 for col in is_cols)
-        tripbag_tag_count = sum(tripbag_tags.values())
-        
-        tag_similarity = tag_overlap / max(tripbag_tag_count, 1)
-        
-        # Category similarity
-        category_match = 1.0 if candidate["category"] in saved_categories else 0.0
-        
-        # Price similarity
-        price_diff = abs(candidate.get("price_level", 2) - avg_saved_price)
-        price_similarity = max(0.0, 1.0 - (price_diff / 4.0))
-        
-        # Combined similarity score (weighted)
-        similarity = (
-            tag_similarity * 0.5 +
-            category_match * 0.3 +
-            price_similarity * 0.2
-        )
-        
-        similarity_scores.append(similarity)
-    
-    candidates["similarity_score"] = similarity_scores
-    
-    # Sort by similarity and get top recommendations
-    top_candidates = candidates.nlargest(10, "similarity_score")
+    # Compute similarity
+    similarities = []
+    for _, cand in candidates.iterrows():
 
-    # Rank with ML model for final ordering
+        # Tag similarity
+        overlap = sum(tripbag_tags[col] == 1 and cand.get(col, 0) == 1 for col in tag_cols)
+        tag_similarity = overlap / max(sum(tripbag_tags.values()), 1)
+
+        # Proximity similarity
+        saved_coords = [(p["latitude"], p["longitude"]) for _, p in saved_places.iterrows()]
+        cand_coord = (cand["latitude"], cand["longitude"])
+        avg_distance = sum(geodesic(cand_coord, sc).km for sc in saved_coords) / len(saved_coords)
+        proximity = max(0, 1 - avg_distance / 10)
+
+        similarity = tag_similarity * 0.7 + proximity * 0.3
+        similarities.append(similarity)
+
+    candidates["similarity_score"] = similarities
+
+    # Top candidates sent to DeepFM
+    top = candidates.nlargest(10, "similarity_score")
+
     ranked = predictor.rank_candidates(
         user_info=user_info,
-        candidates_df=top_candidates,
+        candidates_df=top,
         context=context,
         top_k=5,
         compute_tag_matching=True
     )
 
-    # --- Build explanations based on TRIP BAG similarity ---
-    enriched_results = []
-    
-    # Get trip bag tag names for explanation
-    tripbag_tag_names = [col.replace("is_", "") for col in is_cols if tripbag_tags[col] == 1]
-
-    for rec in ranked:
-        place_row = places[places["place_id"] == rec["place_id"]].iloc[0]
-        
-        # --- Similarity Score (to trip bag, not user wants) ---
-        place_tags = [col.replace("is_", "") 
-                      for col in is_cols 
-                      if place_row.get(col) == 1]
-        matching_tripbag_tags = list(set(tripbag_tag_names) & set(place_tags))
-        
-        similarity_score = len(matching_tripbag_tags) / max(len(tripbag_tag_names), 1)
-
-        # --- Category Match ---
-        category_match = place_row.get("category") in saved_categories
-
-        # --- Price Similarity ---
-        place_price = place_row.get("price_level", 2)
-        price_diff = abs(place_price - avg_saved_price)
-        price_similarity = max(0.0, 1.0 - (price_diff / 4.0))
-
-        # --- Distance from saved places (proximity) ---
-        # Calculate average distance to saved places
-        saved_coords = [(p["lat"], p["lon"]) for _, p in saved_places.iterrows()]
-        place_coord = (place_row["lat"], place_row["lon"])
-        avg_distance = sum(geodesic(place_coord, sc).km for sc in saved_coords) / len(saved_coords)
-        
-        proximity_score = max(0.0, 1.0 - (avg_distance / 10.0))  # Within 10km is ideal
-
-        # --- Weather Score ---
-        category = str(place_row.get("category", "")).lower()
-        if context["weather_condition"] in ["Rain", "Snow"]:
-            if "park" in category or "outdoor" in category:
-                weather_score = 0.2
-            else:
-                weather_score = 0.9
-        else:
-            weather_score = 0.8
-
-        enriched_results.append({
-            **rec,
-            "explanation": {
-                "similarity_score": round(similarity_score, 2),
-                "matching_tags": matching_tripbag_tags,
-                "tripbag_tags": tripbag_tag_names[:10],  # Show what trip bag contains
-                "category_match": category_match,
-                "price_similarity": round(price_similarity, 2),
-                "proximity_score": round(proximity_score, 2),
-                "weather_score": round(weather_score, 2),
-                "avg_distance_km": round(avg_distance, 1),
-                "season": context["season"],
-                "weather_condition": context["weather_condition"]
-            }
-        })
-
     return {
         "user_id": user_id,
         "tripbag": saved_place_ids,
-        "tripbag_profile": {
-            "categories": list(saved_categories),
-            "tags": tripbag_tag_names[:15],
-            "avg_price_level": round(avg_saved_price, 1)
-        },
-        "recommendations": enriched_results
+        "context_used": context,
+        "tripbag_tags": [t for t, v in tripbag_tags.items() if v == 1][:20],
+        "recommendations": ranked
     }
+
 
 # ==========================================================
 #  Weather Endpoints
