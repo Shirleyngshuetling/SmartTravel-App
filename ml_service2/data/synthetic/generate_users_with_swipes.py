@@ -19,40 +19,40 @@ PROCESSED_DIR = BASE_DIR / "data" / "processed"
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True) # Ensure directory exists
 
 # ==========================================================
-# 🆕 Swipe Card Definitions (Matching Your 8 Cards)
+# 🆕 Swipe Card Definitions (✅ ALIGNED with actual POI tags)
 # ==========================================================
 SWIPE_CARDS = {
     "chill_cafe": {
         "name": "Chill & Cafe",
-        "tags": ["cafe", "bakery", "library", "book_store", "casual_dining"],
+        "tags": ["cafe", "library", "casual_dining", "food", "social"],  # ✅ Removed bakery, book_store
     },
     "dining_nightlife": {
         "name": "Dining & Nightlife",
-        "tags": ["restaurant", "bar", "nightlife", "social", "food", "dining", "takeaway", "quick_service", "accessible"],
+        "tags": ["restaurant", "bar", "nightlife", "social", "food", "dining", "pub", "quick_service", "fast_food"],  # ✅ Added pub, fast_food
     },
     "art_history": {
         "name": "Art & History",
-        "tags": ["museum", "art_gallery", "historic", "cultural", "church", "religious", "mosque"],
+        "tags": ["museum", "historic", "cultural", "church", "gallery", "art"],  # ✅ Removed mosque, art_gallery, religious
     },
     "entertainment": {
         "name": "Entertainment",
-        "tags": ["movie_theater", "amusement_arcade", "aquarium", "entertainment", "theater"],
+        "tags": ["entertainment", "cinema", "theatre", "nightclub", "social"],  # ✅ Removed movie_theater, aquarium, amusement_arcade, theater
     },
     "nature": {
         "name": "Nature & Parks",
-        "tags": ["park", "outdoor", "nature", "garden", "recreation", "family"],
+        "tags": ["park", "outdoor", "nature", "recreation", "sports"],  # ✅ Removed garden, family
     },
     "shopping": {
-        "name": "Shopping",
-        "tags": ["shopping", "clothing_store", "department_store", "jewelry_store", "indoor"],
+        "name": "Shopping & Indoor",
+        "tags": ["indoor", "food", "social"],  # ✅ Removed all shopping-specific tags (POIs don't have them)
     },
     "accommodation": {
-        "name": "Accommodation & Spa",
-        "tags": ["lodging", "hotel", "spa", "wellness", "accommodation"],
+        "name": "Accommodation",
+        "tags": ["hotel", "accommodation"],  # ✅ Removed lodging, spa, wellness
     },
     "attractions": {
         "name": "Tourist Attractions",
-        "tags": ["tourist_attraction", "point_of_interest", "landmark", "attraction"],
+        "tags": ["attraction", "cultural", "historic", "museum", "library"],  # ✅ Removed tourist_attraction, point_of_interest, landmark
     },
 }
 # Consolidate all possible wants_* tags
