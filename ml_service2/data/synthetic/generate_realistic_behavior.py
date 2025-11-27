@@ -386,49 +386,146 @@ def calculate_preference_boost(
     Returns:
         Boost score (positive if match, negative if mismatch)
     """
-    # Semantic mapping: specific venue types → high-level categories
+    # ✅ COMPREHENSIVE SEMANTIC MAPPING: specific venue types → high-level categories
+    # Maps user wants_* preferences to POI tag_* features using OSM taxonomy
     SEMANTIC_MAP = {
-        # Food & Dining
-        "cafe": ["food", "social", "casual_dining", "quick_service"],
-        "restaurant": ["food", "dining", "social"],
-        "bakery": ["food", "quick_service"],
-        "takeaway": ["food", "quick_service", "fast_food"],
-        "bar": ["nightlife", "social", "entertainment"],
-        "pub": ["nightlife", "social", "food"],
-        "fast_food": ["food", "quick_service"],
+        # Food & Dining - Casual & Quick Service
+        "cafe": ["cafe", "food", "social", "casual_dining", "quick_service", "coffee"],
+        "coffee": ["cafe", "coffee", "food", "quick_service", "social"],
+        "bakery": ["bakery", "food", "quick_service", "casual_dining", "take_away"],
+        "fast_food": ["fast_food", "food", "quick_service", "take_away"],
+        "ice_cream": ["ice_cream", "food", "quick_service", "casual_dining", "take_away", "sweet"],
+        "patisserie": ["patisserie", "bakery", "food", "quick_service", "casual_dining", "sweet"],
+        "confectionery": ["confectionery", "food", "shopping", "quick_service", "sweet"],
+        "tea": ["tea", "cafe", "food", "social", "casual_dining"],
         
-        # Cultural & Historic
-        "museum": ["museum", "cultural", "historic", "indoor", "art"],
-        "art_gallery": ["gallery", "art", "cultural", "indoor"],
-        "theater": ["theatre", "entertainment", "cultural", "indoor"],
-        "cinema": ["cinema", "entertainment", "indoor"],
-        "library": ["library", "cultural", "indoor"],
+        # Food & Dining - Restaurants & Specialty
+        "restaurant": ["restaurant", "food", "dining", "social", "casual_dining"],
+        "deli": ["deli", "food", "quick_service", "shopping", "take_away"],
+        "seafood": ["seafood", "restaurant", "food", "dining"],
+        "cheese": ["cheese", "food", "shopping", "deli"],
         
-        # Recreation & Nature
-        "park": ["park", "outdoor", "nature", "recreation"],
-        "garden": ["nature", "outdoor", "recreation"],
-        "sports_centre": ["sports_centre", "sports", "recreation", "indoor"],
-        "stadium": ["stadium", "sports", "entertainment"],
+        # Nightlife & Social
+        "bar": ["bar", "nightlife", "social", "entertainment"],
+        "pub": ["pub", "nightlife", "social", "food", "casual_dining"],
+        "nightclub": ["nightclub", "nightlife", "entertainment", "social"],
+        
+        # Cultural & Historic - Museums & Galleries
+        "museum": ["museum", "cultural", "historic", "indoor", "art", "attraction"],
+        "art_gallery": ["art_gallery", "gallery", "art", "cultural", "indoor", "attraction"],
+        "gallery": ["gallery", "art_gallery", "art", "cultural", "indoor"],
+        "art": ["art", "gallery", "art_gallery", "cultural", "museum"],
+        
+        # Cultural & Historic - Entertainment Venues
+        "theatre": ["theatre", "entertainment", "cultural", "indoor", "attraction"],
+        "theater": ["theatre", "entertainment", "cultural", "indoor", "attraction"],
+        "cinema": ["cinema", "entertainment", "indoor", "social"],
+        "arts_centre": ["arts_centre", "cultural", "entertainment", "indoor", "art"],
+        
+        # Cultural & Historic - Educational & Information
+        "library": ["library", "cultural", "indoor", "attraction"],
+        "university": ["university", "cultural", "historic", "attraction"],
+        "college": ["college", "cultural", "attraction"],
+        
+        # Cultural & Historic - Religious & Historic Sites
+        "church": ["church", "place_of_worship", "historic", "cultural", "indoor", "attraction"],
+        "place_of_worship": ["place_of_worship", "historic", "cultural", "indoor"],
+        "castle": ["castle", "historic", "attraction", "cultural", "museum"],
+        "monument": ["monument", "historic", "attraction", "outdoor"],
+        "memorial": ["memorial", "historic", "attraction", "outdoor"],
+        "archaeological_site": ["archaeological_site", "historic", "attraction", "outdoor", "cultural"],
+        "ruins": ["ruins", "historic", "attraction", "outdoor"],
+        "stately_home": ["stately_home", "historic", "attraction", "cultural"],
+        "manor": ["manor", "historic", "attraction", "cultural"],
+        "townhall": ["townhall", "historic", "cultural", "attraction"],
+        "courthouse": ["courthouse", "historic", "cultural"],
+        "windmill": ["windmill", "historic", "attraction", "outdoor"],
+        "dovecote": ["dovecote", "historic", "attraction"],
+        "folly": ["folly", "historic", "attraction", "outdoor"],
+        "locomotive": ["locomotive", "historic", "attraction", "museum"],
+        "ship": ["ship", "historic", "attraction", "museum"],
+        "aircraft": ["aircraft", "historic", "attraction", "museum"],
+        "tomb": ["tomb", "historic", "attraction"],
+        "optical_telegraph": ["optical_telegraph", "historic", "attraction"],
+        "technical_monument": ["technical_monument", "historic", "attraction", "museum"],
+        
+        # Recreation & Nature - Outdoor Spaces
+        "park": ["park", "outdoor", "nature", "recreation", "family"],
+        "garden": ["garden", "nature", "outdoor", "recreation", "scenic"],
+        "playground": ["playground", "outdoor", "recreation", "family"],
+        "viewpoint": ["viewpoint", "outdoor", "scenic", "nature", "attraction"],
+        
+        # Recreation & Sports
+        "sports_centre": ["sports_centre", "sports", "recreation", "indoor", "fitness_centre"],
+        "fitness_centre": ["fitness_centre", "sports_centre", "sports", "recreation", "indoor"],
+        "stadium": ["stadium", "sports", "entertainment", "outdoor", "attraction"],
+        "golf_course": ["golf_course", "sports", "outdoor", "recreation"],
+        "swimming_pool": ["swimming_pool", "sports", "recreation", "indoor", "family"],
+        "social_club": ["social_club", "social", "recreation"],
+        "Civil_Service_Sports_Ground": ["sports", "recreation", "outdoor"],
+        
+        # Attractions & Entertainment
+        "attraction": ["attraction", "entertainment"],
+        "zoo": ["zoo", "attraction", "family", "outdoor", "nature"],
+        "aquarium": ["aquarium", "attraction", "entertainment", "indoor", "family"],
+        "theme_park": ["theme_park", "attraction", "entertainment", "outdoor", "family", "recreation"],
+        "amusement_arcade": ["amusement_arcade", "entertainment", "indoor", "recreation"],
+        "casino": ["casino", "entertainment", "nightlife", "indoor"],
         
         # Accommodation
-        "hotel": ["hotel", "accommodation", "lodging"],
+        "hotel": ["hotel", "accommodation"],
+        "hostel": ["hostel", "accommodation"],
+        "guest_house": ["guest_house", "accommodation", "hotel"],
         "apartment": ["apartment", "accommodation"],
+        "room": ["room", "accommodation"],
+        "house": ["house", "accommodation"],
         
-        # Religious & Historic
-        "church": ["church", "historic", "cultural", "indoor"],
-        "mosque": ["historic", "cultural", "indoor"],
+        # Shopping - General
+        "mall": ["mall", "shopping", "indoor"],
+        "market": ["market", "shopping", "outdoor", "food"],
+        "marketplace": ["marketplace", "market", "shopping", "outdoor"],
+        "department_store": ["department_store", "shopping", "indoor"],
         
-        # Shopping
-        "book_store": ["cultural", "indoor", "shopping"],
-        "jewelry_store": ["shopping", "indoor"],
-        "clothing_store": ["shopping", "indoor"],
-        "department_store": ["shopping", "indoor"],
+        # Shopping - Specialty Stores
+        "books": ["books", "shopping", "cultural", "indoor"],
+        "florist": ["florist", "shopping", "indoor", "nature"],
+        "gift": ["gift", "shopping", "indoor"],
+        "shoes": ["shoes", "shopping", "indoor", "clothes"],
+        "clothes": ["clothes", "shopping", "indoor"],
+        "camera": ["camera", "shopping", "indoor"],
+        "wine": ["wine", "shopping", "indoor", "food"],
         
-        # Entertainment
-        "amusement_arcade": ["entertainment", "indoor", "recreation"],
-        "aquarium": ["attraction", "entertainment", "indoor"],
-        "movie_theater": ["cinema", "entertainment", "indoor"],
-        "nightclub": ["nightclub", "nightlife", "entertainment", "social"],
+        # Venues & Event Spaces
+        "conference_centre": ["conference_centre", "indoor"],
+        "exhibition_centre": ["exhibition_centre", "indoor", "cultural", "entertainment"],
+        "studio": ["studio", "indoor", "art", "entertainment"],
+        
+        # Waterfront
+        "marina": ["marina", "outdoor", "scenic", "recreation"],
+        
+        # Misc / Catch-all
+        "building": ["building", "attraction"],
+        "yes": ["attraction"],  # Generic OSM tag
+        "video;music": ["entertainment", "indoor", "cinema"],
+        
+        # ✅ High-level semantic categories (for direct matching)
+        "outdoor": ["park", "nature", "recreation", "outdoor", "scenic", "garden"],
+        "indoor": ["museum", "gallery", "cultural", "indoor", "shopping"],
+        "cultural": ["museum", "gallery", "art", "cultural", "historic", "theatre", "library"],
+        "historic": ["historic", "museum", "cultural", "attraction", "monument"],
+        "social": ["cafe", "bar", "pub", "social", "restaurant", "nightlife"],
+        "entertainment": ["cinema", "theatre", "nightclub", "entertainment", "attraction"],
+        "recreation": ["park", "sports", "recreation", "outdoor", "fitness_centre"],
+        "nature": ["park", "garden", "nature", "outdoor", "scenic", "zoo"],
+        "food": ["restaurant", "cafe", "food", "dining", "casual_dining", "quick_service"],
+        "dining": ["restaurant", "food", "dining", "casual_dining"],
+        "nightlife": ["bar", "pub", "nightclub", "nightlife", "social"],
+        "shopping": ["mall", "market", "shopping", "department_store"],
+        "accommodation": ["hotel", "hostel", "guest_house", "accommodation"],
+        "family": ["park", "zoo", "aquarium", "theme_park", "family", "playground"],
+        "scenic": ["viewpoint", "park", "garden", "nature", "scenic", "outdoor"],
+        "sports": ["sports_centre", "stadium", "golf_course", "swimming_pool", "sports", "fitness_centre"],
+        "attraction": ["museum", "castle", "zoo", "aquarium", "attraction", "monument"],
     }
     
     matches = 0
