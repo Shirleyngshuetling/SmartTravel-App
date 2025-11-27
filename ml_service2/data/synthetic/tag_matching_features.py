@@ -172,27 +172,35 @@ def compute_categorical_preference_match(
     """
     # ✅ Define category groups matching your 8 swipe cards
     CATEGORY_GROUPS = {
-        "chill_cafe": ["cafe", "bakery", "library", "books", "casual_dining", "sweet"],
+        "chill_cafe": 
+            ["cafe", "bakery", "library", "books", "casual_dining", "sweet"],
 
-        "dining_nightlife": ["restaurant", "bar", "nightlife", "social", "food", "dining",
+        "dining_nightlife": 
+            ["restaurant", "bar", "nightlife", "social", "food", "dining",
             "pub", "quick_service", "fast_food", "takeaway"],
 
-        "art_history": ["museum", "art", "church", "historic", "cultural", "gallery",
+        "art_history": 
+            ["museum", "art", "church", "historic", "cultural", "gallery",
             "place_of_worship", "monument", "memorial", "archaeological_site",
             "stately_home", "ruins", "manor", "townhall", "courthouse",
             "windmill", "dovecote", "folly", "locomotive", "ship", "aircraft",
             "tomb", "optical_telegraph", "technical_monument"],
 
-        "entertainment": ["entertainment", "cinema", "theatre", "nightclub", "social",
+        "entertainment": 
+            ["entertainment", "cinema", "theatre", "nightclub", "social",
             "amusement_arcade", "aquarium", "casino", "theme_park"],
 
-        "nature": ["park", "outdoor", "nature", "recreation", "family", "garden", "scenic", "viewpoint"],
+        "nature": 
+            ["park", "outdoor", "nature", "recreation", "family", "garden", "scenic", "viewpoint"],
 
-        "shopping": ["shopping", "market", "mall", "marketplace"],
+        "shopping": 
+            ["shopping", "market", "mall", "marketplace"],
 
-        "accommodation": ["hotel", "accommodation", "wellness", "guest_house", "apartment", "room", "house"],
+        "accommodation": 
+            ["hotel", "accommodation", "wellness", "guest_house", "apartment", "room", "house"],
 
-        "attractions": ["attraction", "tourist_attraction", "point_of_interest", "zoo"],
+        "attractions": 
+            ["attraction", "tourist_attraction", "point_of_interest", "zoo"],
     }
     
     # Persona to preferred card groups
