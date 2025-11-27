@@ -24,35 +24,49 @@ PROCESSED_DIR.mkdir(parents=True, exist_ok=True) # Ensure directory exists
 SWIPE_CARDS = {
     "chill_cafe": {
         "name": "Chill & Cafe",
-        "tags": ["cafe", "library", "casual_dining", "food", "social"],  # ✅ Removed bakery, book_store
+        "tags": [
+            "cafe", "bakery", "library", "books", "casual_dining", "sweet",
+        ],
     },
     "dining_nightlife": {
         "name": "Dining & Nightlife",
-        "tags": ["restaurant", "bar", "nightlife", "social", "food", "dining", "pub", "quick_service", "fast_food"],  # ✅ Added pub, fast_food
+        "tags": [
+            "restaurant", "bar", "nightlife", "social", "food", "dining",
+            "pub", "quick_service", "fast_food", "takeaway",
+        ],
     },
     "art_history": {
         "name": "Art & History",
-        "tags": ["museum", "historic", "cultural", "church", "gallery", "art"],  # ✅ Removed mosque, art_gallery, religious
+        "tags": [
+            "museum", "art", "church", "historic", "cultural", "gallery",
+            "place_of_worship", "monument", "memorial", "archaeological_site",
+            "stately_home", "ruins", "manor", "townhall", "courthouse",
+            "windmill", "dovecote", "folly", "locomotive", "ship", "aircraft",
+            "tomb", "optical_telegraph", "technical_monument",
+        ],
     },
     "entertainment": {
         "name": "Entertainment",
-        "tags": ["entertainment", "cinema", "theatre", "nightclub", "social"],  # ✅ Removed movie_theater, aquarium, amusement_arcade, theater
+        "tags": [
+            "entertainment", "cinema", "theatre", "nightclub", "social",
+            "amusement_arcade", "aquarium", "casino", "theme_park",
+        ],
     },
     "nature": {
         "name": "Nature & Parks",
-        "tags": ["park", "outdoor", "nature", "recreation", "sports"],  # ✅ Removed garden, family
+        "tags": ["park", "outdoor", "nature", "recreation", "family", "garden", "scenic", "viewpoint"],
     },
     "shopping": {
         "name": "Shopping & Indoor",
-        "tags": ["indoor", "food", "social"],  # ✅ Removed all shopping-specific tags (POIs don't have them)
+        "tags": ["shopping", "market", "mall", "marketplace"],
     },
     "accommodation": {
         "name": "Accommodation",
-        "tags": ["hotel", "accommodation"],  # ✅ Removed lodging, spa, wellness
+        "tags": ["hotel", "accommodation", "wellness", "guest_house", "apartment", "room", "house"],
     },
     "attractions": {
         "name": "Tourist Attractions",
-        "tags": ["attraction", "cultural", "historic", "museum", "library"],  # ✅ Removed tourist_attraction, point_of_interest, landmark
+        "tags": ["attraction", "tourist_attraction", "point_of_interest", "zoo"],
     },
 }
 # Consolidate all possible wants_* tags
