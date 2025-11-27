@@ -318,7 +318,7 @@ def create_osm_category_tag_features(df: pd.DataFrame) -> pd.DataFrame:
         if field in df.columns:
             unique_values = df[field].dropna().unique()
             all_osm_tags.update(unique_values)
-    
+
     # Create binary features for each unique OSM tag
     for tag in sorted(all_osm_tags):
         # Clean tag name (replace spaces/hyphens with underscores)
@@ -628,7 +628,21 @@ def merge_datasets() -> pd.DataFrame:
     
     # Drop temporary columns
     df_merged = df_merged.drop(columns=['semantic_tags'])
-    
+
+    # Remove POIs without a valid name (empty string or missing)
+    print("\n1️⃣4️⃣ Removing POIs without a name...")
+    if 'name' in df_merged.columns:
+        before_count = len(df_merged)
+        name_mask = df_merged['name'].notna() & (df_merged['name'].astype(str).str.strip() != '')
+        df_merged = df_merged[name_mask].copy()
+        removed = before_count - len(df_merged)
+        if before_count > 0:
+            print(f"   Removed {removed} unnamed POIs ({removed/before_count*100:.2f}%)")
+        else:
+            print("   No POIs to process.")
+    else:
+        print("   Column 'name' not found; skipping removal of unnamed POIs.")
+
     return df_merged
 
 
