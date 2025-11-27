@@ -220,16 +220,23 @@ def extract_semantic_tags(row: pd.Series) -> Set[str]:
         Set of semantic tags
     """
     tags = set()
-    
-    # Check primary OSM tag fields
+
+    # Primary category information now stored in 'category_type'
+    cat_field = row.get('category_type')
+    if pd.notna(cat_field) and str(cat_field).strip() != '':
+        items = [s.strip() for s in str(cat_field).split(';') if s.strip()]
+        for value in items:
+            if value in OSM_SEMANTIC_MAPPING:
+                tags.update(OSM_SEMANTIC_MAPPING[value])
+
+    # Backwards-compatible: also check legacy individual fields if present
     osm_fields = ['tourism', 'leisure', 'amenity', 'shop', 'historic']
-    
     for field in osm_fields:
         value = row.get(field)
-        if pd.notna(value) and value in OSM_SEMANTIC_MAPPING:
-            tags.update(OSM_SEMANTIC_MAPPING[value])
-    
-    # Check cuisine field
+        if pd.notna(value) and str(value).strip() in OSM_SEMANTIC_MAPPING:
+            tags.update(OSM_SEMANTIC_MAPPING[str(value).strip()])
+
+    # Check cuisine field (unchanged)
     cuisine = row.get('cuisine')
     if pd.notna(cuisine):
         # Cuisine can be semicolon-separated
@@ -238,7 +245,7 @@ def extract_semantic_tags(row: pd.Series) -> Set[str]:
             item = item.strip()
             if item in OSM_SEMANTIC_MAPPING:
                 tags.update(OSM_SEMANTIC_MAPPING[item])
-    
+
     return tags
 
 
@@ -308,29 +315,30 @@ def create_osm_category_tag_features(df: pd.DataFrame) -> pd.DataFrame:
         DataFrame with binary OSM category tag features
     """
     osm_tag_features = pd.DataFrame(index=df.index)
-    
-    # OSM category columns to extract tags from
-    osm_category_fields = ['tourism', 'leisure', 'amenity', 'shop', 'historic']
-    
-    # Collect all unique values across these fields
+
+    # Build tag set from 'category_type' (semicolon-separated values)
     all_osm_tags = set()
-    for field in osm_category_fields:
+    if 'category_type' in df.columns:
+        for ct in df['category_type'].dropna().unique():
+            if not ct:
+                continue
+            parts = [s.strip() for s in str(ct).split(';') if s.strip()]
+            all_osm_tags.update(parts)
+
+    # Backwards-compatible: also inspect legacy fields if present
+    for field in ['tourism', 'leisure', 'amenity', 'shop', 'historic']:
         if field in df.columns:
-            unique_values = df[field].dropna().unique()
-            all_osm_tags.update(unique_values)
+            all_osm_tags.update([v for v in df[field].dropna().unique() if str(v).strip() != ''])
 
     # Create binary features for each unique OSM tag
     for tag in sorted(all_osm_tags):
-        # Clean tag name (replace spaces/hyphens with underscores)
         tag_clean = str(tag).replace(' ', '_').replace('-', '_')
         feature_name = f'tag_{tag_clean}'
-        
-        # Check if this tag appears in any of the OSM category fields
-        osm_tag_features[feature_name] = df[osm_category_fields].apply(
-            lambda row: int(tag in row.values),
-            axis=1
+        # Check presence in category_type
+        osm_tag_features[feature_name] = df['category_type'].apply(
+            lambda x: 1 if (pd.notna(x) and tag in [s.strip() for s in str(x).split(';')]) else 0
         )
-    
+
     return osm_tag_features
 
 
@@ -350,8 +358,18 @@ def is_destination_attraction(row: pd.Series) -> bool:
     Returns:
         True if POI is a destination attraction
     """
-    # Check category-based destinations
+    # Check category-based destinations using 'category_type'
+    cat_types = []
+    ct = row.get('category_type')
+    if pd.notna(ct) and str(ct).strip() != '':
+        cat_types = [s.strip() for s in str(ct).split(';') if s.strip()]
+    # Also allow legacy single-field checks if present
     for category_field, values in DESTINATION_CATEGORIES.items():
+        # check combined category_type values
+        for v in cat_types:
+            if v in values:
+                return True
+        # legacy fallback
         field_value = row.get(category_field)
         if pd.notna(field_value) and str(field_value) in values:
             return True
@@ -421,7 +439,16 @@ def calculate_destination_quality(row: pd.Series) -> float:
         'attraction': 0.8, 'archaeological_site': 0.9
     }
     
+    # Determine max category weight from 'category_type' values or legacy fields
     max_category_score = 0.0
+    cat_types = []
+    ct = row.get('category_type')
+    if pd.notna(ct) and str(ct).strip() != '':
+        cat_types = [s.strip() for s in str(ct).split(';') if s.strip()]
+    for v in cat_types:
+        if v in category_weights:
+            max_category_score = max(max_category_score, category_weights[v])
+    # fallback to legacy fields
     for field in ['tourism', 'historic', 'leisure']:
         value = row.get(field)
         if pd.notna(value) and value in category_weights:
@@ -574,6 +601,28 @@ def merge_datasets() -> pd.DataFrame:
             df_merged[col] = df_merged[col].fillna(df_merged[f'{col}_raw'])
             # Drop the raw version
             df_merged = df_merged.drop(columns=[f'{col}_raw'])
+
+    # ==========================================================
+    # Create combined category_type column
+    # Combine any values present in the OSM category fields into a
+    # single semicolon-separated string. This replaces keeping the
+    # separate 'tourism','leisure','amenity','shop','historic' columns.
+    osm_fields = ['tourism', 'leisure', 'amenity', 'shop', 'historic']
+
+    def _combine_category_type(r: pd.Series) -> str:
+        vals = []
+        for f in osm_fields:
+            v = r.get(f)
+            if pd.notna(v) and str(v).strip() != '':
+                vals.append(str(v).strip())
+        # preserve order, unique
+        seen = []
+        for v in vals:
+            if v not in seen:
+                seen.append(v)
+        return ';'.join(seen) if seen else ''
+
+    df_merged['category_type'] = df_merged.apply(_combine_category_type, axis=1)
     
     # Calculate features
     print("\n4️⃣ Calculating distance to city center...")
@@ -605,6 +654,13 @@ def merge_datasets() -> pd.DataFrame:
     osm_tag_features = create_osm_category_tag_features(df_merged)
     df_merged = pd.concat([df_merged, osm_tag_features], axis=1)
     print(f"   Created {len(osm_tag_features.columns)} OSM category tag features")
+    # Drop legacy individual OSM category columns now that we have 'category_type'
+    try:
+        df_merged = df_merged.drop(columns=osm_fields)
+        print(f"   Dropped legacy OSM fields: {', '.join(osm_fields)}")
+    except Exception:
+        # If some fields weren't present, ignore
+        pass
     
     print("\n1️⃣1️⃣ Creating Wikipedia-based features...")
     # Binary feature: has Wikipedia page
