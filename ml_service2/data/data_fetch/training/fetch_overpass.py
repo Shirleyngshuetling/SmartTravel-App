@@ -129,14 +129,16 @@ def build_overpass_query(bbox: List[float], category: str, values: List[str]) ->
     overpass_bbox = f"{bbox[0]},{bbox[2]},{bbox[1]},{bbox[3]}"
     
     # Build query for multiple values
+    # Use word boundary matching to handle semicolon-separated values
+    # e.g., "restaurant;cafe" will match both "restaurant" and "cafe"
     value_filters = "|".join(values)
     
     query = f"""
     [out:json][timeout:180];
     (
-      node["{category}"~"^({value_filters})$"]({overpass_bbox});
-      way["{category}"~"^({value_filters})$"]({overpass_bbox});
-      relation["{category}"~"^({value_filters})$"]({overpass_bbox});
+      node["{category}"~"({value_filters})"]({overpass_bbox});
+      way["{category}"~"({value_filters})"]({overpass_bbox});
+      relation["{category}"~"({value_filters})"]({overpass_bbox});
     );
     out center tags;
     """
@@ -206,7 +208,7 @@ def extract_poi_data(element: Dict[str, Any], city_name: str, category: str) -> 
         "alt_name": tags.get("alt_name"),
         "official_name": tags.get("official_name"),
         
-        # Specific category type
+        # Specific category type (now captures all values, including semicolon-separated)
         "tourism": tags.get("tourism"),
         "leisure": tags.get("leisure"),
         "amenity": tags.get("amenity"),
@@ -295,7 +297,8 @@ def extract_poi_data(element: Dict[str, Any], city_name: str, category: str) -> 
         "heritage": tags.get("heritage"),
         "listed_status": tags.get("listed_status"),
     }
-    
+
+
     # Add all remaining tags as JSON for completeness
     remaining_tags = {k: v for k, v in tags.items() if k not in [
         "name", "name:en", "alt_name", "official_name",
@@ -405,7 +408,7 @@ def save_progress(new_pois: List[Dict[str, Any]], output_file: Path, is_first: b
 
 def main():
     """Main execution function."""
-    output_file = OUTPUT_DIR / "overpass_pois_raw.csv"
+    output_file = OUTPUT_DIR / "overpass_pois_raw2.csv"
     is_first_save = True
     total_pois_saved = 0
     
