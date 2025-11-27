@@ -211,7 +211,8 @@ def get_recommended(user_id: str, city: str, travel_date: str):
     # Build full candidate feature set
     required_place_columns = (
         ["osm_id", "name", "category", "city",
-         "latitude", "longitude", "distance_from_home_km"]
+         "latitude", "longitude", "distance_from_home_km", 
+         "tourism", "leisure", "amenity", "shop", "historic"]
         + is_cols
     )
 
