@@ -172,14 +172,27 @@ def compute_categorical_preference_match(
     """
     # ✅ Define category groups matching your 8 swipe cards
     CATEGORY_GROUPS = {
-        "chill_cafe": ["cafe", "bakery", "library", "book_store", "casual_dining"],
-        "dining_nightlife": ["restaurant", "bar", "nightlife", "social", "food", "dining", "takeaway", "quick_service"],
-        "art_history": ["museum", "art_gallery", "historic", "cultural", "church", "religious", "mosque"],
-        "entertainment": ["movie_theater", "entertainment", "aquarium", "theater", "amusement_arcade"],
-        "nature": ["park", "outdoor", "nature", "garden", "recreation", "family"],
-        "shopping": ["shopping", "mall", "store", "clothing_store", "department_store", "jewelry_store", "indoor"],
-        "accommodation": ["lodging", "hotel", "spa", "accommodation", "wellness"],
-        "attractions": ["tourist_attraction", "point_of_interest", "landmark", "attraction"],
+        "chill_cafe": ["cafe", "bakery", "library", "books", "casual_dining", "sweet"],
+
+        "dining_nightlife": ["restaurant", "bar", "nightlife", "social", "food", "dining",
+            "pub", "quick_service", "fast_food", "takeaway"],
+
+        "art_history": ["museum", "art", "church", "historic", "cultural", "gallery",
+            "place_of_worship", "monument", "memorial", "archaeological_site",
+            "stately_home", "ruins", "manor", "townhall", "courthouse",
+            "windmill", "dovecote", "folly", "locomotive", "ship", "aircraft",
+            "tomb", "optical_telegraph", "technical_monument"],
+
+        "entertainment": ["entertainment", "cinema", "theatre", "nightclub", "social",
+            "amusement_arcade", "aquarium", "casino", "theme_park"],
+
+        "nature": ["park", "outdoor", "nature", "recreation", "family", "garden", "scenic", "viewpoint"],
+
+        "shopping": ["shopping", "market", "mall", "marketplace"],
+
+        "accommodation": ["hotel", "accommodation", "wellness", "guest_house", "apartment", "room", "house"],
+
+        "attractions": ["attraction", "tourist_attraction", "point_of_interest", "zoo"],
     }
     
     # Persona to preferred card groups
