@@ -189,10 +189,10 @@ def get_recommended(user_id: str, city: str, travel_date: str):
     user_city = user_info["home_city"]
     if user_city in places["city"].unique():
         user_lat = float(
-            places.loc[places["city"] == user_city, "lat"].iloc[0]
+            places.loc[places["city"] == user_city, "latitude"].iloc[0]
         )  # fallback
         user_lon = float(
-            places.loc[places["city"] == user_city, "lon"].iloc[0]
+            places.loc[places["city"] == user_city, "longitude"].iloc[0]
         )
     else:
         # fallback for home_city outside UK cities
