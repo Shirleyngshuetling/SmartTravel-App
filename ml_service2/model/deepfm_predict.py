@@ -400,12 +400,19 @@ class DeepFMPredictor:
             for idx, row in sample.iterrows():
                 print(f"   {row['name']:<30} ({row['category']:<15}) → {row['prediction']:.2f}★")
 
-        # 8. Return top-k
-        results = (
-            final_results_df.sort_values("prediction", ascending=False)
-            .head(top_k)[["osm_id", "name", "category", "city", "prediction"]]
-        )
-
+        # 8. Return top-k with category_type
+        top_results = final_results_df.sort_values("prediction", ascending=False).head(top_k)
+        
+        # Add category_type from first non-null column
+        category_type_cols = ["tourism", "leisure", "amenity", "shop", "historic"]
+        available_cols = [col for col in category_type_cols if col in top_results.columns]
+        
+        if available_cols:
+            top_results["category_type"] = top_results[available_cols].bfill(axis=1).iloc[:, 0]
+        else:
+            top_results["category_type"] = "Unknown"
+        
+        results = top_results[["osm_id", "name", "category", "category_type", "city", "prediction"]]
         results = results.fillna("unknown")
 
         return results.to_dict(orient="records")
@@ -504,9 +511,20 @@ class DeepFMPredictor:
         place_tags = [feat.replace("tag_", "") for feat in self.tag_features if place_info.get(feat, 0) == 1]
         matching = set(user_wants) & set(place_tags)
         
+        # Get category type from first non-null column
+        category_type = (
+            place_info.get("tourism") or 
+            place_info.get("leisure") or 
+            place_info.get("amenity") or 
+            place_info.get("shop") or 
+            place_info.get("historic") or 
+            "Unknown"
+        )
+        
         return {
             "place_name": place_info.get("name", "Unknown"),
             "category": place_info.get("category", "Unknown"),
+            "category_type": category_type,
             "predicted_rating": score,
             "user_wants": user_wants[:10],
             "place_tags": place_tags[:10],
