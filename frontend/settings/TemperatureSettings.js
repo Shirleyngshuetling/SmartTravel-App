@@ -11,6 +11,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
 
+/**
+ * Temperature Settings screen component for selecting temperature units
+ * @component
+ * @param {Object} props - Component props
+ * @param {Object} props.navigation - Navigation object for screen transitions
+ * @returns {JSX.Element} Temperature settings screen UI
+ */
 const TemperatureSettings = ({ navigation }) => {
   // Available temperature units
   const temperatureUnits = [
@@ -39,6 +46,10 @@ const TemperatureSettings = ({ navigation }) => {
   // State to track selected temperature unit (default: C)
   const [selectedUnit, setSelectedUnit] = useState('C');
 
+  /**
+   * Handles temperature unit selection
+   * @param {string} unitCode - Selected unit code (C, F)
+   */
   const handleSelectUnit = (unitCode) => {
     setSelectedUnit(unitCode);
     // Here you can also save to AsyncStorage or context for app-wide use
@@ -158,6 +169,10 @@ const TemperatureSettings = ({ navigation }) => {
   );
 };
 
+/**
+ * Stylesheet for TemperatureSettings component
+ * @type {Object}
+ */
 const styles = StyleSheet.create({
   container: {
     flex: 1,
