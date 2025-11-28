@@ -1,19 +1,25 @@
 import express from "express";
+import {
+    destinationDetailsHandler,
+    nearbyDestinationsHandler,
+    recommendationScoreHandler,
+    destinationSearchHandler
+} from "../controllers/destinationController.js";
 
 
 const router = express.Router();
 
 // GET /api/destination/details
-router.get("/details", getDestinationDetails);
+router.get("/details", destinationDetailsHandler);
 
-// GET /api/destination/related
-router.get("/related", getRelatedDestinations);
+// GET /api/destination/nearby
+router.get("/nearby", nearbyDestinationsHandler);
 
 // GET  /api/destination/recommendation_score
-router.get("/recommendation_score", getRecommendationScore);
+router.get("/recommendation_score", recommendationScoreHandler);
 
 // GET /api/destination/search
-router.get("/search", searchDestinations);
+router.get("/search", destinationSearchHandler);
 
 export default router;
 
