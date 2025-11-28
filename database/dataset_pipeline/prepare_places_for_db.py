@@ -332,23 +332,6 @@ def prepare_places_for_db():
         lambda r: f"POINT({r['lon']} {r['lat']})" if pd.notna(r["lon"]) else None,
         axis=1
     )
-
-    # ======================================================
-    # 🔍 CHECK FOR DUPLICATE place_id AND REMOVE
-    # ======================================================
-    initial_count = len(df)
-    duplicates = df[df.duplicated(subset=["place_id"], keep=False)]
-    
-    if not duplicates.empty:
-        print(f"⚠️  Found {len(duplicates)} rows with duplicate place_id values")
-        print(f"   Unique duplicate IDs: {duplicates['place_id'].nunique()}")
-        
-        # Keep first occurrence, remove duplicates
-        df = df.drop_duplicates(subset=["place_id"], keep="first")
-        removed_count = initial_count - len(df)
-        print(f"✅ Removed {removed_count} duplicate entries")
-    else:
-        print("✅ No duplicate place_id values found")
     
     print(f"📊 Final POI count: {len(df)}")
 
