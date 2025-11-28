@@ -39,10 +39,10 @@ export async function registerUser(username, password, full_name, email) {
     // also add to mongo db feature store
 
     const mongoClient = getMongo();
-    const feature_store = mongoClient.collection("feature_store");
+    const db = mongoClient.db("feature_store");
+    const usersCollection = db.collection("users");
     
-    
-    await feature_store.insertOne({
+    await usersCollection.insertOne({
         _id: `user:${res.rows[0].user_id}`,
         type: "user",
         user_id: res.rows[0].user_id,
