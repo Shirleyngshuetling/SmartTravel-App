@@ -119,7 +119,7 @@ const Roadmap = () => {
       {/* 1. Map Placeholder (Immersive Top) */}
       <View style={styles.mapContainer}>
         <Image 
-            source={require('../assets/adaptive-icon.png')} 
+            source={require('../assets/map.jpg')} 
             style={styles.mapImage}
             resizeMode="cover"
         />
