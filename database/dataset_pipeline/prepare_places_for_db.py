@@ -25,6 +25,7 @@ import re
 import requests
 from functools import lru_cache
 from pathlib import Path
+import time
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = BASE_DIR / "ml_service2"/"data"/"processed"
@@ -74,11 +75,11 @@ def safe_semantic_tags(val):
 # --------------------------
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"}
 # cap how many external fetches we perform in one run to avoid overloading the network
-MAX_WIKIMEDIA_FETCH = 200
+MAX_WIKIMEDIA_FETCH = 4000
 _fetch_stats = {"count": 0}
 
 
-@lru_cache(maxsize=2048)
+@lru_cache(maxsize=4096)
 def _fetch_wikimedia_image_url_cached(image_name: str):
     """Return the og:image URL from a Wikimedia File: page or None."""
     if not image_name or not isinstance(image_name, str):
@@ -194,6 +195,7 @@ def prepare_places_for_db():
         if not dataset.empty:
             # images column sometimes contains a python list literal; reuse safe_list
             deepfm_df = pd.DataFrame({
+                "place_id": dataset.get("osm_id"),  # Convert osm_id to place_id
                 "place_name": dataset.get("name"),
                 "city": dataset.get("city"),
                 "category": dataset.get("category"),
@@ -257,6 +259,7 @@ def prepare_places_for_db():
 
         # Reorder / ensure columns to match DB schema
         desired_cols = [
+            "place_id",
             "city",
             "city_id",
             "place_name",
@@ -281,6 +284,11 @@ def prepare_places_for_db():
         # Attempt to resolve Wikimedia File: names into real image URLs for image_urls lists.
         # Only applies when an item does not already look like a URL. We keep a hard cap on
         # external fetches (MAX_WIKIMEDIA_FETCH) to avoid long runs.
+        print(f"\n🔄 Resolving Wikimedia image URLs (max {MAX_WIKIMEDIA_FETCH} fetches)...")
+        
+        resolved_count = [0]  # Using list to allow modification in nested function
+        total_images = df["image_urls"].apply(lambda x: len(x) if isinstance(x, list) else 0).sum()
+        
         def _resolve_image_list(items):
             if items is None:
                 return []
@@ -301,30 +309,43 @@ def prepare_places_for_db():
                 # already a URL? keep as-is
                 if it.startswith("http://") or it.startswith("https://"):
                     resolved.append(it)
+                    resolved_count[0] += 1
                     continue
 
                 # try raw name then underscore variant
                 url = fetch_wikimedia_image_url(it)
                 if not url:
                     url = fetch_wikimedia_image_url(it.replace(" ", "_"))
+                
+                if url:
+                    resolved_count[0] += 1
+                    print(f"  ✅ [{resolved_count[0]}/{total_images}] Resolved: {it[:50]}{'...' if len(it) > 50 else ''}")
+                
                 resolved.append(url if url else it)
+                
+                # Show progress for fetch limit
+                if _fetch_stats["count"] % 100 == 0 and _fetch_stats["count"] > 0:
+                    print(f"  📡 Fetched {_fetch_stats['count']}/{MAX_WIKIMEDIA_FETCH} from Wikimedia API")
+                
+                # Add small delay to avoid rate limiting
+                if _fetch_stats["count"] % 50 == 0:
+                    time.sleep(0.5)
 
             return resolved
 
         if "image_urls" in df.columns:
             df["image_urls"] = df["image_urls"].apply(_resolve_image_list)
+            print(f"\n✅ Image resolution complete: {resolved_count[0]} URLs resolved out of {total_images} images")
 
     # ======================================================
     # 🔗 MAP CITY → city_id
     # ======================================================
-    df = df.merge(
-        cities[["city_id", "city_name"]],
-        left_on="city",
-        right_on="city_name",
-        how="left"
-    )
-
-    df.drop(columns=["city", "city_name"], inplace=True)
+    # Create a mapping dictionary for better control
+    city_mapping = dict(zip(cities["city_name"], cities["city_id"]))
+    df["city_id"] = df["city"].map(city_mapping)
+    
+    # Drop the city column as we now have city_id
+    df.drop(columns=["city"], inplace=True)
 
     # ======================================================
     # 🗺 GEOMETRY COLUMN

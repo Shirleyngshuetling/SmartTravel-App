@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
 
 const IMAGE_HEIGHT = 160;
+const PLACEHOLDER_IMAGE = 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
 
 export default function RecommendationCard({
   category,
@@ -26,6 +27,12 @@ export default function RecommendationCard({
   style,
   showPrice = true, // 新增属性，默认为 true
 }) {
+
+  const [imageError, setImageError] = React.useState(false);
+  const [imageLoaded, setImageLoaded] = React.useState(false);
+
+  // Use placeholder if no image or if image failed to load
+  const imageUri = (!image || imageError) ? PLACEHOLDER_IMAGE : image;
 
   const isFood = category === 'Food & Drinks';
   const isHotel = category === 'Hotels';
@@ -65,7 +72,16 @@ export default function RecommendationCard({
     <View style={[styles.cardContainer, style]}>
       
       <View style={styles.imageWrapper}>
-        <Image source={{ uri: image }} style={styles.image} />
+        <Image 
+          source={{ uri: imageUri }} 
+          style={styles.image}
+          onLoad={() => setImageLoaded(true)}
+          onError={(error) => {
+            console.log('Image load error for:', title, error.nativeEvent.error);
+            setImageError(true);
+          }}
+          defaultSource={require('../assets/adaptive-icon.png')}
+        />
 
         <TouchableOpacity style={styles.favoriteButton} onPress={onToggleFavorite}>
           <Ionicons
