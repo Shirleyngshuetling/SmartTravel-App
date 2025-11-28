@@ -27,19 +27,16 @@ CREATE TABLE users (
 );
 
 CREATE TABLE places_of_interest (
+    google_id TEXT DEFAULT NULL,
     place_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     city_id TEXT NOT NULL REFERENCES cities(city_id) ON DELETE CASCADE,
     place_name VARCHAR(255) NOT NULL,
     description TEXT,
     category VARCHAR(100),
-    address TEXT,
-    place_rating DECIMAL(3,2),
-    price_range VARCHAR(50),
-    total_reviews INTEGER DEFAULT 0,
-    image_urls TEXT[],
+    category_type VARCHAR(100),
+    popularity_score DECIMAL(4,3),
+    image_urls TEXT,
     typical_duration_minutes INTEGER,
-    opening_hours JSONB,
-    hotel_stars DECIMAL(3,1),
     tags TEXT[], 
     cuisine VARCHAR(100),
     lat DECIMAL(10, 8),

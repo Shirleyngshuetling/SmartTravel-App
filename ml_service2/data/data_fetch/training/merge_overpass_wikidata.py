@@ -591,6 +591,31 @@ def merge_datasets() -> pd.DataFrame:
         suffixes=('', '_raw')
     )
     print(f"   Merged: {len(df_merged)} rows")
+    # Extract first image from image_rows column
+    print("\n   Extracting first image from image_rows...")
+    if 'image_rows' in df_merged.columns:
+        def extract_first_image(images):
+            """Extract the first image URL from image_rows JSON string."""
+            if pd.isna(images) or images == '':
+                return None
+            try:
+                # Parse JSON string to list
+                images = json.loads(images)
+                # Return first image if list is not empty
+                return images[0] if images and len(images) > 0 else None
+            except (json.JSONDecodeError, TypeError, IndexError):
+                return None
+        
+        # Create image column with first image
+        df_merged['image'] = df_merged['images'].apply(extract_first_image)
+        
+        # Drop image_rows column
+        df_merged = df_merged.drop(columns=['images'])
+        
+        images_extracted = df_merged['image'].notna().sum()
+        print(f"   Extracted {images_extracted} images ({images_extracted/len(df_merged)*100:.1f}%)")
+    else:
+        print("   No image_rows column found")
     
     # Resolve column conflicts (prefer wikidata version for duplicates)
     print("\n3️⃣ Resolving column conflicts...")
