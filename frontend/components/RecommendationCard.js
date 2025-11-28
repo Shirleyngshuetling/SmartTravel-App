@@ -5,71 +5,138 @@ import {
   Image,
   TouchableOpacity,
   StyleSheet,
-  Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
 
-const { width } = Dimensions.get('window');
+const IMAGE_HEIGHT = 160;
 
 export default function RecommendationCard({
+  category,
   title,
   location,
   rating,
+  tag,
+  cuisine,
+  openTime,
   price,
-  date,
   image,
   isFavorite,
   onToggleFavorite,
   style,
+  showPrice = true, // 新增属性，默认为 true
 }) {
-  return (
-    <View style={[styles.card, style]}>
-      <Image source={{ uri: image }} style={styles.image} />
 
-      {/* Heart Button */}
-      <TouchableOpacity style={styles.favoriteButton} onPress={onToggleFavorite}>
-        <Ionicons
-          name={isFavorite ? 'heart' : 'heart-outline'}
-          size={20}
-          color={isFavorite ? '#ff6b6b' : '#fff'}
-        />
-      </TouchableOpacity>
+  const isFood = category === 'Food & Drinks';
+  const isHotel = category === 'Hotels';
+  const isBasic = !isFood && !isHotel;
 
-      <View style={styles.content}>
-        <View style={styles.locationRow}>
-          <Text style={styles.location} numberOfLines={1}>
-            {location}
-          </Text>
-          <View style={styles.ratingContainer}>
-            <Ionicons name="star" size={12} color="#000" />
-            <Text style={styles.rating}>{rating}</Text>
-          </View>
-        </View>
-
-        <Text style={styles.title} numberOfLines={1}>
-          {title}
+  const renderOpenTime = (timeString) => {
+    if (!timeString) return null;
+    
+    if (timeString.includes(' · ')) {
+      const [status, time] = timeString.split(' · ');
+      return (
+        <Text>
+          <Text style={styles.statusGreen}>{status}</Text>
+          <Text style={styles.statusBlack}> · {time}</Text>
         </Text>
+      );
+    }
+    
+    return (
+       <Text style={timeString.startsWith('Open') ? styles.statusGreen : styles.statusBlack}>
+          {timeString}
+       </Text>
+    );
+  };
 
-        <View style={styles.footer}>
-          <Text style={styles.date}>{date}</Text>
-        </View>
+  const renderInfoLine = (labelText, timeString) => {
+    return (
+      <View style={styles.rowLine}>
+        <Text style={styles.infoText} numberOfLines={1}>
+          {labelText} <Text style={{color: '#ccc'}}>|</Text> {renderOpenTime(timeString)}
+        </Text>
+      </View>
+    );
+  };
 
-        <View style={styles.priceRow}>
-          <Text style={styles.price}>${price}</Text>
-          <Text style={styles.nightText}> night</Text>
+  return (
+    <View style={[styles.cardContainer, style]}>
+      
+      <View style={styles.imageWrapper}>
+        <Image source={{ uri: image }} style={styles.image} />
+
+        <TouchableOpacity style={styles.favoriteButton} onPress={onToggleFavorite}>
+          <Ionicons
+            name={isFavorite ? 'heart' : 'heart-outline'}
+            size={20}
+            color={isFavorite ? '#ff6b6b' : '#fff'}
+          />
+        </TouchableOpacity>
+
+        <View style={styles.overlay}>
+          <View style={styles.locationRow}>
+            <Text style={styles.location} numberOfLines={1}>
+              {location}
+            </Text>
+            <View style={styles.ratingContainer}>
+              <Ionicons name="star" size={10} color="#000" />
+              <Text style={styles.rating}>{rating}</Text>
+            </View>
+          </View>
+          <Text style={styles.title} numberOfLines={1}>
+            {title}
+          </Text>
         </View>
+      </View>
+
+      <View style={styles.bottomInfoContainer}>
+        
+        {isBasic && (
+           <View style={styles.basicInfo}>
+              {renderInfoLine(tag, openTime)}
+           </View>
+        )}
+
+        {isFood && (
+          <View style={styles.infoGroup}>
+            {renderInfoLine(cuisine, openTime)}
+            {/* 只有当 showPrice 为 true 且 price 存在时才显示 */}
+            {showPrice && price && (
+              <Text style={styles.priceText} numberOfLines={1}>{price}</Text>
+            )}
+          </View>
+        )}
+
+        {isHotel && (
+          <View style={styles.infoGroup}>
+             {renderInfoLine(tag, openTime)}
+             {/* 只有当 showPrice 为 true 且 price 存在时才显示 */}
+             {showPrice && price && (
+               <Text style={styles.priceText} numberOfLines={1}>{price}</Text>
+             )}
+          </View>
+        )}
+
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    width: 160,
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    marginRight: 12,
+  cardContainer: {
+    width: 180, 
+    marginRight: 15, 
+    marginBottom: 4,
+  },
+  imageWrapper: {
+    width: '100%',
+    height: IMAGE_HEIGHT,
+    borderRadius: 12, 
+    overflow: 'hidden',
+    backgroundColor: '#e0e0e0',
+    position: 'relative',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -78,75 +145,90 @@ const styles = StyleSheet.create({
   },
   image: {
     width: '100%',
-    height: 160,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-    backgroundColor: '#e0e0e0',
+    height: '100%',
   },
   favoriteButton: {
     position: 'absolute',
     top: 8,
     right: 8,
-    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    backgroundColor: 'rgba(0, 0, 0, 0.2)',
     borderRadius: 20,
-    padding: 6,
+    padding: 5,
     zIndex: 10,
   },
-  content: {
-    padding: 12,
+  overlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderBottomLeftRadius: 12,
+    borderBottomRightRadius: 12,
   },
   locationRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   location: {
-    fontSize: 11,
-    color: '#666',
+    fontSize: 9,
+    color: '#555',
     fontFamily: FontFamily.interRegular,
     flex: 1,
+    marginRight: 4,
   },
   ratingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginLeft: 4,
   },
   rating: {
     marginLeft: 2,
-    fontSize: 11,
+    fontSize: 10,
     color: '#000',
+    fontFamily: FontFamily.interMedium,
+    fontWeight: '700',
+  },
+  title: {
+    fontSize: 14,
+    color: '#333',
     fontFamily: FontFamily.interMedium,
     fontWeight: '600',
   },
-  title: {
-    fontSize: 13,
-    color: '#333',
-    fontFamily: FontFamily.interMedium,
-    fontWeight: '500',
-    marginBottom: 4,
+  bottomInfoContainer: {
+    marginTop: 8,
+    paddingHorizontal: 2,
   },
-  footer: {
-    marginBottom: 4,
+  infoGroup: {
+    gap: 2,
   },
-  date: {
-    fontSize: 11,
-    color: '#666',
-    fontFamily: FontFamily.interRegular,
-  },
-  priceRow: {
+  basicInfo: {},
+  rowLine: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
   },
-  price: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#333',
-    fontFamily: FontFamily.interSemiBold,
-  },
-  nightText: {
+  infoText: {
     fontSize: 11,
     color: '#666',
     fontFamily: FontFamily.interRegular,
+  },
+  statusGreen: {
+    color: '#5bcd6eff',
+    fontWeight: '600',
+    fontSize: 11,
+  },
+  statusBlack: {
+    color: '#333',
+    fontWeight: '400',
+    fontSize: 11,
+  },
+  priceText: {
+    fontSize: 14,
+    color: '#333',
+    fontFamily: FontFamily.interBold,
+    fontWeight: '700',
+    marginTop: 4,
   },
 });

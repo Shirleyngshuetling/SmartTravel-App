@@ -5,8 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Image,
-  Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -37,9 +35,10 @@ const Profile = ({ navigation }) => {
 
   const handleMenuPress = (item) => {
     if (item.screen) {
+      // 只要 App.js 里注册的名字和这里的 item.screen 一致，就能跳转
       navigation.navigate(item.screen);
     } else {
-      console.log(`Navigate to ${item.title}`);
+      console.log(`Maps to ${item.title}`);
     }
   };
 
