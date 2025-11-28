@@ -85,21 +85,30 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       // Transform API data to match component format
       // Prefer API-provided fields (tag, cuisine, openTime/open_time) when present,
       // otherwise fall back to generated/default values.
-      const transformedData = data.map(item => ({
-        id: item.id,
-        title: item.title,
-        location: item.location,
-        rating: item.rating || 0,
-        price: (item.price === 0 || item.price) ? (typeof item.price === 'number' ? `$${item.price}` : item.price) : 'NULL',
-        image: item.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
-        category: CATEGORY_FILTER_MAP[item.category] || 'Tourism',
-        originalCategory: item.category,
-        tag: item.tag || generateTag(item.category),
-        cuisine: item.cuisine || 'NULL',
-        openTime: item.openTime || item.open_time || 'NULL',
-        confidence: item.confidence,
-        date: item.date,
-      }));
+      const transformedData = data.map(item => {
+        const imageUrl = item.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
+        
+        // Log image URLs for debugging
+        if (item.image && item.image !== '') {
+          console.log(`Image for ${item.title}:`, item.image);
+        }
+        
+        return {
+          id: item.id,
+          title: item.title,
+          location: item.location,
+          rating: item.rating || 0,
+          price: (item.price === 0 || item.price) ? (typeof item.price === 'number' ? `$${item.price}` : item.price) : 'NULL',
+          image: imageUrl,
+          category: CATEGORY_FILTER_MAP[item.category] || 'Tourism',
+          originalCategory: item.category,
+          tag: item.tag || generateTag(item.category),
+          cuisine: item.cuisine || 'NULL',
+          openTime: item.openTime || item.open_time || 'NULL',
+          confidence: item.confidence,
+          date: item.date,
+        };
+      });
       
       setRecommendedPlaces(transformedData);
     } catch (err) {
