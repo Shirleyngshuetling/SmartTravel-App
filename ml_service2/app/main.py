@@ -492,14 +492,140 @@ def smart_recommend(data: dict = Body(...)):
 
 
 # ==========================================================
+#  Smart Recommendation in Tripbag
+# ==========================================================
+
+# need from backend
+# POST /api/tripbag/smart_recommend
+# Content-Type: application/json
+
+# {
+#   "user_id": "u0001",
+#   "saved_places": ["google_123", "osm_567"]
+# }
+
+@app.post("/api/tripbag/smart_recommend")
+def smart_recommend(data: dict = Body(...)):
+    """
+    Recommend additional destinations based on trip bag items.
+    Uses semantic tag similarity + real weather + real events + DeepFM scoring.
+    """
+
+    user_id = data.get("user_id")
+    saved_place_ids = data.get("saved_places", [])
+    travel_date = data.get("travel_date")
+
+    if not user_id or not saved_place_ids:
+        raise HTTPException(400, "Missing user_id or saved_places")
+
+    # --- Load data ---
+    users = load_users()
+    places = load_places()
+
+    # --- Validate user ---
+    user_row = users[users["user_id"].astype(str) == str(user_id)]
+    if user_row.empty:
+        raise HTTPException(404, "User not found")
+    user_info = user_row.iloc[0].to_dict()
+
+    # --- Validate saved places ---
+    saved_places = places[places["osm_id"].astype(str).isin([str(x) for x in saved_place_ids])]
+    if saved_places.empty:
+        raise HTTPException(404, "Saved POIs not found")
+
+    user_city = saved_places.iloc[0]["city"]
+
+    # =====================================================
+    # CONTEXT GENERATION (not hardcoded anymore)
+    # =====================================================
+    try:
+        date_obj = datetime.fromisoformat(travel_date) if travel_date else datetime.now()
+    except Exception:
+        date_obj = datetime.now()
+
+    season = determine_season(date_obj)
+    hour = datetime.now().hour
+    time_of_day = determine_time_of_day(hour)
+
+    # Weather
+    try:
+        weather_condition, temperature = get_weather_for_date(user_city, date_obj.date().isoformat())
+    except Exception:
+        weather_condition, temperature = "Clear", 18.0
+
+    # Events
+    try:
+        events = fetch_events_with_fallback(user_city, date_obj.date().isoformat())
+        event_count = len(events)
+        event_rank = events["rank"].mean() if event_count > 0 and "rank" in events else 0
+    except Exception:
+        event_count, event_rank = 0, 0
+
+    context = {
+        "weather_condition": weather_condition,
+        "season": season,
+        "temperature": temperature,
+        "hour": hour,
+        "time_of_day": time_of_day,
+        "event_count": float(event_count),
+        "event_rank": float(event_rank),
+    }
+
+    # =====================================================
+    # TAG SIMILARITY (unchanged)
+    # =====================================================
+    tag_cols = [c for c in places.columns if c.startswith("tag_") or c.startswith("cuisine_")]
+
+    tripbag_tags = {c: int(saved_places[c].sum() > 0) for c in tag_cols}
+
+    candidates = places[
+        (places["city"] == user_city) &
+        (~places["osm_id"].astype(str).isin([str(x) for x in saved_place_ids]))
+    ].copy()
+
+    # Compute similarity
+    similarities = []
+    for _, cand in candidates.iterrows():
+
+        # Tag similarity
+        overlap = sum(tripbag_tags[col] == 1 and cand.get(col, 0) == 1 for col in tag_cols)
+        tag_similarity = overlap / max(sum(tripbag_tags.values()), 1)
+
+        # Proximity similarity
+        saved_coords = [(p["latitude"], p["longitude"]) for _, p in saved_places.iterrows()]
+        cand_coord = (cand["latitude"], cand["longitude"])
+        avg_distance = sum(geodesic(cand_coord, sc).km for sc in saved_coords) / len(saved_coords)
+        proximity = max(0, 1 - avg_distance / 10)
+
+        similarity = tag_similarity * 0.7 + proximity * 0.3
+        similarities.append(similarity)
+
+    candidates["similarity_score"] = similarities
+
+    # Top candidates sent to DeepFM
+    top = candidates.nlargest(10, "similarity_score")
+
+    ranked = predictor.rank_candidates(
+        user_info=user_info,
+        candidates_df=top,
+        context=context,
+        top_k=5,
+        compute_tag_matching=True
+    )
+
+    return {
+        "user_id": user_id,
+        "tripbag": saved_place_ids,
+        "context_used": context,
+        "tripbag_tags": [t for t, v in tripbag_tags.items() if v == 1][:20],
+        "recommendations": ranked
+    }
+
+
+# ==========================================================
 #  Weather Endpoints
 # ==========================================================
 
-@app.get("/api/weather/current")
-def get_current_weather(city: str):
-    today = datetime.now()
-    return {"status": "success", "weather": get_openweather_forecast(city, today)}
-    
 # ==========================================================
 #  Onboarding
 # ==========================================================

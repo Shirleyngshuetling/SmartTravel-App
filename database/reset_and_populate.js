@@ -48,6 +48,7 @@ async function resetAndPopulateDatabase() {
     const dropTablesSQL = `
       DROP TABLE IF EXISTS recommendation_places CASCADE;
       DROP TABLE IF EXISTS recommendations CASCADE;
+      DROP TABLE IF EXISTS schedule_links CASCADE;
       DROP TABLE IF EXISTS search_history CASCADE;
       DROP TABLE IF EXISTS schedule_entries CASCADE;
       DROP TABLE IF EXISTS trip_days CASCADE;
@@ -61,10 +62,10 @@ async function resetAndPopulateDatabase() {
       DROP TABLE IF EXISTS cities CASCADE;
       
       -- Drop functions and triggers
-      DROP TRIGGER IF EXISTS update_users_t ON users CASCADE;
-      DROP TRIGGER IF EXISTS update_poi_t ON places_of_interest CASCADE;
-      DROP TRIGGER IF EXISTS update_plan_t ON travel_plans CASCADE;
-      DROP TRIGGER IF EXISTS update_schedule_t ON schedule_entries CASCADE;
+      DROP TRIGGER IF EXISTS update_users_t ON users;
+      DROP TRIGGER IF EXISTS update_poi_t ON places_of_interest;
+      DROP TRIGGER IF EXISTS update_plan_t ON travel_plans;
+      DROP TRIGGER IF EXISTS update_schedule_t ON schedule_entries;
       DROP FUNCTION IF EXISTS update_timestamp() CASCADE;
     `;
     await client.query(dropTablesSQL);
@@ -77,11 +78,30 @@ async function resetAndPopulateDatabase() {
     await client.query(schemaSQL);
     console.log('✅ Database schema created successfully');
 
-    // Read users CSV file
-    console.log('\n📄 Reading users.csv file...');
-    const csvPath = path.join(__dirname, '../ml_service2/data/processed/users.csv');
-    const csvContent = fs.readFileSync(csvPath, 'utf8');
-    
+    // Read users CSV file (try multiple likely locations)
+    console.log('\n📄 Locating users.csv file...');
+    const possibleCsvPaths = [
+      path.join(__dirname, '../ml_service2/data/processed/users.csv'),
+      path.join(__dirname, '../ml_service2/data/users.csv'),
+      path.join(__dirname, '../data/users.csv'),
+      path.join(__dirname, './users.csv')
+    ];
+
+    let csvContent = null;
+    let csvPath = null;
+    for (const p of possibleCsvPaths) {
+      if (fs.existsSync(p)) {
+        csvPath = p;
+        csvContent = fs.readFileSync(p, 'utf8');
+        break;
+      }
+    }
+
+    if (!csvContent) {
+      throw new Error('users.csv not found in expected locations: ' + possibleCsvPaths.join(', '));
+    }
+    console.log(`✅ Found users CSV at ${csvPath}`);
+
     // Parse CSV
     const records = parse(csvContent, {
       columns: true,
@@ -96,13 +116,29 @@ async function resetAndPopulateDatabase() {
     
     for (const record of records) {
       try {
+        // Resolve or create a city for preferred_city_id if home_city is present
+        let preferredCityId = null;
+        const homeCityName = record.home_city && record.home_city.trim();
+        if (homeCityName) {
+          const cityRes = await client.query('SELECT city_id FROM cities WHERE city_name = $1 LIMIT 1', [homeCityName]);
+          if (cityRes.rows.length > 0) {
+            preferredCityId = cityRes.rows[0].city_id;
+          } else {
+            const insertCityRes = await client.query(
+              'INSERT INTO cities (city_name, country) VALUES ($1, $2) RETURNING city_id',
+              [homeCityName, 'Unknown']
+            );
+            preferredCityId = insertCityRes.rows[0].city_id;
+          }
+        }
+
         const insertUserSQL = `
           INSERT INTO users (
             user_id, username, full_name, email, password_hash,
-            age, preference, price_sensitivity, home_city,
+            age, preference, price_sensitivity, home_city, preferred_city_id,
             profile_image_url, is_active
           ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
           )
         `;
 
@@ -116,6 +152,7 @@ async function resetAndPopulateDatabase() {
           mapPersonaToPreference(record.persona),
           parseInt(record.price_sensitivity) || 3,
           record.home_city || 'London',
+          preferredCityId, // preferred_city_id (may be null)
           'empty', // profile_image_url
           true, // is_active
         ];
