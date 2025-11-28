@@ -29,7 +29,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = BASE_DIR / "ml_service2"/"data"/"processed"
 
-# path for new dataset CSV
+# path for new deepfm CSV
 DATASET_PATH = DATA_DIR / "deepfm_training_dataset.csv"
 CITIES_PATH = DATA_DIR / "cities.csv"
 
@@ -179,6 +179,7 @@ def choose_popularity_column(df_row, raw_row=None):
 def prepare_places_for_db():
 
     print("📥 Loading datasets...")
+    #osm = pd.read_csv(OSM_PATH) if OSM_PATH.exists() else pd.DataFrame()
     cities = pd.read_csv(CITIES_PATH)
     dataset = pd.read_csv(DATASET_PATH)
 
@@ -332,8 +333,6 @@ def prepare_places_for_db():
         lambda r: f"POINT({r['lon']} {r['lat']})" if pd.notna(r["lon"]) else None,
         axis=1
     )
-    
-    print(f"📊 Final POI count: {len(df)}")
 
     # ======================================================
     # Save Final Output
