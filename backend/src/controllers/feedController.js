@@ -17,46 +17,58 @@ export async function recommendedHandler(req, res) {
 
     const result = await getRecommendedFeed({ user_id, city, travel_date });
 
-    // Transform recommendations into the desired format
-    const recommendations = (result.recommendations || []).map((item, index) => ({
-      id: item.place_id || String(index + 1),
-      title: item.place_name || item.name || 'Unknown Place',
-      location: item.address || item.location || city,
-      rating: item.place_rating || item.rating || 0,
-      price: item.price_range || item.price || 0,
-      date: travel_date,
-      image: item.image_urls?.[0] || item.image || '',
-      category: item.category || 'All',
-      confidence: item.prediction || item.confidence_score || 0
-    }));
-
-    // Fetch detailed information for each recommendation
-    const enrichedRecommendations = await Promise.all(
-      recommendations.map(async (rec) => {
-        try {
-          const details = await mlGetDestinationDetails({ place_id: rec.id });
-          return {
-            ...rec,
-            ...details,
-            // Preserve our formatted fields and override with details if available
-            id: rec.id, // Keep original id
-            title: details.place_name || rec.title,
-            location: details.address || rec.location,
-            rating: details.place_rating ?? rec.rating,
-            price: details.price_range || details.price_level || rec.price,
-            image: details.image_urls?.[0] || rec.image,
-            category: details.category || rec.category,
-            confidence: rec.confidence, // Keep ML confidence score
-          };
-        } catch (error) {
-          console.error(`⚠️  Failed to fetch details for place ${rec.id}:`, error.message);
-          // Return original recommendation if details fetch fails
-          return rec;
+    // Helper to convert Wikimedia URLs to proxied URLs
+    const normalizeImageUrl = (url) => {
+      if (!url) return '';
+      
+      try {
+        // Convert Wikimedia URLs to use our proxy endpoint
+        if (url.includes('upload.wikimedia.org')) {
+          // Remove /thumb/ URLs and convert to direct links first
+          let cleanUrl = url;
+          if (url.includes('/thumb/')) {
+            const thumbMatch = url.match(/\/wikipedia\/commons\/thumb\/([^/]+\/[^/]+\/[^/]+)\/\d+px-.+$/);
+            if (thumbMatch) {
+              cleanUrl = `https://upload.wikimedia.org/wikipedia/commons/${thumbMatch[1]}`;
+            }
+          }
+          // Encode the URL to pass as query parameter
+          const encodedUrl = encodeURIComponent(cleanUrl);
+          // Use environment variable or default to the network IP
+          const baseUrl = process.env.BASE_URL || 'http://10.249.94.128:5000';
+          return `${baseUrl}/api/proxy/image?url=${encodedUrl}`;
         }
-      })
-    );
+        return url;
+      } catch (e) {
+        console.error('Error normalizing URL:', e);
+        return url;
+      }
+    };
 
-    return res.json(enrichedRecommendations);
+    // Transform recommendations into the desired format
+    const recommendations = (result.recommendations || []).map((item, index) => {
+      // image_urls comes as a simple TEXT field from database
+      const imageUrl = normalizeImageUrl(item.image_urls || '');
+      
+      return {
+        id: item.place_id || String(index + 1),
+        google_id: item.google_id || null,
+        title: item.place_name || 'Unknown Place',
+        location: city,
+        rating: item.popularity_score || 0,
+        price: item.price_range || 0,
+        date: travel_date,
+        image: imageUrl,
+        category: item.category || 'All',
+        category_type: item.category_type || null,
+        confidence: item.prediction || item.score || 0,
+        lat: item.lat || null,
+        lon: item.lon || null
+      };
+    });
+
+
+    return res.json(recommendations);
   } catch (err) {
     console.error("❌ /api/feed/recommended error:", err);
     return res.status(500).json({ error: "Internal server error" });

@@ -22,6 +22,7 @@ DB_CONFIG = {
 # -------------------------------------
 INSERT_SQL = """
 INSERT INTO places_of_interest (
+    place_id,
     google_id,
     city_id,
     place_name,
@@ -37,6 +38,7 @@ INSERT INTO places_of_interest (
     lon,
     geom
 ) VALUES (
+    %(place_id)s,
     %(google_id)s,
     %(city_id)s,
     %(place_name)s,
@@ -51,7 +53,22 @@ INSERT INTO places_of_interest (
     %(lat)s,
     %(lon)s,
     ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)
-);
+)
+ON CONFLICT (place_id) DO UPDATE SET
+    google_id = EXCLUDED.google_id,
+    city_id = EXCLUDED.city_id,
+    place_name = EXCLUDED.place_name,
+    description = EXCLUDED.description,
+    category = EXCLUDED.category,
+    category_type = EXCLUDED.category_type,
+    popularity_score = EXCLUDED.popularity_score,
+    image_urls = EXCLUDED.image_urls,
+    typical_duration_minutes = EXCLUDED.typical_duration_minutes,
+    tags = EXCLUDED.tags,
+    cuisine = EXCLUDED.cuisine,
+    lat = EXCLUDED.lat,
+    lon = EXCLUDED.lon,
+    geom = EXCLUDED.geom;
 """
 
 
@@ -94,9 +111,9 @@ def insert_pois():
         for row in reader:
             try:
                 data = {
-                    "google_id": "null",
-                    # CSV uses city_id_x and city_id_y; prefer city_id_y (populated), fall back to city_id_x
-                    "city_id": int(row.get("city_id_y") or row.get("city_id_x") or 0),
+                    "place_id": row.get("place_id"),  # Use place_id directly from CSV (osm_id)
+                    "google_id": None,  # No google_id in our dataset
+                    "city_id": int(row.get("city_id")) if row.get("city_id") else None,
                     "place_name": row.get("place_name"),
                     "description": None,                         # CSV has no description column
                     "category": row.get("category"),
@@ -104,7 +121,7 @@ def insert_pois():
                     # CSV provides `place_popularity` (0-1); use it as place_rating when available
                     "popularity_score": (float(row.get("place_popularity"))
                                      if row.get("place_popularity") not in (None, "", "None") else None),
-                    "image_urls": parse_list(row.get("image_urls")),
+                    "image_urls": (lambda urls: urls[0] if urls and urls[0].startswith(('http://', 'https://')) else None)(parse_list(row.get("image_urls"))),
                     "typical_duration_minutes": (int(row.get("typical_duration_minutes"))
                                                  if row.get("typical_duration_minutes") else None),
                     "tags": parse_list(row.get("tags")),

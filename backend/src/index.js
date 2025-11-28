@@ -11,6 +11,7 @@ import weatherRoutes from "./routes/weather.js";
 import interactionRoutes from "./routes/interactions.js";
 import userRoutes from "./routes/user.js";
 import travelPlanRoutes from "./routes/travelPlan.js";
+import proxyRoutes from "./routes/proxy.js";
 
 // Mongo client
 export const mongoClient = new MongoClient("mongodb://mongo:27017");
@@ -36,6 +37,7 @@ app.use("/api/destination", destinationRoutes);
 app.use("/api/interactions", interactionRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/travelplan", travelPlanRoutes);
+app.use("/api/proxy", proxyRoutes);
 
 // Health check 
 app.use("/api", weatherRoutes);

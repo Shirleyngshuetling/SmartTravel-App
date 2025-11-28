@@ -41,8 +41,8 @@ CREATE TABLE users (
 );
 
 CREATE TABLE places_of_interest (
+    place_id TEXT PRIMARY KEY,
     google_id TEXT DEFAULT NULL,
-    place_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     city_id TEXT NOT NULL REFERENCES cities(city_id) ON DELETE CASCADE,
     place_name VARCHAR(255) NOT NULL,
     description TEXT,
