@@ -10,6 +10,7 @@ import {
   Dimensions,
   Modal, 
   TouchableWithoutFeedback,
+  ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,100 +29,105 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const SIDE_PADDING = 20;
 const GAP = 15;
 
+const API_BASE_URL = 'http://10.249.94.128:5000';
+
 const filters = ['All', 'Hotels', 'Food & Drinks', 'Entertainment', 'Tourism', 'Shopping',];
 
-// === 1. 构建多城市数据结构 ===
-const CITY_DATA = {
-  Nottingham: {
-    hotels: [
-      { id: 'nh1', title: 'Grand Hotel', location: 'Nottingham, UK', rating: 4.85, image: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=300&h=300&fit=crop', category: 'Hotels', tag: 'Hotel', openTime: 'Open 24 Hours', price: '$150' },
-      { id: 'nh2', title: 'City Hub', location: 'Nottingham, UK', rating: 4.78, image: 'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=300&h=300&fit=crop', category: 'Hotels', tag: 'Hotel', openTime: 'Open 24 Hours', price: '$120' },
-      { id: 'nh3', title: 'Cozy Loft', location: 'Nottingham, UK', rating: 4.92, image: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=300&h=300&fit=crop', category: 'Hotels', tag: 'Apartment', openTime: 'Open · Closes 23:00', price: '$90' },
-      { id: 'nh4', title: 'River Apt', location: 'Nottingham, UK', rating: 4.85, image: 'https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=300&h=300&fit=crop', category: 'Hotels', tag: 'Apartment', openTime: 'Open · Closes 23:00', price: '$130' },
-      { id: 'nh5', title: 'Boutique Inn', location: 'Nottingham, UK', rating: 4.88, image: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=300&h=300&fit=crop', category: 'Hotels', tag: 'Accommodation', openTime: 'Open · Closes 21:00', price: '$85' },
-    ],
-    food: [
-      { id: 'nf1', title: 'Fine Dining', location: 'Nottingham, UK', rating: 4.88, image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=300&h=300&fit=crop', category: 'Food & Drinks', cuisine: 'French', openTime: 'Open · Closes 22:00', price: '$80-120' },
-      { id: 'nf2', title: 'Italian Bistro', location: 'Nottingham, UK', rating: 4.90, image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=300&h=300&fit=crop', category: 'Food & Drinks', cuisine: 'Italian', openTime: 'Open · Closes 21:00', price: '$40-60' },
-      { id: 'nf3', title: 'Local Pub', location: 'Nottingham, UK', rating: 4.75, image: 'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=300&h=300&fit=crop', category: 'Food & Drinks', cuisine: 'Bar', openTime: 'Open · Closes 01:00', price: '$20-40' },
-    ],
-    tourism: [
-      { id: 'nt1', title: 'Nottingham Castle', location: 'Nottingham, UK', rating: 4.7, image: 'https://images.unsplash.com/photo-1587595431973-160550817ae0?w=300&h=300&fit=crop', category: 'Tourism', tag: 'Historical', openTime: 'Open · Closes 17:00' },
-      { id: 'nt2', title: 'Old Market Sq', location: 'Nottingham, UK', rating: 4.8, image: 'https://images.unsplash.com/photo-1514565131-fce0801e5785?w=300&h=300&fit=crop', category: 'Tourism', tag: 'Historical', openTime: 'Open 24 Hours' },
-      { id: 'nt3', title: 'Sherwood Forest', location: 'Edwinstowe, UK', rating: 4.9, image: 'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?w=300&h=300&fit=crop', category: 'Tourism', tag: 'Nature', openTime: 'Open · Closes 18:00' },
-    ],
-    entertainment: [
-       { id: 'ne1', title: 'Night Club Elite', location: 'Nottingham, UK', rating: 4.65, image: 'https://images.unsplash.com/photo-1566417713940-fe7c737a9ef2?w=300&h=300&fit=crop', category: 'Entertainment', tag: 'Nightlife', openTime: 'Open · Closes 04:00' },
-       { id: 'ne2', title: 'Cinema City', location: 'Nottingham, UK', rating: 4.50, image: 'https://images.unsplash.com/photo-1517604931442-71053e3e2c28?w=300&h=300&fit=crop', category: 'Entertainment', tag: 'Movie', openTime: 'Open · Closes 01:00' },
-    ],
-    shopping: [
-       { id: 'ns1', title: 'Victoria Centre', location: 'Nottingham, UK', rating: 4.70, image: 'https://images.unsplash.com/photo-1519817914152-22d216bb9170?w=300&h=300&fit=crop', category: 'Shopping', tag: 'Mall', openTime: 'Open · Closes 20:00' },
-    ]
-  },
-  London: {
-    hotels: [
-      { id: 'lh1', title: 'The Ritz', location: 'London, UK', rating: 4.95, image: 'https://images.unsplash.com/photo-1578683010236-d716f9a3f461?w=300&h=300&fit=crop', category: 'Hotels', tag: 'Hotel', openTime: 'Open 24 Hours', price: '$600' },
-      { id: 'lh2', title: 'Savoy Hotel', location: 'London, UK', rating: 4.90, image: 'https://images.unsplash.com/photo-1560625902-8a9d70104761?w=300&h=300&fit=crop', category: 'Hotels', tag: 'Hotel', openTime: 'Open 24 Hours', price: '$550' },
-      { id: 'lh3', title: 'Hyde Park Apt', location: 'London, UK', rating: 4.80, image: 'https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=300&h=300&fit=crop', category: 'Hotels', tag: 'Apartment', openTime: 'Open 24 Hours', price: '$250' },
-      { id: 'lh4', title: 'Soho Loft', location: 'London, UK', rating: 4.75, image: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=300&h=300&fit=crop', category: 'Hotels', tag: 'Apartment', openTime: 'Open 24 Hours', price: '$200' },
-    ],
-    food: [
-      { id: 'lf1', title: 'Sketch', location: 'London, UK', rating: 4.85, image: 'https://images.unsplash.com/photo-1559339352-11d035aa65de?w=300&h=300&fit=crop', category: 'Food & Drinks', cuisine: 'French', openTime: 'Open · Closes 23:00', price: '$150-200' },
-      { id: 'lf2', title: 'Dishoom', location: 'London, UK', rating: 4.92, image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=300&h=300&fit=crop', category: 'Food & Drinks', cuisine: 'Indian', openTime: 'Open · Closes 22:30', price: '$40-60' },
-      { id: 'lf3', title: 'The Shard Bar', location: 'London, UK', rating: 4.88, image: 'https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?w=300&h=300&fit=crop', category: 'Food & Drinks', cuisine: 'Bar', openTime: 'Open · Closes 02:00', price: '$50-100' },
-    ],
-    tourism: [
-      { id: 'lt1', title: 'London Eye', location: 'London, UK', rating: 4.80, image: 'https://images.unsplash.com/photo-1533552085888-0346377e8913?w=300&h=300&fit=crop', category: 'Tourism', tag: 'Landmark', openTime: 'Open · Closes 20:00' },
-      { id: 'lt2', title: 'British Museum', location: 'London, UK', rating: 4.90, image: 'https://images.unsplash.com/photo-1563503268-c92c5567b55f?w=300&h=300&fit=crop', category: 'Tourism', tag: 'Historical', openTime: 'Open · Closes 17:00' },
-      { id: 'lt3', title: 'Tower Bridge', location: 'London, UK', rating: 4.85, image: 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?w=300&h=300&fit=crop', category: 'Tourism', tag: 'Landmark', openTime: 'Open 24 Hours' },
-    ],
-    entertainment: [
-      { id: 'le1', title: 'Royal Opera', location: 'London, UK', rating: 4.90, image: 'https://images.unsplash.com/photo-1503095392237-73621391a0a1?w=300&h=300&fit=crop', category: 'Entertainment', tag: 'Show', openTime: 'Open · Closes 23:00' },
-    ],
-    shopping: [
-      { id: 'ls1', title: 'Harrods', location: 'London, UK', rating: 4.90, image: 'https://images.unsplash.com/photo-1569683795645-b62e50fbf103?w=300&h=300&fit=crop', category: 'Shopping', tag: 'Luxury', openTime: 'Open · Closes 21:00' },
-    ]
-  }
+// Category mapping for API data
+const CATEGORY_FILTER_MAP = {
+  'tourism': 'Tourism',
+  'amenity': 'Food & Drinks',
+  'leisure': 'Entertainment',
+  'historic': 'Tourism',
+  'shop': 'Shopping',
 };
 
-// 修复: 给 route 添加默认值 {}，防止 undefined 报错
+// Tag generation based on category
+const generateTag = (category) => {
+  const tagMap = {
+    'tourism': 'Attraction',
+    'amenity': 'Restaurant',
+    'leisure': 'Activity',
+    'historic': 'Historical',
+    'shop': 'Store',
+  };
+  return tagMap[category] || 'NULL';
+};
+
 const ExploreScreen = ({ navigation, route = {} }) => {
   const [selectedFilter, setSelectedFilter] = useState('All');
-  const [currentCity, setCurrentCity] = useState('Nottingham'); 
+  const [currentCity, setCurrentCity] = useState('London'); 
   const [isCityModalVisible, setCityModalVisible] = useState(false); 
+  const [recommendedPlaces, setRecommendedPlaces] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(null);
 
   const { toggleFavorite, isFavorite } = useFavorites();
   const [isMapVisible, setIsMapVisible] = useState(true);
   const mapHeight = useRef(new Animated.Value(280)).current;
   const scrollViewRef = useRef(null);
 
-  // === 监听路由参数，自动切换 Filter ===
+  // Fetch recommendations from API
+  const fetchRecommendations = async (city, userId = 'u0001', travelDate = '2025-12-10') => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}`
+      );
+      
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      
+      // Transform API data to match component format
+      // Prefer API-provided fields (tag, cuisine, openTime/open_time) when present,
+      // otherwise fall back to generated/default values.
+      const transformedData = data.map(item => ({
+        id: item.id,
+        title: item.title,
+        location: item.location,
+        rating: item.rating || 0,
+        price: (item.price === 0 || item.price) ? (typeof item.price === 'number' ? `$${item.price}` : item.price) : 'NULL',
+        image: item.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+        category: CATEGORY_FILTER_MAP[item.category] || 'Tourism',
+        originalCategory: item.category,
+        tag: item.tag || generateTag(item.category),
+        cuisine: item.cuisine || 'NULL',
+        openTime: item.openTime || item.open_time || 'NULL',
+        confidence: item.confidence,
+        date: item.date,
+      }));
+      
+      setRecommendedPlaces(transformedData);
+    } catch (err) {
+      console.error('Error fetching recommendations:', err);
+      setError(err.message);
+      setRecommendedPlaces([]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Fetch data when city changes
   useEffect(() => {
-    // 修复: 使用安全访问链，确保 route 和 params 存在
+    fetchRecommendations(currentCity);
+  }, [currentCity]);
+
+  // === Listen to route params and auto-switch the selected filter ===
+  useEffect(() => {
+    // Fix: use optional chaining to ensure route and params exist
     const targetFilter = route?.params?.targetFilter;
     if (targetFilter) {
       setSelectedFilter(targetFilter);
-      // 可选：滚动到顶部
+      // Optional: scroll to top
       if (scrollViewRef.current) {
         scrollViewRef.current.scrollTo({ y: 0, animated: true });
       }
     }
-  }, [route]); // 依赖项只需 route 变化即可
-
-  const getCurrentCityMix = () => {
-    const data = CITY_DATA[currentCity];
-    return [
-      ...data.tourism.slice(0, 1),
-      ...data.hotels.slice(0, 1),
-      ...data.food.slice(0, 1),
-      ...data.entertainment.slice(0, 1),
-      ...data.shopping.slice(0, 1),
-    ];
-  };
-
-  const handleToggleFavorite = (placeId, placeData) => {
-    toggleFavorite(placeId, placeData);
-  };
+  }, [route]); // Dependency only needs to watch route changes
 
   const groupDataByTag = (data, groupByField = 'tag') => {
     const groups = {};
@@ -137,29 +143,90 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   };
 
   const getFilteredSections = () => {
-    const cityData = CITY_DATA[currentCity];
+    if (recommendedPlaces.length === 0) {
+      return [];
+    }
 
     if (selectedFilter === 'All') {
-      return [
-        { title: `See what is popular in ${currentCity}!`, data: getCurrentCityMix() },
-        { title: 'Find a comfortable hotel!', data: cityData.hotels.slice(0, 3), targetFilter: 'Hotels' },
-        { title: 'Food & Drinks fuel your travel!', data: cityData.food.slice(0, 3), targetFilter: 'Food & Drinks' },
-        { title: 'Grab some Places of Interest!', data: cityData.tourism.slice(0, 3), targetFilter: 'Tourism' },
-        { title: 'Enjoy your life with Entertainment!', data: cityData.entertainment.slice(0, 3), targetFilter: 'Entertainment' },
-        { title: 'Go shopping!', data: cityData.shopping.slice(0, 3), targetFilter: 'Shopping' },
-      ];
-    } else if (selectedFilter === 'Hotels') {
-      return groupDataByTag(cityData.hotels, 'tag');
-    } else if (selectedFilter === 'Food & Drinks') {
-      return groupDataByTag(cityData.food, 'cuisine');
-    } else if (selectedFilter === 'Entertainment') {
-      return groupDataByTag(cityData.entertainment, 'tag');
-    } else if (selectedFilter === 'Shopping') {
-      return groupDataByTag(cityData.shopping, 'tag');
-    } else if (selectedFilter === 'Tourism') {
-      return groupDataByTag(cityData.tourism, 'tag');
+      // Group all places by category for "All" view
+      const byCategory = {
+        Tourism: [],
+        Hotels: [],
+        'Food & Drinks': [],
+        Entertainment: [],
+        Shopping: [],
+      };
+
+      recommendedPlaces.forEach(place => {
+        if (byCategory[place.category]) {
+          byCategory[place.category].push(place);
+        }
+      });
+
+      const sections = [];
+      
+      // Add a mixed popular section with first item from each category
+      const popularMix = Object.values(byCategory)
+        .filter(arr => arr.length > 0)
+        .map(arr => arr[0]);
+      
+      if (popularMix.length > 0) {
+        sections.push({
+          title: `See what is popular in ${currentCity}!`,
+          data: popularMix
+        });
+      }
+
+      // Add category sections
+      if (byCategory.Hotels.length > 0) {
+        sections.push({ 
+          title: 'Find a comfortable hotel!', 
+          data: byCategory.Hotels.slice(0, 3), 
+          targetFilter: 'Hotels' 
+        });
+      }
+      if (byCategory['Food & Drinks'].length > 0) {
+        sections.push({ 
+          title: 'Food & Drinks fuel your travel!', 
+          data: byCategory['Food & Drinks'].slice(0, 3), 
+          targetFilter: 'Food & Drinks' 
+        });
+      }
+      if (byCategory.Tourism.length > 0) {
+        sections.push({ 
+          title: 'Grab some Places of Interest!', 
+          data: byCategory.Tourism.slice(0, 3), 
+          targetFilter: 'Tourism' 
+        });
+      }
+      if (byCategory.Entertainment.length > 0) {
+        sections.push({ 
+          title: 'Enjoy your life with Entertainment!', 
+          data: byCategory.Entertainment.slice(0, 3), 
+          targetFilter: 'Entertainment' 
+        });
+      }
+      if (byCategory.Shopping.length > 0) {
+        sections.push({ 
+          title: 'Go shopping!', 
+          data: byCategory.Shopping.slice(0, 3), 
+          targetFilter: 'Shopping' 
+        });
+      }
+
+      return sections;
+    } else {
+      // Filter by selected category
+      const filtered = recommendedPlaces.filter(place => place.category === selectedFilter);
+      if (filtered.length === 0) {
+        return [];
+      }
+      return groupDataByTag(filtered, 'tag');
     }
-    return [];
+  };
+
+  const handleToggleFavorite = (placeId, placeData) => {
+    toggleFavorite(placeId, placeData);
   };
 
   const handleFilterChange = (filter) => {
@@ -189,6 +256,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       scrollViewRef.current.scrollTo({ y: 0, animated: false });
     }
   };
+
+  const filteredSections = getFilteredSections();
 
   return (
     <View style={styles.container}>
@@ -315,63 +384,88 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {getFilteredSections().map((section, sectionIndex) => (
-          <View key={sectionIndex} style={styles.section}>
-            
-            <TouchableOpacity 
-              style={styles.sectionHeaderTouchable}
-              disabled={!section.targetFilter}
-              onPress={() => handleFilterChange(section.targetFilter)}
-            >
-              <Text style={styles.sectionTitle}>
-                {section.title}
-              </Text>
-              {section.targetFilter && (
-                <Ionicons 
-                  name="chevron-forward" 
-                  size={20} 
-                  color="#333" 
-                  style={{ marginLeft: 4, marginTop: 2 }} 
-                />
-              )}
-            </TouchableOpacity>
-
-            {selectedFilter === 'All' ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.cardsContainerHorizontal}
-              >
-                {section.data.map((item) => (
-                  <RecommendationCard
-                    key={item.id}
-                    {...item}
-                    showPrice={false} 
-                    isFavorite={isFavorite(item.id)}
-                    onToggleFavorite={() => handleToggleFavorite(item.id, item)}
-                  />
-                ))}
-              </ScrollView>
-            ) : (
-              <View style={styles.gridContainer}>
-                {section.data.map((item) => (
-                  <RecommendationCard
-                    key={item.id}
-                    {...item}
-                    style={{ 
-                        width: gridCardWidth, 
-                        marginBottom: 20,
-                        marginRight: 0 
-                    }} 
-                    isFavorite={isFavorite(item.id)}
-                    onToggleFavorite={() => handleToggleFavorite(item.id, item)}
-                  />
-                ))}
-              </View>
-            )}
-
+        {isLoading ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={Color.colorPlum} />
+            <Text style={styles.loadingText}>Loading recommendations...</Text>
           </View>
-        ))}
+        ) : error ? (
+          <View style={styles.errorContainer}>
+            <Ionicons name="alert-circle-outline" size={48} color="#ff6b6b" />
+            <Text style={styles.errorText}>Failed to load recommendations</Text>
+            <Text style={styles.errorSubtext}>{error}</Text>
+            <TouchableOpacity 
+              style={styles.retryButton}
+              onPress={() => fetchRecommendations(currentCity)}
+            >
+              <Text style={styles.retryButtonText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        ) : filteredSections.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="location-outline" size={48} color="#ccc" />
+            <Text style={styles.emptyText}>No recommendations available</Text>
+            <Text style={styles.emptySubtext}>Try selecting a different city or filter</Text>
+          </View>
+        ) : (
+          filteredSections.map((section, sectionIndex) => (
+            <View key={sectionIndex} style={styles.section}>
+              
+              <TouchableOpacity 
+                style={styles.sectionHeaderTouchable}
+                disabled={!section.targetFilter}
+                onPress={() => handleFilterChange(section.targetFilter)}
+              >
+                <Text style={styles.sectionTitle}>
+                  {section.title}
+                </Text>
+                {section.targetFilter && (
+                  <Ionicons 
+                    name="chevron-forward" 
+                    size={20} 
+                    color="#333" 
+                    style={{ marginLeft: 4, marginTop: 2 }} 
+                  />
+                )}
+              </TouchableOpacity>
+
+              {selectedFilter === 'All' ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.cardsContainerHorizontal}
+                >
+                  {section.data.map((item) => (
+                    <RecommendationCard
+                      key={item.id}
+                      {...item}
+                      showPrice={false} 
+                      isFavorite={isFavorite(item.id)}
+                      onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                    />
+                  ))}
+                </ScrollView>
+              ) : (
+                <View style={styles.gridContainer}>
+                  {section.data.map((item) => (
+                    <RecommendationCard
+                      key={item.id}
+                      {...item}
+                      style={{ 
+                          width: gridCardWidth, 
+                          marginBottom: 20,
+                          marginRight: 0 
+                      }} 
+                      isFavorite={isFavorite(item.id)}
+                      onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                    />
+                  ))}
+                </View>
+              )}
+
+            </View>
+          ))
+        )}
 
         <View style={styles.bottomSpacer} />
       </ScrollView>
@@ -538,6 +632,73 @@ const styles = StyleSheet.create({
   },
   bottomSpacer: {
     height: 100,
+  },
+  // Loading, Error, and Empty States
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 60,
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: '#666',
+    fontFamily: FontFamily.interMedium,
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 40,
+  },
+  errorText: {
+    marginTop: 16,
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#ff6b6b',
+    fontFamily: FontFamily.interSemiBold,
+    textAlign: 'center',
+  },
+  errorSubtext: {
+    marginTop: 8,
+    fontSize: 14,
+    color: '#999',
+    fontFamily: FontFamily.interRegular,
+    textAlign: 'center',
+  },
+  retryButton: {
+    marginTop: 24,
+    backgroundColor: Color.colorPlum,
+    paddingHorizontal: 32,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  retryButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+    fontFamily: FontFamily.interSemiBold,
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 60,
+  },
+  emptyText: {
+    marginTop: 16,
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#999',
+    fontFamily: FontFamily.interSemiBold,
+  },
+  emptySubtext: {
+    marginTop: 8,
+    fontSize: 14,
+    color: '#bbb',
+    fontFamily: FontFamily.interRegular,
   },
   // Modal Styles
   modalOverlay: {
