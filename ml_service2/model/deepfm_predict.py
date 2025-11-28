@@ -405,6 +405,9 @@ class DeepFMPredictor:
         
         results = top_results[["osm_id", "name", "category", "category_type", "city", "prediction"]]
         results = results.fillna("unknown")
+        
+        # Rename osm_id to place_id for backend compatibility
+        results = results.rename(columns={"osm_id": "place_id"})
 
         results = results.rename(columns={"osm_id": "place_id"})
 
