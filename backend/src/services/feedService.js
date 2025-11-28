@@ -69,39 +69,6 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
       // Insert places into places_of_interest and recommendation_places
       for (const [i, item] of mlResponse.recommendations.entries()) {
         try {
-          // First, ensure the place exists in places_of_interest
-          if (cityId) {
-            await client.query(
-              `INSERT INTO places_of_interest 
-              (place_id, city_id, place_name, category, place_rating, price_level, 
-               address, lat, lon, description)
-              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-              ON CONFLICT (place_id) DO UPDATE SET
-                place_name = EXCLUDED.place_name,
-                category = EXCLUDED.category,
-                place_rating = EXCLUDED.place_rating,
-                price_level = EXCLUDED.price_level,
-                address = COALESCE(EXCLUDED.address, places_of_interest.address),
-                lat = COALESCE(EXCLUDED.lat, places_of_interest.lat),
-                lon = COALESCE(EXCLUDED.lon, places_of_interest.lon),
-                description = COALESCE(EXCLUDED.description, places_of_interest.description),
-                image_urls = COALESCE(EXCLUDED.image_urls, places_of_interest.image_urls),
-                updated_at = CURRENT_TIMESTAMP`,
-              [
-                item.place_id,
-                cityId,
-                item.place_name || item.name || 'Unknown',
-                item.category || 'other',
-                item.place_rating || item.rating || null,
-                item.price_level || null,
-                item.address || item.formatted_address || null,
-                item.lat || item.latitude || null,
-                item.lon || item.lng || item.longitude || null,
-                item.description || null,
-                item.image_urls || item.photos || null
-              ]
-            );
-          }
 
           // Then insert into recommendation_places
           await client.query(
@@ -151,8 +118,8 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
   if (placeIds.length > 0) {
     try {
       const placesQuery = await pool.query(
-        `SELECT place_id, place_name, category, address, place_rating, 
-                price_range, price_level, image_urls, description, lat, lon
+        `SELECT google_id, place_id, place_name, category, category_type, popularity_score, 
+         image_urls, lat, lon
          FROM places_of_interest
          WHERE place_id = ANY($1)`,
         [placeIds]
