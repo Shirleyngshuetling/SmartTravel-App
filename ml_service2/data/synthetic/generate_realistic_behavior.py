@@ -25,7 +25,30 @@ import pickle
 from pathlib import Path
 from datetime import datetime, timedelta
 from typing import Dict, List, Tuple, Any
+import math
+
+# Survey calibration imports (relative to this file)
+import sys
+from pathlib import Path
+current_dir = Path(__file__).parent
+sys.path.insert(0, str(current_dir))
+
 from calibration import load_survey
+from fuzzy_rating import create_rating_system
+from calibration.load_survey import (
+    get_tag_match_weight,
+    get_negative_tag_penalty,
+    get_weather_sensitivity,
+    get_event_boost,
+    sample_dwell_time,
+    get_trip_style_weight,
+    get_poi_ranking_weight,
+    get_min_acceptable_rating,
+    get_popularity_preference,
+    get_preferred_time_periods,
+    get_exploration_radius,
+    get_review_check_probability,
+)
 
 # Geopy for distance calculations
 try:
@@ -33,6 +56,8 @@ try:
 except ImportError:
     print("⚠️ Install geopy: pip install geopy")
     raise
+
+EARTH_RADIUS_KM = 6371.0
 
 # ==========================================================
 # Path Setup
@@ -50,6 +75,28 @@ OUTPUT_FEEDBACK = PROCESSED_DIR / "feedback.csv"  # Training data output
 # Calibration Data
 # ==========================================================
 SURVEY = load_survey.load_survey_weights()
+SURVEY_CATEGORY_WEIGHTS: Dict[str, float] = {}
+SURVEY_DISTANCE_MEAN: float | None = None
+
+if SURVEY:
+    SURVEY_DISTANCE_MEAN = SURVEY.get("exploration_radius", {}).get("mean")
+
+    combined_weights: Dict[str, float] = {}
+    for key in ("trip_style_weights", "poi_category_rankings"):
+        for category, weight in SURVEY.get(key, {}).items():
+            combined_weights[category] = max(
+                combined_weights.get(category, 0.0), float(weight)
+            )
+
+    SURVEY_CATEGORY_WEIGHTS = combined_weights
+
+SURVEY_MIN_ACCEPTABLE_RATING = (
+    get_min_acceptable_rating(SURVEY, default=3.5) if SURVEY else 3.5
+)
+SURVEY_REVIEW_PROBABILITY = (
+    get_review_check_probability(SURVEY, default=0.75) if SURVEY else 0.75
+)
+
 POI_CALIBRATION_PATH = PROCESSED_DIR / "poi_calibration.pkl"
 
 POI_CALIB = None
@@ -60,6 +107,15 @@ if POI_CALIBRATION_PATH.exists():
 else:
     print("⚠️ POI calibration not found. Run calibrate_poi_statistics.py first.")
     print("   Behavior generation will use defaults (less realistic).")
+
+# ==========================================================
+# Fuzzy/Probabilistic Rating System
+# ==========================================================
+RATING_SYSTEM = create_rating_system(SURVEY)
+if SURVEY:
+    print("✅ Using fuzzy/probabilistic rating system with survey calibration")
+else:
+    print("✅ Using default fuzzy/probabilistic rating system (no survey data)")
 
 # ==========================================================
 # UK City Coordinates
@@ -171,6 +227,19 @@ def calculate_distance_km(lat1: float, lon1: float, lat2: float, lon2: float) ->
         return 9999.0
 
 
+def compute_haversine_distances(lat_deg: float, lon_deg: float, poi_lat_rad: np.ndarray, poi_lon_rad: np.ndarray) -> np.ndarray:
+    """Vectorized haversine distance from a single origin to many POIs."""
+    lat_rad = math.radians(lat_deg)
+    lon_rad = math.radians(lon_deg)
+    dlat = poi_lat_rad - lat_rad
+    dlon = poi_lon_rad - lon_rad
+    sin_dlat = np.sin(dlat / 2.0)
+    sin_dlon = np.sin(dlon / 2.0)
+    a = sin_dlat * sin_dlat + np.cos(lat_rad) * np.cos(poi_lat_rad) * sin_dlon * sin_dlon
+    a = np.clip(a, 0.0, 1.0)
+    return 2.0 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(a))
+
+
 # ==========================================================
 # Users with Personas
 # ==========================================================
@@ -184,8 +253,12 @@ def generate_users_with_personas(n: int = 500) -> pd.DataFrame:
         persona = PERSONAS[persona_name].copy()
 
         if SURVEY:
-            persona["explore_radius_km"] = SURVEY["explore_radius_km"]
-            persona["price_max"] = SURVEY["avg_price_sensitivity"]
+            # Sample exploration radius from survey distribution for this persona
+            persona["explore_radius_km"] = get_exploration_radius(
+                SURVEY,
+                user_persona=persona_name,
+                default=persona["explore_radius_km"],
+            )
 
         age = random.randint(*persona["age_range"])
         home_city = random.choice(list(UK_CITIES.keys()))
@@ -268,31 +341,48 @@ def calculate_category_popularity_boost(category: str) -> float:
 
 
 # ==========================================================
-# CLICKSTREAM
+# CLICKSTREAM (Survey-Calibrated)
 # ==========================================================
 def generate_clickstream_data(
     rating: float, booked: bool, review_count: int
 ) -> Dict[str, Any]:
+    """
+    Generate app engagement metrics using survey calibration.
+    Dwell time represents app browsing duration (Q6.1), not physical visit time.
+    """
+    # Determine interest level based on rating
     if rating >= 4.5:
-        base_dwell = random.randint(90, 180)
+        interest_level = "very_interested"
     elif rating >= 3.5:
-        base_dwell = random.randint(45, 100)
+        interest_level = "somewhat_interested"
     else:
-        base_dwell = random.randint(15, 50)
+        interest_level = "not_interested"
+    
+    # Sample dwell time from survey (Q6.1)
+    base_dwell = sample_dwell_time(SURVEY, interest_level)
 
-    if review_count > 200:
-        base_dwell += random.randint(20, 40)
-    elif review_count > 50:
-        base_dwell += random.randint(10, 20)
+    # Determine if the user actually checks reviews (Q6.2)
+    checked_reviews = random.random() < SURVEY_REVIEW_PROBABILITY
 
+    # Adjust for reviews (more reviews = more reading time)
+    if checked_reviews:
+        if review_count > 200:
+            base_dwell += random.randint(15, 30)
+        elif review_count > 50:
+            base_dwell += random.randint(5, 15)
+    else:
+        base_dwell = max(5, base_dwell - random.randint(5, 15))
+    
+    # Booking requires form interaction
     if booked:
-        base_dwell += random.randint(60, 120)
-
+        base_dwell += random.randint(30, 90)
+    
     return {
         "dwell_time_seconds": base_dwell,
         "clicked": True,
         "booked": booked,
         "review_count": review_count,
+        "checked_reviews": checked_reviews,
     }
 
 
@@ -327,7 +417,35 @@ WEATHER_TEMPS = {
 
 
 def generate_context(trip_date: datetime, season: str, city: str) -> Dict[str, Any]:
-    hour = random.randint(6, 22)
+    # Sample hour based on survey active hours (Q3.2) if available
+    if SURVEY and "active_hours" in SURVEY:
+        time_periods = list(SURVEY["active_hours"].keys())
+        probs = list(SURVEY["active_hours"].values())
+        
+        # Normalize probabilities
+        prob_sum = sum(probs)
+        if prob_sum > 0:
+            probs = [p / prob_sum for p in probs]
+        else:
+            probs = [1.0 / len(probs)] * len(probs)
+        
+        # Sample time period
+        time_period = np.random.choice(time_periods, p=probs)
+        
+        # Map to hour
+        hour_map = {
+            "6am–9am": random.randint(6, 9),
+            "9am–12pm": random.randint(9, 12),
+            "12pm–3pm": random.randint(12, 15),
+            "3pm–6pm": random.randint(15, 18),
+            "6pm–9pm": random.randint(18, 21),
+            "9pm–12am": random.randint(21, 24),
+            "After 12am": random.randint(0, 3)
+        }
+        hour = hour_map.get(time_period, random.randint(9, 18))
+    else:
+        hour = random.randint(6, 22)
+    
     if hour < 12:
         time_of_day = "morning"
     elif hour < 17:
@@ -594,6 +712,32 @@ def calculate_preference_boost(
     return float(boost)
 
 
+def place_matches_negative_tags(
+    place: pd.Series,
+    negative_tags: List[str],
+    tag_fields: List[str],
+    cuisine_fields: List[str],
+) -> bool:
+    """Check if POI contains any tags/cuisines the user dislikes."""
+    if not negative_tags:
+        return False
+
+    for neg in negative_tags:
+        neg = neg.strip()
+        if not neg:
+            continue
+
+        tag_col = f"tag_{neg}"
+        if tag_col in tag_fields and place.get(tag_col, 0) == 1:
+            return True
+
+        cuisine_col = f"cuisine_{neg}"
+        if cuisine_col in cuisine_fields and place.get(cuisine_col, 0) == 1:
+            return True
+
+    return False
+
+
 def calculate_context_adjustment(
     context: Dict[str, Any], place: pd.Series, season: str
 ) -> float:
@@ -624,7 +768,7 @@ def calculate_context_adjustment(
 
 
 # ==========================================================
-# Rating Generation (User + POI + Context + Trip Prefs)
+# Rating Generation with Fuzzy Logic (User + POI + Context + Trip Prefs)
 # ==========================================================
 def calculate_realistic_rating(
     user: pd.Series,
@@ -636,116 +780,177 @@ def calculate_realistic_rating(
     cuisine_fields: List[str],
     trip_prefs: Dict[str, bool] | None = None,
     context: Dict[str, Any] | None = None,
+    negative_tags: List[str] | None = None,
 ) -> float:
     """
-    Calculate realistic user rating for a POI based on multiple factors.
+    Calculate realistic user rating using fuzzy logic with survey-calibrated uncertainty.
     
     Uses POI quality signals from deepfm_training_dataset:
     - popularity_score (base quality)
     - destination_quality (for attractions)
     - osm_completeness (data quality)
     - has_wikipedia, wikipedia_pageviews_log (credibility)
+    
+    Fuzzy Logic Approach:
+    - Calculates tag_match_ratio (0-1): How well POI matches user preferences
+    - Applies survey-calibrated penalties for disliked tags
+    - Calculates poi_quality_score (0-1): Objective POI quality metrics
+    - Calculates context_score (-1 to 1): Situational factors (weather, distance, season)
+    - Passes to FuzzyRatingSystem/ProbabilisticRatingSystem for uncertainty handling
     """
-    # Base rating from POI popularity_score (0-1 range, scale to 1-5)
-    # ✅ BALANCED: Ensures even low-popularity POIs start at reasonable baseline
+    category_str = str(place.get("category", "")).lower()
+
+    # ============================================
+    # 1. Calculate POI Quality Score (0-1)
+    # ============================================
     popularity = place.get("popularity_score", 0.5)
-    poi_quality = 2.0 + (popularity * 2.5)  # Maps 0→2.0, 0.5→3.25, 1→4.5
+    poi_quality_score = 0.4 + (popularity * 0.6)  # Maps to 0.4-1.0 range
+    
+    # Apply popularity preference from survey (Q9.2)
+    # Users who prefer popular destinations get higher scores for popular POIs
+    if SURVEY and "destination_preference" in SURVEY:
+        pop_pref = SURVEY["destination_preference"].get("popularity_preference", 0.5)
+        # Adjust quality score based on preference
+        # High pop_pref (1.0) → boost popular POIs more
+        # Low pop_pref (0.0) → boost hidden gems (low popularity POIs)
+        if pop_pref > 0.5:
+            poi_quality_score += (popularity - 0.5) * (pop_pref - 0.5) * 0.2
+        else:
+            poi_quality_score += (0.5 - popularity) * (0.5 - pop_pref) * 0.2
     
     # Boost for destination attractions
     if place.get("is_destination_attraction", 0) == 1:
         dest_qual = place.get("destination_quality", 0)
-        poi_quality += dest_qual * 0.3  # Reduced from 0.5
+        poi_quality_score += dest_qual * 0.15  # Capped boost
     
-    # Data completeness boost (well-documented POIs tend to be better maintained)
+    # Data completeness adjustment
     osm_complete = place.get("osm_completeness", 0.5)
     if osm_complete > 0.7:
-        poi_quality += 0.2  # Reduced from 0.3
+        poi_quality_score += 0.1
     elif osm_complete < 0.3:
-        poi_quality -= 0.15  # Reduced from 0.2
+        poi_quality_score -= 0.1
     
-    user_deviation = 0.0
-
-    persona = PERSONAS[user["persona"]]
-    category_str = str(place.get("category", "")).lower()
-
-    # 1. Survey-based category preferences
-    if SURVEY:
-        for cat, w in SURVEY["category_weights"].items():
-            if cat in category_str:
-                user_deviation += (w - 0.5) * 0.3
-
-    # 2. Distance decay
-    explore_radius = user["explore_radius_km"]
-    if distance_km < explore_radius * 0.3:
-        user_deviation += 0.15
-    elif distance_km > explore_radius * 1.2:
-        user_deviation -= 0.4
-    elif distance_km > explore_radius * 0.8:
-        user_deviation -= 0.2
-
-    # 3. Price sensitivity
-    place_price = place.get("price_level", 3)
-    user_max_price = SURVEY["avg_price_sensitivity"] if SURVEY else user["price_sensitivity"]
-
-    if pd.notna(place_price):
-        price_diff = place_price - user_max_price
-        if price_diff > 1:
-            user_deviation -= 0.3
-        elif price_diff > 0:
-            user_deviation -= 0.1
-        elif price_diff < -1:
-            if user["persona"] == "budget_tourist":
-                user_deviation += 0.2
-            elif user["persona"] == "business_traveler":
-                user_deviation -= 0.15
-
-    # 4. Social proof - use Wikipedia popularity as proxy
+    # Wikipedia credibility boost
     has_wiki = place.get("has_wikipedia", 0) == 1
     wiki_pageviews = place.get("wikipedia_pageviews_avg", 0)
-    
     if has_wiki and wiki_pageviews > 200:
-        user_deviation += 0.4  # High visibility POI
+        poi_quality_score += 0.15
     elif has_wiki and wiki_pageviews > 50:
-        user_deviation += 0.2  # Moderate visibility
-    elif not has_wiki and place.get("poi_density", 0) < 1:
-        user_deviation -= 0.3  # Obscure POI
+        poi_quality_score += 0.08
+    
+    # Normalize to 0-1
+    poi_quality_score = float(np.clip(poi_quality_score, 0, 1))
+    
+    # ============================================
+    # 2. Calculate Tag Match Ratio (0-1)
+    # ============================================
+    tag_match_ratio = 0.5  # Neutral default
+    has_trip_prefs = bool(trip_prefs and sum(trip_prefs.values()) > 0)
+    pref_boost = 0.0
 
-    # 5. Seasonal effects
+    if has_trip_prefs:
+        pref_boost = calculate_preference_boost(
+            trip_prefs, place, tag_fields, cuisine_fields
+        )
+
+        # Apply survey-calibrated tag match weight (Q8.1)
+        tag_weight = get_tag_match_weight(SURVEY, default=0.5)
+
+        # Apply trip style weight from survey (Q2.1) if available
+        trip_style_boost = 1.0
+        if SURVEY and "trip_style_weights" in SURVEY:
+            for category, weight in SURVEY["trip_style_weights"].items():
+                if category in category_str:
+                    trip_style_boost = max(trip_style_boost, weight)
+
+        # Apply POI ranking weight from survey (Q4.2) if available
+        poi_ranking_boost = 1.0
+        if SURVEY and "poi_category_rankings" in SURVEY:
+            for category, weight in SURVEY["poi_category_rankings"].items():
+                if category in category_str:
+                    poi_ranking_boost = max(poi_ranking_boost, weight)
+    else:
+        tag_weight = trip_style_boost = poi_ranking_boost = 1.0
+
+    negative_penalty_boost = 0.0
+    if negative_tags and place_matches_negative_tags(
+        place, negative_tags, tag_fields, cuisine_fields
+    ):
+        negative_penalty_boost = get_negative_tag_penalty(SURVEY, default=-0.5)
+
+    total_boost = pref_boost + negative_penalty_boost
+
+    if has_trip_prefs:
+        weighted_boost = total_boost * tag_weight * trip_style_boost * poi_ranking_boost
+        tag_match_ratio = (weighted_boost + 0.3) / 1.8
+    else:
+        tag_match_ratio = 0.5 + (total_boost * 0.2)
+
+    tag_match_ratio = float(np.clip(tag_match_ratio, 0, 1))
+    
+    # ============================================
+    # 3. Calculate Context Score (-1 to 1)
+    # ============================================
+    context_score = 0.0
+    category_str = str(place.get("category", "")).lower()
+    explore_radius = user["explore_radius_km"]
+    
+    # Distance penalty
+    if distance_km < explore_radius * 0.3:
+        context_score += 0.3
+    elif distance_km > explore_radius * 1.2:
+        context_score -= 0.6
+    elif distance_km > explore_radius * 0.8:
+        context_score -= 0.3
+    
+    # Weather effects (survey-calibrated)
+    if context:
+        if context["weather_condition"] in ["Rain", "Snow"]:
+            if any(x in category_str for x in ["park", "outdoor", "zoo"]):
+                weather_sens = get_weather_sensitivity(SURVEY, default=0.5)
+                context_score -= weather_sens * 0.8
+            elif any(x in category_str for x in ["museum", "mall", "cafe"]):
+                context_score += 0.2
+        
+        # Time of day effects
+        if context["time_of_day"] == "morning":
+            if "cafe" in category_str or "bakery" in category_str:
+                context_score += 0.3
+        elif context["time_of_day"] == "evening":
+            if any(x in category_str for x in ["restaurant", "bar", "nightclub"]):
+                context_score += 0.3
+        
+        # Event boost (survey-calibrated)
+        if context["event_count"] > 50:
+            if "park" in category_str or "cafe" in category_str:
+                event_interest = get_event_boost(SURVEY, default=0.5)
+                context_score += event_interest * 0.4
+    
+    # Seasonal effects
     seasonal_boost = 0.0
     for cat_type, mul in SEASONAL_PREFERENCES[season].items():
         if cat_type in category_str:
-            seasonal_boost += (mul - 1.0) * 0.2
+            seasonal_boost += (mul - 1.0) * 0.3
             break
-    user_deviation += seasonal_boost
-
-    if SURVEY:
-        user_deviation += SURVEY["weather_sensitivity"] * random.uniform(-0.15, 0.15)
-
-    # 6. Weekend boost for nightlife
+    context_score += seasonal_boost
+    
+    # Weekend boost for nightlife
     if is_weekend and any(x in category_str for x in ["bar", "nightlife", "entertainment"]):
-        user_deviation += 0.15
-
-    # 7. ✅ Trip preferences (wants_* matching) - BALANCED at 0.8
-    if trip_prefs:
-        pref_boost = calculate_preference_boost(trip_prefs, place, tag_fields, cuisine_fields)
-        user_deviation += pref_boost * 0.8  # ✅ Balanced: impactful but not overwhelming
-
-    # 8. Context adjustment
-    if context:
-        context_adj = calculate_context_adjustment(context, place, season)
-        user_deviation += context_adj * 0.5
-
-    # 9. Random noise (reduced to prevent extreme negatives)
-    rand = random.random()
-    if rand < 0.08:
-        user_deviation -= random.uniform(0.2, 0.6)  # Reduced from (0.5, 1.5)
-    elif rand > 0.92:
-        user_deviation += random.uniform(0.3, 0.8)
-
-    user_deviation = float(np.clip(user_deviation, -1.5, 1.5))
-
-    final_rating = poi_quality + user_deviation
-    return float(round(np.clip(final_rating, 1.0, 5.0), 1))
+        context_score += 0.2
+    
+    # Normalize context to -1 to 1
+    context_score = float(np.clip(context_score, -1, 1))
+    
+    # ============================================
+    # 4. Apply Fuzzy/Probabilistic Rating System
+    # ============================================
+    rating = RATING_SYSTEM.calculate_rating(
+        tag_match_ratio=tag_match_ratio,
+        poi_quality_score=poi_quality_score,
+        context_score=context_score
+    )
+    
+    return float(rating)
 
 
 # ==========================================================
@@ -770,7 +975,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
         users.to_csv(USER_DATASET, index=False)
 
     # Clean POI data
-    places = places.dropna(subset=["latitude", "longitude"])  # Use correct column names
+    places = places.dropna(subset=["latitude", "longitude"]).reset_index(drop=True)
     print(f"\n✅ Loaded {len(users)} users and {len(places)} POIs")
     
     if POI_CALIB:
@@ -791,9 +996,17 @@ def generate_realistic_behavior() -> pd.DataFrame:
     # ✅ OPTIMIZATION: Pre-compute city coordinates lookup
     city_coords = {city: coords for city, coords in UK_CITIES.items()}
     
-    # ✅ OPTIMIZATION: Pre-extract POI coordinates as numpy arrays for vectorized distance calc
-    poi_coords = places[["latitude", "longitude"]].values
-    poi_indices = places.index.values
+    poi_lat_rad = np.radians(places["latitude"].values)
+    poi_lon_rad = np.radians(places["longitude"].values)
+
+    category_series = places["category"].fillna("").str.lower()
+    category_mask_cache: Dict[str, pd.Series] = {}
+
+    def get_category_mask(keyword: str) -> pd.Series:
+        key = keyword.lower()
+        if key not in category_mask_cache:
+            category_mask_cache[key] = category_series.str.contains(key, regex=False)
+        return category_mask_cache[key]
     
     print("\n🚀 Generating interactions (optimized batch processing)...")
     
@@ -810,6 +1023,11 @@ def generate_realistic_behavior() -> pd.DataFrame:
     for idx, user in active_users.iterrows():
         persona = PERSONAS[user["persona"]]
         user_lat, user_lon = city_coords[user["home_city"]]
+        negative_tags = [
+            tag.strip()
+            for tag in str(user.get("negative_tags", "")).split("|")
+            if tag.strip()
+        ]
         
         # Pre-generate all trips for this user
         num_trips = random.randint(1, 4)
@@ -845,12 +1063,12 @@ def generate_realistic_behavior() -> pd.DataFrame:
                 interaction_type = "general"
 
             # ✅ VECTORIZED DISTANCE CALCULATION
-            # Calculate all distances at once using numpy broadcasting
-            from geopy.distance import distance as geopy_dist
-            distances = np.array([
-                geopy_dist((user_lat, user_lon), (poi_lat, poi_lon)).km
-                for poi_lat, poi_lon in poi_coords
-            ])
+            distances = compute_haversine_distances(
+                user_lat,
+                user_lon,
+                poi_lat_rad,
+                poi_lon_rad,
+            )
             
             # Filter by explore radius
             explore_radius = user["explore_radius_km"]
@@ -865,20 +1083,25 @@ def generate_realistic_behavior() -> pd.DataFrame:
 
             # ✅ VECTORIZED WEIGHT CALCULATION
             if SURVEY:
-                distance_bias = SURVEY["explore_radius_km"]
+                distance_bias = SURVEY_DISTANCE_MEAN if SURVEY_DISTANCE_MEAN else explore_radius
+                denom = max(explore_radius + distance_bias, 1e-3)
                 nearby_places["weight"] = np.exp(
-                    -nearby_places["distance_km"] / (explore_radius + distance_bias) / 2.0
+                    -nearby_places["distance_km"] / denom / 2.0
                 )
                 # Survey category preferences (vectorized)
-                for cat, w in SURVEY["category_weights"].items():
-                    mask = nearby_places["category"].str.contains(cat, na=False, case=False)
-                    nearby_places.loc[mask, "weight"] *= (1.0 + w)
+                for cat, w in SURVEY_CATEGORY_WEIGHTS.items():
+                    category_mask = get_category_mask(cat)
+                    subset_mask = category_mask.reindex(nearby_places.index, fill_value=False)
+                    if subset_mask.any():
+                        nearby_places.loc[subset_mask, "weight"] *= (1.0 + w)
             else:
                 nearby_places["weight"] = np.exp(-nearby_places["distance_km"] / explore_radius)
                 # Persona preferred categories (vectorized)
                 for pref_cat in persona["preferred_categories"]:
-                    mask = nearby_places["category"].str.contains(pref_cat, case=False, na=False)
-                    nearby_places.loc[mask, "weight"] *= 2.0
+                    category_mask = get_category_mask(pref_cat)
+                    subset_mask = category_mask.reindex(nearby_places.index, fill_value=False)
+                    if subset_mask.any():
+                        nearby_places.loc[subset_mask, "weight"] *= 2.0
 
             # POI popularity calibration (vectorized)
             if POI_CALIB:
@@ -962,9 +1185,12 @@ def generate_realistic_behavior() -> pd.DataFrame:
                     cuisine_fields=CUISINE_FIELDS,
                     trip_prefs=trip_prefs if is_trip_planning else None,
                     context=context if is_trip_planning else None,
+                    negative_tags=negative_tags,
                 )
 
                 booking_prob = persona["booking_rate"] if rating >= 4.0 else 0.05
+                if rating < SURVEY_MIN_ACCEPTABLE_RATING:
+                    booking_prob *= 0.2
                 booked = random.random() < booking_prob
 
                 clickstream = generate_clickstream_data(rating, booked, review_count)
@@ -982,6 +1208,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
                     "clicked": clickstream["clicked"],
                     "booked": clickstream["booked"],
                     "review_count": clickstream["review_count"],
+                    "checked_reviews": clickstream["checked_reviews"],
                     "timestamp": trip_date.isoformat(),
                     "season": season,
                     "is_weekend": is_weekend,
