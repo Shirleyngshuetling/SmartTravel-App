@@ -212,7 +212,7 @@ def get_recommended(user_id: str, city: str, travel_date: str):
     required_place_columns = (
         ["osm_id", "name", "category", "city",
          "latitude", "longitude", "distance_from_home_km", 
-         "tourism", "leisure", "amenity", "shop", "historic"]
+         "category_type"]
         + is_cols
     )
 
