@@ -406,6 +406,8 @@ class DeepFMPredictor:
         results = top_results[["osm_id", "name", "category", "category_type", "city", "prediction"]]
         results = results.fillna("unknown")
 
+        results = results.rename(columns={"osm_id": "place_id"})
+
         return results.to_dict(orient="records")
 
     def _compute_tag_matching_features(self, df):
