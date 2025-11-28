@@ -2,12 +2,14 @@
 SmartTravel – DeepFM Predictor (ENHANCED WITH TAG MATCHING)
 -----------------------------------------------------------
 Loads the trained DeepFM model and performs predictions using:
-  • Multi-label semantic tags (is_*)
+  • OSM category tags (tag_*)
+  • Cuisine features (cuisine_*)
   • User trip preferences (wants_*)
   • Tag matching features (tag_match_ratio, weighted_match_score, etc.)
+  • POI quality features (poi_popularity_score, poi_destination_quality, etc.)
   • Context features (weather, season, events)
 
-✅ Compatible with deepfm_train_CORRECTED.py output
+✅ Compatible with deepfm_train.py output
 
 Input:
     - model/saved_models/deepfm_smarttravel_multilabel.pth
@@ -72,7 +74,8 @@ class DeepFMPredictor:
         self.embedding_dim = config["embedding_dim"]
         self.base_sparse_features = config["base_sparse_features"]
         self.wants_features = config["wants_features"]
-        self.is_features = config["is_features"]
+        self.tag_features = config.get("tag_features", [])
+        self.cuisine_features = config.get("cuisine_features", [])
         self.binary_features = config["binary_features"]
         self.dense_features = config["dense_features"]
         self.vocab_sizes = config["vocab_sizes"]
@@ -83,7 +86,8 @@ class DeepFMPredictor:
         print(f"   • Embedding dimension: {self.embedding_dim}")
         print(f"   • Base sparse features: {len(self.base_sparse_features)}")
         print(f"   • User preferences (wants_*): {len(self.wants_features)}")
-        print(f"   • Place tags (is_*): {len(self.is_features)}")
+        print(f"   • OSM category tags (tag_*): {len(self.tag_features)}")
+        print(f"   • Cuisine features (cuisine_*): {len(self.cuisine_features)}")
         print(f"   • Binary features total: {len(self.binary_features)}")
         print(f"   • Dense features: {len(self.dense_features)}")
         print(f"   • Total features: {len(self.feature_names)}")
@@ -188,7 +192,8 @@ class DeepFMPredictor:
         Args:
             row_dict: Dictionary with all features including:
                      - User features (user_id, age, preference, wants_*)
-                     - Place features (place_id, category, is_*, place_rating)
+                     - POI features (osm_id, poi_category, tag_*, cuisine_*)
+                     - POI quality features (poi_popularity_score, poi_destination_quality, etc.)
                      - Context features (weather, season, time_of_day)
                      - Tag matching features (if precomputed)
                      
@@ -245,7 +250,11 @@ class DeepFMPredictor:
         with torch.no_grad():
             pred = self.model.predict(model_input)
         
-        return float(np.clip(pred[0], 1.0, 5.0))
+        # ✅ Handle NaN/Inf before conversion
+        result = np.clip(pred[0], 1.0, 5.0)
+        if not np.isfinite(result):
+            result = 3.0  # Default fallback
+        return float(result)
 
     # ======================================================
     #  Rank multiple candidate places for a user
@@ -256,7 +265,7 @@ class DeepFMPredictor:
         
         Args:
             user_info: Dict with user features (user_id, age, preference, etc.)
-            candidates_df: DataFrame with candidate places (must include is_* columns)
+            candidates_df: DataFrame with candidate places (must include tag_* and cuisine_* columns)
             context: Optional dict with context features (weather, season, etc.)
             top_k: Number of top recommendations to return
             compute_tag_matching: If True, compute tag matching features on the fly
@@ -376,6 +385,9 @@ class DeepFMPredictor:
             with torch.no_grad():
                 preds = self.model.predict(model_input, batch_size=512)
             preds_clipped = np.clip(preds.ravel(), 1.0, 5.0)  # ravel is faster than reshape
+            
+            # ✅ Replace NaN/Inf with default value (3.0) for JSON compliance
+            preds_clipped = np.nan_to_num(preds_clipped, nan=3.0, posinf=5.0, neginf=1.0)
             final_results_df["prediction"] = preds_clipped
         except Exception as e:
             print(f"❌ Prediction error: {e}")
@@ -384,16 +396,26 @@ class DeepFMPredictor:
         # 7. Show sample
         if len(final_results_df) > 0:
             print(f"\n🎯 Top {min(top_k, len(final_results_df))} predictions:")
-            sample = final_results_df.nlargest(top_k, "prediction")[["place_name", "category", "city", "prediction"]]
+            sample = final_results_df.nlargest(top_k, "prediction")[["name", "category", "city", "prediction"]]
             for idx, row in sample.iterrows():
-                print(f"   {row['place_name']:<30} ({row['category']:<15}) → {row['prediction']:.2f}★")
+                print(f"   {row['name']:<30} ({row['category']:<15}) → {row['prediction']:.2f}★")
 
-        # 8. Return top-k
-        return (
-            final_results_df.sort_values("prediction", ascending=False)
-            .head(top_k)[["place_id", "place_name", "category", "city", "prediction"]]
-            .to_dict(orient="records")
-        )
+        # 8. Return top-k with category_type
+        top_results = final_results_df.sort_values("prediction", ascending=False).head(top_k)
+        
+        # Add category_type from first non-null column
+        category_type_cols = ["tourism", "leisure", "amenity", "shop", "historic"]
+        available_cols = [col for col in category_type_cols if col in top_results.columns]
+        
+        if available_cols:
+            top_results["category_type"] = top_results[available_cols].bfill(axis=1).iloc[:, 0]
+        else:
+            top_results["category_type"] = "Unknown"
+        
+        results = top_results[["osm_id", "name", "category", "category_type", "city", "prediction"]]
+        results = results.fillna("unknown")
+
+        return results.to_dict(orient="records")
 
     def _compute_tag_matching_features(self, df):
         """
@@ -403,10 +425,10 @@ class DeepFMPredictor:
         # Extract user's wants_* tags (vectorized)
         wants_cols = [col for col in df.columns if col.startswith("wants_")]
         
-        # Extract place is_* tags (vectorized)
-        is_cols = [col for col in self.is_features if col in df.columns]
+        # Extract place tag_* tags (vectorized)
+        tag_cols = [col for col in self.tag_features if col in df.columns]
         
-        if not wants_cols or not is_cols:
+        if not wants_cols or not tag_cols:
             # No tags to match, return defaults
             df["tag_overlap_count"] = 0.0
             df["tag_match_ratio"] = 0.0
@@ -419,21 +441,21 @@ class DeepFMPredictor:
         
         # Create binary matrices for wants and place tags
         wants_matrix = df[wants_cols].fillna(0).astype(int).values  # (n_rows, n_wants)
-        is_matrix = df[is_cols].fillna(0).astype(int).values       # (n_rows, n_is)
+        tag_matrix = df[tag_cols].fillna(0).astype(int).values       # (n_rows, n_tags)
         
-        # Map tag names between wants_* and is_*
+        # Map tag names between wants_* and tag_*
         wants_tags = [col.replace("wants_", "") for col in wants_cols]
-        is_tags = [col.replace("is_", "") for col in is_cols]
+        poi_tags = [col.replace("tag_", "") for col in tag_cols]
         
         # Build overlap matrix: only consider matching tag names
-        # For each wants_tag, find if it exists in is_tags
+        # For each wants_tag, find if it exists in poi_tags
         overlap_matrix = np.zeros((len(df), len(wants_tags)), dtype=int)
         
         for i, want_tag in enumerate(wants_tags):
-            if want_tag in is_tags:
-                j = is_tags.index(want_tag)
+            if want_tag in poi_tags:
+                j = poi_tags.index(want_tag)
                 # Element-wise AND: user wants it AND place has it
-                overlap_matrix[:, i] = wants_matrix[:, i] & is_matrix[:, j]
+                overlap_matrix[:, i] = wants_matrix[:, i] & tag_matrix[:, j]
         
         # Vectorized computations
         # 1. tag_overlap_count: sum of matching tags per row
@@ -486,12 +508,23 @@ class DeepFMPredictor:
         
         # Get matching tags
         user_wants = [feat.replace("wants_", "") for feat in self.wants_features if user_info.get(feat, 0) == 1]
-        place_tags = [feat.replace("is_", "") for feat in self.is_features if place_info.get(feat, 0) == 1]
+        place_tags = [feat.replace("tag_", "") for feat in self.tag_features if place_info.get(feat, 0) == 1]
         matching = set(user_wants) & set(place_tags)
         
+        # Get category type from first non-null column
+        category_type = (
+            place_info.get("tourism") or 
+            place_info.get("leisure") or 
+            place_info.get("amenity") or 
+            place_info.get("shop") or 
+            place_info.get("historic") or 
+            "Unknown"
+        )
+        
         return {
-            "place_name": place_info.get("place_name", "Unknown"),
+            "place_name": place_info.get("name", "Unknown"),
             "category": place_info.get("category", "Unknown"),
+            "category_type": category_type,
             "predicted_rating": score,
             "user_wants": user_wants[:10],
             "place_tags": place_tags[:10],
@@ -533,21 +566,23 @@ if __name__ == "__main__":
     
     # Example place
     place_info = {
-        "place_id": "google_123",
-        "place_name": "British Museum",
-        "category": "museum",
-        "city": "London",
-        "place_rating": 4.7,
-        "price_level": 1,
-        "lat": 51.5194,
-        "lon": -0.1270,
+        "osm_id": "140328710",
+        "poi_name": "British Museum",
+        "poi_category": "museum",
+        "poi_city": "London",
+        "poi_popularity_score": 0.85,
+        "poi_destination_quality": 0.92,
+        "poi_has_wikipedia": 1,
+        "poi_wikipedia_pageviews_log": 8.5,
+        "poi_osm_completeness": 0.88,
+        "poi_is_destination": 1,
         # Place tags
-        "is_museum": 1,
-        "is_art": 1,
-        "is_historic": 1,
-        "is_cultural": 1,
-        "is_food": 0,
-        "is_outdoor": 0,
+        "tag_museum": 1,
+        "tag_cultural": 1,
+        "tag_historic": 1,
+        "tag_indoor": 1,
+        "tag_food": 0,
+        "tag_outdoor": 0,
     }
     
     # Context
@@ -568,7 +603,7 @@ if __name__ == "__main__":
     print("TEST 1: Single Prediction")
     print("="*70)
     score = predictor.predict_score({**user_info, **place_info, **context})
-    print(f"\n✅ Predicted rating for {place_info['place_name']}: {score:.2f}★")
+    print(f"\n✅ Predicted rating for {place_info['poi_name']}: {score:.2f}★")
     
     # Test explanation
     print("\n" + "="*70)

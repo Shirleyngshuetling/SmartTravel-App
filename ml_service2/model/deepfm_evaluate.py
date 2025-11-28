@@ -31,10 +31,10 @@ from model.utils import DATA_DIR, MODEL_DIR
 #  Paths
 # ==========================================================
 CSV_PATH = DATA_DIR / "processed" / "user_place_context_multilabel.csv"
-MODEL_PATH = MODEL_DIR / "deepfm_smarttravel_multilabel.pth"
-ENCODER_PATH = MODEL_DIR / "label_encoders_multilabel.pkl"
-SCALER_PATH = MODEL_DIR / "dense_scaler_multilabel.pkl"
-CONFIG_PATH = MODEL_DIR / "model_config.pkl"
+MODEL_PATH = MODEL_DIR / "saved_models"/ "deepfm_smarttravel_multilabel.pth"
+ENCODER_PATH = MODEL_DIR / "saved_models" / "label_encoders_multilabel.pkl"
+SCALER_PATH = MODEL_DIR / "saved_models" / "dense_scaler_multilabel.pkl"
+CONFIG_PATH = MODEL_DIR / "saved_models"/"model_config_multilabel.pkl"
 METRICS_PATH = DATA_DIR / "processed" / "metrics_log.csv"
 
 
