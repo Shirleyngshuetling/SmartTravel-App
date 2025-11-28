@@ -22,36 +22,30 @@ DB_CONFIG = {
 # -------------------------------------
 INSERT_SQL = """
 INSERT INTO places_of_interest (
+    google_id,
     city_id,
     place_name,
     description,
     category,
-    address,
-    place_rating,
-    price_range,
-    total_reviews,
+    category_type,
+    popularity_score,
     image_urls,
     typical_duration_minutes,
-    opening_hours,
-    hotel_stars,
     tags,
     cuisine,
     lat,
     lon,
     geom
 ) VALUES (
+    %(google_id)s,
     %(city_id)s,
     %(place_name)s,
     %(description)s,
     %(category)s,
-    %(address)s,
-    %(place_rating)s,
-    %(price_range)s,
-    %(total_reviews)s,
+    %(category_type)s,
+    %(popularity_score)s,
     %(image_urls)s,
     %(typical_duration_minutes)s,
-    %(opening_hours)s,
-    %(hotel_stars)s,
     %(tags)s,
     %(cuisine)s,
     %(lat)s,
@@ -100,24 +94,19 @@ def insert_pois():
         for row in reader:
             try:
                 data = {
+                    "google_id": "null",
                     # CSV uses city_id_x and city_id_y; prefer city_id_y (populated), fall back to city_id_x
                     "city_id": int(row.get("city_id_y") or row.get("city_id_x") or 0),
                     "place_name": row.get("place_name"),
                     "description": None,                         # CSV has no description column
                     "category": row.get("category"),
-                    "address": None,                              # no address available in this CSV
+                    "category_type": row.get("category_type"),
                     # CSV provides `place_popularity` (0-1); use it as place_rating when available
-                    "place_rating": (float(row.get("place_popularity"))
+                    "popularity_score": (float(row.get("place_popularity"))
                                      if row.get("place_popularity") not in (None, "", "None") else None),
-                    "price_range": row.get("price_range") or None,
-                    # no total_reviews in this CSV; default to 0
-                    "total_reviews": int(row.get("total_reviews") or 0),
                     "image_urls": parse_list(row.get("image_urls")),
                     "typical_duration_minutes": (int(row.get("typical_duration_minutes"))
                                                  if row.get("typical_duration_minutes") else None),
-                    "opening_hours": Json(parse_json(row.get("opening_hours"))),
-                    "hotel_stars": (float(row.get("hotel_stars"))
-                                    if row.get("hotel_stars") not in (None, "", "None") else None),
                     "tags": parse_list(row.get("tags")),
                     # some cuisine values are bare strings (e.g. pizza); keep as-is or None
                     "cuisine": row.get("cuisine") or None,
