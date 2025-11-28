@@ -175,7 +175,7 @@ CREATE TABLE local_events (
 -- Instead of scanning every row, the database traverses the tree to jump directly to the data.
 
 CREATE INDEX idx_poi_city ON places_of_interest(city_id);
-CREATE INDEX idx_tripbag_plan ON tripbag_items(plan_id);
+CREATE INDEX idx_tripbag_plan ON tripbag_items(user_id);
 CREATE INDEX idx_days_plan ON trip_days(plan_id);
 CREATE INDEX idx_schedule_day ON schedule_entries(day_id);
 CREATE INDEX idx_recommendations_user ON recommendations(user_id);

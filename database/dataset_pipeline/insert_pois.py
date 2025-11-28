@@ -100,22 +100,30 @@ def insert_pois():
         for row in reader:
             try:
                 data = {
-                    "city_id": row["city_id"],
-                    "place_name": row["place_name"],
-                    "description": None,                         # your CSV has no description column
-                    "category": row["category"],
-                    "address": None,                              # google_osm outputs no address yet
-                    "place_rating": float(row["place_rating"]) if row["place_rating"] else None,
-                    "price_range": row["price_range"] or None,
-                    "total_reviews": int(row["total_reviews"]) if row["total_reviews"] else 0,
-                    "image_urls": parse_list(row["image_urls"]),
-                    "typical_duration_minutes": int(row["typical_duration_minutes"]) if row["typical_duration_minutes"] else None,
-                    "opening_hours": Json(parse_json(row["opening_hours"])),
-                    "hotel_stars": float(row["hotel_stars"]) if row["hotel_stars"] else None,
-                    "tags": parse_list(row["tags"]),
-                    "cuisine": row["cuisine"] or None,
-                    "lat": float(row["lat"]),
-                    "lon": float(row["lon"]),
+                    # CSV uses city_id_x and city_id_y; prefer city_id_y (populated), fall back to city_id_x
+                    "city_id": int(row.get("city_id_y") or row.get("city_id_x") or 0),
+                    "place_name": row.get("place_name"),
+                    "description": None,                         # CSV has no description column
+                    "category": row.get("category"),
+                    "address": None,                              # no address available in this CSV
+                    # CSV provides `place_popularity` (0-1); use it as place_rating when available
+                    "place_rating": (float(row.get("place_popularity"))
+                                     if row.get("place_popularity") not in (None, "", "None") else None),
+                    "price_range": row.get("price_range") or None,
+                    # no total_reviews in this CSV; default to 0
+                    "total_reviews": int(row.get("total_reviews") or 0),
+                    "image_urls": parse_list(row.get("image_urls")),
+                    "typical_duration_minutes": (int(row.get("typical_duration_minutes"))
+                                                 if row.get("typical_duration_minutes") else None),
+                    "opening_hours": Json(parse_json(row.get("opening_hours"))),
+                    "hotel_stars": (float(row.get("hotel_stars"))
+                                    if row.get("hotel_stars") not in (None, "", "None") else None),
+                    "tags": parse_list(row.get("tags")),
+                    # some cuisine values are bare strings (e.g. pizza); keep as-is or None
+                    "cuisine": row.get("cuisine") or None,
+                    # lat/lon columns exist in this CSV
+                    "lat": float(row.get("lat")) if row.get("lat") else None,
+                    "lon": float(row.get("lon")) if row.get("lon") else None,
                 }
 
                 cur.execute(INSERT_SQL, data)
