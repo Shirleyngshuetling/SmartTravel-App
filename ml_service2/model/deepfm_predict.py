@@ -409,10 +409,6 @@ class DeepFMPredictor:
         # Rename osm_id to place_id for backend compatibility
         results = results.rename(columns={"osm_id": "place_id"})
 
-        results = results.rename(columns={"osm_id": "place_id"})
-
-        results = results.rename(columns={"osm_id": "place_id"})
-
         return results.to_dict(orient="records")
 
     def _compute_tag_matching_features(self, df):
