@@ -1,5 +1,5 @@
 import request from 'supertest';
-import app from '../../app.js'; //Leads to the express app to test
+import app from '../../index.js'; //Leads to the express app to test
 
 
 describe('Auth Controller Endpoints', () => {
