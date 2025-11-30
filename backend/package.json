@@ -18,5 +18,10 @@
     "jsonwebtoken": "^9.0.2",
     "mongodb": "^4.0.0",
     "pg": "^8.11.5"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.23.0",
+    "@babel/preset-env": "^7.23.0",
+    "babel-jest": "^29.7.0"
   }
 }
