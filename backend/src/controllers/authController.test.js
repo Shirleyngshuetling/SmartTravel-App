@@ -1,5 +1,5 @@
 import request from 'supertest';
-import app from '../../index.js'; //Leads to the express app to test
+import app from '../index.js'; //Leads to the express app to test
 
 
 describe('Auth Controller Endpoints', () => {
@@ -13,9 +13,7 @@ describe('Auth Controller Endpoints', () => {
 
     //T1a - register new user
     testUser('T1a - Register new user', async () => {
-        const res = await request(app)
-        .post('/api/auth/register')
-        .send(testUser);
+        const res = await request(app).post('/api/auth/register').send(testUser);
         expect(res.statusCode).toBe(201);
         expect(res.body).toHaveProperty('user');
     })
