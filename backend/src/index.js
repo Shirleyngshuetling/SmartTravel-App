@@ -50,5 +50,10 @@ app.use("/api/travelplan", travelPlanRoutes);
 app.use("/api", weatherRoutes);
 app.get('/', (req, res) => res.send('Backend running!'));
 
+
+export default app;
+
 // Start server
-app.listen(5000, () => console.log('Server running on port 5000'));
+if (process.env.NODE_ENV !== "test") {
+  app.listen(5000, () => console.log("Server running on port 5000"));
+}
