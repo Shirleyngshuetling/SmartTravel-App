@@ -10,8 +10,26 @@ import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
 
 const IMAGE_HEIGHT = 160;
-const PLACEHOLDER_IMAGE = 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
 
+/**
+ * RecommendationCard component for displaying recommended places
+ * @component
+ * @param {Object} props - Component props
+ * @param {string} props.category - Place category
+ * @param {string} props.title - Place title/name
+ * @param {string} props.location - Place location
+ * @param {string} props.rating - Place rating
+ * @param {string} props.tag - Place tag/category
+ * @param {string} props.cuisine - Cuisine type
+ * @param {string} props.openTime - Opening hours
+ * @param {string} props.price - Price information
+ * @param {string} props.image - Image URL
+ * @param {boolean} props.isFavorite - Whether place is favorited
+ * @param {Function} props.onToggleFavorite - Favorite toggle handler
+ * @param {Object} props.style - Additional styles
+ * @param {boolean} [props.showPrice=true] - Whether to show price
+ * @returns {JSX.Element} Recommendation card UI
+ */
 export default function RecommendationCard({
   category,
   title,
@@ -25,19 +43,18 @@ export default function RecommendationCard({
   isFavorite,
   onToggleFavorite,
   style,
-  showPrice = true, // 新增属性，默认为 true
+  showPrice = true, // New property, default true
 }) {
-
-  const [imageError, setImageError] = React.useState(false);
-  const [imageLoaded, setImageLoaded] = React.useState(false);
-
-  // Use placeholder if no image or if image failed to load
-  const imageUri = (!image || imageError) ? PLACEHOLDER_IMAGE : image;
 
   const isFood = category === 'Food & Drinks';
   const isHotel = category === 'Hotels';
   const isBasic = !isFood && !isHotel;
 
+  /**
+   * Renders opening time with status styling
+   * @param {string} timeString - Time string to render
+   * @returns {JSX.Element|null} Formatted time UI
+   */
   const renderOpenTime = (timeString) => {
     if (!timeString) return null;
     
@@ -58,6 +75,12 @@ export default function RecommendationCard({
     );
   };
 
+  /**
+   * Renders information line with label and time
+   * @param {string} labelText - Label text
+   * @param {string} timeString - Time string
+   * @returns {JSX.Element} Information line UI
+   */
   const renderInfoLine = (labelText, timeString) => {
     return (
       <View style={styles.rowLine}>
@@ -72,16 +95,7 @@ export default function RecommendationCard({
     <View style={[styles.cardContainer, style]}>
       
       <View style={styles.imageWrapper}>
-        <Image 
-          source={{ uri: imageUri }} 
-          style={styles.image}
-          onLoad={() => setImageLoaded(true)}
-          onError={(error) => {
-            console.log('Image load error for:', title, error.nativeEvent.error);
-            setImageError(true);
-          }}
-          defaultSource={require('../assets/adaptive-icon.png')}
-        />
+        <Image source={{ uri: image }} style={styles.image} />
 
         <TouchableOpacity style={styles.favoriteButton} onPress={onToggleFavorite}>
           <Ionicons
@@ -118,7 +132,7 @@ export default function RecommendationCard({
         {isFood && (
           <View style={styles.infoGroup}>
             {renderInfoLine(cuisine, openTime)}
-            {/* 只有当 showPrice 为 true 且 price 存在时才显示 */}
+            {/* Only show price when showPrice is true and price exists */}
             {showPrice && price && (
               <Text style={styles.priceText} numberOfLines={1}>{price}</Text>
             )}
@@ -128,7 +142,7 @@ export default function RecommendationCard({
         {isHotel && (
           <View style={styles.infoGroup}>
              {renderInfoLine(tag, openTime)}
-             {/* 只有当 showPrice 为 true 且 price 存在时才显示 */}
+             {/* Only show price when showPrice is true and price exists */}
              {showPrice && price && (
                <Text style={styles.priceText} numberOfLines={1}>{price}</Text>
              )}
@@ -140,6 +154,10 @@ export default function RecommendationCard({
   );
 }
 
+/**
+ * Stylesheet for RecommendationCard component
+ * @type {Object}
+ */
 const styles = StyleSheet.create({
   cardContainer: {
     width: 180, 
