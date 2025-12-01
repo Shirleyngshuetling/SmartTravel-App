@@ -42,3 +42,10 @@ Thumbs.db
 # Turtle
 turtle-build/
   
+# Documentation
+/docs/
+*.docset/
+doc/api/
+
+# JSDoc cache
+.jsdoc-temp/
