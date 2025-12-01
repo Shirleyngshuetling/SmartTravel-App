@@ -5,6 +5,14 @@ import {
   Color,
 } from "../GlobalStyles";
 
+/**
+ * ArrangeBar component that shows when places are selected for arrangement
+ * @component
+ * @param {Object} props - Component props
+ * @param {number} [props.selectedCount=0] - Number of selected places
+ * @param {Function} props.onArrange - Callback function when arrange button is pressed
+ * @returns {JSX.Element} Arrange bar UI or null if no places selected
+ */
 const ArrangeBar = ({ selectedCount = 0, onArrange }) => {
   if (selectedCount === 0) return null;
   
@@ -31,6 +39,10 @@ const ArrangeBar = ({ selectedCount = 0, onArrange }) => {
   );
 };
 
+/**
+ * Stylesheet for ArrangeBar component
+ * @type {Object}
+ */
 const styles = StyleSheet.create({
   arrangeBar: {
     width: "100%",
