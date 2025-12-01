@@ -12,14 +12,30 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
 import { FontFamily, Color } from '../GlobalStyles';
 
+/**
+ * RoadmapOverview component for trip planning overview
+ * @component
+ * @param {Object} props - Component props
+ * @param {Function} props.onChangeTab - Tab change handler
+ * @returns {JSX.Element} Roadmap overview UI
+ */
 const RoadmapOverview = ({ onChangeTab }) => {
   const { dayAssignments, movePlace } = useTripContext();
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
 
+  /**
+   * Handles place selection for assignment
+   * @param {string} id - Place ID
+   */
   const handleSelectPlace = (id) => {
     setSelectedPlaceId(selectedPlaceId === id ? null : id);
   };
 
+  /**
+   * Handles day press for navigation or place assignment
+   * @param {number} dayIndex - Day index (0-based)
+   * @param {string} dayLabel - Day label
+   */
   const handleDayPress = (dayIndex, dayLabel) => {
     if (selectedPlaceId) {
       movePlace(selectedPlaceId, 'unscheduled', `day${dayIndex}`);
@@ -129,6 +145,10 @@ const RoadmapOverview = ({ onChangeTab }) => {
   );
 };
 
+/**
+ * Stylesheet for RoadmapOverview component
+ * @type {Object}
+ */
 const styles = StyleSheet.create({
   container: { flex: 1 },
   
