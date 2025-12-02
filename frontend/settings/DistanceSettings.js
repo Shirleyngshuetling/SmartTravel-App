@@ -11,6 +11,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
 
+/**
+ * Distance Settings screen component for selecting distance measurement units
+ * @component
+ * @param {Object} props - Component props
+ * @param {Object} props.navigation - Navigation object for screen transitions
+ * @returns {JSX.Element} Distance settings screen UI
+ */
 const DistanceSettings = ({ navigation }) => {
   // Available distance units
   const distanceUnits = [
@@ -43,6 +50,10 @@ const DistanceSettings = ({ navigation }) => {
   // State to track selected distance unit (default: KM)
   const [selectedUnit, setSelectedUnit] = useState('KM');
 
+  /**
+   * Handles distance unit selection
+   * @param {string} unitCode - Selected unit code (KM, MI, M)
+   */
   const handleSelectUnit = (unitCode) => {
     setSelectedUnit(unitCode);
     // Here you can also save to AsyncStorage or context for app-wide use
@@ -134,6 +145,10 @@ const DistanceSettings = ({ navigation }) => {
   );
 };
 
+/**
+ * Stylesheet for DistanceSettings component
+ * @type {Object}
+ */
 const styles = StyleSheet.create({
   container: {
     flex: 1,
