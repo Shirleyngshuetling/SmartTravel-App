@@ -3,6 +3,8 @@ import { MongoClient } from "mongodb";
 import pkg from "pg";
 const { Pool } = pkg;
 import cors from 'cors';
+import dotenv from 'dotenv'
+dotenv.config({path: '../../.env'});
 
 import feedRoutes from "./routes/feed.js";
 import authRoutes from "./routes/auth.js";
