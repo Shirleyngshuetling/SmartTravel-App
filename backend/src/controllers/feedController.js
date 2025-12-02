@@ -35,7 +35,7 @@ export async function recommendedHandler(req, res) {
           // Encode the URL to pass as query parameter
           const encodedUrl = encodeURIComponent(cleanUrl);
           // Use environment variable or default to the network IP
-          const baseUrl = process.env.BASE_URL || 'http://10.249.94.128:5000';
+          const baseUrl = process.env.BACKEND_URL || 'http://10.249.94.128:5000';
           return `${baseUrl}/api/proxy/image?url=${encodedUrl}`;
         }
         return url;
