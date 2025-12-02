@@ -20,11 +20,15 @@ services:
     ports:
       - "5000:5000"
     command: node src/index.js  
+    env_file:
+      - .env
     environment:
       - NODE_ENV=development
-      - MONGO_URI=mongodb://mongo:27017/smarttravel
-      - PG_URI=postgres://admin:admin@postgres:5432/smarttravel
-      - REDIS_HOST=redis
+      - MONGO_URI=${MONGO_URI}
+      - MONGO_DB_NAME=${MONGO_DB_NAME}
+      - PG_URI=${PG_URI}
+      - REDIS_HOST=${REDIS_HOST}
+      - REDIS_PORT=${REDIS_PORT}
     depends_on:
       - mongo
       - redis
@@ -60,10 +64,12 @@ services:
 
   postgres:
     image: postgis/postgis:15-3.4 #Changed from postgres:15 to postgis for the GEOGRAPHY field
+    env_file:
+      - .env
     environment:
-      - POSTGRES_USER=admin
-      - POSTGRES_PASSWORD=admin
-      - POSTGRES_DB=smarttravel
+      - POSTGRES_USER=${POSTGRES_USER:-admin}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-admin}
+      - POSTGRES_DB=${POSTGRES_DB:-smarttravel}
     ports:
       - "5432:5432"
     volumes:
@@ -75,8 +81,10 @@ services:
   redis:
     image: redis:alpine
     command: ["redis-server", "/etc/redis/redis.conf"]
+    env_file:
+      - .env
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
     - ./database/redis.conf:/etc/redis/redis.conf
     networks:
