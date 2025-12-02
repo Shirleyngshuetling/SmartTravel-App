@@ -19,7 +19,7 @@ load_dotenv(env_path)
 
 # Google Places API configuration
 GOOGLE_API_KEY = os.getenv('GOOGLE_PLACES_API_KEY', '')
-PLACES_NEARBY_URL = "https://places.googleapis.com/v1/places:searchNearby"
+PLACES_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
 
 # Rate limiting
 REQUEST_DELAY = 0.1  # seconds between requests to avoid rate limits
@@ -28,12 +28,13 @@ REQUEST_DELAY = 0.1  # seconds between requests to avoid rate limits
 def get_google_place_id(name: str, latitude: float, longitude: float, radius: int = 500) -> Optional[str]:
     """
     Get Google Place ID for a location using name and coordinates.
+    Uses Text Search with location bias for better matching.
     
     Args:
         name: Name of the place
         latitude: Latitude coordinate
         longitude: Longitude coordinate
-        radius: Search radius in meters (default 50m)
+        radius: Bias radius in meters (default 500m)
     
     Returns:
         Google Place ID if found, None otherwise
@@ -43,7 +44,7 @@ def get_google_place_id(name: str, latitude: float, longitude: float, radius: in
         return None
     
     try:
-        # Use nearby search to find places (New API)
+        # Use Text Search to find the specific place (New API)
         headers = {
             'Content-Type': 'application/json',
             'X-Goog-Api-Key': GOOGLE_API_KEY,
@@ -51,7 +52,8 @@ def get_google_place_id(name: str, latitude: float, longitude: float, radius: in
         }
         
         payload = {
-            "locationRestriction": {
+            "textQuery": name,
+            "locationBias": {
                 "circle": {
                     "center": {
                         "latitude": latitude,
@@ -62,7 +64,7 @@ def get_google_place_id(name: str, latitude: float, longitude: float, radius: in
             }
         }
         
-        response = requests.post(PLACES_NEARBY_URL, json=payload, headers=headers, timeout=10)
+        response = requests.post(PLACES_SEARCH_URL, json=payload, headers=headers, timeout=10)
         response.raise_for_status()
         data = response.json()
         
@@ -75,20 +77,7 @@ def get_google_place_id(name: str, latitude: float, longitude: float, radius: in
         if not places:
             return None
         
-        # Try to find exact name match first
-        name_lower = name.lower().strip()
-        for place in places:
-            place_name = place.get('displayName', {}).get('text', '').lower().strip()
-            if place_name == name_lower:
-                return place.get('id')
-        
-        # Try partial match
-        for place in places:
-            place_name = place.get('displayName', {}).get('text', '').lower().strip()
-            if name_lower in place_name or place_name in name_lower:
-                return place.get('id')
-        
-        # If no good match, return the closest one (first result)
+        # Return the first result (Google's best match)
         return places[0].get('id')
         
     except requests.exceptions.RequestException as e:
@@ -136,8 +125,6 @@ def process_merged_data(input_file: str, output_file: str):
             success_count += 1
 
         
-        # Rate limiting
-        time.sleep(REQUEST_DELAY)
     
     # Remove rows where google_place_id is missing
     output_df = output_df.dropna(subset=['google_place_id'])
