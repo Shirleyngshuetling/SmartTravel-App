@@ -13,7 +13,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 PROCESSED_DIR = BASE_DIR / "processed"
 INPUT_WIKIDATA = PROCESSED_DIR / "overpass_wikidata_pois.csv"
 INPUT_RAW = PROCESSED_DIR / "overpass_pois_raw.csv"
-OUTPUT_FILE = PROCESSED_DIR / "deepfm_training_dataset.csv"
+OUTPUT_FILE = PROCESSED_DIR / "merged_data.csv"
 
 # City centers (from Nominatim API data)
 CITY_CENTERS = {

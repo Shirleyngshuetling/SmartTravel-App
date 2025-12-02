@@ -209,6 +209,7 @@ def prepare_places_for_db():
                 "image_urls": dataset.get("images").apply(lambda x: safe_list(x) if not pd.isna(x) else []) if "images" in dataset.columns else dataset.get("image").apply(lambda x: [x] if isinstance(x, str) else []) if "image" in dataset.columns else [[] for _ in range(len(dataset))],
                 "lat": dataset.get("latitude") if "latitude" in dataset.columns else dataset.get("lat"),
                 "lon": dataset.get("longitude") if "longitude" in dataset.columns else dataset.get("lon"),
+                "google_place_id": dataset.get("google_place_id"),
             })
 
             frames.append(deepfm_df)
@@ -259,6 +260,7 @@ def prepare_places_for_db():
 
         # Reorder / ensure columns to match DB schema
         desired_cols = [
+            "google_place_id",
             "place_id",
             "city",
             "city_id",
