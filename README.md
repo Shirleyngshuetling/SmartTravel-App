@@ -39,7 +39,16 @@ cd team12_project
 
 ---
 
-### 2️⃣ Backend, ML, and Database Setup (Docker)
+### 2️⃣ .env setup
+
+Copy the template file into a new .env file (**SHOULD NEVER BE COMMITTED**)
+```bash
+cp .env.template .env
+```
+
+Customize values if needed
+
+### 3️⃣ Backend, ML, and Database Setup (Docker)
 
 Make sure you have **Docker** and **Docker Compose** installed.
 
@@ -67,7 +76,7 @@ docker compose down
 
 ---
 
-### 3️⃣ Frontend Setup (Expo React Native)
+### 4️⃣ Frontend Setup (Expo React Native)
 
 #### 📦 Prerequisites
 
@@ -80,7 +89,7 @@ docker compose down
 
 ---
 
-### 4️⃣ Install Dependencies
+### 5️⃣ Install Dependencies
 
 From the project root:
 
@@ -93,7 +102,7 @@ yarn install
 
 ---
 
-### 5️⃣ Start the Expo Development Server
+### 6️⃣ Start the Expo Development Server
 
 Run:
 
@@ -107,7 +116,7 @@ This opens the **Expo Developer Tools** in your browser and shows a QR code in t
 
 ---
 
-### 6️⃣ Launch the App
+### 7️⃣ Launch the App
 
 #### ▶️ On a Physical Device
 
@@ -130,27 +139,6 @@ This opens the **Expo Developer Tools** in your browser and shows a QR code in t
   ```
   i
   ```
-
----
-
-### 7️⃣ Connect the Expo App to Backend Services
-
-Create a config file if it doesn’t exist:  
-`frontend/src/utils/config.js`
-
-```js
-import { Platform } from "react-native";
-
-let baseIP;
-if (Platform.OS === "android") baseIP = "10.0.2.2"; // Android emulator
-else if (Platform.OS === "ios") baseIP = "localhost"; // iOS simulator
-else baseIP = "192.168.1.100"; // Replace with your local IP for physical devices
-
-export const API_URL = `http://${baseIP}:5000`; // Backend API
-export const ML_URL  = `http://${baseIP}:8000`; // ML service
-```
-
-✅ Expo automatically reloads changes, so no rebuild is needed.
 
 ---
 
