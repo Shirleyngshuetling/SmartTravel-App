@@ -3,6 +3,7 @@ import redis from "../utils/redisClient.js";
 import getMongo from "../utils/mongoClient.js";
 import pool from "../utils/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
+import { getPlaceDetails, getPhotoUrl } from "../utils/googleClient.js";
 
 function buildCtxHash({ city, travel_date }) {
   const raw = JSON.stringify({ city, travel_date });
@@ -134,6 +135,42 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
       enrichedRecommendations = mlResponse.recommendations.map(item => ({
         ...item,
         ...(placeDetailsMap.get(item.place_id) || {})
+      }));
+
+      // Fetch additional details from Google
+      enrichedRecommendations = await Promise.all(enrichedRecommendations.map(async (item) => {
+        if (!item.google_id) return item;
+
+        try {
+          const details = await getPlaceDetails(item.google_id);
+          if (!details) return item; 
+          
+
+          const updates = {};
+
+          // Image (if missing)
+          if ((!item.image_urls || item.image_urls.length === 0) && details.photos && details.photos.length > 0) {
+            const photoUrl = getPhotoUrl(details.photos[0].name);
+            if (photoUrl) {
+              updates.image_urls = photoUrl;
+            }
+          }
+
+          // Opening Hours
+          if (details.currentOpeningHours) {
+            updates.opening_hours = details.currentOpeningHours;
+          }
+
+          // Price Range
+          if (details.priceRange) {
+            updates.price_range = details.priceRange;
+          }
+
+          return { ...item, ...updates };
+        } catch (gErr) {
+          console.warn(`⚠️ Failed to fetch Google details for ${item.place_id}:`, gErr.message);
+          return item;
+        }
       }));
     } catch (err) {
       console.error("❌ Error enriching recommendations:", err);

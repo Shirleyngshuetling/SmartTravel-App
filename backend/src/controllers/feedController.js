@@ -17,6 +17,11 @@ export async function recommendedHandler(req, res) {
 
     const result = await getRecommendedFeed({ user_id, city, travel_date });
 
+    const normalizePriceRange = (price_range) => {
+      if (!price_range || !price_range.startPrice || !price_range.endPrice) return 'None';
+      return `${price_range.startPrice.units}-${price_range.endPrice.units}`;
+    }
+
     // Helper to convert Wikimedia URLs to proxied URLs
     const normalizeImageUrl = (url) => {
       if (!url) return '';
@@ -49,6 +54,8 @@ export async function recommendedHandler(req, res) {
     const recommendations = (result.recommendations || []).map((item, index) => {
       // image_urls comes as a simple TEXT field from database
       const imageUrl = normalizeImageUrl(item.image_urls || '');
+
+      const priceRange = normalizePriceRange(item.price_range);
       
       return {
         id: item.place_id || String(index + 1),
@@ -56,7 +63,8 @@ export async function recommendedHandler(req, res) {
         title: item.place_name || 'Unknown Place',
         location: city,
         rating: item.popularity_score || 0,
-        price: item.price_range || 0,
+        currentOpeningHours: item.opening_hours || 'None',
+        price: priceRange,
         date: travel_date,
         image: imageUrl,
         category: item.category || 'All',
