@@ -5,13 +5,29 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
 
+/**
+ * RoadmapDay component for displaying daily itinerary
+ * @component
+ * @param {Object} props - Component props
+ * @param {number} props.dayIndex - Index of the day (0-based)
+ * @returns {JSX.Element} Daily roadmap UI
+ */
 const RoadmapDay = ({ dayIndex }) => {
   const { dayAssignments, reorderPlaces, removePlaceFromTrip } = useTripContext();
   const places = dayAssignments.days[dayIndex] || [];
 
+  /**
+   * Moves place up in the itinerary
+   * @param {number} index - Current index of the place
+   */
   const handleMoveUp = (index) => {
     if (index > 0) reorderPlaces(dayIndex, index, index - 1);
   };
+
+  /**
+   * Moves place down in the itinerary
+   * @param {number} index - Current index of the place
+   */
   const handleMoveDown = (index) => {
     if (index < places.length - 1) reorderPlaces(dayIndex, index, index + 1);
   };
@@ -105,6 +121,10 @@ const RoadmapDay = ({ dayIndex }) => {
   );
 };
 
+/**
+ * Stylesheet for RoadmapDay component
+ * @type {Object}
+ */
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 20 },
   

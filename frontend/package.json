@@ -32,7 +32,9 @@
   },
   "devDependencies": {
     "@babel/core": "^7.20.0",
-    "react-native-svg-transformer": "^1.5.0"
+    "jsdoc": "^4.0.5",
+    "react-native-svg-transformer": "^1.5.0",
+    "serve": "^14.2.5"
   },
   "main": "expo/AppEntry.js",
   "name": "smart_travel_prototype",
@@ -42,7 +44,22 @@
     "ios": "expo start --ios",
     "prestart": "node scripts/validate-svgs.js",
     "start": "expo start",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "docs": "jsdoc components screens settings contexts -r -d docs",
+    "docs:quick": "jsdoc components/*.js screens/*.js settings/*.js -d docs",
+    "docs:components": "jsdoc components/*.js -d docs/components",
+    "docs:screens": "jsdoc screens/*.js -d docs/screens",
+    "docs:settings": "jsdoc settings/*.js -d docs/settings",
+    "docs:contexts": "jsdoc contexts/*.js -d docs/contexts",
+    "docs:json": "jsdoc components screens settings contexts -r -X",
+    "docs:serve": "npx serve docs",
+    "docs:watch": "jsdoc components screens settings contexts -r -d docs -w",
+    "docs:clean": "rm -rf docs",
+    "docs:generate": "npm run docs:clean && npm run docs",
+    "docs:setup": "node scripts/setup-docs.js",
+    "dev": "expo start",
+    "test": "echo \"No tests specified\" && exit 0",
+    "lint": "echo \"No linter configured\" && exit 0"
   },
   "version": "1.0.0"
 }
