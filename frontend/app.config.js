@@ -1,3 +1,9 @@
+import dotenv from 'dotenv';
+import path from 'path';
+
+// Load .env from project root (one level up from frontend folder)
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
+
 export default {
   expo: {
     name: "SmartTravel",
@@ -35,7 +41,7 @@ export default {
       "expo-font"
     ],
     extra: {
-      backendUrl: process.env.BACKEND_URL || 'http://10.249.94.128:5000',
+      backendUrl: process.env.BACKEND_URL || 'http://10.249.82.158:5000',
       mlServiceUrl: process.env.ML_SERVICE_URL || 'http://localhost:8000',
     }
   }
