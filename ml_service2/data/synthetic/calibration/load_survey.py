@@ -12,9 +12,9 @@ import random
 
 BASE_DIR = Path(__file__).resolve().parents[3]
 DATA_DIR = BASE_DIR / "data"
-PROCESSED_DIR = DATA_DIR / "synthetic" / "calibration"
+CALIBRATION_DIR = DATA_DIR / "synthetic" / "calibration"
 
-SURVEY_CALIBRATION_PKL = PROCESSED_DIR / "survey_calibration.pkl"
+SURVEY_CALIBRATION_PKL = CALIBRATION_DIR / "survey_calibration.pkl"
 
 
 def load_survey_weights() -> Optional[Dict[str, Any]]:
