@@ -32,7 +32,6 @@ app.use(cors());
 app.use(express.json());
 
 // Routes
-
 app.use("/api/auth", authRoutes);
 app.use("/api/feed", feedRoutes);
 app.use("/api/destination", destinationRoutes);
@@ -40,16 +39,9 @@ app.use("/api/interactions", interactionRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/travelplan", travelPlanRoutes);
 app.use("/api/proxy", proxyRoutes);
+app.use("/api/weather", weatherRoutes);
 
 // Health check 
-app.use("/api", weatherRoutes);
-app.use("/api/destination", destinationRoutes);
-app.use("/api/interactions", interactionRoutes);
-app.use("/api/user", userRoutes);
-app.use("/api/travelplan", travelPlanRoutes);
-
-// Health check 
-app.use("/api", weatherRoutes);
 app.get('/', (req, res) => res.send('Backend running!'));
 
 // Start server
