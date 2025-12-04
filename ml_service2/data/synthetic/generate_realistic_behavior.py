@@ -1,21 +1,28 @@
 """
-SmartTravel - Realistic UK Travel Behavior Simulator (DeepFM Training Data Generator)
--------------------------------------------------------------------------------------
+SmartTravel - Realistic UK Travel Behavior Simulator
+-----------------------------------------------------
+
 Generates structured synthetic user interactions for DeepFM model training.
 
-✅ Uses actual POI features from deepfm_training_dataset.csv (tag_*, cuisine_*, popularity_score, etc.)
-✅ Matches user wants_* preferences with POI tag_* features
-✅ Incorporates POI quality signals (destination_quality, osm_completeness, Wikipedia metrics)
-✅ Context-aware scoring (weather, season, time of day, distance)
-✅ Survey calibration support (optional)
+This module creates realistic user-POI interaction data by:
+  - Using actual POI features from deepfm_training_dataset.csv
+    (tag_*, cuisine_*, popularity_score, etc.)
+  - Matching user wants_* preferences with POI tag_* features
+  - Incorporating POI quality signals (destination_quality, osm_completeness,
+    Wikipedia metrics)
+  - Applying context-aware scoring (weather, season, time of day, distance)
+  - Supporting optional survey calibration for realistic behavior patterns
 
-Outputs:
-  - feedback.csv (DeepFM training data with user-POI interactions)
+Output Files:
+    feedback.csv: DeepFM training data containing user-POI interactions
 
-Requires:
-  - deepfm_training_dataset.csv (POI data with tag_* features)
-  - users.csv (from generate_users_with_swipes.py with wants_* features)
-  - Optional: poi_calibration.pkl and survey calibration
+Required Input Files:
+    deepfm_training_dataset.csv: POI data with tag_* features
+    users.csv: User data with wants_* features (from generate_users_with_swipes.py)
+    
+Optional Input Files:
+    poi_calibration.pkl: POI statistics calibration
+    survey_calibration.pkl: User behavior calibration from survey responses
 """
 
 import random
@@ -54,7 +61,7 @@ from calibration.load_survey import (
 try:
     from geopy.distance import geodesic
 except ImportError:
-    print("⚠️ Install geopy: pip install geopy")
+    print("[ERROR] geopy not installed. Install with: pip install geopy")
     raise
 
 EARTH_RADIUS_KM = 6371.0
@@ -65,6 +72,7 @@ EARTH_RADIUS_KM = 6371.0
 BASE_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = BASE_DIR / "data"
 PROCESSED_DIR = DATA_DIR / "processed"
+CALIBRATION_DIR = DATA_DIR / "synthetic" / "calibration"
 
 # Input files
 POI_DATASET = PROCESSED_DIR / "deepfm_training_dataset.csv"  # POI data with tag_* features
@@ -97,25 +105,25 @@ SURVEY_REVIEW_PROBABILITY = (
     get_review_check_probability(SURVEY, default=0.75) if SURVEY else 0.75
 )
 
-POI_CALIBRATION_PATH = PROCESSED_DIR / "poi_calibration.pkl"
+POI_CALIBRATION_PATH = CALIBRATION_DIR / "poi_calibration.pkl"
 
 POI_CALIB = None
 if POI_CALIBRATION_PATH.exists():
     with open(POI_CALIBRATION_PATH, "rb") as f:
         POI_CALIB = pickle.load(f)
-    print(f"✅ Loaded POI calibration: {POI_CALIB['total_pois']} POIs analyzed")
+    print(f"[INFO] Loaded POI calibration: {POI_CALIB['total_pois']} POIs analyzed")
 else:
-    print("⚠️ POI calibration not found. Run calibrate_poi_statistics.py first.")
-    print("   Behavior generation will use defaults (less realistic).")
+    print("[WARNING] POI calibration not found. Run calibrate_poi_statistics.py first.")
+    print("          Behavior generation will use defaults (less realistic).")
 
 # ==========================================================
 # Fuzzy/Probabilistic Rating System
 # ==========================================================
 RATING_SYSTEM = create_rating_system(SURVEY)
 if SURVEY:
-    print("✅ Using fuzzy/probabilistic rating system with survey calibration")
+    print("[INFO] Using fuzzy/probabilistic rating system with survey calibration")
 else:
-    print("✅ Using default fuzzy/probabilistic rating system (no survey data)")
+    print("[INFO] Using default fuzzy/probabilistic rating system (no survey data)")
 
 # ==========================================================
 # UK City Coordinates
@@ -136,14 +144,14 @@ UK_CITIES = {
 }
 
 # ==========================================================
-# ✅ FIXED: User Personas (with preferred_categories)
+# User Personas (with preferred_categories)
 # ==========================================================
 PERSONAS: Dict[str, Dict[str, Any]] = {
     "budget_tourist": {
         "age_range": (18, 28),
         "explore_radius_km": 150,
         "price_max": 2,
-        "preferred_categories": ["museum", "park", "cafe", "attraction"],  # ✅ ADDED
+        "preferred_categories": ["museum", "park", "cafe", "attraction"],
         "trip_frequency": 0.8,
         "interactions_per_trip": (15, 30),
         "booking_rate": 0.15,
@@ -275,7 +283,7 @@ def generate_users_with_personas(n: int = 500) -> pd.DataFrame:
         )
 
     df = pd.DataFrame(users)
-    print(f"✅ Generated {len(df)} users across {len(PERSONAS)} personas")
+    print(f"[INFO] Generated {len(df)} users across {len(PERSONAS)} personas")
     return df
 
 
@@ -961,7 +969,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
     
     # Load data
     print("\n" + "=" * 70)
-    print("📊 GENERATING DEEPFM TRAINING DATA")
+    print("GENERATING DEEPFM TRAINING DATA")
     print("=" * 70)
     
     users = pd.read_csv(USER_DATASET)
@@ -969,8 +977,8 @@ def generate_realistic_behavior() -> pd.DataFrame:
 
     # ✅ Check if users have swipe preferences
     if "swiped_tags" not in users.columns:
-        print("⚠️ Users missing swipe data! Run generate_users_with_swipes.py first.")
-        print("   Generating fallback users without swipes...")
+        print("[WARNING] Users missing swipe data! Run generate_users_with_swipes.py first.")
+        print("          Generating fallback users without swipes...")
         users = generate_users_with_personas(n=len(users))
         users.to_csv(USER_DATASET, index=False)
 
@@ -988,10 +996,10 @@ def generate_realistic_behavior() -> pd.DataFrame:
     TAG_FIELDS = get_tag_fields(places)
     CUISINE_FIELDS = get_cuisine_fields(places)
     
-    print(f"\n📋 Feature Analysis:")
-    print(f"   User wants_* features: {len(WANTS_FIELDS)}")
-    print(f"   POI tag_* features: {len(TAG_FIELDS)}")
-    print(f"   POI cuisine_* features: {len(CUISINE_FIELDS)}")
+    print(f"\nFeature Analysis:")
+    print(f"  User wants_* features: {len(WANTS_FIELDS)}")
+    print(f"  POI tag_* features: {len(TAG_FIELDS)}")
+    print(f"  POI cuisine_* features: {len(CUISINE_FIELDS)}")
     
     # ✅ OPTIMIZATION: Pre-compute city coordinates lookup
     city_coords = {city: coords for city, coords in UK_CITIES.items()}
@@ -1008,7 +1016,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
             category_mask_cache[key] = category_series.str.contains(key, regex=False)
         return category_mask_cache[key]
     
-    print("\n🚀 Generating interactions (optimized batch processing)...")
+    print("\n[PROGRESS] Generating interactions (optimized batch processing)...")
     
     feedback_rows: List[Dict[str, Any]] = []
     start_date = datetime(2024, 9, 1)
@@ -1018,7 +1026,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
         lambda p: random.random() <= PERSONAS[p]["trip_frequency"]
     )
     active_users = users[users["is_active"]].copy()
-    print(f"   Active users: {len(active_users)} / {len(users)}")
+    print(f"            Active users: {len(active_users)} / {len(users)}")
 
     for idx, user in active_users.iterrows():
         persona = PERSONAS[user["persona"]]
@@ -1251,47 +1259,47 @@ def generate_realistic_behavior() -> pd.DataFrame:
                 feedback_rows.append(row)
 
         if (idx + 1) % 50 == 0:
-            print(f"  Processed {idx + 1}/{len(active_users)} active users... ({len(feedback_rows)} interactions so far)")
+            print(f"            Processed {idx + 1}/{len(active_users)} active users... ({len(feedback_rows)} interactions so far)")
 
     # Save feedback
     feedback_df = pd.DataFrame(feedback_rows)
     feedback_df.to_csv(OUTPUT_FEEDBACK, index=False)
 
     print(f"\n" + "=" * 70)
-    print("✅ TRAINING DATA GENERATED")
+    print("TRAINING DATA GENERATION COMPLETE")
     print("=" * 70)
-    print(f"\n📊 Dataset Statistics:")
-    print(f"   Total interactions: {len(feedback_df):,}")
-    print(f"   Unique users: {feedback_df['user_id'].nunique()}")
-    print(f"   Unique POIs: {feedback_df['poi_id'].nunique()}")
-    print(f"   Avg interactions per user: {len(feedback_df) / feedback_df['user_id'].nunique():.1f}")
+    print(f"\nDataset Statistics:")
+    print(f"  Total interactions: {len(feedback_df):,}")
+    print(f"  Unique users: {feedback_df['user_id'].nunique()}")
+    print(f"  Unique POIs: {feedback_df['poi_id'].nunique()}")
+    print(f"  Avg interactions per user: {len(feedback_df) / feedback_df['user_id'].nunique():.1f}")
     
-    print(f"\n⭐ Engagement Metrics:")
-    print(f"   Booking rate: {feedback_df['booked'].mean():.1%}")
-    print(f"   Avg rating: {feedback_df['feedback_rating'].mean():.2f}")
-    print(f"   Rating std: {feedback_df['feedback_rating'].std():.2f}")
-    print(f"   Avg dwell time: {feedback_df['dwell_time_seconds'].mean():.0f}s")
+    print(f"\nEngagement Metrics:")
+    print(f"  Booking rate: {feedback_df['booked'].mean():.1%}")
+    print(f"  Avg rating: {feedback_df['feedback_rating'].mean():.2f}")
+    print(f"  Rating std: {feedback_df['feedback_rating'].std():.2f}")
+    print(f"  Avg dwell time: {feedback_df['dwell_time_seconds'].mean():.0f}s")
     
-    print(f"\n🗺️  Spatial Metrics:")
-    print(f"   Avg distance from home: {feedback_df['distance_from_home_km'].mean():.1f} km")
-    print(f"   Distance std: {feedback_df['distance_from_home_km'].std():.1f} km")
+    print(f"\nSpatial Metrics:")
+    print(f"  Avg distance from home: {feedback_df['distance_from_home_km'].mean():.1f} km")
+    print(f"  Distance std: {feedback_df['distance_from_home_km'].std():.1f} km")
     
-    print(f"\n📈 POI Quality Distribution:")
-    print(f"   Avg POI popularity: {feedback_df['poi_popularity_score'].mean():.3f}")
-    print(f"   Destination POIs: {(feedback_df['poi_is_destination'] == 1).sum()} ({(feedback_df['poi_is_destination'] == 1).mean():.1%})")
-    print(f"   POIs with Wikipedia: {(feedback_df['poi_has_wikipedia'] == 1).sum()} ({(feedback_df['poi_has_wikipedia'] == 1).mean():.1%})")
+    print(f"\nPOI Quality Distribution:")
+    print(f"  Avg POI popularity: {feedback_df['poi_popularity_score'].mean():.3f}")
+    print(f"  Destination POIs: {(feedback_df['poi_is_destination'] == 1).sum()} ({(feedback_df['poi_is_destination'] == 1).mean():.1%})")
+    print(f"  POIs with Wikipedia: {(feedback_df['poi_has_wikipedia'] == 1).sum()} ({(feedback_df['poi_has_wikipedia'] == 1).mean():.1%})")
     
-    print(f"\n📊 Interaction Types:")
+    print(f"\nInteraction Types:")
     print(feedback_df["interaction_type"].value_counts())
-    
-    print(f"\n🏙️  Cities:")
+
+    print(f"\nCities:")
     print(feedback_df["poi_city"].value_counts().head(5))
     
-    print(f"\n💾 Saved to: {OUTPUT_FEEDBACK}")
-    print(f"   Total features: {len(feedback_df.columns)}")
-    print(f"   - wants_* features: {len([c for c in feedback_df.columns if c.startswith('wants_')])}")
-    print(f"   - tag_* features: {len([c for c in feedback_df.columns if c.startswith('tag_')])}")
-    print(f"   - cuisine_* features: {len([c for c in feedback_df.columns if c.startswith('cuisine_')])}")
+    print(f"\nOutput File: {OUTPUT_FEEDBACK}")
+    print(f"  Total features: {len(feedback_df.columns)}")
+    print(f"  - wants_* features: {len([c for c in feedback_df.columns if c.startswith('wants_')])}")
+    print(f"  - tag_* features: {len([c for c in feedback_df.columns if c.startswith('tag_')])}")
+    print(f"  - cuisine_* features: {len([c for c in feedback_df.columns if c.startswith('cuisine_')])}")
     print("\n" + "=" * 70)
 
     return feedback_df
@@ -1303,10 +1311,10 @@ def generate_realistic_behavior() -> pd.DataFrame:
 if __name__ == "__main__":
     feedback_df = generate_realistic_behavior()
 
-    print("\n🎉 DeepFM training data is ready!")
-    print(f"   📁 Output: {OUTPUT_FEEDBACK}")
-    print("\n💡 Next steps:")
-    print("   1. Review feedback.csv for data quality")
-    print("   2. Run DeepFM training: python model/deepfm_train.py")
-    print("   3. Evaluate model performance")
+    print("\n[SUCCESS] DeepFM training data generation complete!")
+    print(f"          Output: {OUTPUT_FEEDBACK}")
+    print("\nNext Steps:")
+    print("  1. Review feedback.csv for data quality")
+    print("  2. Run DeepFM training: python model/deepfm_train.py")
+    print("  3. Evaluate model performance")
     print("\n" + "=" * 70)
