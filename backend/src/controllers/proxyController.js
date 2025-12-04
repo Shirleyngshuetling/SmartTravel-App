@@ -1,4 +1,5 @@
 import axios from "axios";
+import logger from '../utils/logger.js';
 
 /**
  * Handles proxying of Wikimedia image requests.
@@ -58,7 +59,8 @@ export async function proxyHandler(req, res) {
     
     res.send(response.data);
   } catch (error) {
-    console.error('Image proxy error:', error.message);
+    const log = (req && req.log) ? req.log : logger;
+    log.error('Image proxy error', { error: error && error.message, stack: error && error.stack });
     res.status(500).json({ error: 'Failed to fetch image' });
   }
 }

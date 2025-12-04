@@ -5,6 +5,9 @@ const { Pool } = pkg;
 import cors from 'cors';
 import dotenv from 'dotenv'
 dotenv.config({path: '../../.env'});
+import morgan from 'morgan';
+import logger from './utils/logger.js';
+import requestId from './middleware/requestId.js';
 
 import feedRoutes from "./routes/feed.js";
 import authRoutes from "./routes/auth.js";
@@ -31,6 +34,16 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Request id middleware (adds req.requestId and req.log)
+app.use(requestId);
+
+// HTTP request logging: pipe morgan output into our Winston logger
+app.use(morgan('combined', {
+  stream: {
+    write: (message) => logger.info(message.trim())
+  }
+}));
+
 // Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/feed", feedRoutes);
@@ -45,4 +58,4 @@ app.use("/api/weather", weatherRoutes);
 app.get('/', (req, res) => res.send('Backend running!'));
 
 // Start server
-app.listen(5000, () => console.log('Server running on port 5000'));
+app.listen(5000, () => logger.info('Server running on port 5000'));

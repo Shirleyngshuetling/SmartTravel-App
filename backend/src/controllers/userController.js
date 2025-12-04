@@ -4,6 +4,7 @@ import {
     getUserWishlist,
     submitOnboardingPreferences
 } from "../services/userService.js";
+import logger from '../utils/logger.js';
 
 /**
  * Fetch the authenticated user's profile.
@@ -17,7 +18,8 @@ export async function getUserProfileHandler(req, res) {
         const profile = await getUserProfile(userId);
         return res.json(profile);
     } catch (err) {
-        console.error("❌ /api/user/profile error:", err);
+        const log = (req && req.log) ? req.log : logger;
+        log.error('/api/user/profile error', { error: err && err.message, stack: err && err.stack });
         return res.status(500).json({ error: "Internal server error" });
     }
 }
@@ -35,7 +37,8 @@ export async function updateUserProfileHandler(req, res) {
         const updatedProfile = await updateUserProfile(userId, updates);
         return res.json(updatedProfile);
     } catch (err) {
-        console.error("❌ /api/user/profile PATCH error:", err);
+        const log = (req && req.log) ? req.log : logger;
+        log.error('/api/user/profile PATCH error', { error: err && err.message, stack: err && err.stack });
         return res.status(500).json({ error: "Internal server error" });
     }
 }
@@ -52,7 +55,8 @@ export async function getUserWishlistHandler(req, res) {
         const wishlist = await getUserWishlist(userId);
         return res.json(wishlist);
     } catch (err) {
-        console.error("❌ /api/user/profile/wishlist error:", err);
+        const log = (req && req.log) ? req.log : logger;
+        log.error('/api/user/profile/wishlist error', { error: err && err.message, stack: err && err.stack });
         return res.status(500).json({ error: "Internal server error" });
     }
 }
@@ -70,7 +74,8 @@ export async function submitOnboardingPreferencesHandler(req, res) {
         await submitOnboardingPreferences(userId, preferences);
         return res.status(200).json({ message: "Onboarding preferences submitted successfully" });
     } catch (err) {
-        console.error("❌ /api/user/onboarding error:", err);
+        const log = (req && req.log) ? req.log : logger;
+        log.error('/api/user/onboarding error', { error: err && err.message, stack: err && err.stack });
         return res.status(500).json({ error: "Internal server error" });
     }
 }
