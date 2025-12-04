@@ -27,5 +27,20 @@ jsdoc -c jsdoc.json -r backend/src -d docs/api
 ```
 
 Adjust the command for your environment and any project-specific `jsdoc` configuration.
+ 
+Generate API docs (recommended)
 
-If you'd like, I can add example request/response payloads into `ENDPOINTS.md` or wire up a generated HTML site for the API docs.
+From the `backend/` directory you can run the locally-installed jsdoc via npm scripts. This repository includes `backend/jsdoc.json` and a `docs/api` output directory in the backend:
+
+```bash
+# install locally (recommended)
+npm install --save-dev jsdoc
+
+# generate docs using the configured jsdoc.json
+npm run docs
+```
+
+If `npm run docs` fails, the common fixes are:
+- Ensure `backend/jsdoc.json` exists and points to `src` as the included folder.
+- Install `jsdoc` as a dev dependency (see command above) instead of relying on a global install.
+- If you want me to run this for you, I can install `jsdoc` and generate the docs locally.

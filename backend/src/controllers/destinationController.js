@@ -8,8 +8,8 @@ import {
 
 /**
  * Get details for a destination by id.
- * @param {import('express').Request} req - Express request (expects query.id)
- * @param {import('express').Response} res - Express response
+ * @param {Object} req - Express request (expects query.id)
+ * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with destination details
  */
 export const destinationDetailsHandler = async (req, res) => {
@@ -23,8 +23,8 @@ export const destinationDetailsHandler = async (req, res) => {
 
 /**
  * Get destinations nearby a given destination id.
- * @param {import('express').Request} req - Express request (expects query.id)
- * @param {import('express').Response} res - Express response
+ * @param {Object} req - Express request (expects query.id)
+ * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with nearby destinations
  */
 export const nearbyDestinationsHandler = async (req, res) => {
@@ -38,8 +38,8 @@ export const nearbyDestinationsHandler = async (req, res) => {
 
 /**
  * Search destinations by query string.
- * @param {import('express').Request} req - Express request (expects query.query)
- * @param {import('express').Response} res - Express response
+ * @param {Object} req - Express request (expects query.query)
+ * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with search results
  */
 export const destinationSearchHandler = async (req, res) => {

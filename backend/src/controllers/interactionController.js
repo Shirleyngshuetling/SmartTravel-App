@@ -6,8 +6,8 @@ import {
 
 /**
  * Add a place to a user's wishlist (tripbag) via request body.
- * @param {import('express').Request} req - Express request (expects body.user_id and body.place_id)
- * @param {import('express').Response} res - Express response
+ * @param {Object} req - Express request (expects body.user_id and body.place_id)
+ * @param {Object} res - Express response
  * @returns {Promise<void>} 200 on success
  */
 export async function addToWishlistHandler(req, res) {
@@ -30,8 +30,8 @@ export async function addToWishlistHandler(req, res) {
 
 /**
  * Remove a place from a user's wishlist via request body.
- * @param {import('express').Request} req - Express request (expects body.user_id and body.place_id)
- * @param {import('express').Response} res - Express response
+ * @param {Object} req - Express request (expects body.user_id and body.place_id)
+ * @param {Object} res - Express response
  * @returns {Promise<void>} 200 on success
  */
 export async function removeFromWishlistHandler(req, res) {
@@ -86,8 +86,8 @@ export async function removeFromWishlistHandler(req, res) {
 
 /**
  * Record view/details events sent in the request body.
- * @param {import('express').Request} req - Express request (expects many fields in body such as rec_id, user_id, etc.)
- * @param {import('express').Response} res - Express response
+ * @param {Object} req - Express request (expects many fields in body such as rec_id, user_id, etc.)
+ * @param {Object} res - Express response
  * @returns {Promise<void>} 200 on success
  */
 export async function recordViewDetailsHandler(req, res) {
@@ -108,8 +108,8 @@ export async function recordViewDetailsHandler(req, res) {
 
 /**
  * Unimplemented: like a recommendation.
- * @param {import('express').Request} req
- * @param {import('express').Response} res
+ * @param {Object} req
+ * @param {Object} res
  */
 export async function likeRecommendationHandler(req, res) {
   // Implementation for liking a recommendation
@@ -117,8 +117,8 @@ export async function likeRecommendationHandler(req, res) {
 
 /**
  * Unimplemented: dislike a recommendation.
- * @param {import('express').Request} req
- * @param {import('express').Response} res
+ * @param {Object} req
+ * @param {Object} res
  */
 export async function dislikeRecommendationHandler(req, res) {
   // Implementation for disliking a recommendation

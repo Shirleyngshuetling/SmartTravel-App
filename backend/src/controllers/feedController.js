@@ -7,8 +7,8 @@ import {
 
 /**
  * Get recommended feed for a user.
- * @param {import('express').Request} req - Express request
- * @param {import('express').Response} res - Express response
+ * @param {Object} req - Express request
+ * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with category_list and recommendations
  */
 export async function recommendedHandler(req, res) {
@@ -116,8 +116,8 @@ export async function recommendedHandler(req, res) {
 
 /**
  * Get trending destinations for a city.
- * @param {import('express').Request} req - Express request
- * @param {import('express').Response} res - Express response
+ * @param {Object} req - Express request
+ * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with trending results
  */
 export async function trendingHandler(req, res) {

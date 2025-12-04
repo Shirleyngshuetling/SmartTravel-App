@@ -9,7 +9,7 @@ let dbInstance = null;
 
 /**
  * Get a singleton MongoDB database instance.
- * @returns {Promise<import('mongodb').Db>} The MongoDB database instance
+ * @returns {Promise<Object>} The MongoDB database instance
  */
 export default async function getMongo() {
   if (!dbInstance) {
