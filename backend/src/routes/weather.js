@@ -4,7 +4,7 @@ import {
 } from "../controllers/weatherController.js";
 const router = express.Router();
 
-// GET api/weather/current
-router.get("/weather/current", weatherHandler);
+// GET /api/weather/current
+router.get("/current", weatherHandler);
 
 export default router;
