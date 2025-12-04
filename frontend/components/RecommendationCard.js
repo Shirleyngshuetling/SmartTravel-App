@@ -56,7 +56,7 @@ export default function RecommendationCard({
    * @returns {JSX.Element|null} Formatted time UI
    */
   const renderOpenTime = (timeString) => {
-    if (!timeString) return null;
+    if (!timeString || typeof timeString !== 'string') return null;
     
     if (timeString.includes(' · ')) {
       const [status, time] = timeString.split(' · ');

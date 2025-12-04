@@ -169,12 +169,14 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       recommendedPlaces.forEach(place => {
         // Add place to all its applicable category types
-        place.categoryTypes.forEach(catType => {
-          const formattedCat = formatCategoryType(catType);
-          if (byCategory[formattedCat]) {
-            byCategory[formattedCat].push(place);
-          }
-        });
+        if (place.categoryTypes && Array.isArray(place.categoryTypes)) {
+          place.categoryTypes.forEach(catType => {
+            const formattedCat = formatCategoryType(catType);
+            if (byCategory[formattedCat]) {
+              byCategory[formattedCat].push(place);
+            }
+          });
+        }
         
         // Also add to display category if not already added
         if (byCategory[place.displayCategory] && 
