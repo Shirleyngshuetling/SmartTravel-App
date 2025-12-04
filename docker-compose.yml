@@ -7,19 +7,19 @@ services:
       dockerfile: Dockerfile
     working_dir: /app
     volumes:
-      # # 1. Mounts your local source code into the container for development       
-      # - ./backend:/app       
-      # # 2. **FIX**: This line creates an anonymous volume that masks       
-      # #    the node_modules directory on the host, ensuring the dependencies       
-      # #    installed during the image build are preserved inside the container.       
-      # - /app/node_modules       
-      - ./backend/src:/app/src       
-      - /app/node_modules       
-      - ./backend/package.json:/app/package.json       
+      # # 1. Mounts your local source code into the container for development
+      # - ./backend:/app
+      # # 2. **FIX**: This line creates an anonymous volume that masks
+      # #    the node_modules directory on the host, ensuring the dependencies
+      # #    installed during the image build are preserved inside the container.
+      # - /app/node_modules
+      - ./backend/src:/app/src
+      - /app/node_modules
+      - ./backend/package.json:/app/package.json
       - ./backend/package-lock.json:/app/package-lock.json
     ports:
       - "5000:5000"
-    command: node src/index.js  
+    command: node src/index.js
     environment:
       - NODE_ENV=development
       - MONGO_URI=mongodb://mongo:27017/smarttravel
@@ -78,7 +78,7 @@ services:
     ports:
       - "6379:6379"
     volumes:
-    - ./database/redis.conf:/etc/redis/redis.conf
+      - ./database/redis.conf:/etc/redis/redis.conf
     networks:
       - smarttravel
 

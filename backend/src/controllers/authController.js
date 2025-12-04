@@ -8,6 +8,7 @@ import jwt from "jsonwebtoken";       // for generating JWTs for login
  * @param {*} req - Express request object
  * @param {*} res - Express response object
  * @returns - sends a JSON response with success or error message
+ * @author: psyeh8 - Elizabeth Hickmott
  */
 export const registerUserHandler = async (req, res) => {
   const { username, password, full_name, email } = req.body; //getting input from user in registration form. 
@@ -52,6 +53,7 @@ export const registerUserHandler = async (req, res) => {
  * @param {*} req Express request object
  * @param {*} res Express response object
  * @returns sends a JSON message if login has been successful or not.
+ * @author: psyeh8 - Elizabeth Hickmott
  */
 export const loginUserHandler = async (req, res) => {
   // Extracting the username and password from the request body.
