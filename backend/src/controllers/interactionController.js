@@ -3,6 +3,7 @@ import {
     removeFromWishlist,
     recordViewDetails,
 } from "../services/interactionService.js";
+import logger from '../utils/logger.js';
 
 /**
  * Add a place to a user's wishlist (tripbag) via request body.
@@ -22,7 +23,8 @@ export async function addToWishlistHandler(req, res) {
     return res.status(200).json({ message: "Place added to wishlist" });
 
   } catch (err) {
-    console.error("❌ /api/interactions/wishlist error:", err);
+    const log = (req && req.log) ? req.log : logger;
+    log.error('/api/interactions/wishlist error', { error: err && err.message, stack: err && err.stack });
     return res.status(500).json({ error: "Internal server error" });
   }
 
@@ -46,7 +48,8 @@ export async function removeFromWishlistHandler(req, res) {
     return res.status(200).json({ message: "Place removed from wishlist" });
 
   } catch (err) {
-    console.error("❌ /api/interactions/wishlist DELETE error:", err);
+    const log = (req && req.log) ? req.log : logger;
+    log.error('/api/interactions/wishlist DELETE error', { error: err && err.message, stack: err && err.stack });
     return res.status(500).json({ error: "Internal server error" });
   }
 }
@@ -101,8 +104,9 @@ export async function recordViewDetailsHandler(req, res) {
         
         return res.status(200).json({ message: "View details recorded" });
     } catch (err) {
-        console.error("❌ /api/interactions/view error:", err);
-        return res.status(500).json({ error: "Internal server error" });
+    const log = (req && req.log) ? req.log : logger;
+    log.error('/api/interactions/view error', { error: err && err.message, stack: err && err.stack });
+    return res.status(500).json({ error: "Internal server error" });
     }
 }
 

@@ -4,6 +4,7 @@ import {
   mlGetNearby,
   mlGetDestinationDetails,
 } from "../clients/mlClient.js";
+import logger from '../utils/logger.js';
 
 /**
  * Get recommended feed for a user.
@@ -14,6 +15,9 @@ import {
 export async function recommendedHandler(req, res) {
   try {
     const { user_id, city, travel_date } = req.query;
+
+    // Log incoming request
+    logger.info('/api/feed/recommended - request', { query: req.query });
 
     if (!user_id || !city || !travel_date) {
       return res.status(400).json({
@@ -51,7 +55,7 @@ export async function recommendedHandler(req, res) {
         }
         return url;
       } catch (e) {
-        console.error('Error normalizing URL:', e);
+        logger.warn('Error normalizing URL', { error: e && e.message });
         return url;
       }
     };
@@ -109,7 +113,7 @@ export async function recommendedHandler(req, res) {
 
     return res.json(recommendations);
   } catch (err) {
-    console.error("❌ /api/feed/recommended error:", err);
+    logger.error('/api/feed/recommended error', { error: err && err.message, stack: err && err.stack });
     return res.status(500).json({ error: "Internal server error" });
   }
 }
@@ -123,13 +127,14 @@ export async function recommendedHandler(req, res) {
 export async function trendingHandler(req, res) {
   try {
     const { city } = req.query;
+    logger.info('/api/feed/trending - request', { query: req.query });
     if (!city) {
       return res.status(400).json({ error: "Missing city" });
     }
     const data = await mlGetTrending({ city });
     return res.json({ source: "ml", city, results: data });
   } catch (err) {
-    console.error("❌ /api/feed/trending error:", err);
+    logger.error('/api/feed/trending error', { error: err && err.message, stack: err && err.stack });
     return res.status(500).json({ error: "Internal server error" });
   }
 }

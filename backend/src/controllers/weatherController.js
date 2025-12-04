@@ -1,6 +1,7 @@
 import {
   mlGetCurrentWeather,
 } from "../clients/mlClient.js";
+import logger from '../utils/logger.js';
 
 /**
  * Get current weather for a city from ML service.
@@ -17,7 +18,8 @@ export async function weatherHandler(req, res) {
     const data = await mlGetCurrentWeather({ city });
     return res.json({ source: "ml", city, results: data });
   } catch (err) {
-    console.error("❌ /api/weather/current error:", err);
+    const log = (req && req.log) ? req.log : logger;
+    log.error('/api/weather/current error', { error: err && err.message, stack: err && err.stack });
     return res.status(500).json({ error: "Internal server error" });
   }
 }
