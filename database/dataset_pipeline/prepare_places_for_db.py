@@ -164,7 +164,7 @@ def prepare_places_for_db():
                 "place_name": dataset.get("name"),
                 "city": dataset.get("city"),
                 "category": dataset.get("category"),
-                "category_type": dataset.get("category_type"),
+                "category_type": dataset.get("category_type") if "category_type" in dataset.columns and dataset.get("category_type").notna().any() else dataset.get("category"),
                 "popularity_score": dataset.get("popularity_score"),
                 "opening_hours": dataset.get("opening_hours").apply(
                     lambda x: safe_list(x) if isinstance(x, str) else None
