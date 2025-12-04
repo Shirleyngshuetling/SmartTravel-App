@@ -1,5 +1,3 @@
-// get destination details
-
 // get related destinations
 
 // get recommendation score
@@ -8,9 +6,12 @@
 
 import pool from "../utils/pgClient.js";
 
+/**
+ * Get the details of a destination from Postgres.
+ * @param {number|string} destinationId - Destination identifier
+ * @returns {Promise<Object>} Destination row with added city_name
+ */
 export const getDestinationDetails = async (destinationId) => {
-    // Implementation to fetch destination details from database
-
     const client = await pool.connect();
     let res;
 
@@ -42,10 +43,13 @@ export const getDestinationDetails = async (destinationId) => {
     }
 
     return res.rows[0];
-
-    // place_id, city_id, place_name, description, category, address, place_rating, price_range, total_reviews, image_urls, typical_duration_minutes, opening_hours, lat, lon, geom
 }
 
+/**
+ * Get destinations within ~5km of a given destination using PostGIS.
+ * @param {number|string} destinationId - Source destination identifier
+ * @returns {Promise<Array>} Array of nearby destination rows
+ */
 export const getNearbyDestinations = async (destinationId) => {
 
     // make use of PostGIS to find nearby destinations within 5km radius
@@ -81,34 +85,11 @@ export const getNearbyDestinations = async (destinationId) => {
     return res.rows ||  []; // return empty array if none found
 }
 
-export const getRecommendationScore = async (destinationId) => {
-    // Implementation to fetch recommendation score from database
-
-    
-    const client = await pool.connect();
-    let res;
-    try {
-        res = await client.query(
-            `SELECT rp.place_id, rp.rank, rp.confidence_score
-             FROM recommendation_places rp
-             JOIN recommendations r ON rp.rec_id = r.rec_id
-             WHERE rp.place_id = $1
-             ORDER BY r.generated_at DESC
-             LIMIT 1`,
-            [destinationId]
-        );
-
-        if (res.rows.length === 0) {
-            throw new Error("No recommendation score found for this destination");
-        }
-
-    } finally {
-        client.release();
-    }
-
-    return res.rows[0];
-}
-        
+/**
+ * Search for destinations by name.
+ * @param {string} query - Search text
+ * @returns {Promise<Array>} Array of matching destination rows (up to 20)
+ */
 export const searchDestinations = async (query) => {
     // Implementation to search destinations in database
     
