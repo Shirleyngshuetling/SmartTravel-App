@@ -5,6 +5,12 @@ import {
   mlGetDestinationDetails,
 } from "../clients/mlClient.js";
 
+/**
+ * Get recommended feed for a user.
+ * @param {import('express').Request} req - Express request
+ * @param {import('express').Response} res - Express response
+ * @returns {Promise<void>} JSON response with category_list and recommendations
+ */
 export async function recommendedHandler(req, res) {
   try {
     const { user_id, city, travel_date } = req.query;
@@ -108,6 +114,12 @@ export async function recommendedHandler(req, res) {
   }
 }
 
+/**
+ * Get trending destinations for a city.
+ * @param {import('express').Request} req - Express request
+ * @param {import('express').Response} res - Express response
+ * @returns {Promise<void>} JSON response with trending results
+ */
 export async function trendingHandler(req, res) {
   try {
     const { city } = req.query;
@@ -118,20 +130,6 @@ export async function trendingHandler(req, res) {
     return res.json({ source: "ml", city, results: data });
   } catch (err) {
     console.error("❌ /api/feed/trending error:", err);
-    return res.status(500).json({ error: "Internal server error" });
-  }
-}
-
-export async function nearbyHandler(req, res) {
-  try {
-    const { city } = req.query;
-    if (!city) {
-      return res.status(400).json({ error: "Missing city" });
-    }
-    const data = await mlGetNearby({ city });
-    return res.json({ source: "ml", city, results: data });
-  } catch (err) {
-    console.error("❌ /api/feed/nearby error:", err);
     return res.status(500).json({ error: "Internal server error" });
   }
 }

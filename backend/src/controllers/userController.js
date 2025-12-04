@@ -1,9 +1,3 @@
-/*
-    getUserProfileHandler,
-    updateUserProfileHandler,
-    getUserWishlistHandler,
-    submitOnboardingPreferencesHandler*/
-
 import {
     getUserProfile,
     updateUserProfile,
@@ -11,6 +5,12 @@ import {
     submitOnboardingPreferences
 } from "../services/userService.js";
 
+/**
+ * Fetch the authenticated user's profile.
+ * @param {import('express').Request} req - Express request (expects req.user.id)
+ * @param {import('express').Response} res - Express response
+ * @returns {Promise<void>} JSON response with user profile
+ */
 export async function getUserProfileHandler(req, res) {
     try {
         const userId = req.user.id;
@@ -22,6 +22,12 @@ export async function getUserProfileHandler(req, res) {
     }
 }
 
+/**
+ * Update the authenticated user's profile.
+ * @param {import('express').Request} req - Express request (expects req.user.id and body)
+ * @param {import('express').Response} res - Express response
+ * @returns {Promise<void>} JSON response with updated profile
+ */
 export async function updateUserProfileHandler(req, res) {
     try {
         const userId = req.user.id;
@@ -34,6 +40,12 @@ export async function updateUserProfileHandler(req, res) {
     }
 }
 
+/**
+ * Get the authenticated user's wishlist (tripbag).
+ * @param {import('express').Request} req - Express request (expects req.user.id)
+ * @param {import('express').Response} res - Express response
+ * @returns {Promise<void>} JSON response with wishlist items
+ */
 export async function getUserWishlistHandler(req, res) {
     try {
         const userId = req.user.id;
@@ -45,6 +57,12 @@ export async function getUserWishlistHandler(req, res) {
     }
 }
 
+/**
+ * Submit onboarding preferences for the authenticated user.
+ * @param {import('express').Request} req - Express request (expects req.user.id and body)
+ * @param {import('express').Response} res - Express response
+ * @returns {Promise<void>} 200 on success
+ */
 export async function submitOnboardingPreferencesHandler(req, res) {
     try {
         const userId = req.user.id;
