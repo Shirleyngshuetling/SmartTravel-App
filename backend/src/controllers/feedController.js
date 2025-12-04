@@ -4,10 +4,20 @@ import {
   mlGetNearby,
   mlGetDestinationDetails,
 } from "../clients/mlClient.js";
+import logger from '../utils/logger.js';
 
+/**
+ * Get recommended feed for a user.
+ * @param {Object} req - Express request
+ * @param {Object} res - Express response
+ * @returns {Promise<void>} JSON response with category_list and recommendations
+ */
 export async function recommendedHandler(req, res) {
   try {
     const { user_id, city, travel_date } = req.query;
+
+    // Log incoming request
+    logger.info('/api/feed/recommended - request', { query: req.query });
 
     if (!user_id || !city || !travel_date) {
       return res.status(400).json({
@@ -45,7 +55,7 @@ export async function recommendedHandler(req, res) {
         }
         return url;
       } catch (e) {
-        console.error('Error normalizing URL:', e);
+        logger.warn('Error normalizing URL', { error: e && e.message });
         return url;
       }
     };
@@ -75,38 +85,56 @@ export async function recommendedHandler(req, res) {
       };
     });
 
+    // Split category_type by semicolon into an array
+    recommendations.forEach(item => {
+      if (item.category_type && typeof item.category_type === 'string') {
+        item.category_type = item.category_type.split(';').map(cat => cat.trim()).filter(cat => cat);
+      } else if (!item.category_type) {
+        item.category_type = [];
+      }
+    });
+    // Count category_types and get top 5
+    const categoryCount = {};
+    recommendations.forEach(item => {
+      if (Array.isArray(item.category_type)) {
+      item.category_type.forEach(category => {
+        categoryCount[category] = (categoryCount[category] || 0) + 1;
+      });
+      }
+    });
+
+    const category_list = Object.entries(categoryCount)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([category, count]) => ({ category, count }));
+
+    return res.json({ category_list, recommendations });
+
 
     return res.json(recommendations);
   } catch (err) {
-    console.error("❌ /api/feed/recommended error:", err);
+    logger.error('/api/feed/recommended error', { error: err && err.message, stack: err && err.stack });
     return res.status(500).json({ error: "Internal server error" });
   }
 }
 
+/**
+ * Get trending destinations for a city.
+ * @param {Object} req - Express request
+ * @param {Object} res - Express response
+ * @returns {Promise<void>} JSON response with trending results
+ */
 export async function trendingHandler(req, res) {
   try {
     const { city } = req.query;
+    logger.info('/api/feed/trending - request', { query: req.query });
     if (!city) {
       return res.status(400).json({ error: "Missing city" });
     }
     const data = await mlGetTrending({ city });
     return res.json({ source: "ml", city, results: data });
   } catch (err) {
-    console.error("❌ /api/feed/trending error:", err);
-    return res.status(500).json({ error: "Internal server error" });
-  }
-}
-
-export async function nearbyHandler(req, res) {
-  try {
-    const { city } = req.query;
-    if (!city) {
-      return res.status(400).json({ error: "Missing city" });
-    }
-    const data = await mlGetNearby({ city });
-    return res.json({ source: "ml", city, results: data });
-  } catch (err) {
-    console.error("❌ /api/feed/nearby error:", err);
+    logger.error('/api/feed/trending error', { error: err && err.message, stack: err && err.stack });
     return res.status(500).json({ error: "Internal server error" });
   }
 }

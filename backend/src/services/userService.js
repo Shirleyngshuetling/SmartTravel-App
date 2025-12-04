@@ -1,6 +1,11 @@
 import pool from "../utils/pgClient.js";
 import getMongo from "../utils/mongoClient.js";
 
+/**
+ * Fetch user profile from Postgres.
+ * @param {number|string} userId - User identifier
+ * @returns {Promise<Object>} User profile row
+ */
 export async function getUserProfile(userId) {
     const client = await pool.connect();
     let res;
@@ -19,6 +24,12 @@ export async function getUserProfile(userId) {
     return res.rows[0];
 }
 
+/**
+ * Update user profile fields.
+ * @param {number|string} userId - User identifier
+ * @param {Object} updates - Key/value pairs of fields to update
+ * @returns {Promise<Object>} Updated user profile
+ */
 export async function updateUserProfile(userId, updates) {
     const client = await pool.connect();
     let res;
@@ -52,6 +63,11 @@ export async function updateUserProfile(userId, updates) {
 
 }
 
+/**
+ * Get a user's wishlist (tripbag) with place details.
+ * @param {number|string} userId - User identifier
+ * @returns {Promise<Array>} Array of wishlist items
+ */
 export async function getUserWishlist(userId) {
     const client = await pool.connect();
     let res;
@@ -71,7 +87,12 @@ export async function getUserWishlist(userId) {
     return res.rows;
 }
 
-
+/**
+ * Store onboarding preferences into the feature store (MongoDB).
+ * @param {number|string} userId - User identifier
+ * @param {Object} preferences - Onboarding preferences
+ * @returns {Promise<void>}
+ */
 export async function submitOnboardingPreferences(userId, preferences) {
     const mongo = await getMongo();
     const feature_store = mongo.collection("feature_store");

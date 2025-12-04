@@ -1,0 +1,23 @@
+{
+  "tags": {
+    "allowUnknownTags": true
+  },
+  "source": {
+    "include": ["src"],
+    "includePattern": ".+\\.js(doc|x)?$",
+    "excludePattern": "(^|\\/)node_modules(\\/|$)"
+  },
+  "plugins": [],
+  "templates": {
+    "default": {
+      "outputSourceFiles": true
+    }
+  },
+  "opts": {
+    "encoding": "utf8",
+    "destination": "./docs/api",
+    "recurse": true,
+  "template": "templates/default",
+    "tutorials": "./docs/tutorials"
+  }
+}
