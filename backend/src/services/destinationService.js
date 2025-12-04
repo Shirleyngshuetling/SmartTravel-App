@@ -1,9 +1,3 @@
-// get related destinations
-
-// get recommendation score
-
-// search destinations
-
 import pool from "../utils/pgClient.js";
 
 /**
