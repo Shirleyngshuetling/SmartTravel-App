@@ -234,10 +234,6 @@ def prepare_places_for_db():
             df["tags"] = [[] for _ in range(len(df))]
 
         # derive category_type from tags/category
-        df["category_type"] = df.apply(
-            lambda r: derive_category_type_from_tags_and_category(r.get("tags", []), r.get("category")),
-            axis=1,
-        )
 
         # derive place_popularity from best available columns
         if "place_popularity" not in df.columns or df["place_popularity"].isnull().all():
