@@ -4,7 +4,7 @@ const GOOGLE_API_KEY = process.env.GOOGLE_PLACES_API_KEY;
 
 export async function getPlaceDetails(googlePlaceId) {
   if (!googlePlaceId || !GOOGLE_API_KEY) return null;
-
+  return null
   try {
     // New Places API (v1)
     const url = `https://places.googleapis.com/v1/places/${googlePlaceId}`;
@@ -14,8 +14,6 @@ export async function getPlaceDetails(googlePlaceId) {
         'X-Goog-FieldMask': 'photos,currentOpeningHours,priceRange'
       }
     });
-
-    console.log(response.data)
 
     return response.data;
   } catch (error) {

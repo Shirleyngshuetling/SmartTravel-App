@@ -75,6 +75,31 @@ export async function recommendedHandler(req, res) {
       };
     });
 
+    // Split category_type by semicolon into an array
+    recommendations.forEach(item => {
+      if (item.category_type && typeof item.category_type === 'string') {
+        item.category_type = item.category_type.split(';').map(cat => cat.trim()).filter(cat => cat);
+      } else if (!item.category_type) {
+        item.category_type = [];
+      }
+    });
+    // Count category_types and get top 5
+    const categoryCount = {};
+    recommendations.forEach(item => {
+      if (Array.isArray(item.category_type)) {
+      item.category_type.forEach(category => {
+        categoryCount[category] = (categoryCount[category] || 0) + 1;
+      });
+      }
+    });
+
+    const category_list = Object.entries(categoryCount)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([category, count]) => ({ category, count }));
+
+    return res.json({ category_list, recommendations });
+
 
     return res.json(recommendations);
   } catch (err) {

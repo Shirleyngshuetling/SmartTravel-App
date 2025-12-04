@@ -120,41 +120,6 @@ def typical_duration(category):
     return 45
 
 
-def derive_category_type_from_tags_and_category(tags, category):
-    """Derive a high-level category_type from tags (list) or category (str).
-
-    Returns a short category_type string (e.g. 'cultural', 'dining', 'accommodation', 'attraction')
-    or the original category when no mapping applies.
-    """
-    try:
-        tag_str = "|".join(tags).lower() if isinstance(tags, (list, tuple)) else ""
-    except Exception:
-        tag_str = ""
-
-    if tag_str:
-        if any(k in tag_str for k in ["museum", "gallery", "art", "cultural", "historic"]):
-            return "cultural"
-        if any(k in tag_str for k in ["restaurant", "cafe", "food", "dining", "fast_food", "bar", "pub"]):
-            return "dining"
-        if any(k in tag_str for k in ["hotel", "hostel", "guest_house", "accommodation"]):
-            return "accommodation"
-        if any(k in tag_str for k in ["attraction", "viewpoint", "scenic", "park", "garden", "monument"]):
-            return "attraction"
-
-    if isinstance(category, str):
-        c = category.lower()
-        if "museum" in c or "gallery" in c or "cultural" in c:
-            return "cultural"
-        if "restaurant" in c or "cafe" in c or "food" in c:
-            return "dining"
-        if "hotel" in c or "accommodation" in c:
-            return "accommodation"
-        if "attraction" in c or "park" in c or "viewpoint" in c:
-            return "attraction"
-
-    return category
-
-
 def choose_popularity_column(df_row, raw_row=None):
     """Choose a sensible popularity value from available columns.
 
