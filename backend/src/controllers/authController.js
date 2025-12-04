@@ -16,7 +16,7 @@ export const registerUserHandler = async (req, res) => {
     return res.status(400).json({ message: "Username and password required" });
 
   try {
-    const hashPassword = await bcrypt.hash(password, 10); //hash the password using 10 salt rounds in bcrypt
+    const hashPassword = await bcrypt.hash(password, process.env.SALT_ROUNDS); //hash the password using 10 salt rounds in bcrypt
 
     const client = await pool.connect(); //connecting to the database to store values.
     try{ 
