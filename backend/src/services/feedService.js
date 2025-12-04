@@ -4,6 +4,7 @@ import getMongo from "../utils/mongoClient.js";
 import pool from "../utils/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
 import { getPlaceDetails, getPhotoUrl } from "../utils/googleClient.js";
+import logger from '../utils/logger.js';
 
 function buildCtxHash({ city, travel_date }) {
   const raw = JSON.stringify({ city, travel_date });
@@ -40,7 +41,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
     );
 
     if (userCheck.rows.length === 0) {
-      console.warn(`⚠️  User ${user_id} not found in database, skipping Postgres insert`);
+      logger.warn(`User ${user_id} not found in database, skipping Postgres insert`);
       await client.query("ROLLBACK");
     } else {
       const res = await client.query(
@@ -79,7 +80,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
             [recId, item.place_id, i + 1, item.prediction || item.score]
           );
         } catch (placeErr) {
-          console.warn(`⚠️  Skipping place ${item.place_id}:`, placeErr.message);
+          logger.warn(`Skipping place ${item.place_id}`, { error: placeErr && placeErr.message });
         }
       }
 
@@ -87,7 +88,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
     }
   } catch (err) {
     await client.query("ROLLBACK");
-    console.error("❌ Postgres error:", err);
+    logger.error('Postgres error', { error: err && err.message, stack: err && err.stack });
   } finally {
     client.release();
   }
@@ -108,7 +109,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
       items: mlResponse.recommendations,
     });
   } catch (err) {
-    console.error("❌ Mongo insert error:", err);
+    logger.error('Mongo insert error', { error: err && err.message, stack: err && err.stack });
   }
 
   // 5. Enrich recommendations with place details
@@ -143,8 +144,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
 
         try {
           const details = await getPlaceDetails(item.google_id);
-          if (!details) return item; 
-          
+          if (!details) return item;
 
           const updates = {};
 
@@ -168,16 +168,14 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
 
           return { ...item, ...updates };
         } catch (gErr) {
-          console.warn(`⚠️ Failed to fetch Google details for ${item.place_id}:`, gErr.message);
+          logger.warn(`Failed to fetch Google details for ${item.place_id}`, { error: gErr && gErr.message });
           return item;
         }
       }));
     } catch (err) {
-      console.error("❌ Error enriching recommendations:", err);
+      logger.error('Error enriching recommendations', { error: err && err.message, stack: err && err.stack });
     }
   }
-
-  // 6. Cache
   const payload = {
     rec_id: recId,
     timestamp: mlResponse.timestamp,
