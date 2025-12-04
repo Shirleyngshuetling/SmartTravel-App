@@ -1,5 +1,6 @@
 import pool from "../utils/pgClient.js";
 import getMongo from "../utils/mongoClient.js";
+import logger from '../utils/logger.js';
 
 /**
  * Insert or update a tripbag (wishlist) item for a user.
@@ -212,7 +213,7 @@ export const recordViewDetails = async (rec_id, user_id, session_id, event, enti
         });
 
     } catch (err) {
-        console.error("❌ Mongo insert error:", err);
+        logger.error('Mongo insert error', { error: err && err.message, stack: err && err.stack });
     }
 
     // update mongodb feature store: avg_click_rate
@@ -249,6 +250,6 @@ export const recordViewDetails = async (rec_id, user_id, session_id, event, enti
             { upsert: true }
         );
     } catch (err) {
-        console.error("❌ Feature update error:", err);
+        logger.error('Feature update error', { error: err && err.message, stack: err && err.stack });
     }
 }

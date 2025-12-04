@@ -1,4 +1,5 @@
 import axios from 'axios';
+import logger from '../utils/logger.js';
 
 const GOOGLE_API_KEY = process.env.GOOGLE_PLACES_API_KEY;
 
@@ -21,7 +22,7 @@ export async function getPlaceDetails(googlePlaceId) {
 
     return response.data;
   } catch (error) {
-    console.error(`Error fetching Google place details for ${googlePlaceId}:`, error.message);
+    logger.warn(`Error fetching Google place details for ${googlePlaceId}`, { error: error && error.message });
     return null;
   }
 }
