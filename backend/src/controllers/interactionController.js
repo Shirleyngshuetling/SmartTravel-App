@@ -4,14 +4,18 @@ import {
     recordViewDetails,
 } from "../services/interactionService.js";
 
+/**
+ * Add a place to a user's wishlist (tripbag) via request body.
+ * @param {Object} req - Express request (expects body.user_id and body.place_id)
+ * @param {Object} res - Express response
+ * @returns {Promise<void>} 200 on success
+ */
 export async function addToWishlistHandler(req, res) {
   try {
     const { user_id, place_id } = req.body;
     if (!user_id || !place_id) {
         return res.status(400).json({ error: "Missing user_id or place_id" });
-
     }
-
 
     await addToWishlist(user_id, place_id, note, user_rating);
 
@@ -24,6 +28,12 @@ export async function addToWishlistHandler(req, res) {
 
 }
 
+/**
+ * Remove a place from a user's wishlist via request body.
+ * @param {Object} req - Express request (expects body.user_id and body.place_id)
+ * @param {Object} res - Express response
+ * @returns {Promise<void>} 200 on success
+ */
 export async function removeFromWishlistHandler(req, res) {
   try {
     const { user_id, place_id } = req.body;
@@ -74,6 +84,12 @@ export async function removeFromWishlistHandler(req, res) {
 // rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab
 // context from postgres
 
+/**
+ * Record view/details events sent in the request body.
+ * @param {Object} req - Express request (expects many fields in body such as rec_id, user_id, etc.)
+ * @param {Object} res - Express response
+ * @returns {Promise<void>} 200 on success
+ */
 export async function recordViewDetailsHandler(req, res) {
     try {
         const { rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface } = req.body;
@@ -90,10 +106,20 @@ export async function recordViewDetailsHandler(req, res) {
     }
 }
 
+/**
+ * Unimplemented: like a recommendation.
+ * @param {Object} req
+ * @param {Object} res
+ */
 export async function likeRecommendationHandler(req, res) {
   // Implementation for liking a recommendation
 }
 
+/**
+ * Unimplemented: dislike a recommendation.
+ * @param {Object} req
+ * @param {Object} res
+ */
 export async function dislikeRecommendationHandler(req, res) {
   // Implementation for disliking a recommendation
 }
