@@ -1,17 +1,19 @@
 """
-SmartTravel – DeepFM Predictor (ENHANCED WITH TAG MATCHING)
------------------------------------------------------------
+SmartTravel - DeepFM Predictor (Enhanced with Tag Matching)
+------------------------------------------------------------
+
 Loads the trained DeepFM model and performs predictions using:
-  • OSM category tags (tag_*)
-  • Cuisine features (cuisine_*)
-  • User trip preferences (wants_*)
-  • Tag matching features (tag_match_ratio, weighted_match_score, etc.)
-  • POI quality features (poi_popularity_score, poi_destination_quality, etc.)
-  • Context features (weather, season, events)
+    - OSM category tags (tag_*)
+    - Cuisine features (cuisine_*)
+    - User trip preferences (wants_*)
+    - Tag matching features (tag_match_ratio, weighted_match_score, etc.)
+    - POI quality features (poi_popularity_score, poi_destination_quality, etc.)
+    - Context features (weather, season, events)
 
-✅ Compatible with deepfm_train.py output
+Compatibility:
+    - deepfm_train.py: Training pipeline output
 
-Input:
+Input Files:
     - model/saved_models/deepfm_smarttravel_multilabel.pth
     - model/saved_models/label_encoders_multilabel.pkl
     - model/saved_models/dense_scaler_multilabel.pkl
@@ -56,15 +58,15 @@ CONFIG_PATH = MODEL_DIR_SAVED / "model_config_multilabel.pkl"
 class DeepFMPredictor:
     def __init__(self):
         print("\n" + "="*70)
-        print("🔄 Initializing DeepFM Predictor (Enhanced)")
+        print("Initializing DeepFM Predictor (Enhanced)")
         print("="*70)
         
         # Load model configuration
         if not CONFIG_PATH.exists():
             raise FileNotFoundError(
-                f"❌ Model configuration not found at {CONFIG_PATH}\n"
-                f"   Please train the model first:\n"
-                f"   python deepfm_train_CORRECTED.py"
+                f"[ERROR] Model configuration not found at {CONFIG_PATH}\n"
+                f"        Please train the model first:\n"
+                f"        python deepfm_train_CORRECTED.py"
             )
         
         with open(CONFIG_PATH, "rb") as f:
@@ -82,38 +84,38 @@ class DeepFMPredictor:
         self.feature_names = config["feature_names"]
         self.target = config["target"]
         
-        print(f"✅ Loaded model configuration:")
-        print(f"   • Embedding dimension: {self.embedding_dim}")
-        print(f"   • Base sparse features: {len(self.base_sparse_features)}")
-        print(f"   • User preferences (wants_*): {len(self.wants_features)}")
-        print(f"   • OSM category tags (tag_*): {len(self.tag_features)}")
-        print(f"   • Cuisine features (cuisine_*): {len(self.cuisine_features)}")
-        print(f"   • Binary features total: {len(self.binary_features)}")
-        print(f"   • Dense features: {len(self.dense_features)}")
-        print(f"   • Total features: {len(self.feature_names)}")
+        print(f"[INFO] Loaded model configuration:")
+        print(f"       Embedding dimension: {self.embedding_dim}")
+        print(f"       Base sparse features: {len(self.base_sparse_features)}")
+        print(f"       User preferences (wants_*): {len(self.wants_features)}")
+        print(f"       OSM category tags (tag_*): {len(self.tag_features)}")
+        print(f"       Cuisine features (cuisine_*): {len(self.cuisine_features)}")
+        print(f"       Binary features total: {len(self.binary_features)}")
+        print(f"       Dense features: {len(self.dense_features)}")
+        print(f"       Total features: {len(self.feature_names)}")
         
         # Check for tag matching features
         tag_match_feats = [f for f in self.dense_features if 'tag' in f or 'preference_alignment' in f or 'category_group' in f]
         if tag_match_feats:
-            print(f"\n✅ Tag matching features: {len(tag_match_feats)}")
+            print(f"\n[INFO] Tag matching features: {len(tag_match_feats)}")
             for f in tag_match_feats:
-                print(f"   • {f}")
+                print(f"       {f}")
         else:
-            print(f"\n⚠️  No tag matching features found (legacy model?)")
+            print(f"\n[WARNING] No tag matching features found (legacy model?)")
 
         # Load label encoders
         if not ENCODER_PATH.exists():
-            raise FileNotFoundError(f"❌ Missing label encoders at {ENCODER_PATH}")
+            raise FileNotFoundError(f"[ERROR] Missing label encoders at {ENCODER_PATH}")
         with open(ENCODER_PATH, "rb") as f:
             self.label_encoders = pickle.load(f)
-        print(f"\n✅ Loaded {len(self.label_encoders)} label encoders")
+        print(f"\n[INFO] Loaded {len(self.label_encoders)} label encoders")
 
         # Load dense feature scaler
         if not SCALER_PATH.exists():
-            raise FileNotFoundError(f"❌ Missing dense scaler at {SCALER_PATH}")
+            raise FileNotFoundError(f"[ERROR] Missing dense scaler at {SCALER_PATH}")
         with open(SCALER_PATH, "rb") as f:
             self.scaler = pickle.load(f)
-        print(f"✅ Loaded dense feature scaler")
+        print(f"[INFO] Loaded dense feature scaler")
 
         # Build feature column definitions (MUST match training!)
         fixlen_feature_columns = []
@@ -137,14 +139,14 @@ class DeepFMPredictor:
 
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         
-        print(f"\n📊 Model architecture:")
-        print(f"   • Sparse features: {len([f for f in fixlen_feature_columns if isinstance(f, SparseFeat)])}")
-        print(f"   • Dense features: {len([f for f in fixlen_feature_columns if isinstance(f, DenseFeat)])}")
-        print(f"   • Device: {self.device}")
+        print(f"\nModel Architecture:")
+        print(f"  Sparse features: {len([f for f in fixlen_feature_columns if isinstance(f, SparseFeat)])}")
+        print(f"  Dense features: {len([f for f in fixlen_feature_columns if isinstance(f, DenseFeat)])}")
+        print(f"  Device: {self.device}")
 
         # Load trained model
         if not MODEL_PATH.exists():
-            raise FileNotFoundError(f"❌ Model not found at {MODEL_PATH}")
+            raise FileNotFoundError(f"[ERROR] Model not found at {MODEL_PATH}")
         
         # ✅ FIX: Match training architecture exactly
         sparse_features_only = [f for f in fixlen_feature_columns if isinstance(f, SparseFeat)]
@@ -166,20 +168,20 @@ class DeepFMPredictor:
             self.model.load_state_dict(state_dict)
             self.model.eval()
             
-            # ✅ OPTIMIZATION: Use half precision on GPU for 2x speedup
+            # OPTIMIZATION: Use half precision on GPU for 2x speedup
             # if self.device == "cuda":
             #     self.model = self.model.half()
-            #     print(f"✅ Using FP16 (half precision) for faster inference")
+            #     print(f"[INFO] Using FP16 (half precision) for faster inference")
             
-            print(f"✅ DeepFM model loaded successfully")
+            print(f"[INFO] DeepFM model loaded successfully")
         except Exception as e:
             raise RuntimeError(
-                f"❌ Failed to load model weights:\n{e}\n"
-                f"   Model architecture mismatch. Please retrain."
+                f"[ERROR] Failed to load model weights:\n{e}\n"
+                f"        Model architecture mismatch. Please retrain."
             )
         
         print("="*70)
-        print("✅ Predictor ready!")
+        print("Predictor ready!")
         print("="*70 + "\n")
 
     # ======================================================
@@ -299,7 +301,7 @@ class DeepFMPredictor:
 
         # ✅ OPTIONAL: Compute tag matching features if not present
         if compute_tag_matching and "tag_match_ratio" not in model_features_df.columns:
-            print("🔄 Computing tag matching features on the fly...")
+            print("[INFO] Computing tag matching features on the fly...")
             model_features_df = self._compute_tag_matching_features(model_features_df)
 
         # 1. Encode categorical features (optimized)
@@ -390,15 +392,15 @@ class DeepFMPredictor:
             preds_clipped = np.nan_to_num(preds_clipped, nan=3.0, posinf=5.0, neginf=1.0)
             final_results_df["prediction"] = preds_clipped
         except Exception as e:
-            print(f"❌ Prediction error: {e}")
+            print(f"[ERROR] Prediction error: {e}")
             raise
 
         # 7. Show sample
         if len(final_results_df) > 0:
-            print(f"\n🎯 Top {min(top_k, len(final_results_df))} predictions:")
+            print(f"\nTop {min(top_k, len(final_results_df))} predictions:")
             sample = final_results_df.nlargest(top_k, "prediction")[["name", "category", "city", "prediction"]]
             for idx, row in sample.iterrows():
-                print(f"   {row['name']:<30} ({row['category']:<15}) → {row['prediction']:.2f}★")
+                print(f"  {row['name']:<30} ({row['category']:<15}) -> {row['prediction']:.2f} stars")
 
         # 8. Return top-k with category_type
         top_results = final_results_df.sort_values("prediction", ascending=False).head(top_k)
@@ -415,78 +417,205 @@ class DeepFMPredictor:
 
     def _compute_tag_matching_features(self, df):
         """
-        Compute tag matching features using vectorized operations for batch efficiency.
-        Optimized version avoiding row-by-row iteration.
+        Compute tag matching features using vectorized operations + semantic mapping.
+        ✅ MATCHES training pipeline (merge_user_place_context.py) logic.
         """
-        # Extract user's wants_* tags (vectorized)
+        # Semantic mapping: specific venue types → high-level categories
+        SEMANTIC_MAP = {
+            # -------------------------------------------------------
+            # Cafe / Chill
+            # -------------------------------------------------------
+            "cafe": ["cafe", "bakery", "casual_dining", "sweet"],
+            "bakery": ["bakery", "cafe", "sweet"],
+            "library": ["library", "books"],
+            "books": ["library", "books"],
+            "casual_dining": ["casual_dining", "cafe", "restaurant"],
+            "sweet": ["sweet", "bakery", "cafe"],
+            
+            # -------------------------------------------------------
+            # Dining / Nightlife / Food
+            # -------------------------------------------------------
+            "restaurant": ["restaurant", "food", "dining", "cafe"],
+            "bar": ["bar", "nightlife", "social"],
+            "nightlife": ["nightclub", "bar", "pub", "social"],
+            "social": ["social", "bar", "cafe", "nightclub"],
+            "food": ["restaurant", "cafe", "bakery"],
+            "dining": ["restaurant", "casual_dining"],
+            "pub": ["pub", "bar", "nightlife"],
+            "quick_service": ["quick_service", "fast_food", "takeaway"],
+            "fast_food": ["fast_food", "quick_service"],
+            "takeaway": ["takeaway", "fast_food", "quick_service"],
+            
+            # -------------------------------------------------------
+            # Art / Culture / History
+            # -------------------------------------------------------
+            "museum": ["museum", "art", "cultural", "historic"],
+            "art": ["art", "gallery", "museum"],
+            "church": ["church", "historic", "cultural", "place_of_worship"],
+            "historic": ["historic", "cultural"],
+            "cultural": ["cultural", "museum", "art"],
+            "gallery": ["gallery", "art"],
+            "place_of_worship": ["church", "place_of_worship"],
+            
+            # Landmarks / Heritage structures (group together)
+            "monument": ["historic", "cultural", "monument"],
+            "memorial": ["historic", "memorial", "monument"],
+            "archaeological_site": ["archaeological_site", "historic"],
+            "stately_home": ["historic", "stately_home"],
+            "ruins": ["ruins", "historic"],
+            "manor": ["manor", "historic"],
+            "townhall": ["townhall", "historic"],
+            "courthouse": ["courthouse", "historic"],
+            "windmill": ["windmill", "historic"],
+            "dovecote": ["dovecote", "historic"],
+            "folly": ["folly", "historic"],
+            "locomotive": ["locomotive", "historic"],
+            "ship": ["ship", "historic"],
+            "aircraft": ["aircraft", "historic"],
+            "tomb": ["tomb", "historic"],
+            "optical_telegraph": ["optical_telegraph", "historic"],
+            "technical_monument": ["technical_monument", "historic"],
+            
+            # -------------------------------------------------------
+            # Entertainment
+            # -------------------------------------------------------
+            "entertainment": ["cinema", "theatre", "nightclub", "amusement_arcade"],
+            "cinema": ["cinema", "theatre"],
+            "theatre": ["theatre", "cinema"],
+            "nightclub": ["nightclub", "nightlife"],
+            "amusement_arcade": ["amusement_arcade", "casino"],
+            "aquarium": ["aquarium", "attraction"],
+            "casino": ["casino", "nightlife"],
+            "theme_park": ["theme_park", "family"],
+            
+            # -------------------------------------------------------
+            # Nature / Outdoors
+            # -------------------------------------------------------
+            "park": ["park", "outdoor", "nature"],
+            "outdoor": ["outdoor", "park", "viewpoint", "scenic"],
+            "nature": ["nature", "park", "garden"],
+            "recreation": ["recreation", "park"],
+            "family": ["family", "park", "theme_park"],
+            "garden": ["garden", "nature"],
+            "scenic": ["scenic", "viewpoint"],
+            "viewpoint": ["viewpoint", "scenic"],
+            
+            # -------------------------------------------------------
+            # Shopping
+            # -------------------------------------------------------
+            "shopping": ["shopping", "market", "mall"],
+            "market": ["market", "shopping"],
+            "mall": ["mall", "shopping"],
+            "marketplace": ["marketplace", "market", "shopping"],
+            
+            # -------------------------------------------------------
+            # Accommodation
+            # -------------------------------------------------------
+            "hotel": ["hotel", "accommodation"],
+            "accommodation": ["accommodation", "hotel", "guest_house"],
+            "wellness": ["wellness", "accommodation"],
+            "guest_house": ["guest_house", "accommodation"],
+            "apartment": ["apartment", "accommodation"],
+            "room": ["room", "accommodation"],
+            "house": ["house", "guest_house"],
+            
+            # -------------------------------------------------------
+            # Attractions
+            # -------------------------------------------------------
+            "attraction": ["attraction", "tourist_attraction", "point_of_interest"],
+            "tourist_attraction": ["tourist_attraction", "attraction"],
+            "point_of_interest": ["point_of_interest", "attraction"],
+            "zoo": ["zoo", "attraction"],
+        }
+        
+        # Cuisine keywords
+        CUISINE_KEYWORDS = ["italian", "chinese", "indian", "japanese", "mexican", "french", 
+                           "pizza", "burger", "asian", "thai", "greek", "spanish", "turkish",
+                           "vietnamese", "korean", "american", "british", "mediterranean",
+                           "vegan", "vegetarian", "seafood", "steakhouse", "sushi"]
+        
+        # High-level category keywords
+        CATEGORY_KEYWORDS = ["outdoor", "indoor", "cultural", "historic", "social", "entertainment",
+                            "recreation", "nature", "food", "dining", "nightlife", "shopping",
+                            "accommodation", "lodging", "attraction", "sports"]
+        
+        # Extract user's wants_* tags
         wants_cols = [col for col in df.columns if col.startswith("wants_")]
         
-        # Extract place tag_* tags (vectorized)
-        tag_cols = [col for col in self.tag_features if col in df.columns]
+        # Extract place tag_* and cuisine_* columns
+        tag_cols = [col for col in df.columns if col.startswith("tag_")]
+        cuisine_cols = [col for col in df.columns if col.startswith("cuisine_")]
         
-        if not wants_cols or not tag_cols:
-            # No tags to match, return defaults
+        if not wants_cols:
+            # No user preferences, return defaults
             df["tag_overlap_count"] = 0.0
             df["tag_match_ratio"] = 0.0
             df["has_negative_tag"] = 0.0
             df["weighted_match_score"] = 0.0
             df["preference_alignment"] = 0.0
-            df["category_group_match"] = 0.5
-            df["is_preferred_category_group"] = 0.0
+            df["category_group_match"] = 0.0
+            df["is_preferred_category_group"] = 0
             return df
         
-        # Create binary matrices for wants and place tags
-        wants_matrix = df[wants_cols].fillna(0).astype(int).values  # (n_rows, n_wants)
-        tag_matrix = df[tag_cols].fillna(0).astype(int).values       # (n_rows, n_tags)
+        # Vectorized matching with semantic expansion
+        match_counts = []
+        match_ratios = []
+        weighted_scores = []
         
-        # Map tag names between wants_* and tag_*
-        wants_tags = [col.replace("wants_", "") for col in wants_cols]
-        poi_tags = [col.replace("tag_", "") for col in tag_cols]
-        
-        # Build overlap matrix: only consider matching tag names
-        # For each wants_tag, find if it exists in poi_tags
-        overlap_matrix = np.zeros((len(df), len(wants_tags)), dtype=int)
-        
-        for i, want_tag in enumerate(wants_tags):
-            if want_tag in poi_tags:
-                j = poi_tags.index(want_tag)
-                # Element-wise AND: user wants it AND place has it
-                overlap_matrix[:, i] = wants_matrix[:, i] & tag_matrix[:, j]
-        
-        # Vectorized computations
-        # 1. tag_overlap_count: sum of matching tags per row
-        tag_overlap_count = overlap_matrix.sum(axis=1).astype(float)
-        
-        # 2. Number of user wants per row (avoid division by zero)
-        user_wants_count = wants_matrix.sum(axis=1)
-        user_wants_count = np.maximum(user_wants_count, 1)  # Avoid div by zero
-        
-        # 3. tag_match_ratio: overlap / user_wants
-        tag_match_ratio = tag_overlap_count / user_wants_count
-        
-        # 4. weighted_match_score (same as ratio for now, can add weights later)
-        weighted_match_score = tag_match_ratio.copy()
-        
-        # 5. preference_alignment (same as ratio)
-        preference_alignment = tag_match_ratio.copy()
-        
-        # 6. has_negative_tag (placeholder - would need negative tag data)
-        has_negative_tag = np.zeros(len(df), dtype=float)
-        
-        # 7. category_group_match (placeholder)
-        category_group_match = np.full(len(df), 0.5, dtype=float)
-        
-        # 8. is_preferred_category_group (1 if any overlap, 0 otherwise)
-        is_preferred_category_group = (tag_overlap_count > 0).astype(float)
+        for _, row in df.iterrows():
+            matches = 0
+            total_wants = 0
+            
+            for wants_col in wants_cols:
+                if row.get(wants_col, 0) == 1:
+                    total_wants += 1
+                    tag_name = wants_col.replace("wants_", "")
+                    has_match = False
+                    
+                    # 1. Direct tag match (wants_museum → tag_museum)
+                    tag_col = f"tag_{tag_name}"
+                    if tag_col in tag_cols and row.get(tag_col, 0) == 1:
+                        has_match = True
+                    
+                    # 2. Cuisine match (wants_italian → cuisine_italian)
+                    elif tag_name in CUISINE_KEYWORDS:
+                        cuisine_col = f"cuisine_{tag_name}"
+                        if cuisine_col in cuisine_cols and row.get(cuisine_col, 0) == 1:
+                            has_match = True
+                    
+                    # 3. Semantic mapping (wants_cafe → tag_food, tag_social, etc.)
+                    elif tag_name in SEMANTIC_MAP:
+                        for category in SEMANTIC_MAP[tag_name]:
+                            category_col = f"tag_{category}"
+                            if category_col in tag_cols and row.get(category_col, 0) == 1:
+                                has_match = True
+                                break
+                    
+                    # 4. Category groups (wants_outdoor → tag_outdoor)
+                    elif tag_name in CATEGORY_KEYWORDS:
+                        category_col = f"tag_{tag_name}"
+                        if category_col in tag_cols and row.get(category_col, 0) == 1:
+                            has_match = True
+                    
+                    if has_match:
+                        matches += 1
+            
+            # Calculate metrics
+            total_wants = max(total_wants, 1)  # Avoid division by zero
+            match_ratio = matches / total_wants
+            
+            match_counts.append(matches)
+            match_ratios.append(match_ratio)
+            weighted_scores.append(matches * match_ratio)
         
         # Assign to DataFrame
-        df["tag_overlap_count"] = tag_overlap_count
-        df["tag_match_ratio"] = tag_match_ratio
-        df["has_negative_tag"] = has_negative_tag
-        df["weighted_match_score"] = weighted_match_score
-        df["preference_alignment"] = preference_alignment
-        df["category_group_match"] = category_group_match
-        df["is_preferred_category_group"] = is_preferred_category_group
+        df["tag_overlap_count"] = match_counts
+        df["tag_match_ratio"] = match_ratios
+        df["has_negative_tag"] = 0.0  # Placeholder
+        df["weighted_match_score"] = weighted_scores
+        df["preference_alignment"] = match_ratios
+        df["category_group_match"] = match_counts
+        df["is_preferred_category_group"] = (pd.Series(match_ratios) > 0.5).astype(int).values
         
         return df
 
@@ -531,7 +660,7 @@ if __name__ == "__main__":
     try:
         predictor = DeepFMPredictor()
     except FileNotFoundError as e:
-        print(f"\n❌ {e}")
+        print(f"\n[ERROR] {e}")
         print("\nPlease train the model first:")
         print("  python deepfm_train_CORRECTED.py")
         sys.exit(1)
@@ -589,7 +718,7 @@ if __name__ == "__main__":
     print("TEST 1: Single Prediction")
     print("="*70)
     score = predictor.predict_score({**user_info, **place_info, **context})
-    print(f"\n✅ Predicted rating for {place_info['poi_name']}: {score:.2f}★")
+    print(f"\nPredicted rating for {place_info['poi_name']}: {score:.2f} stars")
     
     # Test explanation
     print("\n" + "="*70)
@@ -597,12 +726,12 @@ if __name__ == "__main__":
     print("="*70)
     explanation = predictor.explain_prediction(user_info, place_info)
     print(f"\nPlace: {explanation['place_name']}")
-    print(f"Predicted Rating: {explanation['predicted_rating']:.2f}★")
+    print(f"Predicted Rating: {explanation['predicted_rating']:.2f} stars")
     print(f"Tag Match Ratio: {explanation['tag_match_ratio']:.1%}")
     print(f"\nUser wants: {', '.join(explanation['user_wants'])}")
     print(f"Place has: {', '.join(explanation['place_tags'])}")
     print(f"Matching: {', '.join(explanation['matching_tags'])}")
     
     print("\n" + "="*70)
-    print("✅ All tests passed!")
+    print("All tests passed!")
     print("="*70)

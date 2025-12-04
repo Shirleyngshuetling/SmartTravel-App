@@ -17,13 +17,13 @@ from typing import Dict, Any
 # ==========================================================
 # Configuration
 # ==========================================================
-BASE_DIR = Path(__file__).resolve().parents[2]
+BASE_DIR = Path(__file__).resolve().parents[3]
 DATA_DIR = BASE_DIR / "data"
-PROCESSED_DIR = DATA_DIR / "synthetic" / "calibration"
+CALIBRATION_DIR = DATA_DIR / "synthetic" / "calibration"
 
 # Input/Output
-SURVEY_RESPONSES_CSV = PROCESSED_DIR / "survey_responses.csv"
-SURVEY_CALIBRATION_PKL = PROCESSED_DIR / "survey_calibration.pkl"
+SURVEY_RESPONSES_CSV = CALIBRATION_DIR / "survey_responses.csv"
+SURVEY_CALIBRATION_PKL = CALIBRATION_DIR / "survey_calibration.pkl"
 
 
 # ==========================================================
