@@ -16,7 +16,7 @@ export async function getPlaceDetails(googlePlaceId) {
     const response = await axios.get(url, {
       headers: {
         'X-Goog-Api-Key': GOOGLE_API_KEY,
-        'X-Goog-FieldMask': 'photos,currentOpeningHours,priceRange'
+        'X-Goog-FieldMask': 'photos,currentOpeningHours,priceRange,rating'
       }
     });
 

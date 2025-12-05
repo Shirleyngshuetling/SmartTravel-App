@@ -86,7 +86,7 @@ const PlaceCard = ({
               <Text style={styles.location} numberOfLines={1}>{location}</Text>
               <View style={styles.ratingBox}>
                 <Ionicons name="star" size={10} color="#000" />
-                <Text style={styles.ratingText}>{rating}</Text>
+                <Text style={styles.ratingText}>{rating.toFixed(2)}</Text>
               </View>
             </View>
             
