@@ -101,7 +101,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           displayCategory: primaryCategoryType,
           tag: primaryCategoryType,
           cuisine: 'NULL',
-          openTime: item.currentOpeningHours && item.currentOpeningHours !== 'None' ? item.currentOpeningHours : 'NULL',
+          openTime: item.currentOpeningHours && item.currentOpeningHours !== 'None' ? item.currentOpeningHours : null,
           confidence: item.confidence,
           date: item.date,
           lat: item.lat,
@@ -440,7 +440,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                     <RecommendationCard
                       key={`${sectionIndex}-${item.id}-${itemIndex}`}
                       {...item}
-                      showPrice={false} 
+                      showPrice={true} 
                       isFavorite={isFavorite(item.id)}
                       onToggleFavorite={() => handleToggleFavorite(item.id, item)}
                     />
