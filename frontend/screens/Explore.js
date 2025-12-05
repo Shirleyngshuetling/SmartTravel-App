@@ -1,3 +1,10 @@
+/**
+ * ExploreScreen component - Main exploration screen for discovering places
+ * @file ExploreScreen.js
+ * @module screens/ExploreScreen
+ * @description Main screen for exploring recommended places with filtering, search, and map integration
+ */
+
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -27,14 +34,22 @@ import {
 } from '../GlobalStyles';
 import mockRecommendationsData from '../mockData/recommendationsResponse.json';
 
+// Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const SIDE_PADDING = 20;
 const GAP = 15;
 
+// API configuration
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 const TEST_MODE = Constants.expoConfig?.extra?.testModeFrontend === 'true';
 
-// Helper function to format category_type for display
+/**
+ * Helper function to format category_type strings for display
+ * @param {string} categoryType - Raw category type (e.g., "historical_landmarks")
+ * @returns {string} Formatted category type (e.g., "Historical Landmarks")
+ * @example
+ * formatCategoryType("historical_landmarks"); // Returns "Historical Landmarks"
+ */
 const formatCategoryType = (categoryType) => {
   if (!categoryType) return 'Other';
   return categoryType
@@ -43,7 +58,20 @@ const formatCategoryType = (categoryType) => {
     .join(' ');
 };
 
+/**
+ * ExploreScreen component - Main exploration interface
+ * @component
+ * @param {Object} props - Component props
+ * @param {Object} props.navigation - React Navigation object for screen transitions
+ * @param {Object} props.route - Route object containing parameters
+ * @param {Object} props.route.params - Route parameters including targetFilter
+ * @returns {JSX.Element} Explore screen UI
+ * @example
+ * // Basic usage
+ * <ExploreScreen navigation={navigation} route={route} />
+ */
 const ExploreScreen = ({ navigation, route = {} }) => {
+  // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
   const [currentCity, setCurrentCity] = useState('London'); 
   const [isCityModalVisible, setCityModalVisible] = useState(false); 
@@ -52,12 +80,23 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  // Favorites context
   const { toggleFavorite, isFavorite } = useFavorites();
+  
+  // Map visibility and animation
   const [isMapVisible, setIsMapVisible] = useState(true);
   const mapHeight = useRef(new Animated.Value(280)).current;
   const scrollViewRef = useRef(null);
 
-  // Fetch recommendations from API or use mock data
+  /**
+   * Fetches recommended places from backend API or use mock data
+   * @async
+   * @param {string} city - City to fetch recommendations for
+   * @param {string} [userId='u0001'] - User ID for personalized recommendations
+   * @param {string} [travelDate='2025-12-10'] - Travel date for recommendations
+   * @returns {Promise<void>}
+   * @throws {Error} If API request fails
+   */
   const fetchRecommendations = async (city, userId = 'u0001', travelDate = '2025-12-10') => {
     setIsLoading(true);
     setError(null);
@@ -141,9 +180,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     fetchRecommendations(currentCity);
   }, [currentCity]);
 
-  // === Listen to route params and auto-switch the selected filter ===
+  /**
+   * Listens to route params and auto-switches the selected filter
+   */
   useEffect(() => {
-    // Fix: use optional chaining to ensure route and params exist
     const targetFilter = route?.params?.targetFilter;
     if (targetFilter) {
       setSelectedFilter(targetFilter);
@@ -154,6 +194,12 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
   }, [route]); // Dependency only needs to watch route changes
 
+  /**
+   * Groups data by specified field (tag, category, etc.)
+   * @param {Array} data - Array of place objects to group
+   * @param {string} [groupByField='tag'] - Field to group by
+   * @returns {Array} Array of grouped sections
+   */
   const groupDataByTag = (data, groupByField = 'tag') => {
     const groups = {};
     data.forEach(item => {
@@ -167,6 +213,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }));
   };
 
+  /**
+   * Gets filtered sections based on selected filter
+   * @returns {Array} Array of section objects for rendering
+   */
   const getFilteredSections = () => {
     if (recommendedPlaces.length === 0) {
       return [];
@@ -242,10 +292,19 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
   };
 
+  /**
+   * Handles toggling favorite status for a place
+   * @param {string} placeId - ID of the place
+   * @param {Object} placeData - Full place data object
+   */
   const handleToggleFavorite = (placeId, placeData) => {
     toggleFavorite(placeId, placeData);
   };
 
+  /**
+   * Handles filter change and scrolls to top
+   * @param {string} filter - New filter to apply
+   */
   const handleFilterChange = (filter) => {
     setSelectedFilter(filter);
     if (scrollViewRef.current) {
@@ -253,6 +312,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
   };
 
+  /**
+   * Toggles map visibility with animation
+   */
   const toggleMapVisibility = () => {
     const toValue = isMapVisible ? 0 : 280;
     setIsMapVisible(!isMapVisible);
@@ -263,8 +325,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }).start();
   };
 
+  // Calculate grid card width for responsive layout
   const gridCardWidth = (SCREEN_WIDTH - (SIDE_PADDING * 2) - GAP) / 2;
 
+  /**
+   * Handles city change and resets UI state
+   * @param {string} city - New city to set
+   */
   const handleCityChange = (city) => {
     setCurrentCity(city);
     setCityModalVisible(false);
@@ -278,6 +345,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   return (
     <View style={styles.container}>
+      {/* Top Gradient Bar */}
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
@@ -287,6 +355,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           <Text style={styles.smarttravel}>SmartTravel</Text>
         </SafeAreaView>
 
+        {/* Location, Weather, and Search Bar */}
         <View style={styles.upperBar}>
           <View style={styles.locationWeatherContainer}>
             <TouchableOpacity 
@@ -317,6 +386,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           </View>
         </View>
 
+        {/* Filter Scroll Bar */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -345,6 +415,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         </ScrollView>
       </LinearGradient>
 
+      {/* City Selection Modal */}
       <Modal
         visible={isCityModalVisible}
         transparent={true}
@@ -382,10 +453,12 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         </TouchableWithoutFeedback>
       </Modal>
 
+      {/* Animated Map Section */}
       <Animated.View style={[styles.mapWrapper, { height: mapHeight }]}>
         <MapSection city={currentCity} /> 
       </Animated.View>
 
+      {/* Map Toggle Handle */}
       <View style={styles.swipeHandleContainer}>
         <TouchableOpacity 
           onPress={toggleMapVisibility}
@@ -395,6 +468,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         </TouchableOpacity>
       </View>
 
+      {/* Main Content Scroll */}
       <ScrollView
         ref={scrollViewRef}
         style={styles.scrollView}
@@ -428,6 +502,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           filteredSections.map((section, sectionIndex) => (
             <View key={sectionIndex} style={styles.section}>
               
+              {/* Section Header */}
               <TouchableOpacity 
                 style={styles.sectionHeaderTouchable}
                 disabled={!section.targetFilter}
@@ -446,6 +521,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 )}
               </TouchableOpacity>
 
+              {/* Horizontal Scroll for "All" filter, Grid for specific filters */}
               {selectedFilter === 'All' ? (
                 <ScrollView
                   horizontal
@@ -484,14 +560,20 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           ))
         )}
 
+        {/* Bottom spacing for scroll */}
         <View style={styles.bottomSpacer} />
       </ScrollView>
 
+      {/* Bottom Navigation Bar */}
       <BottomBar activeTab="Explore" />
     </View>
   );
 };
 
+/**
+ * Stylesheet for ExploreScreen component
+ * @type {Object}
+ */
 const styles = StyleSheet.create({
   container: {
     flex: 1,
