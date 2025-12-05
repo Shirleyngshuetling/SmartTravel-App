@@ -203,8 +203,8 @@ export default function RecommendationCard({
               {location}
             </Text>
             <View style={styles.ratingContainer}>
+              <Text style={styles.rating}>{rating.toFixed(2)}</Text>
               <Ionicons name="star" size={10} color="#000" />
-              <Text style={styles.rating}>{rating}</Text>
             </View>
           </View>
           <Text style={styles.title} numberOfLines={1}>
