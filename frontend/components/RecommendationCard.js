@@ -51,42 +51,134 @@ export default function RecommendationCard({
   const isBasic = !isFood && !isHotel;
 
   /**
+   * Parses opening hours object and returns formatted string for current day
+   * @param {Object|string} openingHours - Opening hours from Google Places API
+   * @returns {Object} {text: string, isOpen: boolean}
+   */
+  const parseOpeningHours = (openingHours) => {
+    // Handle null, undefined, or 'None' string
+    if (!openingHours || openingHours === 'None' || openingHours === 'NULL') {
+      return { text: null, isOpen: null };
+    }
+
+    // If it's already a formatted string (legacy format)
+    if (typeof openingHours === 'string') {
+      const isOpen = openingHours.toLowerCase().includes('open');
+      return { text: openingHours, isOpen };
+    }
+
+    // Handle Google Places API object format
+    if (typeof openingHours === 'object') {
+      const { openNow, weekdayDescriptions } = openingHours;
+      
+      if (!weekdayDescriptions || weekdayDescriptions.length === 0) {
+        return { text: null, isOpen: openNow };
+      }
+
+      // Get current day (0 = Sunday, 1 = Monday, etc.)
+      const today = new Date().getDay();
+      const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const todayName = dayNames[today];
+
+      // Find today's hours from weekdayDescriptions
+      const todayHours = weekdayDescriptions.find(desc => desc.startsWith(todayName));
+      
+      if (todayHours) {
+        // Extract time from "Monday: 9:00 AM – 5:00 PM" format
+        const timeMatch = todayHours.match(/:\s*(.+)$/);
+        if (timeMatch) {
+          const timeStr = timeMatch[1].trim();
+          
+          // Check for special cases
+          if (timeStr.toLowerCase() === 'closed') {
+            return { text: 'Closed', isOpen: false };
+          }
+          if (timeStr.toLowerCase().includes('open 24 hours')) {
+            return { text: 'Open 24 hours', isOpen: true };
+          }
+          
+          // Format time range (e.g., "9:00 AM – 5:00 PM" -> "9AM-5PM")
+          const simplifiedTime = timeStr
+            .replace(/\s*AM/g, 'AM')
+            .replace(/\s*PM/g, 'PM')
+            .replace(/\s*–\s*/g, '-')
+            .replace(/\s*-\s*/g, '-')
+            .replace(/:00/g, ''); // Remove :00 for cleaner display
+          
+          return { text: simplifiedTime, isOpen: openNow };
+        }
+      }
+    }
+
+    return { text: null, isOpen: null };
+  };
+
+  /**
    * Renders opening time with status styling
-   * @param {string} timeString - Time string to render
+   * @param {Object|string} openingHours - Opening hours data
    * @returns {JSX.Element|null} Formatted time UI
    */
-  const renderOpenTime = (timeString) => {
-    if (!timeString) return null;
+  const renderOpenTime = (openingHours) => {
+    const { text, isOpen } = parseOpeningHours(openingHours);
     
-    if (timeString.includes(' · ')) {
-      const [status, time] = timeString.split(' · ');
-      return (
-        <Text>
-          <Text style={styles.statusGreen}>{status}</Text>
-          <Text style={styles.statusBlack}> · {time}</Text>
-        </Text>
-      );
-    }
+    if (!text) return null;
+    
+    const statusColor = isOpen === true ? styles.statusGreen : isOpen === false ? styles.statusRed : styles.statusBlack;
     
     return (
-       <Text style={timeString.startsWith('Open') ? styles.statusGreen : styles.statusBlack}>
-          {timeString}
-       </Text>
+      <Text style={statusColor}>
+        {text}
+      </Text>
     );
   };
 
   /**
-   * Renders information line with label and time
+   * Formats price range for display
+   * @param {string} priceRange - Price range (e.g., "10-20")
+   * @returns {string|null} Formatted price string
+   */
+  const formatPrice = (priceRange) => {
+    if (!priceRange || priceRange === 'None' || priceRange === 'NULL') {
+      return null;
+    }
+    
+    // Handle "10-20" format
+    if (priceRange.includes('-')) {
+      const [min, max] = priceRange.split('-');
+      return `£${min}-£${max}`;
+    }
+    
+    // Handle single price
+    return `£${priceRange}`;
+  };
+
+  /**
+   * Renders information line with label, time, and optional price
    * @param {string} labelText - Label text
-   * @param {string} timeString - Time string
+   * @param {Object|string} openingHours - Opening hours data
+   * @param {string} priceRange - Price range (optional)
    * @returns {JSX.Element} Information line UI
    */
-  const renderInfoLine = (labelText, timeString) => {
+  const renderInfoLine = (labelText, openingHours, priceRange = null) => {
+    const timeElement = renderOpenTime(openingHours);
+    const priceFormatted = showPrice && priceRange ? formatPrice(priceRange) : null;
+    
     return (
       <View style={styles.rowLine}>
-        <Text style={styles.infoText} numberOfLines={1}>
-          {labelText} <Text style={{color: '#ccc'}}>|</Text> {renderOpenTime(timeString)}
-        </Text>
+        <View style={styles.infoLeft}>
+          <Text style={styles.infoText} numberOfLines={1}>
+            {labelText}
+            {timeElement && (
+              <>
+                <Text style={{color: '#ccc'}}> | </Text>
+                {timeElement}
+              </>
+            )}
+          </Text>
+        </View>
+        {priceFormatted && (
+          <Text style={styles.priceText} numberOfLines={1}>{priceFormatted}</Text>
+        )}
       </View>
     );
   };
@@ -125,27 +217,19 @@ export default function RecommendationCard({
         
         {isBasic && (
            <View style={styles.basicInfo}>
-              {renderInfoLine(tag, openTime)}
+              {renderInfoLine(tag, openTime, price)}
            </View>
         )}
 
         {isFood && (
           <View style={styles.infoGroup}>
-            {renderInfoLine(cuisine, openTime)}
-            {/* Only show price when showPrice is true and price exists */}
-            {showPrice && price && (
-              <Text style={styles.priceText} numberOfLines={1}>{price}</Text>
-            )}
+            {renderInfoLine(cuisine, openTime, price)}
           </View>
         )}
 
         {isHotel && (
           <View style={styles.infoGroup}>
-             {renderInfoLine(tag, openTime)}
-             {/* Only show price when showPrice is true and price exists */}
-             {showPrice && price && (
-               <Text style={styles.priceText} numberOfLines={1}>{price}</Text>
-             )}
+            {renderInfoLine(tag, openTime, price)}
           </View>
         )}
 
@@ -238,6 +322,15 @@ const styles = StyleSheet.create({
   infoGroup: {
     gap: 2,
   },
+  infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  infoLeft: {
+    flex: 1,
+    marginRight: 8,
+  },
   basicInfo: {},
   rowLine: {
     flexDirection: 'row',
@@ -253,16 +346,20 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 11,
   },
+  statusRed: {
+    color: '#ff4444',
+    fontWeight: '600',
+    fontSize: 11,
+  },
   statusBlack: {
     color: '#333',
     fontWeight: '400',
     fontSize: 11,
   },
   priceText: {
-    fontSize: 14,
+    fontSize: 12,
     color: '#333',
     fontFamily: FontFamily.interBold,
     fontWeight: '700',
-    marginTop: 4,
   },
 });

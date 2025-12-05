@@ -2,7 +2,6 @@
 import {
     getDestinationDetails,
     getNearbyDestinations,
-    getRecommendationScore,
     searchDestinations
 } from "../services/destinationService.js";
 
