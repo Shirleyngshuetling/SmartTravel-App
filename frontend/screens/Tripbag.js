@@ -71,14 +71,19 @@ const Tripbag = () => {
   const tripbagPlaces = (favoritePlaces || []).map(place => {
     
     // Parse opening time information
-    let status = "Open";
-    let closeTime = "18:00"; 
+    let status = null;
+    let closeTime = null; 
     if (place.openTime) {
        if (place.openTime.includes('Closes')) {
+          status = "Open";
           closeTime = place.openTime.split('Closes')[1]?.trim();
        } else if (place.openTime.includes('24 Hours')) {
           status = "24H";
           closeTime = "Always";
+       } else {
+          // Handle other formats
+          status = "Open";
+          closeTime = null;
        }
     }
 

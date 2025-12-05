@@ -30,20 +30,23 @@ const PlaceCard = ({
 
   const renderMetaRow = () => {
     const label = isFood ? cuisine : tag;
+    const hasOpeningInfo = status && closeTime;
     
     return (
       <View style={styles.metaRow}>
         {label ? (
           <>
             <Text style={styles.labelText}>{label}</Text>
-            <Text style={styles.divider}> | </Text>
+            {hasOpeningInfo && <Text style={styles.divider}> | </Text>}
           </>
         ) : null}
 
-        <Text style={styles.statusText}>
-          <Text style={{ color: '#4CD964', fontWeight: '600' }}>{status}</Text>
-          <Text style={{ color: '#333' }}> · Closes {closeTime}</Text>
-        </Text>
+        {hasOpeningInfo && (
+          <Text style={styles.statusText}>
+            <Text style={{ color: '#4CD964', fontWeight: '600' }}>{status}</Text>
+            <Text style={{ color: '#333' }}> · Closes {closeTime}</Text>
+          </Text>
+        )}
       </View>
     );
   };
