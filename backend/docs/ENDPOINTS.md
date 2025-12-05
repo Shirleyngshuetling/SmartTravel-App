@@ -35,6 +35,12 @@ Notes: the tables below reflect the current `backend/src/routes` definitions. Wh
 | PUT | /api/interactions/like | Like a recommendation (handler currently unimplemented) | JSON body: { ... } | Unimplemented |
 | PUT | /api/interactions/dislike | Dislike a recommendation (handler currently unimplemented) | JSON body: { ... } | Unimplemented |
 
+### Tripbag / Wishlist
+
+| Method | Path | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- |
+| POST | /api/tripbag/smartrecommend | Get smart recommendations based on saved places in tripbag | JSON body: { user_id, saved_places: [place_ids], travel_date? } | { user_id, tripbag, context_used, tripbag_tags, recommendations } |
+
 ### Destination details
 
 | Method | Path | Description | Inputs | Outputs |
