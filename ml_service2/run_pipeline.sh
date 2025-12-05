@@ -19,6 +19,8 @@ echo "Fetching POI datasets..."
 
 echo "Merging OSM and Wikidata"
 python -m data.data_fetch.merge_overpass_wikidata
+echo "Adding google place id"
+python -m data.data_fetch.add_google_place_id.py
 
 # ----------------------------------------------------------
 # STEP 2: Calibrate 
