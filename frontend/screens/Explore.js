@@ -101,7 +101,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           displayCategory: primaryCategoryType,
           tag: primaryCategoryType,
           cuisine: 'NULL',
-          openTime: item.currentOpeningHours && item.currentOpeningHours !== 'None' ? item.currentOpeningHours : 'NULL',
+          openTime: item.currentOpeningHours && item.currentOpeningHours !== 'None' ? item.currentOpeningHours : null,
           confidence: item.confidence,
           date: item.date,
           lat: item.lat,
@@ -169,12 +169,14 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       recommendedPlaces.forEach(place => {
         // Add place to all its applicable category types
-        place.categoryTypes.forEach(catType => {
-          const formattedCat = formatCategoryType(catType);
-          if (byCategory[formattedCat]) {
-            byCategory[formattedCat].push(place);
-          }
-        });
+        if (place.categoryTypes && Array.isArray(place.categoryTypes)) {
+          place.categoryTypes.forEach(catType => {
+            const formattedCat = formatCategoryType(catType);
+            if (byCategory[formattedCat]) {
+              byCategory[formattedCat].push(place);
+            }
+          });
+        }
         
         // Also add to display category if not already added
         if (byCategory[place.displayCategory] && 
@@ -438,7 +440,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                     <RecommendationCard
                       key={`${sectionIndex}-${item.id}-${itemIndex}`}
                       {...item}
-                      showPrice={false} 
+                      showPrice={true} 
                       isFavorite={isFavorite(item.id)}
                       onToggleFavorite={() => handleToggleFavorite(item.id, item)}
                     />
