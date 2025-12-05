@@ -1,0 +1,510 @@
+{
+  "category_list": [
+    {
+      "category": "attraction",
+      "count": 7
+    },
+    {
+      "category": "pub",
+      "count": 6
+    },
+    {
+      "category": "library",
+      "count": 5
+    },
+    {
+      "category": "hotel",
+      "count": 4
+    },
+    {
+      "category": "arts_centre",
+      "count": 3
+    }
+  ],
+  "recommendations": [
+    {
+      "id": "378493707",
+      "google_id": "ChIJxRO7WVEDdkgRrGM1fCYoHqY",
+      "title": "London Bridge",
+      "location": "London",
+      "rating": "0.662",
+      "currentOpeningHours": "None",
+      "price": "None",
+      "date": "2025-12-10",
+      "image": "http://10.249.85.142:5000/api/proxy/image?url=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2Fe%2Fe8%2FLondon_Bridge_from_South_bank.jpg",
+      "category": "tourism",
+      "category_type": ["attraction"],
+      "confidence": 3.282764196395874,
+      "lat": "51.50801830",
+      "lon": "-0.08768240"
+    },
+    {
+      "id": "372841786",
+      "google_id": "ChIJcWfE87UEdkgRoYClOMTsOQQ",
+      "title": "Somerset House",
+      "location": "London",
+      "rating": "0.723",
+      "currentOpeningHours": {
+        "openNow": true,
+        "periods": [
+          {
+            "open": {
+              "day": 0,
+              "hour": 10,
+              "minute": 0,
+              "date": {
+                "year": 2025,
+                "month": 12,
+                "day": 7
+              }
+            },
+            "close": {
+              "day": 0,
+              "hour": 19,
+              "minute": 0,
+              "date": {
+                "year": 2025,
+                "month": 12,
+                "day": 7
+              }
+            }
+          }
+        ],
+        "weekdayDescriptions": [
+          "Monday: 10:00 AM – 7:00 PM",
+          "Tuesday: 10:00 AM – 7:00 PM",
+          "Wednesday: 10:00 AM – 7:00 PM",
+          "Thursday: 10:00 AM – 7:00 PM",
+          "Friday: 10:00 AM – 7:00 PM",
+          "Saturday: 10:00 AM – 7:00 PM",
+          "Sunday: 10:00 AM – 7:00 PM"
+        ],
+        "nextCloseTime": "2025-12-05T19:00:00Z"
+      },
+      "price": "None",
+      "date": "2025-12-10",
+      "image": "http://10.249.85.142:5000/api/proxy/image?url=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2F7%2F7a%2FSomerset_House%252C_Strand.jpg",
+      "category": "amenity",
+      "category_type": ["arts_centre", "yes"],
+      "confidence": 3.1092965602874756,
+      "lat": "51.51093360",
+      "lon": "-0.11745640"
+    },
+    {
+      "id": "810633497",
+      "google_id": "ChIJESOyrV0FdkgRTQj54UkoFPw",
+      "title": "54 Queen's Gate",
+      "location": "London",
+      "rating": "0.538",
+      "currentOpeningHours": "None",
+      "price": "None",
+      "date": "2025-12-10",
+      "image": "",
+      "category": "tourism",
+      "category_type": ["hotel"],
+      "confidence": 3.1059582233428955,
+      "lat": "51.49632770",
+      "lon": "-0.17970710"
+    },
+    {
+      "id": "60890308",
+      "google_id": "ChIJK2E2Wa0EdkgRHV2mRlhgRRE",
+      "title": "The Old Bell",
+      "location": "London",
+      "rating": "0.773",
+      "currentOpeningHours": {
+        "openNow": true,
+        "periods": [
+          {
+            "open": {
+              "day": 0,
+              "hour": 12,
+              "minute": 0
+            },
+            "close": {
+              "day": 0,
+              "hour": 18,
+              "minute": 0
+            }
+          }
+        ],
+        "weekdayDescriptions": [
+          "Monday: 12:00 – 11:00 PM",
+          "Tuesday: 12:00 – 11:00 PM",
+          "Wednesday: 12:00 – 11:00 PM",
+          "Thursday: 11:30 AM – 11:00 PM",
+          "Friday: 11:30 AM – 11:00 PM",
+          "Saturday: 12:00 – 9:00 PM",
+          "Sunday: 12:00 – 6:00 PM"
+        ],
+        "nextCloseTime": "2025-12-05T23:00:00Z"
+      },
+      "price": "10-20",
+      "date": "2025-12-10",
+      "image": "http://10.249.85.142:5000/api/proxy/image?url=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2F8%2F81%2FOld_Bell%252C_Fleet_Street%252C_EC4_%25282493490610%2529.jpg",
+      "category": "amenity",
+      "category_type": ["pub"],
+      "confidence": 3.0641729831695557,
+      "lat": "51.51403880",
+      "lon": "-0.10516830"
+    },
+    {
+      "id": "350370447",
+      "google_id": "ChIJ7T7vTk0bdkgRwP9xH_c2gQQ",
+      "title": "Shoe Lane Library",
+      "location": "London",
+      "rating": "0.606",
+      "currentOpeningHours": {
+        "openNow": true,
+        "periods": [
+          {
+            "open": {
+              "day": 1,
+              "hour": 9,
+              "minute": 30
+            },
+            "close": {
+              "day": 1,
+              "hour": 17,
+              "minute": 30
+            }
+          }
+        ],
+        "weekdayDescriptions": [
+          "Monday: 9:30 AM – 5:30 PM",
+          "Tuesday: 9:30 AM – 6:30 PM",
+          "Wednesday: 9:30 AM – 5:30 PM",
+          "Thursday: 9:30 AM – 5:30 PM",
+          "Friday: 9:30 AM – 5:30 PM",
+          "Saturday: Closed",
+          "Sunday: Closed"
+        ],
+        "nextCloseTime": "2025-12-05T17:30:00Z"
+      },
+      "price": "None",
+      "date": "2025-12-10",
+      "image": "http://10.249.85.142:5000/api/proxy/image?url=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2F3%2F36%2FShoe_Lane_Library_2024-03-06.jpg",
+      "category": "amenity",
+      "category_type": ["library"],
+      "confidence": 3.0292842388153076,
+      "lat": "51.51546610",
+      "lon": "-0.10647820"
+    },
+    {
+      "id": "216998718",
+      "google_id": "ChIJoaH8k8YEdkgRnmDd5iuUl9Y",
+      "title": "Westminster Bridge",
+      "location": "London",
+      "rating": "0.718",
+      "currentOpeningHours": "None",
+      "price": "None",
+      "date": "2025-12-10",
+      "image": "http://10.249.85.142:5000/api/proxy/image?url=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2F7%2F7a%2FWestminster%252C_London_%25287660306446%2529.jpg",
+      "category": "tourism",
+      "category_type": ["attraction"],
+      "confidence": 3.027766227722168,
+      "lat": "51.50082560",
+      "lon": "-0.12098960"
+    },
+    {
+      "id": "8250949",
+      "google_id": "ChIJwR8g_9MEdkgR_rI--wzfivA",
+      "title": "Piccadilly Circus",
+      "location": "London",
+      "rating": "0.568",
+      "currentOpeningHours": "None",
+      "price": "None",
+      "date": "2025-12-10",
+      "image": "http://10.249.85.142:5000/api/proxy/image?url=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2F2%2F26%2FPicadilly_Circus%252C_London_%25289308789313%2529.jpg",
+      "category": "tourism",
+      "category_type": ["attraction"],
+      "confidence": 3.0097339153289795,
+      "lat": "51.50981920",
+      "lon": "-0.13408630"
+    },
+    {
+      "id": "309458017",
+      "google_id": "ChIJPTReYyUFdkgRFxvvBDglXXE",
+      "title": "Four Seasons Hotel, Park Lane",
+      "location": "London",
+      "rating": "0.665",
+      "currentOpeningHours": "None",
+      "price": "None",
+      "date": "2025-12-10",
+      "image": "https://places.googleapis.com/v1/places/ChIJPTReYyUFdkgRFxvvBDglXXE/photos/AZLasHrdAS1N1lPbs3l3NKi2HxkrzJFbFrJ65KzewwvKL2WmuHP-yMdH7KydN9N7ujvzACsdf1NT7lmbn-3kG9umbzA0DfReMruEQpPY23JpLYq4Mi_BtiWorp2oOxld9hF1IVnYMxIXBWffjAtfoFZgysY2rdMIiPRProt13fy21knQXuqgFxL0bvm79ALjD7R7UN8IuvUSXmHdrsfvGIbwyTglU2RmtQpKzOXq_ivqNT-QOedLx4gxGLbeuwOH_BNXqS4ZyOFpmR2_5biEIIbTHZFbJm2LnrfI56i0P0cWIEGIiIvd6sKuir-6urq0EeP89oHNTTDx7-MM24KmfcBiIp1o8YQpO2Q5FOYAduRPC--gKuQDnBbCulY_21MevSPHU6nnHLEH-zIT0EXPh12D_BupDYkGAFhTkcPkQp9kyNU/media?key=AIzaSyCUwASvRDlRQpWfHyQe_hLrUUYFKwX_PhI&maxWidthPx=400",
+      "category": "tourism",
+      "category_type": ["hotel"],
+      "confidence": 3.001875877380371,
+      "lat": "51.50442930",
+      "lon": "-0.14976860"
+    },
+    {
+      "id": "96237024",
+      "google_id": "ChIJ8WW_5c0EdkgRjMIDyF7nbW8",
+      "title": "Charing Cross Library",
+      "location": "London",
+      "rating": "0.787",
+      "currentOpeningHours": {
+        "openNow": true,
+        "periods": [
+          {
+            "open": {
+              "day": 0,
+              "hour": 11,
+              "minute": 0
+            },
+            "close": {
+              "day": 0,
+              "hour": 17,
+              "minute": 0
+            }
+          }
+        ],
+        "weekdayDescriptions": [
+          "Monday: 9:30 AM – 8:00 PM",
+          "Tuesday: 9:30 AM – 7:00 PM",
+          "Wednesday: 10:00 AM – 7:00 PM",
+          "Thursday: 9:30 AM – 7:00 PM",
+          "Friday: 9:30 AM – 7:00 PM",
+          "Saturday: 10:30 AM – 2:00 PM",
+          "Sunday: 11:00 AM – 5:00 PM"
+        ],
+        "nextCloseTime": "2025-12-05T19:00:00Z"
+      },
+      "price": "None",
+      "date": "2025-12-10",
+      "image": "http://10.249.85.142:5000/api/proxy/image?url=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2Fc%2Fcc%2FCharing_Cross_Library_%252812662031733%2529.jpg",
+      "category": "amenity",
+      "category_type": ["library"],
+      "confidence": 2.99650239944458,
+      "lat": "51.51024660",
+      "lon": "-0.12791120"
+    },
+    {
+      "id": "314257065",
+      "google_id": "ChIJZdZAkUsbdkgRR2yKIFN8S28",
+      "title": "Gray's Inn Hall",
+      "location": "London",
+      "rating": "0.469",
+      "currentOpeningHours": "None",
+      "price": "None",
+      "date": "2025-12-10",
+      "image": "http://10.249.85.142:5000/api/proxy/image?url=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2F5%2F51%2FThe_Hall_20130413_078.JPG",
+      "category": "tourism",
+      "category_type": ["attraction"],
+      "confidence": 2.980877637863159,
+      "lat": "51.51927190",
+      "lon": "-0.11272850"
+    },
+    {
+      "id": "27718642",
+      "google_id": "ChIJt1JLYzwFdkgRaeszj2sVzQ8",
+      "title": "The Star Tavern",
+      "location": "London",
+      "rating": "0.633",
+      "currentOpeningHours": {
+        "openNow": true,
+        "periods": [
+          {
+            "open": {
+              "day": 0,
+              "hour": 12,
+              "minute": 0
+            },
+            "close": {
+              "day": 0,
+              "hour": 21,
+              "minute": 0
+            }
+          }
+        ],
+        "weekdayDescriptions": [
+          "Monday: 12:00 – 10:00 PM",
+          "Tuesday: 12:00 – 11:00 PM",
+          "Wednesday: 12:00 – 11:00 PM",
+          "Thursday: 12:00 – 11:00 PM",
+          "Friday: 12:00 – 11:00 PM",
+          "Saturday: 11:00 AM – 11:00 PM",
+          "Sunday: 12:00 – 9:00 PM"
+        ],
+        "nextCloseTime": "2025-12-05T23:00:00Z"
+      },
+      "price": "None",
+      "date": "2025-12-10",
+      "image": "http://10.249.85.142:5000/api/proxy/image?url=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2Fb%2Fb6%2FStar_Tavern%252C_Belgravia%252C_SW1_%25284588158213%2529.jpg",
+      "category": "amenity",
+      "category_type": ["pub"],
+      "confidence": 2.964597463607788,
+      "lat": "51.49844230",
+      "lon": "-0.15585500"
+    },
+    {
+      "id": "75901130",
+      "google_id": "ChIJdVYCKFYQdkgRb0kKuzcWylg",
+      "title": "Cricklewood Library",
+      "location": "London",
+      "rating": "0.169",
+      "currentOpeningHours": {
+        "openNow": false,
+        "periods": [
+          {
+            "open": {
+              "day": 1,
+              "hour": 10,
+              "minute": 0
+            },
+            "close": {
+              "day": 1,
+              "hour": 17,
+              "minute": 0
+            }
+          }
+        ],
+        "weekdayDescriptions": [
+          "Monday: 10:00 AM – 5:00 PM",
+          "Tuesday: Closed",
+          "Wednesday: 10:00 AM – 5:00 PM",
+          "Thursday: 9:30 AM – 1:00 PM",
+          "Friday: 3:00 – 6:00 PM",
+          "Saturday: 10:00 AM – 2:00 PM",
+          "Sunday: Closed"
+        ],
+        "nextOpenTime": "2025-12-05T15:00:00Z"
+      },
+      "price": "None",
+      "date": "2025-12-10",
+      "image": "http://10.249.85.142:5000/api/proxy/image?url=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2F3%2F3d%2FCricklewood_Library_and_Brent_Archive%252C_Oman_Avenue%252C_London_NW2_-_geograph.org.uk_-_412709.jpg",
+      "category": "amenity",
+      "category_type": ["library"],
+      "confidence": 2.9626588821411133,
+      "lat": "51.55682270",
+      "lon": "-0.22734870"
+    },
+    {
+      "id": "4372744591",
+      "google_id": "ChIJxehLG24FdkgRcxH_UQ6_x4A",
+      "title": "The Cross Keys",
+      "location": "London",
+      "rating": "0.519",
+      "currentOpeningHours": {
+        "openNow": true,
+        "periods": [
+          {
+            "open": {
+              "day": 0,
+              "hour": 10,
+              "minute": 0
+            },
+            "close": {
+              "day": 0,
+              "hour": 22,
+              "minute": 0
+            }
+          }
+        ],
+        "weekdayDescriptions": [
+          "Monday: 10:00 AM – 11:00 PM",
+          "Tuesday: 10:00 AM – 11:00 PM",
+          "Wednesday: 10:00 AM – 11:00 PM",
+          "Thursday: 10:00 AM – 11:00 PM",
+          "Friday: 10:00 AM – 11:00 PM",
+          "Saturday: 10:00 AM – 11:00 PM",
+          "Sunday: 10:00 AM – 10:00 PM"
+        ],
+        "nextCloseTime": "2025-12-05T23:00:00Z"
+      },
+      "price": "None",
+      "date": "2025-12-10",
+      "image": "http://10.249.85.142:5000/api/proxy/image?url=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2F9%2F93%2FCross_Keys%252C_Chelsea%252C_SW3_%25284196393145%2529.jpg",
+      "category": "amenity",
+      "category_type": ["restaurant"],
+      "confidence": 3.0373713970184326,
+      "lat": "51.48350010",
+      "lon": "-0.17053990"
+    },
+    {
+      "id": "34038687",
+      "google_id": "ChIJdbJk-1YbdkgRQB_SdWbiVsc",
+      "title": "Barbican Centre",
+      "location": "London",
+      "rating": "0.697",
+      "currentOpeningHours": {
+        "openNow": true,
+        "periods": [
+          {
+            "open": {
+              "day": 0,
+              "hour": 9,
+              "minute": 0
+            },
+            "close": {
+              "day": 0,
+              "hour": 23,
+              "minute": 0
+            }
+          }
+        ],
+        "weekdayDescriptions": [
+          "Monday: 8:00 AM – 11:00 PM",
+          "Tuesday: 8:00 AM – 11:00 PM",
+          "Wednesday: 8:00 AM – 11:00 PM",
+          "Thursday: 8:00 AM – 11:00 PM",
+          "Friday: 8:00 AM – 11:00 PM",
+          "Saturday: 9:00 AM – 11:00 PM",
+          "Sunday: 9:00 AM – 11:00 PM"
+        ],
+        "nextCloseTime": "2025-12-05T23:00:00Z"
+      },
+      "price": "None",
+      "date": "2025-12-10",
+      "image": "http://10.249.85.142:5000/api/proxy/image?url=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2F2%2F2e%2FBarbican-arts-centre-large.jpg",
+      "category": "amenity",
+      "category_type": ["arts_centre"],
+      "confidence": 2.9467015266418457,
+      "lat": "51.51986620",
+      "lon": "-0.09393480"
+    },
+    {
+      "id": "80208385",
+      "google_id": "ChIJO29yW8sEdkgRYntt1mjVMyk",
+      "title": "The Sun Tavern",
+      "location": "London",
+      "rating": "0.724",
+      "currentOpeningHours": {
+        "openNow": true,
+        "periods": [
+          {
+            "open": {
+              "day": 0,
+              "hour": 12,
+              "minute": 0
+            },
+            "close": {
+              "day": 0,
+              "hour": 20,
+              "minute": 0
+            }
+          }
+        ],
+        "weekdayDescriptions": [
+          "Monday: 12:00 – 11:00 PM",
+          "Tuesday: 12:00 – 11:00 PM",
+          "Wednesday: 12:00 – 11:00 PM",
+          "Thursday: 12:00 – 11:00 PM",
+          "Friday: 12:00 PM – 12:00 AM",
+          "Saturday: 12:00 PM – 12:00 AM",
+          "Sunday: 12:00 – 8:00 PM"
+        ],
+        "nextCloseTime": "2025-12-06T00:00:00Z"
+      },
+      "price": "20-30",
+      "date": "2025-12-10",
+      "image": "http://10.249.85.142:5000/api/proxy/image?url=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2F9%2F9f%2FThe_Sun%252C_Long_Acre_%2528geograph_5368731%2529.jpg",
+      "category": "amenity",
+      "category_type": ["pub"],
+      "confidence": 2.9512529373168945,
+      "lat": "51.51398730",
+      "lon": "-0.12262740"
+    }
+  ]
+}
