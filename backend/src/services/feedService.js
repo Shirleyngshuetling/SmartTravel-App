@@ -166,6 +166,11 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
             updates.price_range = details.priceRange;
           }
 
+          // Rating
+          if (details.rating) {
+            updates.google_rating = details.rating;
+          }
+
           return { ...item, ...updates };
         } catch (gErr) {
           logger.warn(`Failed to fetch Google details for ${item.place_id}`, { error: gErr && gErr.message });
