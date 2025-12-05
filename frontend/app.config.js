@@ -43,6 +43,7 @@ export default {
     extra: {
       backendUrl: process.env.BACKEND_URL || 'http://10.249.82.158:5000',
       mlServiceUrl: process.env.ML_SERVICE_URL || 'http://localhost:8000',
+      testModeFrontend: process.env.TEST_MODE_FRONTEND || 'false',
     }
   }
 };
