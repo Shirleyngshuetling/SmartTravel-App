@@ -65,27 +65,98 @@ const Tripbag = () => {
   // === 1. Data Transformation Logic ===
   
   /**
+   * Parses opening hours object and returns formatted data
+   * @param {Object|string} openingHours - Opening hours from Google Places API
+   * @returns {Object} {status: string|null, closeTime: string|null, isOpen: boolean|null}
+   */
+  const parseOpeningHours = (openingHours) => {
+    // Handle null, undefined, or 'None' string
+    if (!openingHours || openingHours === 'None' || openingHours === 'NULL') {
+      return { status: null, closeTime: null, isOpen: null };
+    }
+
+    // If it's already a formatted string (legacy format)
+    if (typeof openingHours === 'string') {
+      if (openingHours.includes('Closes')) {
+        return {
+          status: "Open",
+          closeTime: openingHours.split('Closes')[1]?.trim(),
+          isOpen: true
+        };
+      } else if (openingHours.includes('24 Hours')) {
+        return {
+          status: "24H",
+          closeTime: "Always",
+          isOpen: true
+        };
+      } else {
+        return {
+          status: "Open",
+          closeTime: null,
+          isOpen: true
+        };
+      }
+    }
+
+    // Handle Google Places API object format
+    if (typeof openingHours === 'object') {
+      const { openNow, weekdayDescriptions } = openingHours;
+      
+      if (!weekdayDescriptions || weekdayDescriptions.length === 0) {
+        return { status: null, closeTime: null, isOpen: openNow };
+      }
+
+      // Get current day (0 = Sunday, 1 = Monday, etc.)
+      const today = new Date().getDay();
+      const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const todayName = dayNames[today];
+
+      // Find today's hours from weekdayDescriptions
+      const todayHours = weekdayDescriptions.find(desc => desc.startsWith(todayName));
+      
+      if (todayHours) {
+        // Extract time from "Monday: 9:00 AM – 5:00 PM" format
+        const timeMatch = todayHours.match(/:\s*(.+)$/);
+        if (timeMatch) {
+          const timeStr = timeMatch[1].trim();
+          
+          // Check for special cases
+          if (timeStr.toLowerCase() === 'closed') {
+            return { status: "Closed", closeTime: null, isOpen: false };
+          }
+          if (timeStr.toLowerCase().includes('open 24 hours')) {
+            return { status: "24H", closeTime: "Always", isOpen: true };
+          }
+          
+          // Extract closing time from range (e.g., "9:00 AM – 5:00 PM")
+          const timeRange = timeStr.split('–').map(t => t.trim());
+          if (timeRange.length === 2) {
+            const closeTimeFormatted = timeRange[1]
+              .replace(/\s*PM/g, 'PM')
+              .replace(/\s*AM/g, 'AM')
+              .replace(/:00/g, '');
+            
+            return {
+              status: openNow ? "Open" : "Closed",
+              closeTime: closeTimeFormatted,
+              isOpen: openNow
+            };
+          }
+        }
+      }
+    }
+
+    return { status: null, closeTime: null, isOpen: null };
+  };
+
+  /**
    * Transforms favorite places data to match PlaceCard component format
    * @type {Array<Object>}
    */
   const tripbagPlaces = (favoritePlaces || []).map(place => {
     
     // Parse opening time information
-    let status = null;
-    let closeTime = null; 
-    if (place.openTime) {
-       if (place.openTime.includes('Closes')) {
-          status = "Open";
-          closeTime = place.openTime.split('Closes')[1]?.trim();
-       } else if (place.openTime.includes('24 Hours')) {
-          status = "24H";
-          closeTime = "Always";
-       } else {
-          // Handle other formats
-          status = "Open";
-          closeTime = null;
-       }
-    }
+    const { status, closeTime, isOpen } = parseOpeningHours(place.openTime);
 
     const rawPrice = place.price; 
     
