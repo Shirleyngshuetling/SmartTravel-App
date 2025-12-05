@@ -32,7 +32,6 @@ import {
   FontFamily,
   Color,
 } from '../GlobalStyles';
-import mockRecommendationsData from '../mockData/recommendationsResponse.json';
 
 // Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -116,30 +115,16 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    */
   const fetchRecommendations = async (city, userId = 'u0001', travelDate = '2025-12-10') => {
     setIsLoading(true);
-    setError(null);
-    
     try {
-      let data;
+      const response = await fetch(
+        `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}`
+      );
       
-      // Check if test mode is enabled
-      if (TEST_MODE) {
-        console.log('🧪 Test Mode: Using mock data for recommendations');
-        // Simulate network delay
-        await new Promise(resolve => setTimeout(resolve, 500));
-        // Use mock data
-        data = mockRecommendationsData;
-      } else {
-        // Fetch from real API
-        const response = await fetch(
-          `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}`
-        );
-        
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        
-        data = await response.json();
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
+      
+      const data = await response.json();
       
       // Extract category filters from category_list
       if (data.category_list && Array.isArray(data.category_list)) {
@@ -161,16 +146,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           ? formatCategoryType(item.category_type[0]) 
           : 'Other';
         
-        // Parse rating - if it's already 0-5 (Google rating), use it directly
-        // Otherwise if it's 0-1 (popularity_score), multiply by 5
-        const ratingValue = parseFloat(item.rating) || 0;
-        const normalizedRating = ratingValue <= 1 ? ratingValue * 5 : ratingValue;
-        
         return {
           id: item.id,
           title: item.title,
           location: item.location,
-          rating: normalizedRating,
+          rating: parseFloat(item.rating) || 0,
           price: item.price && item.price !== 'None' ? item.price : 'NULL',
           image: imageUrl,
           category: item.category,
