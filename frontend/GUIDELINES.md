@@ -1,113 +1,132 @@
-Coding guidelines 
+# Expresses Frontend – Coding Guidelines
 
-These guidelines are for contributing to the expresses frontend of the code. 
+## 1. Project Structure
 
-1. Project Structure 
+/frontend
+│
+├── /assets # Images used in the UI
+├── /components # Reusable UI features
+├── /context # Shared logic used by multiple screens
+├── /screens # Main screen components
+├── /scripts # Utility scripts (e.g., SVG validation)
+└── /tests # Testing files
 
-/frontend 
+markdown
+Copy code
 
-/assets -> list of images for the UI 
+### Folder Descriptions
 
-/components -> load features that appears in some pages 
+#### **/assets**
+- Contains image assets for the user interface.
 
-/context -> for features that linked for more than one screen  
+#### **/components**
+- Contains UI features reused across multiple screens.
+- Should only be used inside screen files.
+- Should not contain screen-specific structure or layout.
 
-/screens -> codes for the main screens 
+#### **/context**
+- Contains shared or background logic enhancing user experience.
+- Used for features linked between two or more screens.
 
-/scripts -> to insure that there is no empty svg files 
+#### **/screens**
+- The main screen files for the application.
+- Should only contain structure and layout.
+- Logic must be imported from `/components` and `/context`.
 
-/tests 
+#### **/scripts**
+- Contains a single script to validate that SVG files are not empty.
 
- 
+---
 
-2. Style & Formatting 
+## 2. Style & Formatting
 
-2.1 Language 
+### 2.1 Language
+- Prefer **JavaScript** over TypeScript.
+- Use ES module syntax (`import` / `export`).
 
-Prefer JavaScript over TypeScript. 
+### 2.2 Code Style
+- Use **camelCase** for variables and functions.
+- Use **PascalCase** for classes and constructors.
+- Avoid abbreviations except well-known ones (`req`, `res`, `db`).
+- Do **not** nest components inside render methods.  
+  Always separate components into their own files.
 
-Use import/export for external modules. 
+### 2.3 Formatting Rules
+- Indentation: **4 spaces**
+- Maximum line length: **100 characters**
+- Always use **semicolons**
+- Use **trailing commas** in arrays and objects
+- Use **const** for variable declarations unless reassignment is needed
 
-2.2 Code Style 
+### Design Patterns Used
+- State Management Pattern  
+- Event Handling Pattern  
+- Props Pattern  
+- Context Usage Pattern  
 
-Use camelCase for variables and functions. 
+---
 
-Use PascalCase for classes and constructors. 
+## 3. Express Conventions
 
-Avoid abbreviations except for well-known ones (e.g. req, res, db). 
+### 3.1 Components
+- Contains UI features used across multiple screens.
+- These functions/components should only be used in the `/screens` folder.
 
-2.3 Formatting rules 
+### 3.2 Context
+- Similar to components but used for hidden/shared features.
+- Helps connect logic between multiple screens.
 
-Indentation 4 spaces. 
+### 3.3 Screens
+- Contains the four main screen components.
+- Only includes structural layout.
+- Imports UI logic from `/components` and `/context`.
 
-Line length: max 100 characters. 
+### 3.4 Scripts
+- Contains an SVG validation script ensuring no empty SVG files are used.
 
-Use semicolons. 
+---
 
-Trailing commas in objects/arrays. 
+## 4. Core Files
 
-Using const to declare variables 
+### `App.js`
+- The main application entry point.
+- Works as a hub connecting all major folders.
+- Implements functions imported from components, screens, and context.
 
-No nested components or getComponent inside render method. Always try to separate the components if possible! 
+### `GlobalStyles.js`
+- Global styling file used across all JavaScript files.
 
- 
+---
 
- 
+## 5. Documentation Standard
 
-Used patterns: 
+### File Header Documentation
+```js
+/**
+ * Description
+ * @tag {type} name - Description
+ * @returns {type} Description
+ */
 
-State Management pattern 
+React Native Component Documentation
+js
+Copy code
+/**
+ * Main component description
+ * @param {Object} props - Component props
+ * @returns {JSX.Element}
+ */
 
-Event handling pattern 
+Important Function Documentation
+js
+Copy code
+/**
+ * What the function does
+ * @param {string} param - What the param is
+ * @returns {type} What it returns
+ */
 
-Props pattern 
-
-Context usage pattern 
-
- 
-
- 
-
-3. Express Conventions 
-
-3.1 components 
-
- 
-
-The folder contains main features that appears in the UI, where the main screens implement the codes from this folder. 
-
-These functions can only be used inside screen files. 
-
- 
-
- 
-
-3.2 context 
-
-Similar to components but these files contain hidden features that makes the experience more friendly 
-
-These functions are linked between two screens or more. 
-
-3.3 screens 
-
-Inside this folder the four main screens files appear where they only contain their main structure and implement their features from context and components folders 
-
-3.4 Scripts 
-
-Inside this folder there is only one file that uses functions to validate that when using SVG files check it is not empty. 
-
-4. App.js 
-
-- The main file works as a hub for the other folders  
-
-- this file implements its functions from the above folders using different methods   
-
-4. GlobalStayles.js 
-
-- global file that works as styling file for all JavaScript files   		 
-
- 
-
- 
-
- 
+Inline Comments
+js
+Copy code
+// What this loop does
