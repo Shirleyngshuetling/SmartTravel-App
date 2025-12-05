@@ -1,3 +1,10 @@
+/**
+ * Roadmap screen component for trip planning and scheduling
+ * @file Roadmap.js
+ * @module screens/Roadmap
+ * @description Main trip planning screen with calendar, day management, and itinerary view
+ */
+
 import React, { useState } from "react";
 import {
   View,
@@ -23,6 +30,16 @@ import { FontFamily, Color } from "../GlobalStyles";
 
 const { width, height } = Dimensions.get('window');
 
+/**
+ * Roadmap component - Main trip planning interface
+ * @component
+ * @description Provides trip planning functionality with calendar, day tabs, and itinerary management
+ * @param {Object} props - Component props
+ * @returns {JSX.Element} Roadmap screen UI
+ * @example
+ * // Basic usage
+ * <Roadmap />
+ */
 const Roadmap = () => {
   const navigation = useNavigation();
   const { startDate, endDate, initializeTrip, addDay, aiAutoArrange, dayAssignments } = useTripContext();
@@ -35,12 +52,20 @@ const Roadmap = () => {
   const [selectedStartDate, setSelectedStartDate] = useState(new Date());
   const [selectedEndDate, setSelectedEndDate] = useState(new Date(new Date().setDate(new Date().getDate() + 2)));
 
+  /**
+   * Changes the currently displayed month in calendar
+   * @param {number} offset - Number of months to offset (positive for future, negative for past)
+   */
   const handleMonthChange = (offset) => {
     const newDate = new Date(currentMonth);
     newDate.setMonth(newDate.getMonth() + offset);
     setCurrentMonth(newDate);
   };
 
+  /**
+   * Generates a 6x7 calendar grid for the current month
+   * @returns {Array<(Date|null)>} 42-element array of dates (null for empty cells)
+   */
   const generateCalendarGrid = () => {
     const year = currentMonth.getFullYear();
     const month = currentMonth.getMonth();
@@ -68,6 +93,10 @@ const Roadmap = () => {
     return grid;
   };
 
+  /**
+   * Handles date selection in calendar
+   * @param {Date} date - Selected date
+   */
   const handleDatePress = (date) => {
     if (!date) return;
     if (!selectedStartDate || (selectedStartDate && selectedEndDate)) {
@@ -83,6 +112,11 @@ const Roadmap = () => {
     }
   };
 
+  /**
+   * Determines the selection status of a date
+   * @param {Date} date - Date to check
+   * @returns {string|null} Selection status: "start", "end", "middle", or null
+   */
   const isSelected = (date) => {
     if (!date) return null;
     const dTime = date.getTime();
@@ -95,6 +129,9 @@ const Roadmap = () => {
     return null;
   };
 
+  /**
+   * Confirms selected dates and initializes the trip
+   */
   const handleConfirmDate = () => {
     if (selectedStartDate && selectedEndDate) {
       initializeTrip(selectedStartDate, selectedEndDate);
@@ -104,12 +141,18 @@ const Roadmap = () => {
     }
   };
 
+  /**
+   * Formats date for display
+   * @param {Date} date - Date to format
+   * @returns {string} Formatted date string (e.g., "15 Dec")
+   */
   const formatDate = (date) => {
     if (!date) return "";
     return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
   };
   // -----------------------------
 
+  // Generate tabs: Overview + Day 1, Day 2, etc.
   const tabs = ["Overview", ...dayAssignments.days.map((_, i) => `Day ${i + 1}`)];
 
   return (
@@ -142,7 +185,7 @@ const Roadmap = () => {
         </View>
       </View>
 
-      {/* 2. Tabs */}
+      {/* 2. Tabs Navigation */}
       <View style={styles.tabsContainer}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContent}>
           {tabs.map((tab) => (
@@ -162,7 +205,7 @@ const Roadmap = () => {
         </ScrollView>
       </View>
 
-      {/* 3. Content Area */}
+      {/* 3. Main Content Area */}
       <View style={styles.contentArea}>
         {activeTab === "Overview" ? (
           <RoadmapOverview onChangeTab={setActiveTab} />
@@ -270,6 +313,10 @@ const Roadmap = () => {
   );
 };
 
+/**
+ * Stylesheet for Roadmap component
+ * @type {Object}
+ */
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F8F9FA" },
   

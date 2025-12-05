@@ -1,3 +1,10 @@
+/**
+ * Tripbag component - Saved places management and trip planning interface
+ * @file Tripbag.js
+ * @module screens/Tripbag
+ * @description Screen for managing saved favorite places, organizing trips, and viewing recommendations
+ */
+
 import * as React from "react";
 import { useState, useEffect } from "react";
 import { Ionicons } from "@expo/vector-icons";
@@ -27,24 +34,43 @@ import {
   Color,
 } from "../GlobalStyles";
 
+/**
+ * Tripbag component - Main interface for managing saved places and trip planning
+ * @component
+ * @description Displays saved favorite places with filtering, organization, and smart recommendations
+ * @returns {JSX.Element} Tripbag screen UI
+ * @example
+ * // Basic usage
+ * <Tripbag />
+ */
 const Tripbag = () => {
   const navigation = useNavigation();
+  
+  // Load custom fonts
   const [fontsLoaded, fontError] = useFonts({
     'OceanTrace': require('../assets/fonts/OceanTrace.ttf'),
   });
 
+  // Context hooks for favorites and trip management
   const { favoritePlaces, toggleFavorite } = useFavorites();
   const { addPlaceToTrip } = useTripContext();
 
+  // State management
   const [activeFilter, setActiveFilter] = useState("All");
   const filterTabs = ['All', 'Hotels', 'Food & Drinks', 'Entertainment', 'Tourism', 'Shopping'];
 
+  // Track selected places for arrangement
   const [selectedForArrange, setSelectedForArrange] = useState({});
 
-  // === 1. 数据转换逻辑 ===
+  // === 1. Data Transformation Logic ===
+  
+  /**
+   * Transforms favorite places data to match PlaceCard component format
+   * @type {Array<Object>}
+   */
   const tripbagPlaces = (favoritePlaces || []).map(place => {
     
-    // 解析时间
+    // Parse opening time information
     let status = "Open";
     let closeTime = "18:00"; 
     if (place.openTime) {
@@ -74,7 +100,12 @@ const Tripbag = () => {
     };
   });
 
-  // === 2. Smart Recommend 分组逻辑 (基于 Tag 或 Cuisine) ===
+  // === 2. Smart Recommend Grouping Logic (Based on Tag or Cuisine) ===
+  
+  /**
+   * Groups places for smart recommendations based on category similarity
+   * @returns {Array<Object>} Array of recommendation sections
+   */
   const getSmartRecommendSections = () => {
     if (activeFilter !== "All") return [];
 
@@ -108,6 +139,10 @@ const Tripbag = () => {
 
   const smartRecommendSections = getSmartRecommendSections();
 
+  /**
+   * Gets places not included in smart recommendation sections
+   * @returns {Array<Object>} Array of remaining places
+   */
   const getPlacesNotInSmartRecommend = () => {
     if (activeFilter !== "All") return [];
     
@@ -121,6 +156,10 @@ const Tripbag = () => {
 
   const remainingPlaces = getPlacesNotInSmartRecommend();
 
+  /**
+   * Filters places based on active filter tab
+   * @returns {Array<Object>} Filtered array of places
+   */
   const getFilteredPlaces = () => {
     if (activeFilter === "All") {
       return tripbagPlaces;
@@ -130,6 +169,10 @@ const Tripbag = () => {
 
   const filteredPlaces = getFilteredPlaces();
 
+  /**
+   * Toggles checkbox selection for a place
+   * @param {string} placeId - ID of the place to toggle
+   */
   const toggleCheckbox = (placeId) => {
     setSelectedForArrange(prev => ({
       ...prev,
@@ -137,6 +180,10 @@ const Tripbag = () => {
     }));
   };
 
+  /**
+   * Handles deletion/removal of a place from favorites
+   * @param {string} placeId - ID of the place to delete
+   */
   const handleDelete = (placeId) => {
     const placeData = favoritePlaces.find(p => p.id === placeId);
     if (placeData) {
@@ -144,28 +191,29 @@ const Tripbag = () => {
     }
   };
 
-  // 新增：跳转到 Explore 页面并设置 Filter
+  /**
+   * Navigates to Explore screen with specific filter applied
+   * @param {string} category - Category to filter by in Explore screen
+   */
   const handleSeeMore = (category) => {
     if (!category) return;
     
-    // 映射 Tripbag 的 category 到 Explore 的 Filter 名称
-    // Explore filters: ['All', 'Hotels', 'Food & Drinks', 'Entertainment', 'Tourism', 'Shopping']
-    // category 可能是 'Hotels', 'Food & Drinks' 等，直接使用即可
-    // 如果 category 是具体的 tag (如 Italian)，则需要映射回大类
-    
+    // Map Tripbag categories to Explore filter names
     let targetFilter = category;
     
-    // 简单的映射检查 (如果 category 已经是 Explore 的大类之一)
+    // Validate if category is a valid Explore filter
     const validFilters = ['Hotels', 'Food & Drinks', 'Entertainment', 'Tourism', 'Shopping'];
     if (!validFilters.includes(category)) {
-      // 尝试反向查找 (这里简单处理，如果不是大类，默认跳回 All 或者不做处理，
-      // 实际项目中可以建立 Tag -> Category 的映射表)
-      // 由于 PlaceCard 传入的是 place.category，它已经是 'Hotels' 等大类了，所以通常直接可用。
+      // For non-standard categories, default behavior
+      // In production, you might have a mapping table
     }
 
     navigation.navigate('Explore', { targetFilter: targetFilter });
   };
 
+  /**
+   * Handles arrangement of selected places and navigates to Roadmap
+   */
   const handleArrangeMap = () => {
     const selectedPlaceIds = Object.keys(selectedForArrange).filter(id => selectedForArrange[id]);
     
@@ -180,8 +228,14 @@ const Tripbag = () => {
     navigation.navigate('Roadmap');
   };
 
+  // Count of selected places
   const selectedCount = Object.values(selectedForArrange).filter(Boolean).length;
 
+  /**
+   * Empty state component when no places are saved
+   * @component
+   * @returns {JSX.Element} Empty state UI
+   */
   const EmptyState = () => (
     <View style={styles.emptyContainer}>
       <Ionicons name="bag-outline" size={80} color="#d0d0d0" />
@@ -192,6 +246,7 @@ const Tripbag = () => {
 
   return (
     <View style={styles.container}>
+      {/* Top Gradient Bar */}
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
@@ -201,6 +256,7 @@ const Tripbag = () => {
           <Text style={styles.smarttravel}>SmartTravel</Text>
         </SafeAreaView>
 
+        {/* Location and Search Bar */}
         <View style={styles.upperBar}>
           <View style={styles.locationWeatherContainer}>
             <View style={styles.locationRow}>
@@ -222,6 +278,7 @@ const Tripbag = () => {
         </View>
       </LinearGradient>
 
+      {/* Main Content Area */}
       <KeyboardAvoidingView
         style={styles.contentContainer}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -232,6 +289,7 @@ const Tripbag = () => {
           </ScrollView>
         ) : (
           <>
+            {/* Selection Header */}
             <View style={styles.headerSection}>
               <Text style={styles.selectionText}>
                 Select places and Sketch your map !
@@ -243,6 +301,7 @@ const Tripbag = () => {
               </TouchableOpacity>
             </View>
 
+            {/* Filter Tabs */}
             <View style={styles.filterContainer}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 {filterTabs.map((tab) => (
@@ -267,12 +326,13 @@ const Tripbag = () => {
               </ScrollView>
             </View>
 
+            {/* Main Content Scroll */}
             <ScrollView
               style={styles.scrollView}
               contentContainerStyle={styles.scrollContent}
               showsVerticalScrollIndicator={false}
             >
-              {/* Smart Recommend Section */}
+              {/* Smart Recommend Sections */}
               {activeFilter === "All" && smartRecommendSections.map((section, index) => (
                  <SimilarPlacesSection
                     key={index}
@@ -285,10 +345,9 @@ const Tripbag = () => {
                  />
               ))}
 
-              {/* Remaining Places */}
+              {/* Remaining Places (Not in Smart Recommendations) */}
               {activeFilter === "All" && remainingPlaces.length > 0 && (
                  <View style={styles.otherPlacesContainer}>
-                    {/* 其他地点列表 */}
                     {remainingPlaces.map((place) => (
                       <PlaceCard
                         key={place.id}
@@ -301,7 +360,7 @@ const Tripbag = () => {
                  </View>
               )}
 
-              {/* Filtered View */}
+              {/* Filtered View (When specific category is selected) */}
               {activeFilter !== "All" && (
                 <>
                   {filteredPlaces.map((place) => (
@@ -316,17 +375,23 @@ const Tripbag = () => {
                 </>
               )}
               
+              {/* Bottom spacing for scroll */}
               <View style={styles.bottomSpacer} />
             </ScrollView>
           </>
         )}
 
+        {/* Bottom Navigation Bar */}
         <BottomBar activeTab="Tripbag" />
       </KeyboardAvoidingView>
     </View>
   );
 };
 
+/**
+ * Stylesheet for Tripbag component
+ * @type {Object}
+ */
 const styles = StyleSheet.create({
   container: {
     flex: 1,
