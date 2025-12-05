@@ -51,7 +51,7 @@ describe('Auth Controller Endpoints', () => {
     };
     const testUser2 = {
         username: 'testUser2',
-        password: 'password123!!',
+        full_name: 'Test User2',
         email: 'test2@example.com'
     };
 
@@ -95,10 +95,8 @@ describe('Auth Controller Endpoints', () => {
             release: jest.fn()
         });
 
-        const res = await request(app).post('/api/auth/register').send(testUser);
+        const res = await request(app).post('/api/auth/register').send(testUser2);
         expect(res.statusCode).toBe(400)
-        expect(res.body).toHaveProperty('user');
-
     });
 
 })
