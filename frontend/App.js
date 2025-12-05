@@ -3,33 +3,45 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useFonts } from 'expo-font';
 import { View, Text, StyleSheet } from 'react-native';
+
+// Contexts
 import { FavoritesProvider } from './contexts/FavoritesContext';
 import { TripProvider } from './contexts/TripContext';
 
+// Settings Screens
 import CurrencySettings from './settings/CurrencySettings';
 import DistanceSettings from './settings/DistanceSettings';
 import TemperatureSettings from './settings/TemperatureSettings';
 
+// Main Screens
 import ExploreScreen from './screens/Explore';
 import Tripbag from './screens/Tripbag';
 import Roadmap from './screens/Roadmap.js';
 import ProfileScreen from './screens/Profile';
 
+// New Onboarding Screens
+import LoginPage from './screens/LoginPage';
+import StartPage from './screens/StartPage';
+import NamePage from './screens/NamePage';
 
 const Stack = createNativeStackNavigator();
-
 
 const App = () => {
   const [hideSplashScreen, setHideSplashScreen] = React.useState(false);
 
+  // Load fonts including the new ones required for the UI design
   const [fontsLoaded, error] = useFonts({
     'Inter-Regular': require('./assets/fonts/Inter-Regular.ttf'),
     'Inter-Medium': require('./assets/fonts/Inter-Medium.ttf'),
     'Inter-SemiBold': require('./assets/fonts/Inter-SemiBold.ttf'),
     'OceanTrace': require('./assets/fonts/OceanTrace.ttf'),
+    // Added for the new Login Page design
+    'Poppins-Bold': require('./assets/fonts/Poppins-Bold.ttf'),
+    'PlayfairDisplay-Bold': require('./assets/fonts/PlayfairDisplay.ttf'),
   });
 
   React.useEffect(() => {
+    // Simulate splash screen delay
     setTimeout(() => {
       setHideSplashScreen(true);
     }, 1000);
@@ -45,13 +57,31 @@ const App = () => {
         <NavigationContainer>
           {hideSplashScreen ? (
             <Stack.Navigator
-              initialRouteName="Explore"
+              initialRouteName="Login" // Set Login as the entry point
               screenOptions={{
                 headerShown: false,
                 animation: 'none',
                 animationDuration: 0,
               }}
             >
+              {/* --- New Onboarding Flow --- */}
+              <Stack.Screen
+                name="Login"
+                component={LoginPage}
+                options={{ animation: 'fade' }} 
+              />
+              <Stack.Screen
+                name="StartPage"
+                component={StartPage}
+                options={{ animation: 'fade' }}
+              />
+              <Stack.Screen
+                name="NamePage"
+                component={NamePage}
+                options={{ animation: 'slide_from_right' }}
+              />
+
+              {/* --- Main App Screens --- */}
               <Stack.Screen
                 name="Explore"
                 component={ExploreScreen}
@@ -84,11 +114,13 @@ const App = () => {
                   animation: 'none',
                 }}
               />
+
+              {/* --- Settings Screens --- */}
               <Stack.Screen
                 name="CurrencySettings"
                 component={CurrencySettings}
                 options={{
-                  animation: 'slide_from_right', 
+                  animation: 'slide_from_right',
                   animationDuration: 350,
                 }}
               />
@@ -110,7 +142,8 @@ const App = () => {
               />
             </Stack.Navigator>
           ) : (
-            <ExploreScreen />
+            // Display LoginPage as the fallback during the initial delay
+            <LoginPage />
           )}
         </NavigationContainer>
       </TripProvider>
