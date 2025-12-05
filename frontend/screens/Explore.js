@@ -161,11 +161,16 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           ? formatCategoryType(item.category_type[0]) 
           : 'Other';
         
+        // Parse rating - if it's already 0-5 (Google rating), use it directly
+        // Otherwise if it's 0-1 (popularity_score), multiply by 5
+        const ratingValue = parseFloat(item.rating) || 0;
+        const normalizedRating = ratingValue <= 1 ? ratingValue * 5 : ratingValue;
+        
         return {
           id: item.id,
           title: item.title,
           location: item.location,
-          rating: parseFloat(item.rating) || 0,
+          rating: normalizedRating,
           price: item.price && item.price !== 'None' ? item.price : 'NULL',
           image: imageUrl,
           category: item.category,
