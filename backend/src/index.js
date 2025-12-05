@@ -17,6 +17,7 @@ import interactionRoutes from "./routes/interactions.js";
 import userRoutes from "./routes/user.js";
 import travelPlanRoutes from "./routes/travelPlan.js";
 import proxyRoutes from "./routes/proxy.js";
+import tripbagRoutes from "./routes/tripbag.js";
 
 // Mongo client
 export const mongoClient = new MongoClient("mongodb://mongo:27017");
@@ -53,6 +54,7 @@ app.use("/api/user", userRoutes);
 app.use("/api/travelplan", travelPlanRoutes);
 app.use("/api/proxy", proxyRoutes);
 app.use("/api/weather", weatherRoutes);
+app.use("/api/tripbag", tripbagRoutes);
 
 // Health check 
 app.get('/', (req, res) => res.send('Backend running!'));
