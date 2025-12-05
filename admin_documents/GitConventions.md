@@ -32,6 +32,18 @@ git checkout backend
 git pull origin backend
 ```
 
+3. Merge dev into the feature branch
+```git merge origin/dev```
+
+4. Resolve any conflicts with
+```
+git add <resolved-files>
+git commit -m "Merge origin/dev into backend to prepare new feature branches"
+
+# push updated section branch so others see the updated baseline
+git push origin backend
+```
+
 ### Step 3: Create Branch (Execution)
 
 1. Create your branch using the JIRA ID in the name. This links the branch to the ticket in most systems.
@@ -128,7 +140,7 @@ git stash
 git merge origin/dev
 # If there are conflicts, edit files to resolve them, then:
 git add <resolved-files>
-git commit -m "Merge origin/dev into feature/PROJ-101-fix-database-schema"
+git commit -m "Merge origin/dev into SCRUM-101-fix-database-schema"
 ```
 
 3. Restore any stashed work (if you used stash) and run tests locally before pushing:
