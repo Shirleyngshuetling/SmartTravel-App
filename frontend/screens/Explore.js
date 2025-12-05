@@ -32,6 +32,7 @@ import {
   FontFamily,
   Color,
 } from '../GlobalStyles';
+import mockRecommendationsData from '../mockData/recommendationsResponse.json';
 
 // Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -115,16 +116,30 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    */
   const fetchRecommendations = async (city, userId = 'u0001', travelDate = '2025-12-10') => {
     setIsLoading(true);
+    setError(null);
+    
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}`
-      );
+      let data;
       
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+      // Check if test mode is enabled
+      if (TEST_MODE) {
+        console.log('🧪 Test Mode: Using mock data for recommendations');
+        // Simulate network delay
+        await new Promise(resolve => setTimeout(resolve, 500));
+        // Use mock data
+        data = mockRecommendationsData;
+      } else {
+        // Fetch from real API
+        const response = await fetch(
+          `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}`
+        );
+        
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        
+        data = await response.json();
       }
-      
-      const data = await response.json();
       
       // Extract category filters from category_list
       if (data.category_list && Array.isArray(data.category_list)) {
