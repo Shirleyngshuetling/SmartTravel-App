@@ -72,7 +72,7 @@ export async function recommendedHandler(req, res) {
         google_id: item.google_id || null,
         title: item.place_name || 'Unknown Place',
         location: city,
-        rating: item.popularity_score || 0,
+        rating: Math.ceil(item.popularity_score *5 *10)/10 || 0, // round up to the nearest 1 d.p.
         currentOpeningHours: item.opening_hours || 'None',
         price: priceRange,
         date: travel_date,
