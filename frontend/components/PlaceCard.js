@@ -32,6 +32,14 @@ const PlaceCard = ({
     const label = isFood ? cuisine : tag;
     const hasOpeningInfo = status && closeTime;
     
+    // Determine status color
+    const getStatusColor = () => {
+      if (status === 'Open') return '#4CD964';
+      if (status === 'Closed') return '#FF3B30';
+      if (status === '24H') return '#4CD964';
+      return '#333';
+    };
+    
     return (
       <View style={styles.metaRow}>
         {label ? (
@@ -43,8 +51,13 @@ const PlaceCard = ({
 
         {hasOpeningInfo && (
           <Text style={styles.statusText}>
-            <Text style={{ color: '#4CD964', fontWeight: '600' }}>{status}</Text>
-            <Text style={{ color: '#333' }}> · Closes {closeTime}</Text>
+            <Text style={{ color: getStatusColor(), fontWeight: '600' }}>{status}</Text>
+            {closeTime && closeTime !== 'Always' && (
+              <Text style={{ color: '#333' }}> · Closes {closeTime}</Text>
+            )}
+            {closeTime === 'Always' && (
+              <Text style={{ color: '#333' }}> · Open 24 hours</Text>
+            )}
           </Text>
         )}
       </View>
