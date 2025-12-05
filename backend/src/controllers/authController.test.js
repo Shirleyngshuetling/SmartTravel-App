@@ -35,7 +35,7 @@ jest.mock("../utils/pgClient.js", () => {
 
 import app from '../index.js'; //Leads to the express app to test
 // This needs to happen after the mocks are applied otherwise it will connect to the previous.
-
+import pool from '../utils/pgClient.js';
 
 /**
  * AuthController tests!
@@ -48,7 +48,13 @@ describe('Auth Controller Endpoints', () => {
         password: 'password123!',
         full_name: 'Test User',
         email: 'test@example.com'
-};
+    };
+    const testUser2 = {
+        username: 'testUser2',
+        password: 'password123!!',
+        email: 'test2@example.com'
+    };
+
     let token = '';
 
     /**
@@ -57,10 +63,43 @@ describe('Auth Controller Endpoints', () => {
      * @author: psyeh8 - Elizabeth Hickmott
      */
     test('T1a - Register new user', async () => {
+        pool.connect.mockResolvedValueOnce({
+            query: jest.fn().mockResolvedValueOnce({
+                rows: [{user_id: 1, username: "testUser"}]
+            }),
+            release: jest.fn()
+        });
+
         const res = await request(app).post('/api/auth/register').send(testUser);
         expect(res.statusCode).toBe(201)
         expect(res.body).toHaveProperty('user');
+
     })
+
+    test('T2a - Register Duplicate usernames', async () => {
+        pool.connect.mockResolvedValueOnce({
+            query: jest.fn().mockRejectedValueOnce({code: "23505"}),
+            release: jest.fn()
+        });
+
+        const res = await request(app).post('/api/auth/register').send(testUser);
+        expect(res.statusCode).toBe(409);
+
+    })
+
+    test('T3a -Register missing fields', async () => {
+        pool.connect.mockResolvedValueOnce({
+            query: jest.fn().mockResolvedValueOnce({
+                rows: [{user_id: 2, username: "testUser2"}]
+            }),
+            release: jest.fn()
+        });
+
+        const res = await request(app).post('/api/auth/register').send(testUser);
+        expect(res.statusCode).toBe(400)
+        expect(res.body).toHaveProperty('user');
+
+    });
 
 })
    
