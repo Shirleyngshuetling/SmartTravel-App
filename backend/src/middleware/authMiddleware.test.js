@@ -1,7 +1,7 @@
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import { authenticateToken } from "../middleware/authMiddleware.js";
-import express from "express"; // To mock the app
+import express from "express";
 
 // Create a mock Express app for testing the middleware
 const app = express();
@@ -31,5 +31,19 @@ describe("authMiddleware tests", () => {
         //Expects the middleare to accept the valid token!
         expect(res.status).toBe(200);
         expect(res.body.user).toMatchObject(testUser);
+    })
+
+    test("T8a - Access profile without token" , async() => {
+        //Creates a valid JWT token which expires in one hour
+        const token = jwt.sign(testUser, jsn, { expiresIn: "1h"}) + "team12";
+
+        //Sends the request with the authentication header
+        const res = await request(app)
+            .get("/protected")
+            .set("Authorization", `Bearer ${token}`);
+
+        //Expects the middleare to accept the valid token!
+        expect(res.status).toBe(401);
+        expect(res.body.message).toBe("Invalid token");
     })
 })
