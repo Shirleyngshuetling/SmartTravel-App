@@ -26,7 +26,7 @@ describe("authMiddleware tests", () => {
         //Sends the request with the authentication header
         const res = await request(app)
             .get("/protected")
-            .set("Authorization", token);
+            .set("Authorization", `Bearer ${token}`);
 
         //Expects the middleare to accept the valid token!
         expect(res.status).toBe(200);
