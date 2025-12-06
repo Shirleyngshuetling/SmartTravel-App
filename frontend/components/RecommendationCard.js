@@ -203,7 +203,7 @@ export default function RecommendationCard({
               {location}
             </Text>
             <View style={styles.ratingContainer}>
-              <Text style={styles.rating}>{rating.toFixed(2)}</Text>
+              <Text style={styles.rating}>{rating}</Text>
               <Ionicons name="star" size={10} color="#000" />
             </View>
           </View>
@@ -215,19 +215,19 @@ export default function RecommendationCard({
 
       <View style={styles.bottomInfoContainer}>
         
-        {isBasic && (
+        {isBasic && tag && (
            <View style={styles.basicInfo}>
               {renderInfoLine(tag, openTime, price)}
            </View>
         )}
 
-        {isFood && (
+        {isFood && cuisine && (
           <View style={styles.infoGroup}>
             {renderInfoLine(cuisine, openTime, price)}
           </View>
         )}
 
-        {isHotel && (
+        {isHotel && tag && (
           <View style={styles.infoGroup}>
             {renderInfoLine(tag, openTime, price)}
           </View>
