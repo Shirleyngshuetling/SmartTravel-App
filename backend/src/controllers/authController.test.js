@@ -129,6 +129,24 @@ describe('Auth Controller Endpoints', () => {
         expect(res.body).toHaveProperty("token");
     });
 
+    test("T5a - Login with wrong password", async () => {
+        bcrypt.compare.mockResolvedValueOnce(false)
+        pool.connect.mockResolvedValueOnce({
+            query: jest.fn().mockResolvedValueOnce({
+                rows: [
+                    { user_id: 1, username: "testUser", password_hash: "fakehash" }
+                ]
+            }),
+            release: jest.fn()
+        });
+
+        const res = await request(app)
+            .post("/api/auth/login")
+            .send({ username: "testUser", password: "wrong" });
+
+        expect(res.statusCode).toBe(401);
+    });
+
 })
    
 
