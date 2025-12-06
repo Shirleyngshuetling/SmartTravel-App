@@ -17,4 +17,19 @@ describe("authMiddleware tests", () => {
     const testUser = {user_id: 1, username: "testUser"};
     //Test the jsn token
     const jsn = process.env.JWT_SECRET || "yuH?H/68Gd#vg%2";
+
+    test("T7a - Access profile with valid token" , async() => {
+
+        //Creates a valid JWT token which expires in one hour
+        const token = jwt.sign(testUser, jsn, { expiresIn: "1h"});
+
+        //Sends the request with the authentication header
+        const res = await request(app)
+            .get("/protected")
+            .set("Authorization", token);
+
+        //Expects the middleare to accept the valid token!
+        expect(res.status).toBe(200);
+        expect(res.body.user).toMatchObject(testUser);
+    })
 })
