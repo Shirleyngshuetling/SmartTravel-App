@@ -35,15 +35,13 @@ describe("authMiddleware tests", () => {
 
     test("T8a - Access profile without token" , async() => {
         //Creates a valid JWT token which expires in one hour
-        const token = jwt.sign(testUser, jsn, { expiresIn: "1h"}) + "team12";
+        const res = await request(app).get("/protected");
 
-        //Sends the request with the authentication header
-        const res = await request(app)
-            .get("/protected")
-            .set("Authorization", `Bearer ${token}`);
 
         //Expects the middleare to accept the valid token!
         expect(res.status).toBe(401);
-        expect(res.body.message).toBe("Invalid token");
+        expect(res.body.message).toBe("Token missing");
     })
+
+    test("T9a - Access with expired token" , async() => {    })
 })
