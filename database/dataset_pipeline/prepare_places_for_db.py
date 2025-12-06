@@ -56,18 +56,31 @@ def safe_tags(val):
     return str(val).split("|")
 
 
-def safe_semantic_tags(val):
-    """Split semantic tag strings into a list. Accepts ';', '|' or ',' as separators."""
-    if pd.isna(val):
-        return []
-    s = str(val)
-    if ";" in s:
-        parts = [p.strip() for p in s.split(";") if p.strip()]
-    elif "|" in s:
-        parts = [p.strip() for p in s.split("|") if p.strip()]
-    else:
-        parts = [p.strip() for p in s.split(",") if p.strip()]
-    return parts
+def extract_tags_from_binary_columns(row, dataset_columns):
+    """Extract tags from binary tag_* and cuisine_* columns.
+    
+    Returns a list of tag names where the binary value is 1.
+    For example, if tag_museum=1 and cuisine_italian=1, returns ['museum', 'italian'].
+    """
+    tags = []
+    
+    # Get all tag_* columns
+    tag_cols = [col for col in dataset_columns if col.startswith('tag_')]
+    for col in tag_cols:
+        if col in row.index and row[col] == 1:
+            # Extract the tag name (remove 'tag_' prefix)
+            tag_name = col.replace('tag_', '')
+            tags.append(tag_name)
+    
+    # Get all cuisine_* columns
+    cuisine_cols = [col for col in dataset_columns if col.startswith('cuisine_')]
+    for col in cuisine_cols:
+        if col in row.index and row[col] == 1:
+            # Extract the cuisine name (remove 'cuisine_' prefix)
+            cuisine_name = col.replace('cuisine_', '')
+            tags.append(cuisine_name)
+    
+    return tags
 
 
 # --------------------------
@@ -75,7 +88,7 @@ def safe_semantic_tags(val):
 # --------------------------
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"}
 # cap how many external fetches we perform in one run to avoid overloading the network
-MAX_WIKIMEDIA_FETCH = 4000
+MAX_WIKIMEDIA_FETCH = 1
 _fetch_stats = {"count": 0}
 
 
@@ -158,6 +171,9 @@ def prepare_places_for_db():
 
     if DATASET_PATH.exists():
         if not dataset.empty:
+            # Get all column names for tag extraction
+            dataset_columns = dataset.columns.tolist()
+            
             # images column sometimes contains a python list literal; reuse safe_list
             deepfm_df = pd.DataFrame({
                 "place_id": dataset.get("osm_id"),  # Convert osm_id to place_id
@@ -169,7 +185,7 @@ def prepare_places_for_db():
                 "opening_hours": dataset.get("opening_hours").apply(
                     lambda x: safe_list(x) if isinstance(x, str) else None
                 ) if "opening_hours" in dataset.columns else None,
-                "tags": dataset.get("semantic_tags_str").apply(safe_semantic_tags) if "semantic_tags_str" in dataset.columns else dataset.get("keywords").apply(lambda x: safe_semantic_tags(x) if isinstance(x, str) else []) if "keywords" in dataset.columns else [[] for _ in range(len(dataset))],
+                "tags": dataset.apply(lambda row: extract_tags_from_binary_columns(row, dataset_columns), axis=1),
                 "cuisine": dataset.get("cuisine") if "cuisine" in dataset.columns else None,
                 "image_urls": dataset.get("images").apply(lambda x: safe_list(x) if not pd.isna(x) else []) if "images" in dataset.columns else dataset.get("image").apply(lambda x: [x] if isinstance(x, str) else []) if "image" in dataset.columns else [[] for _ in range(len(dataset))],
                 "lat": dataset.get("latitude") if "latitude" in dataset.columns else dataset.get("lat"),
