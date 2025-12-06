@@ -43,5 +43,15 @@ describe("authMiddleware tests", () => {
         expect(res.body.message).toBe("Token missing");
     })
 
-    test("T9a - Access with expired token" , async() => {    })
+    test("T9a - Access with expired token" , async() => {
+        // Setting the JWT token to have negative expiry
+        const token = jwt.sign(testUser, jsn, { expiresIn: "-1s" });
+
+        const res = await request(app)
+            .get("/protected")
+            .set("Authorization", `Bearer ${token}`);
+
+        expect(res.statusCode).toBe(401);
+        expect(res.body.message).toBe("Invalid token");
+    })
 })
