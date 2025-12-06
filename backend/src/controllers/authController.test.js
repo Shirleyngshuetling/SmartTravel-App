@@ -35,6 +35,7 @@ jest.mock("../utils/pgClient.js", () => {
 });
 
 jest.mock("bcrypt", () => ({
+    hash: jest.fn().mockResolvedValue("fakeHashPassword"),
     compare: jest.fn().mockResolvedValue(true),
 }));
 
