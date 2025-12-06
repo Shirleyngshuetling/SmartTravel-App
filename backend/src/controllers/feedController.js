@@ -4,6 +4,7 @@ import {
   mlGetNearby,
   mlGetDestinationDetails,
 } from "../clients/mlClient.js";
+import { normalizeImageUrl, normalizePriceRange, parseCategoryTypes } from "../utils/placeHelpers.js";
 import logger from '../utils/logger.js';
 
 /**
@@ -26,39 +27,6 @@ export async function recommendedHandler(req, res) {
     }
 
     const result = await getRecommendedFeed({ user_id, city, travel_date });
-
-    const normalizePriceRange = (price_range) => {
-      if (!price_range || !price_range.startPrice || !price_range.endPrice) return 'None';
-      return `${price_range.startPrice.units}-${price_range.endPrice.units}`;
-    }
-
-    // Helper to convert Wikimedia URLs to proxied URLs
-    const normalizeImageUrl = (url) => {
-      if (!url) return '';
-      
-      try {
-        // Convert Wikimedia URLs to use our proxy endpoint
-        if (url.includes('upload.wikimedia.org')) {
-          // Remove /thumb/ URLs and convert to direct links first
-          let cleanUrl = url;
-          if (url.includes('/thumb/')) {
-            const thumbMatch = url.match(/\/wikipedia\/commons\/thumb\/([^/]+\/[^/]+\/[^/]+)\/\d+px-.+$/);
-            if (thumbMatch) {
-              cleanUrl = `https://upload.wikimedia.org/wikipedia/commons/${thumbMatch[1]}`;
-            }
-          }
-          // Encode the URL to pass as query parameter
-          const encodedUrl = encodeURIComponent(cleanUrl);
-          // Use environment variable or default to the network IP
-          const baseUrl = process.env.BACKEND_URL || 'http://10.249.94.128:5000';
-          return `${baseUrl}/api/proxy/image?url=${encodedUrl}`;
-        }
-        return url;
-      } catch (e) {
-        logger.warn('Error normalizing URL', { error: e && e.message });
-        return url;
-      }
-    };
 
     // Transform recommendations into the desired format
     const recommendations = (result.recommendations || []).map((item, index) => {
@@ -85,13 +53,9 @@ export async function recommendedHandler(req, res) {
       };
     });
 
-    // Split category_type by semicolon into an array
+    // Split category_type by semicolon into an array using helper
     recommendations.forEach(item => {
-      if (item.category_type && typeof item.category_type === 'string') {
-        item.category_type = item.category_type.split(';').map(cat => cat.trim()).filter(cat => cat);
-      } else if (!item.category_type) {
-        item.category_type = [];
-      }
+      item.category_type = parseCategoryTypes(item.category_type);
     });
     // Count category_types and get top 5
     const categoryCount = {};

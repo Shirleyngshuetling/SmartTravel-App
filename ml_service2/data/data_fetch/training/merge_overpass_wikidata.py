@@ -7,7 +7,7 @@ from math import radians, sin, cos, sqrt, atan2
 import json
 
 # ==========================================================
-# 0️⃣ Configuration
+# Configuration
 # ==========================================================
 BASE_DIR = Path(__file__).resolve().parents[2]
 PROCESSED_DIR = BASE_DIR / "processed"
@@ -21,59 +21,8 @@ CITY_CENTERS = {
     "London": {"lat": 51.5074456, "lon": -0.1277653}
 }
 
-# OSM Semantic Mapping
-OSM_SEMANTIC_MAPPING = {
-    # Amenities → Semantic tags
-    "restaurant": ["food", "dining"],
-    "cafe": ["food", "casual_dining"],
-    "bar": ["nightlife", "social"],
-    "pub": ["nightlife", "social", "food"],
-    "fast_food": ["food", "quick_service"],
-    "museum": ["museum", "cultural", "historic"],
-    "hotel": ["accommodation"],
-    "park": ["nature", "outdoor", "recreation"],
-    
-    # Tourism tags
-    "attraction": ["attraction"],
-    "artwork": ["art", "cultural"],
-    "gallery": ["gallery", "art", "cultural"],
-    "viewpoint": ["scenic", "outdoor"],
-    "zoo": ["nature", "family", "recreation"],
-    "aquarium": ["nature", "family", "recreation"],
-    "castle": ["historic", "cultural", "attraction"],
-    "monument": ["historic", "cultural", "attraction"],
-    "memorial": ["historic", "cultural"],
-    "archaeological_site": ["historic", "cultural"],
-    
-    # Cuisine types → food subtags
-    "italian": ["food", "dining"],
-    "chinese": ["food", "dining"],
-    "indian": ["food", "dining"],
-    "japanese": ["food", "dining"],
-    "mexican": ["food", "dining"],
-    "french": ["food", "dining"],
-    "pizza": ["food", "dining"],
-    "burger": ["food", "quick_service"],
-    "asian": ["food", "dining"],
-    "thai": ["food", "dining"],
-    
-    # Leisure
-    "sports_centre": ["sports", "recreation"],
-    "swimming_pool": ["sports", "recreation"],
-    "playground": ["family", "outdoor", "recreation"],
-    "garden": ["nature", "outdoor", "recreation"],
-    "stadium": ["sports", "recreation"],
-    "fitness_centre": ["sports", "recreation"],
-    
-    # Shopping
-    "mall": ["shopping"],
-    "marketplace": ["shopping", "cultural"],
-    
-    # Entertainment
-    "cinema": ["entertainment", "indoor"],
-    "theatre": ["entertainment", "cultural"],
-    "nightclub": ["nightlife", "entertainment"],
-}
+# No semantic mapping needed - use OSM category types directly
+# This ensures POI tag_* features match user wants_* features
 
 # Cuisine types to extract as binary features
 CUISINE_TYPES = [
@@ -94,9 +43,51 @@ DESTINATION_CATEGORIES = {
     "leisure": ["park", "garden", "nature_reserve", "beach_resort", "water_park", "golf_course", "marina"],
 }
 
+# Suspicious/non-informative tags to filter out
+SUSPICIOUS_TAGS = {
+    'yes', 'no', 'true', 'false', '1', '0', 
+    'unknown', 'undefined', 'none', 'null',
+    '', ' '
+}
+
+def clean_osm_tag(tag: str) -> list:
+    """
+    Clean and normalize an OSM tag value.
+    
+    This function:
+    1. Splits on semicolons to handle multi-value tags
+    2. Filters out suspicious/non-informative values
+    3. Strips whitespace and converts to lowercase
+    4. Returns a list of clean tags
+    
+    Args:
+        tag: Raw tag value from OSM data
+        
+    Returns:
+        List of cleaned tag values
+    """
+    if pd.isna(tag) or not tag:
+        return []
+    
+    # Split on semicolon to handle cases like "attraction;art_centre"
+    parts = [s.strip().lower() for s in str(tag).split(';')]
+    
+    # Filter out suspicious/non-informative values
+    clean_tags = []
+    for part in parts:
+        # Skip empty or suspicious tags
+        if not part or part in SUSPICIOUS_TAGS:
+            continue
+        # Skip tags that are just numbers
+        if part.isdigit():
+            continue
+        clean_tags.append(part)
+    
+    return clean_tags
+
 
 # ==========================================================
-# 1️⃣ Distance Calculation
+# Distance Calculation
 # ==========================================================
 def haversine_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """
@@ -137,7 +128,7 @@ def calculate_distance_to_city_center(row: pd.Series) -> float:
 
 
 # ==========================================================
-# 2️⃣ POI Density Calculation (using BallTree)
+# POI Density Calculation (using BallTree)
 # ==========================================================
 def calculate_poi_density(df: pd.DataFrame, k_neighbors: int = 10) -> pd.Series:
     """
@@ -180,7 +171,7 @@ def calculate_poi_density(df: pd.DataFrame, k_neighbors: int = 10) -> pd.Series:
 
 
 # ==========================================================
-# 3️⃣ OSM Data Completeness Score
+# OSM Data Completeness Score
 # ==========================================================
 def calculate_osm_completeness(row: pd.Series) -> float:
     """
@@ -205,78 +196,8 @@ def calculate_osm_completeness(row: pd.Series) -> float:
     
     return filled_count / total_count
 
-
 # ==========================================================
-# 4️⃣ Semantic Tag Extraction
-# ==========================================================
-def extract_semantic_tags(row: pd.Series) -> Set[str]:
-    """
-    Extract semantic tags from OSM data based on semantic mapping.
-    
-    Args:
-        row: DataFrame row
-        
-    Returns:
-        Set of semantic tags
-    """
-    tags = set()
-
-    # Primary category information now stored in 'category_type'
-    cat_field = row.get('category_type')
-    if pd.notna(cat_field) and str(cat_field).strip() != '':
-        items = [s.strip() for s in str(cat_field).split(';') if s.strip()]
-        for value in items:
-            if value in OSM_SEMANTIC_MAPPING:
-                tags.update(OSM_SEMANTIC_MAPPING[value])
-
-    # Backwards-compatible: also check legacy individual fields if present
-    osm_fields = ['tourism', 'leisure', 'amenity', 'shop', 'historic']
-    for field in osm_fields:
-        value = row.get(field)
-        if pd.notna(value) and str(value).strip() in OSM_SEMANTIC_MAPPING:
-            tags.update(OSM_SEMANTIC_MAPPING[str(value).strip()])
-
-    # Check cuisine field (unchanged)
-    cuisine = row.get('cuisine')
-    if pd.notna(cuisine):
-        # Cuisine can be semicolon-separated
-        cuisine_items = str(cuisine).lower().split(';')
-        for item in cuisine_items:
-            item = item.strip()
-            if item in OSM_SEMANTIC_MAPPING:
-                tags.update(OSM_SEMANTIC_MAPPING[item])
-
-    return tags
-
-
-def create_semantic_tag_features(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Create binary features for all semantic tags.
-    
-    Args:
-        df: DataFrame with semantic_tags column
-        
-    Returns:
-        DataFrame with binary tag features
-    """
-    # Get all unique tags
-    all_tags = set()
-    for tags in df['semantic_tags']:
-        if isinstance(tags, set):
-            all_tags.update(tags)
-    
-    # Create binary features
-    tag_features = pd.DataFrame(index=df.index)
-    for tag in sorted(all_tags):
-        tag_features[f'tag_{tag}'] = df['semantic_tags'].apply(
-            lambda x: 1 if isinstance(x, set) and tag in x else 0
-        )
-    
-    return tag_features
-
-
-# ==========================================================
-# 5️⃣ Cuisine Type Features
+# Cuisine Type Features
 # ==========================================================
 def create_cuisine_features(df: pd.DataFrame) -> pd.DataFrame:
     """
@@ -299,14 +220,17 @@ def create_cuisine_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 # ==========================================================
-# 6️⃣ OSM Category Tag Features
+# OSM Category Tag Features
 # ==========================================================
 def create_osm_category_tag_features(df: pd.DataFrame) -> pd.DataFrame:
     """
     Create binary features for OSM category tags (tourism, leisure, amenity, shop, historic).
     
     This extracts the actual values from these columns as individual binary features.
-    For example, if a POI has amenity='cafe', it gets a 'osm_cafe' feature set to 1.
+    For example, if a POI has amenity='cafe', it gets a 'tag_cafe' feature set to 1.
+    
+    Filters out suspicious/non-informative tags (yes, no, etc.) and properly handles
+    semicolon-separated values within individual tags.
     
     Args:
         df: DataFrame with OSM category columns
@@ -322,28 +246,33 @@ def create_osm_category_tag_features(df: pd.DataFrame) -> pd.DataFrame:
         for ct in df['category_type'].dropna().unique():
             if not ct:
                 continue
-            parts = [s.strip() for s in str(ct).split(';') if s.strip()]
-            all_osm_tags.update(parts)
+            # Use clean_osm_tag to handle splitting and filtering
+            clean_tags = clean_osm_tag(ct)
+            all_osm_tags.update(clean_tags)
 
     # Backwards-compatible: also inspect legacy fields if present
     for field in ['tourism', 'leisure', 'amenity', 'shop', 'historic']:
         if field in df.columns:
-            all_osm_tags.update([v for v in df[field].dropna().unique() if str(v).strip() != ''])
+            for value in df[field].dropna().unique():
+                clean_tags = clean_osm_tag(value)
+                all_osm_tags.update(clean_tags)
+
+    print(f"   Found {len(all_osm_tags)} unique clean tags (after filtering suspicious values)")
 
     # Create binary features for each unique OSM tag
     for tag in sorted(all_osm_tags):
         tag_clean = str(tag).replace(' ', '_').replace('-', '_')
         feature_name = f'tag_{tag_clean}'
-        # Check presence in category_type
+        # Check presence in category_type using clean_osm_tag
         osm_tag_features[feature_name] = df['category_type'].apply(
-            lambda x: 1 if (pd.notna(x) and tag in [s.strip() for s in str(x).split(';')]) else 0
+            lambda x: 1 if (pd.notna(x) and tag in clean_osm_tag(x)) else 0
         )
 
     return osm_tag_features
 
 
 # ==========================================================
-# 7️⃣ Destination Attraction Features
+# Destination Attraction Features
 # ==========================================================
 def is_destination_attraction(row: pd.Series) -> bool:
     """
@@ -460,7 +389,7 @@ def calculate_destination_quality(row: pd.Series) -> float:
 
 
 # ==========================================================
-# 8️⃣ Popularity Score Calculation
+# Popularity Score Calculation
 # ==========================================================
 def calculate_popularity_score(row: pd.Series) -> float:
     """
@@ -560,7 +489,7 @@ def calculate_popularity_score(row: pd.Series) -> float:
 
 
 # ==========================================================
-# 9️⃣ Main Merge Function
+# Main Merge Function
 # ==========================================================
 def merge_datasets() -> pd.DataFrame:
     """
@@ -570,11 +499,11 @@ def merge_datasets() -> pd.DataFrame:
         Merged DataFrame with calculated features
     """
     print("=" * 70)
-    print("📊 MERGING DATASETS FOR DEEPFM TRAINING")
+    print("[INFO] MERGING DATASETS FOR DEEPFM TRAINING")
     print("=" * 70)
     
     # Load datasets
-    print("\n1️⃣ Loading datasets...")
+    print("\n[STEP 1] Loading datasets...")
     df_wikidata = pd.read_csv(INPUT_WIKIDATA)
     df_raw = pd.read_csv(INPUT_RAW)
     
@@ -582,7 +511,7 @@ def merge_datasets() -> pd.DataFrame:
     print(f"   Raw POIs: {len(df_raw)} rows")
     
     # Merge on osm_id
-    print("\n2️⃣ Merging on osm_id...")
+    print("\n[STEP 2] Merging on osm_id...")
     df_merged = pd.merge(
         df_wikidata,
         df_raw,
@@ -618,7 +547,7 @@ def merge_datasets() -> pd.DataFrame:
         print("   No image_rows column found")
     
     # Resolve column conflicts (prefer wikidata version for duplicates)
-    print("\n3️⃣ Resolving column conflicts...")
+    print("\n[STEP 3] Resolving column conflicts...")
     # For columns that exist in both, prefer the wikidata version
     for col in ['category', 'city', 'latitude', 'longitude', 'name']:
         if f'{col}_raw' in df_merged.columns:
@@ -635,50 +564,42 @@ def merge_datasets() -> pd.DataFrame:
     osm_fields = ['tourism', 'leisure', 'amenity', 'shop', 'historic']
 
     def _combine_category_type(r: pd.Series) -> str:
-        vals = []
+        all_tags = []
         for f in osm_fields:
             v = r.get(f)
             if pd.notna(v) and str(v).strip() != '':
-                vals.append(str(v).strip())
-        # preserve order, unique
+                # Use clean_osm_tag to filter and split tags
+                clean_tags = clean_osm_tag(str(v))
+                all_tags.extend(clean_tags)
+        # Remove duplicates while preserving order
         seen = []
-        for v in vals:
-            if v not in seen:
-                seen.append(v)
+        for tag in all_tags:
+            if tag not in seen:
+                seen.append(tag)
         return ';'.join(seen) if seen else ''
 
     df_merged['category_type'] = df_merged.apply(_combine_category_type, axis=1)
     
     # Calculate features
-    print("\n4️⃣ Calculating distance to city center...")
+    print("\n[STEP 4] Calculating distance to city center...")
     df_merged['distance_to_center_km'] = df_merged.apply(calculate_distance_to_city_center, axis=1)
     
-    print("\n5️⃣ Calculating POI density (using KD-tree)...")
+    print("\n[STEP 5] Calculating POI density (using KD-tree)...")
     df_merged['poi_density'] = calculate_poi_density(df_merged, k_neighbors=10)
     
-    print("\n6️⃣ Calculating OSM data completeness...")
+    print("\n[STEP 6] Calculating OSM data completeness...")
     df_merged['osm_completeness'] = df_merged.apply(calculate_osm_completeness, axis=1)
     
-    print("\n7️⃣ Extracting semantic tags...")
-    df_merged['semantic_tags'] = df_merged.apply(extract_semantic_tags, axis=1)
-    df_merged['semantic_tags_str'] = df_merged['semantic_tags'].apply(
-        lambda x: ';'.join(sorted(x)) if isinstance(x, set) else ''
-    )
-    
-    print("\n8️⃣ Creating semantic tag binary features...")
-    tag_features = create_semantic_tag_features(df_merged)
-    df_merged = pd.concat([df_merged, tag_features], axis=1)
-    print(f"   Created {len(tag_features.columns)} tag features")
-    
-    print("\n9️⃣ Creating cuisine binary features...")
+    print("\n[STEP 7] Creating cuisine binary features...")
     cuisine_features = create_cuisine_features(df_merged)
     df_merged = pd.concat([df_merged, cuisine_features], axis=1)
     print(f"   Created {len(cuisine_features.columns)} cuisine features")
     
-    print("\n🔟 Creating OSM category tag features...")
+    print("\n[STEP 8] Creating OSM category tag features (tag_restaurant, tag_cafe, etc.)...")
     osm_tag_features = create_osm_category_tag_features(df_merged)
     df_merged = pd.concat([df_merged, osm_tag_features], axis=1)
     print(f"   Created {len(osm_tag_features.columns)} OSM category tag features")
+    print(f"   These match user wants_* features for direct comparison")
     # Drop legacy individual OSM category columns now that we have 'category_type'
     try:
         df_merged = df_merged.drop(columns=osm_fields)
@@ -687,7 +608,7 @@ def merge_datasets() -> pd.DataFrame:
         # If some fields weren't present, ignore
         pass
     
-    print("\n1️⃣1️⃣ Creating Wikipedia-based features...")
+    print("\n[STEP 9] Creating Wikipedia-based features...")
     # Binary feature: has Wikipedia page
     df_merged['has_wikipedia'] = df_merged['wikipedia'].notna().astype(int)
     
@@ -699,19 +620,16 @@ def merge_datasets() -> pd.DataFrame:
         df_merged['wikipedia_pageviews_avg'].fillna(0)
     )
     
-    print("\n1️⃣2️⃣ Detecting destination attractions...")
+    print("\n[STEP 10] Detecting destination attractions...")
     df_merged['is_destination_attraction'] = df_merged.apply(is_destination_attraction, axis=1).astype(int)
     df_merged['destination_quality'] = df_merged.apply(calculate_destination_quality, axis=1)
     print(f"   Found {df_merged['is_destination_attraction'].sum()} destination attractions")
     
-    print("\n1️⃣3️⃣ Calculating overall popularity score...")
+    print("\n[STEP 11] Calculating overall popularity score...")
     df_merged['popularity_score'] = df_merged.apply(calculate_popularity_score, axis=1)
-    
-    # Drop temporary columns
-    df_merged = df_merged.drop(columns=['semantic_tags'])
 
     # Remove POIs without a valid name (empty string or missing)
-    print("\n1️⃣4️⃣ Removing POIs without a name...")
+    print("\n[STEP 12] Removing POIs without a name...")
     if 'name' in df_merged.columns:
         before_count = len(df_merged)
         name_mask = df_merged['name'].notna() & (df_merged['name'].astype(str).str.strip() != '')
@@ -728,39 +646,42 @@ def merge_datasets() -> pd.DataFrame:
 
 
 # ==========================================================
-# 🔟 Summary Statistics
+# Summary Statistics
 # ==========================================================
 def print_summary_statistics(df: pd.DataFrame):
     """Print summary statistics of the merged dataset."""
     print("\n" + "=" * 70)
-    print("📈 DATASET SUMMARY STATISTICS")
+    print("[SUMMARY] DATASET SUMMARY STATISTICS")
     print("=" * 70)
     
-    print(f"\n📍 Total POIs: {len(df)}")
-    print(f"🏙️  Cities: {df['city'].unique().tolist()}")
-    print(f"📂 Categories: {df['category'].nunique()}")
+    print(f"\n[INFO] Total POIs: {len(df)}")
+    print(f"[INFO] Cities: {df['city'].unique().tolist()}")
+    print(f"[INFO] Categories: {df['category'].nunique()}")
     
-    print("\n🌟 Popularity Metrics:")
+    print("\n[METRICS] Popularity Metrics:")
     print(f"   Distance to center (km): {df['distance_to_center_km'].describe()[['mean', 'std', 'min', 'max']].to_dict()}")
     print(f"   POI density: {df['poi_density'].describe()[['mean', 'std', 'min', 'max']].to_dict()}")
     print(f"   OSM completeness: {df['osm_completeness'].describe()[['mean', 'std', 'min', 'max']].to_dict()}")
     print(f"   Popularity score: {df['popularity_score'].describe()[['mean', 'std', 'min', 'max']].to_dict()}")
     
-    print("\n📊 Wikipedia Coverage:")
+    print("\n[METRICS] Wikipedia Coverage:")
     print(f"   Has Wikipedia page: {df['has_wikipedia'].sum()} ({df['has_wikipedia'].mean()*100:.1f}%)")
     print(f"   Has Wikidata ID: {df['has_wikidata'].sum()} ({df['has_wikidata'].mean()*100:.1f}%)")
     print(f"   Avg pageviews (with data): {df[df['wikipedia_pageviews_avg'] > 0]['wikipedia_pageviews_avg'].mean():.0f}")
     
-    print("\n🏷️  Semantic Tags:")
+    print("\n[FEATURES] OSM Category Tags (matching user wants_* features):")
     tag_cols = [col for col in df.columns if col.startswith('tag_')]
-    tag_counts = df[tag_cols].sum().sort_values(ascending=False)
-    print(f"   Total unique tags: {len(tag_cols)}")
-    print(f"   Top 10 tags:")
-    for tag, count in tag_counts.head(10).items():
-        tag_name = tag.replace('tag_', '')
-        print(f"      {tag_name}: {count} ({count/len(df)*100:.1f}%)")
+    if tag_cols:
+        tag_numeric_cols = [col for col in tag_cols if pd.api.types.is_numeric_dtype(df[col])]
+        if tag_numeric_cols:
+            tag_counts = df[tag_numeric_cols].sum().sort_values(ascending=False)
+            print(f"   Total unique tags: {len(tag_numeric_cols)}")
+            print(f"   Top 10 tags:")
+            for tag, count in tag_counts.head(10).items():
+                tag_name = tag.replace('tag_', '')
+                print(f"      {tag_name}: {count} ({count/len(df)*100:.1f}%)")
     
-    print("\n🍽️  Cuisine Types:")
+    print("\n[FEATURES] Cuisine Types:")
     cuisine_cols = [col for col in df.columns if col.startswith('cuisine_')]
     cuisine_counts = df[cuisine_cols].sum().sort_values(ascending=False)
     print(f"   Total cuisine types tracked: {len(cuisine_cols)}")
@@ -769,7 +690,7 @@ def print_summary_statistics(df: pd.DataFrame):
         cuisine_name = cuisine.replace('cuisine_', '')
         print(f"      {cuisine_name}: {count} ({count/len(df)*100:.1f}%)")
     
-    print("\n🗺️  OSM Category Tags (from tourism/leisure/amenity/shop/historic):")
+    print("\n[DEBUG] OSM Category Tags (from tourism/leisure/amenity/shop/historic):")
     # Note: OSM category tags now use tag_ prefix, need to distinguish from semantic tags
     # For display purposes, we'll show the total tag features which includes both
     tag_cols = [col for col in df.columns if col.startswith('tag_')]
@@ -788,7 +709,7 @@ def print_summary_statistics(df: pd.DataFrame):
     else:
         print(f"   No tag features found")
     
-    print("\n💾 Data Completeness:")
+    print("\n[INFO] Data Completeness:")
     key_fields = ['name', 'latitude', 'longitude', 'category', 'city', 'website', 'phone', 'opening_hours']
     for field in key_fields:
         if field in df.columns:
@@ -797,7 +718,7 @@ def print_summary_statistics(df: pd.DataFrame):
 
 
 # ==========================================================
-# 1️⃣1️⃣ Main Execution
+# Main Execution
 # ==========================================================
 def main():
     """Main execution function."""
@@ -809,12 +730,12 @@ def main():
         print_summary_statistics(df_final)
         
         # Save to CSV
-        print(f"\n💾 Saving to: {OUTPUT_FILE}")
+        print(f"\n[SAVE] Saving to: {OUTPUT_FILE}")
         df_final.to_csv(OUTPUT_FILE, index=False)
-        print(f"✅ Saved {len(df_final)} rows with {len(df_final.columns)} columns")
+        print(f"[SUCCESS] Saved {len(df_final)} rows with {len(df_final.columns)} columns")
         
         # Print column names for reference
-        print("\n📋 Generated Features:")
+        print("\n[FEATURES] Generated Features:")
         print("   Core features:")
         core_features = ['osm_id', 'name', 'category', 'city', 'latitude', 'longitude',
                         'distance_to_center_km', 'poi_density', 'osm_completeness',
@@ -822,20 +743,20 @@ def main():
                         'wikipedia_pageviews_avg', 'wikipedia_pageviews_log', 'sitelinks_count']
         for feat in core_features:
             if feat in df_final.columns:
-                print(f"      ✓ {feat}")
+                print(f"      [+] {feat}")
         
         tag_features = [col for col in df_final.columns if col.startswith('tag_')]
-        print(f"   Tag features (semantic + OSM categories): {len(tag_features)} features")
+        print(f"   OSM category tag features (matching user wants_*): {len(tag_features)} features")
         
         cuisine_features = [col for col in df_final.columns if col.startswith('cuisine_')]
         print(f"   Cuisine types: {len(cuisine_features)} features")
         
         print("\n" + "=" * 70)
-        print("✅ MERGE COMPLETE!")
+        print("[SUCCESS] MERGE COMPLETE!")
         print("=" * 70)
         
     except Exception as e:
-        print(f"\n❌ ERROR: {e}")
+        print(f"\n[ERROR] {e}")
         import traceback
         traceback.print_exc()
 
