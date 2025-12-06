@@ -1,4 +1,5 @@
 import request from 'supertest';
+import bcrypt from "bcrypt";
 
 /**
  * Need to mock the redis client. Currently, the actual redis client tries to connect to a real redis server, which I noticed
@@ -32,6 +33,11 @@ jest.mock("../utils/pgClient.js", () => {
         })
     };
 });
+
+jest.mock("bcrypt", () => ({
+    compare: jest.fn().mockResolvedValue(true),
+}));
+
 
 import app from '../index.js'; //Leads to the express app to test
 // This needs to happen after the mocks are applied otherwise it will connect to the previous.
@@ -97,6 +103,29 @@ describe('Auth Controller Endpoints', () => {
 
         const res = await request(app).post('/api/auth/register').send(testUser2);
         expect(res.statusCode).toBe(400)
+    });
+
+
+    test("T4a - Login Valid Credentials", async () => {
+        pool.connect.mockResolvedValueOnce({
+            query: jest.fn().mockResolvedValue({
+            rows: [
+                {
+                    user_id: 1,
+                    username: "testUser",
+                    password_hash: "$2b$10$fakehash"
+                }
+            ]
+        }),
+            release: jest.fn()
+        });
+
+        const res = await request(app)
+            .post("/api/auth/login")
+            .send(testUser);
+
+        expect(res.statusCode).toBe(200);
+        expect(res.body).toHaveProperty("token");
     });
 
 })
