@@ -1,19 +1,24 @@
 import pool from "../utils/pgClient.js";
+import { getPlaceDetails, getPhotoUrl } from "../utils/googleClient.js";
+import { normalizeImageUrl, parseImageUrls, normalizePriceRange, parseCategoryTypes } from "../utils/placeHelpers.js";
+import logger from "../utils/logger.js";
 
 /**
- * Get the details of a destination from Postgres.
+ * Get the details of a destination from PostgreSQL, enriched with Google data.
  * @param {number|string} destinationId - Destination identifier
- * @returns {Promise<Object>} Destination row with added city_name
+ * @returns {Promise<Object>} Destination details with all available fields
  */
 export const getDestinationDetails = async (destinationId) => {
     const client = await pool.connect();
-    let res;
+    let place;
 
     try {
-        res = await client.query(
-            `SELECT id, *
+        const res = await client.query(
+            `SELECT place_id, place_name as name, description, category, category_type, 
+                    city_id, image_urls, cuisine, lat, lon, tags, 
+                    popularity_score, typical_duration_minutes, google_id
              FROM places_of_interest
-             WHERE id = $1`,
+             WHERE place_id = $1`,
             [destinationId]
         );
 
@@ -21,22 +26,73 @@ export const getDestinationDetails = async (destinationId) => {
             throw new Error("Destination not found");
         }
 
+        place = res.rows[0];
+
         // get city name from cities table using id
         const cityRes = await client.query(
             `SELECT city_name
              FROM cities
              WHERE city_id = $1`,
-            [res.rows[0].city_id]
+            [place.city_id]
         );
 
-        res.rows[0].city_name = cityRes.rows[0]?.city_name || null;
-
+        place.city = cityRes.rows[0]?.city_name || null;
 
     } finally {
         client.release();
     }
 
-    return res.rows[0];
+    // Parse and normalize images
+    const images = parseImageUrls(place.image_urls);
+    place.images = images;
+    place.image = images[0] || null;
+
+    // Parse category types
+    place.category_type = parseCategoryTypes(place.category_type);
+
+    // Initialize Google-only fields
+    place.rating = null;
+    place.price = null;
+    place.opening_hours = null;
+
+    // Enrich with Google Places data if google_id exists
+    if (place.google_id) {
+        try {
+            const googleDetails = await getPlaceDetails(place.google_id);
+            
+            if (googleDetails) {
+                // Update image if not available from database
+                if ((!place.images || place.images.length === 0) && googleDetails.photos && googleDetails.photos.length > 0) {
+                    const photoUrl = getPhotoUrl(googleDetails.photos[0].name);
+                    if (photoUrl) {
+                        place.image = normalizeImageUrl(photoUrl);
+                        place.images = [place.image];
+                    }
+                }
+
+                // Add opening hours
+                if (googleDetails.currentOpeningHours) {
+                    place.opening_hours = googleDetails.currentOpeningHours;
+                }
+
+                // Add price range
+                if (googleDetails.priceRange) {
+                    place.price = normalizePriceRange(googleDetails.priceRange);
+                }
+
+                // Add rating
+                if (googleDetails.rating) {
+                    place.rating = googleDetails.rating;
+                }
+            }
+        } catch (gErr) {
+            logger.warn(`Failed to fetch Google details for place ${destinationId}`, { 
+                error: gErr && gErr.message 
+            });
+        }
+    }
+
+    return place;
 }
 
 /**
