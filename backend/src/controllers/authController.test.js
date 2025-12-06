@@ -147,6 +147,19 @@ describe('Auth Controller Endpoints', () => {
         expect(res.statusCode).toBe(401);
     });
 
+    test("T6a - Login Wrong Username", async () => {
+        bcrypt.compare.mockResolvedValueOnce(false)
+        pool.connect.mockResolvedValueOnce({
+            query: jest.fn().mockResolvedValue({ rows: [] }), // NO USER FOUND
+            release: jest.fn()
+        });
+        const res = await request(app)
+            .post("/api/auth/login")
+            .send({ username: "wrong", password: "password123!" });
+
+        expect(res.statusCode).toBe(401);
+    });
+
 })
    
 
