@@ -43,6 +43,48 @@ DESTINATION_CATEGORIES = {
     "leisure": ["park", "garden", "nature_reserve", "beach_resort", "water_park", "golf_course", "marina"],
 }
 
+# Suspicious/non-informative tags to filter out
+SUSPICIOUS_TAGS = {
+    'yes', 'no', 'true', 'false', '1', '0', 
+    'unknown', 'undefined', 'none', 'null',
+    '', ' '
+}
+
+def clean_osm_tag(tag: str) -> list:
+    """
+    Clean and normalize an OSM tag value.
+    
+    This function:
+    1. Splits on semicolons to handle multi-value tags
+    2. Filters out suspicious/non-informative values
+    3. Strips whitespace and converts to lowercase
+    4. Returns a list of clean tags
+    
+    Args:
+        tag: Raw tag value from OSM data
+        
+    Returns:
+        List of cleaned tag values
+    """
+    if pd.isna(tag) or not tag:
+        return []
+    
+    # Split on semicolon to handle cases like "attraction;art_centre"
+    parts = [s.strip().lower() for s in str(tag).split(';')]
+    
+    # Filter out suspicious/non-informative values
+    clean_tags = []
+    for part in parts:
+        # Skip empty or suspicious tags
+        if not part or part in SUSPICIOUS_TAGS:
+            continue
+        # Skip tags that are just numbers
+        if part.isdigit():
+            continue
+        clean_tags.append(part)
+    
+    return clean_tags
+
 
 # ==========================================================
 # Distance Calculation
@@ -185,7 +227,10 @@ def create_osm_category_tag_features(df: pd.DataFrame) -> pd.DataFrame:
     Create binary features for OSM category tags (tourism, leisure, amenity, shop, historic).
     
     This extracts the actual values from these columns as individual binary features.
-    For example, if a POI has amenity='cafe', it gets a 'osm_cafe' feature set to 1.
+    For example, if a POI has amenity='cafe', it gets a 'tag_cafe' feature set to 1.
+    
+    Filters out suspicious/non-informative tags (yes, no, etc.) and properly handles
+    semicolon-separated values within individual tags.
     
     Args:
         df: DataFrame with OSM category columns
@@ -201,21 +246,26 @@ def create_osm_category_tag_features(df: pd.DataFrame) -> pd.DataFrame:
         for ct in df['category_type'].dropna().unique():
             if not ct:
                 continue
-            parts = [s.strip() for s in str(ct).split(';') if s.strip()]
-            all_osm_tags.update(parts)
+            # Use clean_osm_tag to handle splitting and filtering
+            clean_tags = clean_osm_tag(ct)
+            all_osm_tags.update(clean_tags)
 
     # Backwards-compatible: also inspect legacy fields if present
     for field in ['tourism', 'leisure', 'amenity', 'shop', 'historic']:
         if field in df.columns:
-            all_osm_tags.update([v for v in df[field].dropna().unique() if str(v).strip() != ''])
+            for value in df[field].dropna().unique():
+                clean_tags = clean_osm_tag(value)
+                all_osm_tags.update(clean_tags)
+
+    print(f"   Found {len(all_osm_tags)} unique clean tags (after filtering suspicious values)")
 
     # Create binary features for each unique OSM tag
     for tag in sorted(all_osm_tags):
         tag_clean = str(tag).replace(' ', '_').replace('-', '_')
         feature_name = f'tag_{tag_clean}'
-        # Check presence in category_type
+        # Check presence in category_type using clean_osm_tag
         osm_tag_features[feature_name] = df['category_type'].apply(
-            lambda x: 1 if (pd.notna(x) and tag in [s.strip() for s in str(x).split(';')]) else 0
+            lambda x: 1 if (pd.notna(x) and tag in clean_osm_tag(x)) else 0
         )
 
     return osm_tag_features
@@ -514,16 +564,18 @@ def merge_datasets() -> pd.DataFrame:
     osm_fields = ['tourism', 'leisure', 'amenity', 'shop', 'historic']
 
     def _combine_category_type(r: pd.Series) -> str:
-        vals = []
+        all_tags = []
         for f in osm_fields:
             v = r.get(f)
             if pd.notna(v) and str(v).strip() != '':
-                vals.append(str(v).strip())
-        # preserve order, unique
+                # Use clean_osm_tag to filter and split tags
+                clean_tags = clean_osm_tag(str(v))
+                all_tags.extend(clean_tags)
+        # Remove duplicates while preserving order
         seen = []
-        for v in vals:
-            if v not in seen:
-                seen.append(v)
+        for tag in all_tags:
+            if tag not in seen:
+                seen.append(tag)
         return ';'.join(seen) if seen else ''
 
     df_merged['category_type'] = df_merged.apply(_combine_category_type, axis=1)
