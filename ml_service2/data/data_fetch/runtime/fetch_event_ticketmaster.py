@@ -32,7 +32,8 @@ PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 load_dotenv()
 API_KEY = os.getenv("TICKETMASTER_API_KEY")
 if not API_KEY:
-    raise ValueError("⚠️ Missing TICKETMASTER_API_KEY in .env file!")
+    print("⚠️ TICKETMASTER_API_KEY not set - Ticketmaster events will be unavailable")
+    API_KEY = None  # Set to None instead of raising error
 
 BASE_URL = "https://app.ticketmaster.com/discovery/v2/events.json"
 DEFAULT_COUNTRY = "GB"
@@ -48,6 +49,9 @@ CITY_LIST = [
 # ==========================================================
 def query_ticketmaster(city: str, start_date: str, end_date: str, size: int = 50):
     """Query Ticketmaster API for a given city and date range."""
+    if not API_KEY:
+        return []  # Return empty list if no API key
+    
     params = {
         "apikey": API_KEY,
         "city": city,
