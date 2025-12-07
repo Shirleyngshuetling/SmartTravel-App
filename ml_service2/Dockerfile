@@ -16,8 +16,11 @@ COPY requirements.txt .
 # Install dependencies in a separate layer
 RUN pip install --no-cache-dir --timeout 600 -r requirements.txt
 
-# Copy only application code (data/models excluded via .dockerignore)
+# Copy application code, data, and models
 COPY app/ ./app/
+COPY data/ ./data/
+COPY Data_czx/ ./Data_czx/
+COPY models/ ./models/
 COPY run_pipeline.sh ./
 
 EXPOSE 8000

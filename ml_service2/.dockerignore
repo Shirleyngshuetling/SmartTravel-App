@@ -10,15 +10,6 @@ venv
 env
 ENV
 
-# Data files (these should be mounted as volumes, not copied)
-data/
-Data_czx/
-*.csv
-*.pth
-*.joblib
-*.pkl
-*.pickle
-
 # Database files
 database/
 
@@ -65,9 +56,3 @@ docker-compose*.yml
 # Jupyter notebooks
 .ipynb_checkpoints
 *.ipynb
-
-# Models (should be volume mounted)
-models/*.pth
-models/*.pkl
-*.h5
-*.ckpt
