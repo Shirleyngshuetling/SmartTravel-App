@@ -15,9 +15,9 @@ const LoginPage = ({ navigation }) => {
       imageStyle={{ 
         resizeMode: 'cover', 
         transform: [
-          { scale: 1.15 }, 
-          { translateY: 55 }, 
-          { translateX: -20 }
+          { scale: 1.2 }, 
+          { translateY: 15 }, 
+          { translateX: 6 }
         ] 
       }}
     >
@@ -68,26 +68,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row', 
     alignItems: 'flex-start', 
     marginTop: 80, 
-    // 如果整体想往左移一点，可以调整这里的 paddingLeft
     paddingLeft: 10, 
   },
   logo: {
     width: 155, 
     height: 155,
-    // 【微调建议】如果 Logo 顶部有空白，用负 marginTop 上移
-    marginTop: -10, 
+    marginTop: -40, 
   },
   headerTextContainer: {
     flex: 1,
-    // 【需求 3】让文字更靠近 Logo
-    // 使用负值来抵消 Logo 图片自带的右侧空白
     marginLeft: 0, 
-    paddingTop: 15, // 视觉上对齐 Logo 的顶部实体部分
+    marginTop: -15, 
+    paddingTop: -40, // 视觉上对齐 Logo 的顶部实体部分
   },
   appName: {
     fontFamily: 'Poppins-Bold', 
     fontSize: 33, 
-    color: '#b771d0ff', 
+    color: '#b467d1ff', 
     marginBottom: 0, 
     lineHeight: 38, 
     
@@ -98,7 +95,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 0, // 关键：0 半径意味着没有模糊，就是硬边
   },
   tagline: {
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'Inter-SemiBold',
     fontSize: 16,
     color: '#ffffff', 
     letterSpacing: 0.5,
@@ -110,15 +107,15 @@ const styles = StyleSheet.create({
   buttonSection: {
     marginBottom: 60,
     width: '100%',
-    gap: 12, // 按钮之间的间距稍微减小
+    gap: 30, // 按钮之间的间距稍微减小
     alignItems: 'center', // 【需求 1】让按钮居中
   },
   loginButton: {
     // 【需求 1】Instagram 风格：不撑满全屏，左右留白
     width: '85%', 
     height: 48, // 高度稍微减小，看起来更精致
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
-    borderRadius: 8, // Instagram 风格通常圆角较小 (6-10px)，而不是完全圆形的 25px
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    borderRadius: 12, // Instagram 风格通常圆角较小 (6-10px)，而不是完全圆形的 25px
     justifyContent: 'center',
     alignItems: 'center',
     // 阴影
@@ -129,7 +126,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   loginText: {
-    fontFamily: 'Inter-Medium', // 或者 Inter-SemiBold
+    fontFamily: 'Inter-SemiBold', // 或者 Inter-SemiBold
     fontSize: 16, // 字号配合按钮高度微调
     color: '#000',
   },
@@ -137,13 +134,13 @@ const styles = StyleSheet.create({
     width: '85%',
     height: 48,
     // 透明背景，或者极淡的黑色背景
-    backgroundColor: 'rgba(0, 0, 0, 0.75)', 
-    borderRadius: 8, // 保持圆角一致
+    backgroundColor: 'rgba(0, 0, 0, 0.9)', 
+    borderRadius: 12, // 保持圆角一致
     justifyContent: 'center',
     alignItems: 'center',
   },
   signupText: {
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'Inter-SemiBold',
     fontSize: 16,
     color: '#fff',
   },
