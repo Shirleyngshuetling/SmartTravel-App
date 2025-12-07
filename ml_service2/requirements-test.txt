@@ -1,0 +1,24 @@
+# Test Requirements for SmartTravel ML Service
+# ==============================================
+# Install with: pip install -r requirements-test.txt
+
+# Core testing framework
+pytest>=7.4.0
+pytest-cov>=4.1.0
+pytest-asyncio>=0.21.0
+pytest-mock>=3.11.0
+
+# Performance testing
+pytest-benchmark>=4.0.0
+
+# API testing
+httpx>=0.24.1
+
+# Test utilities
+faker>=19.0.0
+factory-boy>=3.3.0
+
+# Code quality
+black>=23.7.0
+flake8>=6.1.0
+mypy>=1.5.0
