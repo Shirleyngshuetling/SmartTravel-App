@@ -5,61 +5,61 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 const { width } = Dimensions.get('window');
 
-// --- 1. 全面扩充的图标库 (Super Comprehensive) ---
+// --- 1. Super Comprehensive Icon Library ---
 
-// Row 1: 自然、探险、季节与心境 (The External World & Internal Mood)
+// Row 1: The External World & Internal Mood (Nature, Adventure, Seasons)
 const ROW_1_ICONS = [
-  // --- TIER 1: 大众高频 (Mass Market / Top Picks) ---
-  { name: 'island', lib: 'MaterialCommunityIcons' },         // 1. 海岛/度假 (永远的Top1)
-  { name: 'snowflake', lib: 'MaterialCommunityIcons' },      // 2. 玩雪/冬季 (季节性热门)
-  { name: 'hiking', lib: 'MaterialCommunityIcons' },         // 3. 徒步/登山 (户外核心)
-  { name: 'waves', lib: 'MaterialCommunityIcons' },          // 4. 冲浪/海边 (夏日核心)
-  { name: 'flower-tulip', lib: 'MaterialCommunityIcons' },   // 5. 赏花/春游 (比如去荷兰/日本)
-  { name: 'heart', lib: 'MaterialCommunityIcons' },          // 6. 蜜月/周年纪念
-  { name: 'fire', lib: 'MaterialCommunityIcons' },           // 7. 露营/围炉 (社交热门)
+  // --- TIER 1: Mass Market / Top Picks ---
+  { name: 'island', lib: 'MaterialCommunityIcons' },         // 1. Island/Vacation (Always Top 1)
+  { name: 'snowflake', lib: 'MaterialCommunityIcons' },      // 2. Snow/Winter (Seasonal Favorite)
+  { name: 'hiking', lib: 'MaterialCommunityIcons' },         // 3. Hiking/Mountaineering (Outdoor Core)
+  { name: 'waves', lib: 'MaterialCommunityIcons' },          // 4. Surfing/Seaside (Summer Core)
+  { name: 'flower-tulip', lib: 'MaterialCommunityIcons' },   // 5. Flowers/Spring Outing (e.g. Netherlands/Japan)
+  { name: 'heart', lib: 'MaterialCommunityIcons' },          // 6. Honeymoon/Anniversary
+  { name: 'fire', lib: 'MaterialCommunityIcons' },           // 7. Camping/Bonfire (Social Favorite)
 
-  // --- TIER 2: 进阶与细分 (Advanced & Specific) ---
-  { name: 'telescope', lib: 'MaterialCommunityIcons' },      // 观星/追极光
-  { name: 'sail-boat', lib: 'MaterialCommunityIcons' },      // 帆船/出海
-  { name: 'leaf-maple', lib: 'MaterialCommunityIcons' },     // 赏枫/秋天
-  { name: 'cactus', lib: 'MaterialCommunityIcons' },         // 沙漠/大西北/西部世界
-  { name: 'rv-truck', lib: 'MaterialCommunityIcons' },       // 房车旅行/公路片
-  { name: 'fish', lib: 'MaterialCommunityIcons' },           // 钓鱼佬
-  { name: 'weather-rainy', lib: 'MaterialCommunityIcons' },  // 听雨/避世/忧郁风
-  { name: 'ski', lib: 'MaterialCommunityIcons' },       // 滑雪
-  { name: 'terrain', lib: 'MaterialCommunityIcons' },  // 极限登山/雪山
-  { name: 'diving-scuba', lib: 'MaterialCommunityIcons' },   // 深潜 (更硬核的潜水)
+  // --- TIER 2: Advanced & Specific ---
+  { name: 'telescope', lib: 'MaterialCommunityIcons' },      // Stargazing/Aurora Chasing
+  { name: 'sail-boat', lib: 'MaterialCommunityIcons' },      // Sailing/Boating
+  { name: 'leaf-maple', lib: 'MaterialCommunityIcons' },     // Maple Viewing/Autumn
+  { name: 'cactus', lib: 'MaterialCommunityIcons' },         // Desert/Wild West
+  { name: 'rv-truck', lib: 'MaterialCommunityIcons' },       // RV Trip/Road Trip
+  { name: 'fish', lib: 'MaterialCommunityIcons' },           // Fishing
+  { name: 'weather-rainy', lib: 'MaterialCommunityIcons' },  // Rain Listening/Secluded/Melancholic
+  { name: 'ski', lib: 'MaterialCommunityIcons' },            // Skiing
+  { name: 'terrain', lib: 'MaterialCommunityIcons' },        // Extreme Mountaineering/Snow Mountain
+  { name: 'diving-scuba', lib: 'MaterialCommunityIcons' },   // Scuba Diving (Hardcore Diving)
 ];
 
-// Row 2: 城市、生活方式、娱乐与特殊人群 (The Social World & Activities)
+// Row 2: The Social World & Activities (City, Lifestyle, Entertainment)
 const ROW_2_ICONS = [
-  // --- TIER 1: 大众高频 (Mass Market / Top Picks) ---
-  { name: 'city-variant', lib: 'MaterialCommunityIcons' },   // 1. CityWalk/大都会
-  { name: 'silverware-fork-knife', lib: 'MaterialCommunityIcons' }, // 2. 美食之旅
-  { name: 'ferris-wheel', lib: 'MaterialCommunityIcons' },   // 3. 游乐园/主题乐园 (迪士尼/环球)
-  { name: 'shopping', lib: 'MaterialCommunityIcons' },       // 4. 购物/扫货
-  { name: 'camera', lib: 'MaterialCommunityIcons' },         // 5. 摄影/打卡
-  { name: 'bank', lib: 'MaterialCommunityIcons' },           // 6. 博物馆/古迹/人文历史 (图标像古希腊建筑)
-  { name: 'glass-wine', lib: 'MaterialCommunityIcons' },     // 7. 酒庄/微醺/夜生活
+  // --- TIER 1: Mass Market / Top Picks ---
+  { name: 'city-variant', lib: 'MaterialCommunityIcons' },   // 1. CityWalk/Metropolis
+  { name: 'silverware-fork-knife', lib: 'MaterialCommunityIcons' }, // 2. Food Tour/Gastronomy
+  { name: 'ferris-wheel', lib: 'MaterialCommunityIcons' },   // 3. Amusement Park/Theme Park (Disney/Universal)
+  { name: 'shopping', lib: 'MaterialCommunityIcons' },       // 4. Shopping/Spree
+  { name: 'camera', lib: 'MaterialCommunityIcons' },         // 5. Photography/Check-in
+  { name: 'bank', lib: 'MaterialCommunityIcons' },           // 6. Museum/Historical Sites (Icon looks like Greek architecture)
+  { name: 'glass-wine', lib: 'MaterialCommunityIcons' },     // 7. Winery/Tipsy/Nightlife
 
-  // --- TIER 2: 进阶与细分 (Advanced & Specific) ---
-  { name: 'laptop', lib: 'MaterialCommunityIcons' },         // Digital Nomad/移动办公/出差
-  { name: 'cards-playing', lib: 'MaterialCommunityIcons' },  // 澳门/拉斯维加斯/博彩
-  { name: 'music-note', lib: 'MaterialCommunityIcons' },     // 音乐节/演唱会
-  { name: 'diamond-stone', lib: 'MaterialCommunityIcons' },  // 奢华游/High Tea
-  { name: 'train', lib: 'MaterialCommunityIcons' },          // 铁道迷/火车旅行
-  { name: 'spa', lib: 'MaterialCommunityIcons' },            // 纯躺平/按摩
-  { name: 'baby-carriage', lib: 'MaterialCommunityIcons' },  // 亲子游
-  { name: 'dog-side', lib: 'MaterialCommunityIcons' },       // 带宠出行
-  { name: 'golf', lib: 'MaterialCommunityIcons' },           // 高尔夫
-  { name: 'controller-classic', lib: 'MaterialCommunityIcons' }, // 游戏展/圣地巡礼
+  // --- TIER 2: Advanced & Specific ---
+  { name: 'laptop', lib: 'MaterialCommunityIcons' },         // Digital Nomad/Mobile Office/Business Trip
+  { name: 'cards-playing', lib: 'MaterialCommunityIcons' },  // Macau/Las Vegas/Gambling
+  { name: 'music-note', lib: 'MaterialCommunityIcons' },     // Music Festival/Concert
+  { name: 'diamond-stone', lib: 'MaterialCommunityIcons' },  // Luxury Trip/High Tea
+  { name: 'train', lib: 'MaterialCommunityIcons' },          // Train Enthusiast/Rail Travel
+  { name: 'spa', lib: 'MaterialCommunityIcons' },            // Relaxing/Massage/Spa
+  { name: 'baby-carriage', lib: 'MaterialCommunityIcons' },  // Family Trip/Parenting
+  { name: 'dog-side', lib: 'MaterialCommunityIcons' },       // Pet-friendly Trip
+  { name: 'golf', lib: 'MaterialCommunityIcons' },           // Golf
+  { name: 'controller-classic', lib: 'MaterialCommunityIcons' }, // Gaming Expo/Pop Culture Pilgrimage
 ];
 
-// 合并逻辑
+// Merge Logic
 const ALL_ICONS = [...ROW_1_ICONS, ...ROW_2_ICONS];
 const SPLIT_INDEX = ROW_1_ICONS.length; 
 
-// --- 2. 色谱 (保持不变) ---
+// --- 2. Color Palette (Unchanged) ---
 const RAINBOW_COLORS = [
   '#000000', '#333333', '#808080', '#CCCCCC', 
   '#FF3B30', '#FF5A5F', '#FF2D55', 
@@ -138,7 +138,7 @@ const NamePage = ({ navigation, route }) => {
             style={styles.content}
           >
             
-            {/* --- 定制面板 --- */}
+            {/* --- Customization Panel --- */}
             <View style={styles.customizationPanel}>
               
               {/* 1. Icon Selector */}
@@ -151,9 +151,9 @@ const NamePage = ({ navigation, route }) => {
                   horizontal 
                   showsHorizontalScrollIndicator={false} 
                   contentContainerStyle={styles.iconScrollContent}
-                  // 增加滚动体验，特别是对于 M4 Max 的高刷屏，即使列表长也很流畅
+                  // Improve scrolling experience, especially for high refresh rate screens like M4 Max
                   decelerationRate="fast"
-                  snapToInterval={56} // 可选：增加吸附感 (Icon width + gap)
+                  snapToInterval={56} // Optional: Add snapping effect (Icon width + gap)
                   snapToAlignment="start"
                 >
                   <View>
@@ -223,7 +223,7 @@ const NamePage = ({ navigation, route }) => {
               </ScrollView>
             </View>
 
-            {/* --- 输入框 --- */}
+            {/* --- Input Field --- */}
             <View style={styles.inputWrapper}>
               <View style={styles.inputContainer}>
                 <View style={styles.prefixIcon}>
@@ -247,7 +247,7 @@ const NamePage = ({ navigation, route }) => {
 
           </KeyboardAvoidingView>
 
-          {/* 底部按钮 */}
+          {/* Bottom Buttons */}
           <View style={styles.footer}>
              <TouchableOpacity 
                style={[
@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
     paddingTop: 10, 
   },
 
-  // --- 定制面板 ---
+  // --- Customization Panel ---
   customizationPanel: {
     backgroundColor: 'rgba(255, 255, 255, 0.85)',
     borderRadius: 24,
@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff', 
   },
 
-  // 输入框
+  // Input Field
   inputWrapper: { width: '100%' },
   inputContainer: {
     backgroundColor: '#fff',
