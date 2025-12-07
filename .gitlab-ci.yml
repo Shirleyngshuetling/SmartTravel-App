@@ -11,31 +11,30 @@ backend-tests:
   stage: test
   tags:
     - linux
+  timeout: 30m
   before_script:
-    - which bash
-    - which docker
     - docker info
     - docker compose version || docker-compose version
+    # Clean up old containers/images to free space
+    - docker system prune -f || true
     # Create .env file for tests
     - |
       cat > .env << EOF
-      # Database Configuration
       PG_URI=postgresql://admin:admin@postgres:5432/smarttravel
       MONGO_URI=mongodb://mongo:27017
       REDIS_HOST=redis
       REDIS_PORT=6379
-      
-      # Auth Configuration
       JWT_SECRET=yuH?H/68Gd#vg%2
       SALT_ROUNDS=10
-      
-      # ML Service
       ML_SERVICE_URL=http://ml-service:8000
       EOF
-    - cat .env
+    # Use legacy builder (not buildkit) to avoid hanging
+    - export DOCKER_BUILDKIT=0
+    - export COMPOSE_DOCKER_CLI_BUILD=0
   script:
-    - bash ./run-tests.sh
+    - timeout 20m bash ./run-tests.sh || exit 1
   after_script:
+    - docker compose -f docker-compose.test.yml down -v || docker-compose -f docker-compose.test.yml down -v || true
     - echo "Test job completed"
   artifacts:
     when: always
