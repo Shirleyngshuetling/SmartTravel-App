@@ -11,6 +11,9 @@ app.get("/protected", authenticateToken, (req, res) => {
     res.json({message: "Authenticated!", user: req.user});
 })
 
+/**
+ * @author: psyeh8 - Elizabeth Hickmott
+ */
 
 describe("authMiddleware tests", () => {
     //Mocking the user as a logged-in user

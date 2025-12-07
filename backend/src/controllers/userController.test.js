@@ -10,3 +10,14 @@ app.use(express.json());
 
 //Using the user routes.
 app.use("/api/user", userRoutes);
+
+/**
+ * @author: psyeh8 - Elizabeth Hickmott
+ */
+describe("authMiddleware tests", () => {
+    //Mocking the user as a logged-in user
+    const testUser = {user_id: 1, username: "testUser"};
+    //Test the jsn token
+    const jsn = process.env.JWT_SECRET || "yuH?H/68Gd#vg%2";
+
+})
