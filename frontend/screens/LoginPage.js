@@ -23,7 +23,7 @@ const LoginPage = ({ navigation }) => {
     >
       <SafeAreaView style={styles.container}>
         
-        {/* 头部区域 */}
+        {/* Header Section */}
         <View style={styles.headerSectionRow}>
           <Image 
             source={require('../appPhoto/V1_logo.png')} 
@@ -37,7 +37,7 @@ const LoginPage = ({ navigation }) => {
           </View>
         </View>
 
-        {/* 按钮区域 */}
+        {/* Button Section */}
         <View style={styles.buttonSection}>
           <TouchableOpacity style={styles.loginButton} onPress={handleLogin}>
             <Text style={styles.loginText}>Login</Text>
@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: 0, 
     marginTop: -15, 
-    paddingTop: -40, // 视觉上对齐 Logo 的顶部实体部分
+    paddingTop: -40, // Visually align with the top solid part of the Logo
   },
   appName: {
     fontFamily: 'Poppins-Bold', 
@@ -88,18 +88,18 @@ const styles = StyleSheet.create({
     marginBottom: 0, 
     lineHeight: 38, 
     
-    // 【需求 2】模拟描边效果 (Stroke)
-    // iOS 上，这种硬阴影可以模拟出立体描边感，让文字从背景中“跳”出来
-    textShadowColor: 'rgba(255, 255, 255, 1.0)', // 白色硬边，增加对比度
-    textShadowOffset: { width: 1.5, height: 1.5 }, // 向右下偏移一点点
-    textShadowRadius: 0, // 关键：0 半径意味着没有模糊，就是硬边
+    // [Requirement 2] Simulate stroke effect
+    // On iOS, this hard shadow can simulate a 3D stroke effect, making text "pop" from the background
+    textShadowColor: 'rgba(255, 255, 255, 1.0)', // White hard edge, increases contrast
+    textShadowOffset: { width: 1.5, height: 1.5 }, // Offset slightly to the bottom right
+    textShadowRadius: 0, // Key: 0 radius means no blur, creating a hard edge
   },
   tagline: {
     fontFamily: 'Inter-SemiBold',
     fontSize: 16,
     color: '#ffffff', 
     letterSpacing: 0.5,
-    // 给副标题也加一点点阴影，保证可读性
+   // Add a slight shadow to the tagline to ensure readability
     textShadowColor: 'rgba(0,0,0,0.3)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
@@ -107,18 +107,18 @@ const styles = StyleSheet.create({
   buttonSection: {
     marginBottom: 60,
     width: '100%',
-    gap: 30, // 按钮之间的间距稍微减小
-    alignItems: 'center', // 【需求 1】让按钮居中
+    gap: 30, // Slightly reduce the gap between buttons
+    alignItems: 'center', // [Requirement 1] Center the buttons
   },
   loginButton: {
-    // 【需求 1】Instagram 风格：不撑满全屏，左右留白
+    // [Requirement 1] Instagram style: Does not fill the full screen, leave margins on sides
     width: '85%', 
-    height: 48, // 高度稍微减小，看起来更精致
+    height: 48, // Slightly reduced height for a more refined look
     backgroundColor: 'rgba(255, 255, 255, 0.9)',
-    borderRadius: 12, // Instagram 风格通常圆角较小 (6-10px)，而不是完全圆形的 25px
+    borderRadius: 12, // Instagram style usually has smaller border radius (6-10px) rather than fully rounded 25px
     justifyContent: 'center',
     alignItems: 'center',
-    // 阴影
+    // Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -126,16 +126,16 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   loginText: {
-    fontFamily: 'Inter-SemiBold', // 或者 Inter-SemiBold
-    fontSize: 16, // 字号配合按钮高度微调
+    fontFamily: 'Inter-SemiBold', // Or Inter-SemiBold
+    fontSize: 16, // Font size fine-tuned to match button height
     color: '#000',
   },
   signupButton: {
     width: '85%',
     height: 48,
-    // 透明背景，或者极淡的黑色背景
+    // Transparent background, or very dark black background
     backgroundColor: 'rgba(0, 0, 0, 0.9)', 
-    borderRadius: 12, // 保持圆角一致
+    borderRadius: 12, // Keep border radius consistent
     justifyContent: 'center',
     alignItems: 'center',
   },
