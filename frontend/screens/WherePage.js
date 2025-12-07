@@ -1,0 +1,376 @@
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, TextInput, ScrollView, Dimensions, Platform } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+
+const { width } = Dimensions.get('window');
+
+const WherePage = ({ navigation }) => {
+  const [selectedCity, setSelectedCity] = useState(null);
+  const [selectedPlanId, setSelectedPlanId] = useState(null);
+  const [searchText, setSearchText] = useState('');
+
+  // Mock Data
+  const recentSearches = ['London', 'Nottingham', 'York'];
+  const popularDestinations = [
+    { name: 'Manchester', icon: 'business' },
+    { name: 'Oxford', icon: 'school' },
+    { name: 'Cambridge', icon: 'book' },
+    { name: 'Liverpool', icon: 'musical-notes' },
+    { name: 'Edinburgh', icon: 'image' },
+    { name: 'Birmingham', icon: 'people' },
+  ];
+  
+  const existingPlans = [
+    { id: '1', name: "Ocean's Nottingham journey", city: 'Nottingham', date: '2 days ago' },
+    { id: '2', name: "Family Trip in London", city: 'London', date: '1 week ago' }
+  ];
+
+  const handleSelectCity = (city) => {
+    setSelectedCity(city);
+    setSelectedPlanId(null);
+  };
+
+  const handleSelectPlan = (planId, planCity) => {
+    setSelectedPlanId(planId);
+    setSelectedCity(planCity);
+  };
+
+  const handleContinue = () => {
+    if (selectedPlanId) {
+      navigation.navigate('NamePage', { selectedCity: selectedCity, isExistingPlan: true });
+    } else if (selectedCity) {
+      navigation.navigate('NamePage', { selectedCity: selectedCity, isExistingPlan: false });
+    }
+  };
+
+  return (
+    <ImageBackground 
+      source={require('../appPhoto/V1_background.png')} 
+      style={styles.background}
+      // 背景图位置微调，确保上半部分留给标题
+      imageStyle={{ 
+        resizeMode: 'cover', 
+        transform: [
+          { scale: 1.2 }, 
+          { translateY: 15 }, 
+          { translateX: 6 }
+        ] 
+      }}
+    >
+      {/* 【关键修改】这里去掉了 SafeAreaView 包裹整个页面
+         因为如果 SafeAreaView 包裹所有，底部白色背景会被 Home Indicator (黑条) 顶上去，露出背景图。
+         我们改为只在 Header 部分使用 SafeAreaView 或者手动加 Padding
+      */}
+      <SafeAreaView edges={['top']} style={styles.safeArea}>
+        
+        {/* Header - 紧贴顶部 */}
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Ready to start a new travel?</Text>
+          <Text style={styles.headerSubtitle}>Where do you want to visit this time?</Text>
+        </View>
+
+        {/* Main Card - 填满剩余空间，底部直角 */}
+        <View style={styles.sheetContainer}>
+          
+          {/* Search Bar - 嵌入在白色区域顶部 */}
+          <View style={styles.searchContainer}>
+             <View style={styles.searchBar}>
+                <Ionicons name="search" size={20} color="#000" style={styles.searchIcon} />
+                <TextInput 
+                  placeholder="Search destinations" 
+                  style={styles.searchInput}
+                  placeholderTextColor="#666"
+                  value={searchText}
+                  onChangeText={setSearchText}
+                />
+             </View>
+          </View>
+
+          <ScrollView 
+            showsVerticalScrollIndicator={false} 
+            contentContainerStyle={styles.scrollContent}
+          >
+            
+            {/* Section 1: Recent Searches */}
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Recent Searches</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll}>
+                {recentSearches.map((city) => (
+                  <TouchableOpacity 
+                    key={city} 
+                    style={[
+                      styles.recentPill, 
+                      selectedCity === city && !selectedPlanId && styles.selectedItem
+                    ]}
+                    onPress={() => handleSelectCity(city)}
+                  >
+                    <View style={styles.recentIconBg}>
+                      <Ionicons name="time-outline" size={16} color="#000" />
+                    </View>
+                    <Text style={[styles.recentText, selectedCity === city && !selectedPlanId && styles.selectedText]}>
+                      {city}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+
+            {/* Section 2: Popular Destinations */}
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Popular Destinations</Text>
+              <View style={styles.gridContainer}>
+                {popularDestinations.map((dest) => (
+                  <TouchableOpacity 
+                    key={dest.name} 
+                    style={[
+                      styles.gridItem, 
+                      selectedCity === dest.name && !selectedPlanId && styles.selectedItem
+                    ]}
+                    onPress={() => handleSelectCity(dest.name)}
+                  >
+                    <Ionicons 
+                      name={dest.icon} 
+                      size={24} 
+                      color={selectedCity === dest.name && !selectedPlanId ? "#fff" : "#666"} 
+                      style={{ marginBottom: 8 }}
+                    />
+                    <Text style={[
+                      styles.gridText, 
+                      selectedCity === dest.name && !selectedPlanId && styles.selectedText
+                    ]}>
+                      {dest.name}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
+            {/* Section 3: Existing Plans */}
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Your Travel Plans</Text>
+              <View style={styles.listContainer}>
+                {existingPlans.map((plan) => (
+                  <TouchableOpacity 
+                    key={plan.id} 
+                    style={[
+                      styles.planCard,
+                      selectedPlanId === plan.id && styles.selectedPlanBorder
+                    ]}
+                    onPress={() => handleSelectPlan(plan.id, plan.city)}
+                  >
+                    <View style={styles.planIconContainer}>
+                      <Ionicons name="map" size={20} color="#fff" />
+                    </View>
+                    <View style={styles.planInfo}>
+                      <Text style={styles.planName}>{plan.name}</Text>
+                      <Text style={styles.planDate}>{plan.city} • {plan.date}</Text>
+                    </View>
+                    {selectedPlanId === plan.id && (
+                      <Ionicons name="checkmark-circle" size={24} color="#000" />
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
+          </ScrollView>
+
+          {/* Footer - Continue Button */}
+          {/* 使用绝对定位悬浮在底部，并添加底部内边距以适配 iPhone Home Indicator */}
+          <View style={styles.footer}>
+             <TouchableOpacity 
+                style={[
+                  styles.continueButton, 
+                  (!selectedCity && !selectedPlanId) && styles.disabledButton
+                ]} 
+                onPress={handleContinue}
+                disabled={!selectedCity && !selectedPlanId}
+             >
+                <Text style={styles.continueText}>Continue</Text>
+             </TouchableOpacity>
+          </View>
+        </View>
+
+      </SafeAreaView>
+    </ImageBackground>
+  );
+};
+
+const styles = StyleSheet.create({
+  background: { flex: 1, backgroundColor: '#D1CBED' },
+  safeArea: { flex: 1 }, // 这一层不再负责底部的 safe area，只负责顶部
+  
+  // Header
+  header: { 
+    paddingHorizontal: 24, 
+    marginTop: 16, // 【修改 1】上移，不再留白
+    marginBottom: 20,
+  },
+  headerTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 24, color: '#000', lineHeight: 32 },
+  headerSubtitle: { fontFamily: 'Inter-Regular', fontSize: 16, color: '#333', marginTop: 8 },
+  
+  // Main Sheet Container
+  sheetContainer: {
+    flex: 1, // 【修改 2】占满剩余空间
+    backgroundColor: '#ffffffff',
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    // 【修改 2】移除底部 margin 和 radius，确保覆盖到底
+    marginBottom: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    paddingTop: 24,
+    paddingHorizontal: 20,
+    // Shadow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 10,
+    overflow: 'hidden', // 确保内容不溢出圆角
+  },
+  
+  // Search Bar
+  searchContainer: { marginBottom: 20 },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 30,
+    height: 50,
+    paddingHorizontal: 15,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 5,
+    borderWidth: 1,
+    borderColor: '#f0f0f0',
+  },
+  searchIcon: { marginRight: 10 },
+  searchInput: { flex: 1, fontFamily: 'Inter-Medium', fontSize: 16, height: '100%' },
+
+  // Scroll Content
+  scrollContent: { 
+    paddingBottom: 120 // 底部留出足够空间给悬浮按钮
+  },
+  section: { marginBottom: 24 },
+  sectionTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 18, color: '#000', marginBottom: 12 },
+
+  // Recent Searches
+  horizontalScroll: { flexDirection: 'row', overflow: 'visible' },
+  recentPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f7f7f7',
+    paddingVertical: 8,
+    paddingRight: 16,
+    paddingLeft: 8,
+    borderRadius: 50,
+    marginRight: 10,
+    borderWidth: 1,
+    borderColor: '#eee'
+  },
+  recentIconBg: {
+    backgroundColor: '#fff',
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 8,
+  },
+  recentText: { fontFamily: 'Inter-Medium', fontSize: 14, color: '#333' },
+
+  // Popular Destinations Grid
+  gridContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 12,
+  },
+  gridItem: {
+    width: '48%', 
+    backgroundColor: '#f9f9f9',
+    borderRadius: 16,
+    padding: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#eee',
+    aspectRatio: 1.5, 
+  },
+  gridText: { fontFamily: 'Inter-SemiBold', fontSize: 14, color: '#333' },
+
+  // Existing Plans List
+  listContainer: { gap: 12 },
+  planCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#eee',
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  planIconContainer: {
+    width: 48,
+    height: 48,
+    backgroundColor: '#afa3e4ff',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 14,
+  },
+  planInfo: { flex: 1 },
+  planName: { fontFamily: 'Inter-SemiBold', fontSize: 15, color: '#000', marginBottom: 2 },
+  planDate: { fontFamily: 'Inter-Regular', fontSize: 12, color: '#666' },
+
+  // Selection States
+  selectedItem: {
+    backgroundColor: '#afa3e4ff',
+    borderColor: '#c0abccff',
+  },
+  selectedText: { color: '#fff' },
+  selectedPlanBorder: {
+    borderColor: '#000',
+    borderWidth: 2,
+    backgroundColor: '#fdfdfd'
+  },
+
+  // Footer
+  footer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#fff', // 按钮背后有个白色背景，防止内容滚动时透明
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: Platform.OS === 'ios' ? 40 : 20, // 适配 iPhone 底部黑条
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+  },
+  continueButton: {
+    backgroundColor: '#000',
+    borderRadius: 12,
+    height: 56,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+    elevation: 8,
+  },
+  disabledButton: { backgroundColor: '#e0e0e0' },
+  continueText: { fontFamily: 'Poppins-Bold', fontSize: 16, color: '#fff' },
+});
+
+export default WherePage;
