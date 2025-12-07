@@ -1,0 +1,36 @@
+# Git
+.git
+.gitignore
+.gitattributes
+
+# CI/CD
+.gitlab-ci.yml
+.github
+
+# Dependencies
+**/node_modules
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+
+# Environment
+.env
+.env.*
+
+# IDE
+.vscode
+.idea
+**/*.swp
+**/*.swo
+
+# Documentation
+README.md
+**/*.md
+**/docs
+
+# Logs
+**/*.log
+
+# OS
+.DS_Store
+Thumbs.db
