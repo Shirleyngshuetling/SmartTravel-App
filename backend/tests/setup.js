@@ -1,6 +1,8 @@
-const { MongoClient } = require('mongodb');
-const { Client } = require('pg');
-const Redis = require('ioredis');
+import { MongoClient } from 'mongodb';
+import pkg from 'pg';
+const { Client } = pkg;
+import Redis from 'ioredis';
+import { jest } from '@jest/globals';
 
 jest.setTimeout(30000);
 

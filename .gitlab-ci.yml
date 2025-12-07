@@ -1,7 +1,39 @@
 stages:
   - check
+  - test
 
 check_job:
   stage: check
   script:
     - echo "CI pipeline check passed"
+
+backend-tests:
+  stage: test
+  timeout: 30m
+  before_script:
+    - docker info
+    - docker compose version || docker-compose version
+    # Clean up old containers/images to free space
+    - docker system prune -f || true
+    # Create .env file for tests
+    - |
+      cat > .env << EOF
+      PG_URI=postgresql://admin:admin@postgres:5432/smarttravel
+      MONGO_URI=mongodb://mongo:27017
+      REDIS_HOST=redis
+      REDIS_PORT=6379
+      JWT_SECRET=yuH?H/68Gd#vg%2
+      SALT_ROUNDS=10
+      ML_SERVICE_URL=http://ml-service:8000
+      EOF
+  script:
+    - timeout 20m bash ./run-tests.sh || exit 1
+  after_script:
+    - docker compose -f docker-compose.test.yml down -v || docker-compose -f docker-compose.test.yml down -v || true
+    - echo "Test job completed"
+  artifacts:
+    when: always
+    paths:
+      - backend/coverage/
+    expire_in: 1 week
+  allow_failure: false

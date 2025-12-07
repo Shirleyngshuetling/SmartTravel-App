@@ -10,14 +10,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Set working directory in container
 WORKDIR /app/ml_service2
 
-# Copy dependency file
+# Copy dependency file first for better layer caching
 COPY requirements.txt .
 
-# Install dependencies
+# Install dependencies in a separate layer
 RUN pip install --no-cache-dir --timeout 600 -r requirements.txt
 
-# copy full ml_service2 folder
-COPY . .
+# Copy application code, data, and models
+COPY app/ ./app/
+COPY data/ ./data/
+COPY model/ ./model/
+COPY run_pipeline.sh ./
 
 EXPOSE 8000
 

@@ -10,7 +10,7 @@ import jwt from "jsonwebtoken"; //Import library for jsonwebtokens
 export const authenticateToken = (req, res, next) => {
 
     //Need to extract the authorization header from frontend
-    const authHeader = req.headers("authorization");
+    const authHeader = req.headers["authorization"];
     //If this header exists, extract the actual token
     const token = authHeader && authHeader.split(" ")[1];
 
@@ -23,7 +23,7 @@ export const authenticateToken = (req, res, next) => {
         if(err) { //Return error if verfication fails.
             return res.status(403).json({ message: "Invalid token"});
         }
-        req.user = user; //Store the decoded user info on the request for later use
+        req.user = { id: user.user_id, username: user.username }; //Store the decoded user info on the request for later use
         next(); //Now request to continue to the secure endpoint.
     });
 };

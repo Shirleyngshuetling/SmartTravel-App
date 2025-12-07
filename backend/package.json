@@ -7,13 +7,14 @@
   "scripts": {
     "start": "node src/index.js",
     "docs": "jsdoc -c jsdoc.json",
-    "test": "jest",
-    "test:watch": "jest --watchAll"
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest",
+    "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watchAll"
   },
 
   "jest": {
     "testEnvironment": "node",
-    "setupFilesAfterEnv": ["./tests/setup.js"]
+    "setupFilesAfterEnv": ["./tests/setup.js"],
+    "transform": {}
   },
   "dependencies": {
     "axios": "^1.6.0",
