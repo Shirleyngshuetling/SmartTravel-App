@@ -11,6 +11,7 @@ Provides AI-driven recommendations and place info to the main backend.
 import sys
 from pathlib import Path
 from datetime import datetime
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query, Body
 import pandas as pd
 from geopy.distance import geodesic
@@ -39,10 +40,23 @@ from data.data_fetch.runtime.fetch_events import fetch_events_with_fallback
 #  Paths & Globals
 # ==========================================================
 DATA_DIR = PROJECT_ROOT / "data" / "processed"
-app = FastAPI(title="SmartTravel ML Service", version="3.0")
 
 # [OPTIMIZATION] Global singleton predictor (loaded once at startup)
 predictor = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """FastAPI lifespan handler - loads DeepFM model singleton on startup."""
+    global predictor
+    predictor = DeepFMPredictor()
+    print("[SUCCESS] SmartTravel DeepFM model loaded and ready.")
+    yield
+    # Cleanup on shutdown (if needed)
+    print("[INFO] Shutting down ML service...")
+
+
+app = FastAPI(title="SmartTravel ML Service", version="3.0", lifespan=lifespan)
 
 # [OPTIMIZATION] Cache loaded data to avoid repeated file I/O
 _cached_users = None
@@ -164,17 +178,6 @@ def determine_time_of_day(hour: int) -> str:
     if hour < 17:
         return "afternoon"
     return "evening"
-
-
-# ==========================================================
-#  STARTUP
-# ==========================================================
-@app.on_event("startup")
-def startup_event() -> None:
-    """FastAPI startup event handler - loads DeepFM model singleton."""
-    global predictor
-    predictor = DeepFMPredictor()
-    print("[SUCCESS] SmartTravel DeepFM model loaded and ready.")
 
 
 # ==========================================================
