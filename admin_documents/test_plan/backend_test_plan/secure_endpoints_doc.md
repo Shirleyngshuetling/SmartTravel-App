@@ -20,25 +20,33 @@ This document is designed to outline the secure endpoints of SmartTravel for fut
 
 ## Test Plan
 
-| Test ID | Test Name             | Purpose       | Expected Behaviour         | Pass/fail|
-|---------|-----------------------|---------------|----------------------------|----------|
-| T1a     |Register New User|Ensure new users can register correctly| 201 created and user stored in database with hashed password.||
-| T2a     |Register Duplicate usernames|Ensure unique constraint on username is withheld|409 conflict, error 23505 returned.||
-| T3a     |Register missing fields|Verify inputs|400 Bad Request as username or password is missing||
-| T4a     |Login with valid credentials|Verify user can log in|200 OK returned and JWT also returned||
-| T5a     |Login with wrong password |Ensure incorrect credentials are rejected|401 Unauthorised||
-| T6a     |Login with wrong username|Ensure incorrect credentials are rejected|401 Unauthorised||
-| T7a     |Access profile with token|Verify route is protected and works|200 OK and returns profile data||
-| T8a     |Access profile without token|Ensure Unauthorised access is blocked|401 Unauthorised||
-| T9a     |Token tampering|Verify that modified JWTs should fail|401 Unauthorised||
-| T10a    |Access with expired token|Verify that the JWT expiry is valid|401 Unauthorised with token invalid/expired||
-| T11a    |Update profile valid|Verify that the profile updates work with the valid data|200 OK and profile updated||
-| T12a    |Update profile invalid|Verify the profile updates don't work with invalid data|400 Bad Request||
-| T13a    |View wishlist with token|Verify wishlist retrieval works|200 OK and returns wishlist array||
-| T14a    |View wishlist without token|Verify wishlist is protected and secured|401 Unauthorised||
-| T15a    |Submit onboarding preferences|Verify onboarding saves preferences|200 OK and preferences saved||
-| T16a    |Onboarding preferences without a token|Confirm the onboarding route is protected|401 Unauthorised||
-| T17a    |SQL injection attempt|Verify protection from SQL injection|400 Bad Request and database should be unchanged||
+| Test ID | Test Name             | Purpose       | Expected Behaviour         | Pass (P) /fail (F) |
+|---------|-----------------------|---------------|----------------------------|-------------------|
+| T1a     |Register New User|Ensure new users can register correctly| 201 created and user stored in database with hashed password.| P                 |
+| T2a     |Register Duplicate usernames|Ensure unique constraint on username is withheld|409 conflict, error 23505 returned.| P                 |
+| T3a     |Register missing fields|Verify inputs|400 Bad Request as username or password is missing| P                 |
+| T4a     |Login with valid credentials|Verify user can log in|200 OK returned and JWT also returned| P                 |
+| T5a     |Login with wrong password |Ensure incorrect credentials are rejected|401 Unauthorised| P                 |
+| T6a     |Login with wrong username|Ensure incorrect credentials are rejected|401 Unauthorised| P                 |
+| T7a     |Access profile with token|Verify route is protected and works|200 OK and returns profile data| P                 |
+| T8a     |Access profile without token|Ensure Unauthorised access is blocked|401 Unauthorised| P                 |
+| T9a     |Token tampering|Verify that modified JWTs should fail|401 Unauthorised| P                 |
+| T10a    |Access with expired token|Verify that the JWT expiry is valid|401 Unauthorised with token invalid/expired| P                 |
+
+// Tests T11–T16 can be implemented via userController.js 
+// All relevant user controllers (getUserProfileHandler, updateUserProfileHandler, getUserWishlistHandler, and submitOnboardingPreferencesHandler) 
+// are connected to active Express routes. These endpoints are accessible via /api/user/profile, /api/user/profile/wishlist, and /api/user/onboarding, 
+// and are protected via the authenticateToken middleware. Therefore, the API behaviour can be tested end-to-end using Supertest.
+
+| Test ID | Test Name             | Purpose       | Expected Behaviour         | Pass (P) /fail (F) |
+|---------|-----------------------|---------------|----------------------------|-------------------|
+| T11a    |Update profile valid|Verify that the profile updates work with the valid data|200 OK and profile updated|                   |
+| T12a    |Update profile invalid|Verify the profile updates don't work with invalid data|400 Bad Request|                   |
+| T13a    |View wishlist with token|Verify wishlist retrieval works|200 OK and returns wishlist array|                   |
+| T14a    |View wishlist without token|Verify wishlist is protected and secured|401 Unauthorised|                   |
+| T15a    |Submit onboarding preferences|Verify onboarding saves preferences|200 OK and preferences saved|                   |
+| T16a    |Onboarding preferences without a token|Confirm the onboarding route is protected|401 Unauthorised|                   |
+| T17a    |SQL injection attempt|Verify protection from SQL injection|400 Bad Request and database should be unchanged|                   |
 
 
 
