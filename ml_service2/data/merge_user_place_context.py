@@ -129,11 +129,11 @@ def merge_enhanced_data():
     print(f"  User preference features (wants_*): {len(wants_cols)}")
     
     if len(tag_cols) == 0:
-        print("\n⚠️  WARNING: No tag_* columns found!")
+        print("\n[WARNING] No tag_* columns found!")
         print("   Check if generate_realistic_behavior.py properly copied POI features")
     
     if len(wants_cols) == 0:
-        print("\n⚠️  WARNING: No wants_* columns found!")
+        print("\n[WARNING] No wants_* columns found!")
         print("   Check if users have swipe preference features")
     
     # ==========================================================
@@ -198,7 +198,7 @@ def merge_enhanced_data():
     # ==========================================================
     # Step 7: Tag Matching Features (Advanced Feature Engineering)
     # ==========================================================
-    print("\n🎯 Computing tag matching features...")
+    print("\n[INFO] Computing tag matching features...")
     
     # Always use inline tag matching computation (no external module import needed)
     print("  → Creating semantic match features from wants_* vs tag_*")
@@ -522,7 +522,7 @@ def merge_enhanced_data():
     nan_counts = final.isna().sum()
     if nan_counts.sum() > 0:
         cols_with_nans = nan_counts[nan_counts > 0]
-        print(f"  ⚠️  Warning: {nan_counts.sum()} NaN values in {len(cols_with_nans)} columns:")
+        print(f"  [WARNING] {nan_counts.sum()} NaN values in {len(cols_with_nans)} columns:")
         for col, count in cols_with_nans.head(10).items():
             print(f"      {col}: {count}")
     else:

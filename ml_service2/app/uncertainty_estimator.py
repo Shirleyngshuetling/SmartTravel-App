@@ -1,19 +1,42 @@
-# app/uncertainty_estimator.py
+"""uncertainty_estimator
+=========================
+
+Lightweight uncertainty estimator used by the recommendation pipeline.
+
+This module provides heuristics to estimate per-prediction uncertainty
+based on place data quality, user history sparsity, context reliability
+and novelty of the feature combination. It also supports simple
+calibration updates using observed outcomes.
+
+Status tags
+-----------
+- [SUCCESS] Added estimator for runtime uncertainty scoring
+- [INFO] Replace heuristics with Bayesian or ensemble methods for production
 """
-Estimate prediction uncertainty in real-time.
-"""
+
+from typing import Any, Dict, List
 
 import numpy as np
 from scipy import stats
 from collections import defaultdict
+import pandas as pd
+
 
 class UncertaintyEstimator:
-    def __init__(self):
-        # Track prediction errors by feature combinations
-        self.error_history = defaultdict(list)
-        
-        # Calibration data
-        self.calibration_bins = {
+    """Estimate and track prediction uncertainty.
+
+    The estimator uses several heuristic components that are blended to
+    produce a total uncertainty score in [0, 1] and a derived confidence
+    (1 - uncertainty). It keeps simple in-memory calibration bins to
+    support post-hoc calibration analysis.
+    """
+
+    def __init__(self) -> None:
+        # Track prediction errors by feature-signature
+        self.error_history: Dict[str, List[float]] = defaultdict(list)
+
+        # Calibration buckets keyed by qualitative confidence level
+        self.calibration_bins: Dict[str, List[Dict[str, float]]] = {
             "very_high": [],  # Predicted confidence: 0.8-1.0
             "high": [],       # 0.6-0.8
             "medium": [],     # 0.4-0.6
@@ -33,7 +56,7 @@ class UncertaintyEstimator:
                 "factors": list of uncertainty contributors
             }
         """
-        uncertainty_factors = []
+        uncertainty_factors: List[Dict[str, Any]] = []
         total_uncertainty = 0.0
         
         # Factor 1: Place data quality
@@ -67,9 +90,7 @@ class UncertaintyEstimator:
         total_uncertainty += context_uncertainty * 0.2
         
         # Factor 4: Feature combination novelty
-        novelty_uncertainty = self._estimate_novelty_uncertainty(
-            user_features, place_features, context
-        )
+        novelty_uncertainty = self._estimate_novelty_uncertainty(user_features, place_features, context)
         if novelty_uncertainty > 0.2:
             uncertainty_factors.append({
                 "factor": "feature_novelty",
@@ -100,129 +121,156 @@ class UncertaintyEstimator:
             "uncertainty_factors": uncertainty_factors
         }
     
-    def _estimate_place_uncertainty(self, place_features):
-        """Estimate uncertainty from place data quality."""
-        uncertainty = 0.0
-        
-        # Review count
-        review_count = place_features.get("review_count", 0)
+    def _estimate_place_uncertainty(self, place_features: Dict[str, Any]) -> float:
+        """Estimate uncertainty contributed by place data quality.
+
+        Heuristic rules:
+        - Few or zero reviews → higher uncertainty
+        - Missing essential fields (category, rating, price) → adds uncertainty
+        """
+        uncertainty: float = 0.0
+
+        if not place_features:
+            return 1.0
+
+        # Review count heuristic
+        review_count = int(place_features.get("review_count", 0) or 0)
         if review_count == 0:
             uncertainty += 0.5
         elif review_count < 10:
             uncertainty += 0.3
         elif review_count < 50:
             uncertainty += 0.1
-        
-        # Missing features
+
+        # Missing required features increase uncertainty
         required_features = ["category", "place_rating", "price_level"]
         missing = sum(1 for f in required_features if pd.isna(place_features.get(f)))
         uncertainty += missing * 0.15
-        
-        return min(1.0, uncertainty)
+
+        return min(1.0, float(uncertainty))
     
-    def _estimate_user_uncertainty(self, user_features):
-        """Estimate uncertainty from user data."""
-        uncertainty = 0.0
-        
-        # User history length
-        interaction_count = user_features.get("interaction_count", 0)
+    def _estimate_user_uncertainty(self, user_features: Dict[str, Any]) -> float:
+        """Estimate uncertainty from user profile sparsity.
+
+        - No interactions → high uncertainty
+        - Few interactions → medium uncertainty
+        """
+        uncertainty: float = 0.0
+        if not user_features:
+            return 1.0
+
+        interaction_count = int(user_features.get("interaction_count", 0) or 0)
         if interaction_count == 0:
             uncertainty += 0.6
         elif interaction_count < 5:
             uncertainty += 0.4
         elif interaction_count < 20:
             uncertainty += 0.2
-        
-        return min(1.0, uncertainty)
+
+        return min(1.0, float(uncertainty))
     
-    def _estimate_context_uncertainty(self, context):
-        """Estimate uncertainty from context."""
-        uncertainty = 0.0
-        
-        # Weather forecast uncertainty increases with time
-        # (if using future date)
+    def _estimate_context_uncertainty(self, context: Dict[str, Any]) -> float:
+        """Estimate uncertainty due to context data (weather, events, etc.)."""
+        uncertainty: float = 0.0
+        if not context:
+            return 0.2
+
+        # If forecasted/estimated context, add uncertainty
         if context.get("estimated", False):
             uncertainty += 0.3
-        
-        # Event data completeness
+
+        # Missing event data could indicate incomplete context
         if context.get("event_count", 0) == 0 and not context.get("event_data_unavailable"):
-            # Might be missing event data
             uncertainty += 0.1
-        
-        return min(1.0, uncertainty)
+
+        return min(1.0, float(uncertainty))
     
-    def _estimate_novelty_uncertainty(self, user_features, place_features, context):
-        """Estimate uncertainty from feature combination novelty."""
-        # Create feature signature
-        signature = f"{user_features.get('persona')}_{place_features.get('category')}"
-        
-        # Check if we've seen this combination
-        if signature in self.error_history:
+    def _estimate_novelty_uncertainty(self, user_features: Dict[str, Any], place_features: Dict[str, Any], context: Dict[str, Any]) -> float:
+        """Estimate uncertainty when the user/place/context signature is novel.
+
+        If we have historical errors for the signature, use the std deviation
+        to scale uncertainty; otherwise return a high default uncertainty.
+        """
+        persona = user_features.get("persona") if user_features else "unknown"
+        category = place_features.get("category") if place_features else "unknown"
+        signature = f"{persona}_{category}"
+
+        if signature in self.error_history and len(self.error_history[signature]) > 10:
             errors = self.error_history[signature]
-            if len(errors) > 10:
-                # We have data on this combination
-                # Uncertainty is based on historical error variance
-                error_std = np.std(errors)
-                return min(0.5, error_std / 2.0)  # Normalize
-        
-        # Novel combination - high uncertainty
+            error_std = float(np.std(errors))
+            return min(0.5, error_std / 2.0)
+
         return 0.6
     
-    def update_with_feedback(self, prediction_record, actual_outcome):
+    def update_with_feedback(self, prediction_record: Dict[str, Any], actual_outcome: Dict[str, Any]) -> None:
+        """Update internal error history and calibration bins with observed outcome.
+
+        Parameters
+        ----------
+        prediction_record:
+            Dict that should include keys: prediction, confidence, confidence_level,
+            user_persona, place_category.
+        actual_outcome:
+            Dict that should include key `actual_rating`.
         """
-        Update uncertainty estimates based on actual outcomes.
-        Used for calibration.
-        """
-        predicted = prediction_record["prediction"]
-        confidence = prediction_record["confidence"]
-        actual = actual_outcome["actual_rating"]
-        
+        predicted = float(prediction_record.get("prediction", 0.0))
+        confidence = float(prediction_record.get("confidence", 0.0))
+        actual = float(actual_outcome.get("actual_rating", 0.0))
+
         error = abs(predicted - actual)
-        
-        # Update error history
-        signature = f"{prediction_record['user_persona']}_{prediction_record['place_category']}"
+
+        signature = f"{prediction_record.get('user_persona', 'unknown')}_{prediction_record.get('place_category', 'unknown')}"
         self.error_history[signature].append(error)
-        
+
         # Keep last 100 errors per signature
         if len(self.error_history[signature]) > 100:
             self.error_history[signature].pop(0)
-        
-        # Update calibration bins
-        confidence_level = prediction_record["confidence_level"]
+
+        # Update calibration bins safely
+        confidence_level = prediction_record.get("confidence_level", "medium")
+        if confidence_level not in self.calibration_bins:
+            self.calibration_bins[confidence_level] = []
+
         self.calibration_bins[confidence_level].append({
             "predicted_confidence": confidence,
-            "actual_error": error
+            "actual_error": error,
         })
-        
+
         # Keep last 500 per bin
         if len(self.calibration_bins[confidence_level]) > 500:
             self.calibration_bins[confidence_level].pop(0)
     
-    def get_calibration_metrics(self):
+    def get_calibration_metrics(self) -> Dict[str, Dict[str, float]]:
+        """Compute calibration summaries per confidence bucket.
+
+        Returns a mapping from confidence level to sample_count, mean_confidence,
+        mean_error and correlation between confidence and error.
         """
-        Check if confidence estimates are well-calibrated.
-        
-        A well-calibrated model:
-        - High confidence predictions have low errors
-        - Low confidence predictions have high errors
-        """
-        metrics = {}
-        
+        metrics: Dict[str, Dict[str, float]] = {}
+
         for level, data in self.calibration_bins.items():
             if len(data) < 10:
                 continue
-            
-            confidences = [d["predicted_confidence"] for d in data]
-            errors = [d["actual_error"] for d in data]
-            
+
+            confidences = [float(d["predicted_confidence"]) for d in data]
+            errors = [float(d["actual_error"]) for d in data]
+
+            corr = 0.0
+            if len(data) > 2:
+                try:
+                    corr = float(np.corrcoef(confidences, errors)[0, 1])
+                except Exception:
+                    corr = 0.0
+
             metrics[level] = {
                 "sample_count": len(data),
-                "mean_confidence": np.mean(confidences),
-                "mean_error": np.mean(errors),
-                "correlation": np.corrcoef(confidences, errors)[0, 1] if len(data) > 2 else 0
+                "mean_confidence": float(np.mean(confidences)),
+                "mean_error": float(np.mean(errors)),
+                "correlation": corr,
             }
-        
+
         return metrics
+
 
 # Initialize global estimator
 uncertainty_estimator = UncertaintyEstimator()

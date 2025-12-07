@@ -117,13 +117,13 @@ def evaluate_model():
     # ======================================================
     # Step 2: Load Dataset
     # ======================================================
-    print("\n2️⃣ Loading dataset...")
+    print("\nStep 2: Loading dataset...")
     
     if not CSV_PATH.exists():
-        raise FileNotFoundError(f"❌ Dataset not found at {CSV_PATH}")
+        raise FileNotFoundError(f"[ERROR] Dataset not found at {CSV_PATH}")
     
     df = pd.read_csv(CSV_PATH)
-    print(f"✅ Loaded {len(df)} rows, {len(df.columns)} columns")
+    print(f"[SUCCESS] Loaded {len(df)} rows, {len(df.columns)} columns")
     
     # ======================================================
     # Step 3: Load Preprocessing Artifacts
@@ -180,11 +180,11 @@ def evaluate_model():
     # ======================================================
     # Step 5: Split Data (Same as Training)
     # ======================================================
-    print("\n5️⃣ Splitting data...")
+    print("\nStep 5: Splitting data...")
     
     train_df, test_df = train_test_split(df, test_size=0.2, random_state=42)
-    print(f"✅ Train: {len(train_df)} samples")
-    print(f"✅ Test:  {len(test_df)} samples")
+    print(f"[SUCCESS] Train: {len(train_df)} samples")
+    print(f"[SUCCESS] Test:  {len(test_df)} samples")
     
     # ======================================================
     # Step 6: Build Feature Columns (Match Training)
@@ -215,10 +215,10 @@ def evaluate_model():
     # ======================================================
     # Step 7: Prepare Model Input
     # ======================================================
-    print("\n7️⃣ Preparing model input...")
+    print("\nStep 7: Preparing model input...")
     
     test_model_input = {name: test_df[name].values for name in feature_names}
-    print(f"✅ Test input prepared")
+    print(f"[SUCCESS] Test input prepared")
     
     # ======================================================
     # Step 8: Load Model
@@ -226,7 +226,7 @@ def evaluate_model():
     print("\n[Step 8/10] Loading trained model...")
     
     if not MODEL_PATH.exists():
-        raise FileNotFoundError(f"❌ Model not found at {MODEL_PATH}")
+        raise FileNotFoundError(f"[ERROR] Model not found at {MODEL_PATH}")
     
     device = "cuda" if torch.cuda.is_available() else "cpu"
     
@@ -329,26 +329,26 @@ def evaluate_model():
     
     # Check 1: Prediction variance
     if pred_std < 0.1:
-        health_status.append("⚠️  Low prediction variance - model may be predicting constants")
+        health_status.append("[WARNING] Low prediction variance - model may be predicting constants")
     elif pred_std < 0.3:
-        health_status.append("⚠️  Moderate prediction variance - model could be more diverse")
+        health_status.append("[WARNING] Moderate prediction variance - model could be more diverse")
     else:
-        health_status.append("✅ Good prediction variance")
+        health_status.append("[SUCCESS] Good prediction variance")
     
     # Check 2: Mean alignment
     mean_diff = abs(pred_mean - true_mean)
     if mean_diff > 0.5:
-        health_status.append(f"⚠️  Prediction mean differs from true mean by {mean_diff:.2f}")
+        health_status.append(f"[WARNING] Prediction mean differs from true mean by {mean_diff:.2f}")
     else:
-        health_status.append("✅ Prediction mean aligned with true mean")
+        health_status.append("[SUCCESS] Prediction mean aligned with true mean")
     
     # Check 3: MAE threshold
     if mae > 0.8:
-        health_status.append(f"⚠️  High MAE ({mae:.2f}) - model needs improvement")
+        health_status.append(f"[WARNING] High MAE ({mae:.2f}) - model needs improvement")
     elif mae > 0.5:
-        health_status.append(f"⚠️  Moderate MAE ({mae:.2f}) - model is acceptable")
+        health_status.append(f"[WARNING] Moderate MAE ({mae:.2f}) - model is acceptable")
     else:
-        health_status.append(f"✅ Good MAE ({mae:.2f}) - model performs well")
+        health_status.append(f"[SUCCESS] Good MAE ({mae:.2f}) - model performs well")
     
     for status in health_status:
         print(f"  {status}")
@@ -422,11 +422,11 @@ def evaluate_model():
 if __name__ == "__main__":
     try:
         results = evaluate_model()
-        print(f"📊 Final MAE: {results['mae']:.4f}")
-        print(f"📊 Final RMSE: {results['rmse']:.4f}")
+        print(f"[INFO] Final MAE: {results['mae']:.4f}")
+        print(f"[INFO] Final RMSE: {results['rmse']:.4f}")
         
     except Exception as e:
-        print(f"\n❌ Evaluation failed: {e}")
+        print(f"\n[ERROR] Evaluation failed: {e}")
         import traceback
         traceback.print_exc()
         sys.exit(1)

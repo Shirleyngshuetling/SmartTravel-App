@@ -25,7 +25,7 @@ def load_survey_weights() -> Optional[Dict[str, Any]]:
         Dictionary with calibration parameters, or None if not available
     """
     if not SURVEY_CALIBRATION_PKL.exists():
-        print("⚠️ No survey calibration found → running simulator WITHOUT calibration.")
+        print("[WARNING] No survey calibration found → running simulator WITHOUT calibration.")
         return None
     
     try:
@@ -33,103 +33,291 @@ def load_survey_weights() -> Optional[Dict[str, Any]]:
             calibration = pickle.load(f)
         
         if calibration.get("is_default", False):
-            print("📊 Using DEFAULT survey calibration (no real responses yet)")
+            print("[INFO] Using DEFAULT survey calibration (no real responses yet)")
         else:
-            print(f"📊 Using survey calibration from {calibration['response_count']} responses")
+            print(f"[INFO] Using survey calibration from {calibration['response_count']} responses")
         
         return calibration
     except Exception as e:
-        print(f"⚠️ Failed to load survey calibration: {e}")
+        print(f"[WARNING] Failed to load survey calibration: {e}")
         return None
 
 
 def get_exploration_radius(survey: Optional[Dict], user_persona: str, default: float = 5.0) -> float:
-    """Get exploration radius from survey or use default."""
+    """
+    Get exploration radius for a user persona.
+
+    The survey can either provide a pre-computed mean radius or a
+    distribution to sample from. If a distribution is present a value
+    is sampled using NumPy's random choice; otherwise the mean is used.
+
+    Parameters
+    ----------
+    survey : dict or None
+        Survey calibration dictionary (may contain `exploration_radius`).
+    user_persona : str
+        Identifier for the user persona (kept for future persona-specific
+        sampling; not used in current implementation).
+    default : float
+        Default radius (km) to return when survey data is not available.
+
+    Returns
+    -------
+    float
+        Exploration radius in kilometers.
+    """
     import numpy as np
-    
+
     if survey and "exploration_radius" in survey:
-        # Sample from survey distribution
-        if "distribution" in survey["exploration_radius"]:
-            return float(np.random.choice(survey["exploration_radius"]["distribution"]))
-        return survey["exploration_radius"]["mean"]
+        # If the survey contains an explicit distribution, sample from it
+        dist = survey["exploration_radius"]
+        if isinstance(dist, dict) and "distribution" in dist:
+            return float(np.random.choice(dist["distribution"]))
+        # Otherwise, return the reported mean if present
+        return float(dist.get("mean", default))
+
     return default
 
 
 def get_tag_match_weight(survey: Optional[Dict], default: float = 0.5) -> float:
-    """Get tag matching importance weight from survey (Q8.1)."""
+    """
+    Tag matching importance weight.
+
+    This controls how much a user's tag/preferences influence the scoring
+    of POIs (higher = stronger preference matching). Survey responses may
+    include either a distribution to sample from or a mean value.
+
+    Parameters
+    ----------
+    survey : dict or None
+        Survey calibration dictionary.
+    default : float
+        Default weight to use when survey data is missing.
+
+    Returns
+    -------
+    float
+        Tag match weight (typically in range 0-1).
+    """
     import numpy as np
-    
+
     if survey and "tag_match_influence" in survey:
-        if "distribution" in survey["tag_match_influence"]:
-            return float(np.random.choice(survey["tag_match_influence"]["distribution"]))
-        return survey["tag_match_influence"]["mean"]
+        cfg = survey["tag_match_influence"]
+        if isinstance(cfg, dict) and "distribution" in cfg:
+            return float(np.random.choice(cfg["distribution"]))
+        return float(cfg.get("mean", default))
+
     return default
 
 
 def get_negative_tag_penalty(survey: Optional[Dict], default: float = -0.5) -> float:
-    """Get negative tag penalty from survey (Q8.2)."""
+    """
+    Negative tag penalty used to penalize POIs with conflicting tags.
+
+    Survey may provide either a mean penalty or a distribution. Returns
+    a negative float (e.g., -0.5) representing the penalty applied to
+    score when negative tags are present.
+
+    Parameters
+    ----------
+    survey : dict or None
+        Survey calibration dictionary.
+    default : float
+        Fallback penalty when no survey data is available.
+
+    Returns
+    -------
+    float
+        Negative penalty value.
+    """
     import numpy as np
-    
+
     if survey and "negative_tag_penalty" in survey:
-        if "distribution" in survey["negative_tag_penalty"]:
-            return float(np.random.choice(survey["negative_tag_penalty"]["distribution"]))
-        return survey["negative_tag_penalty"]["mean"]
+        cfg = survey["negative_tag_penalty"]
+        if isinstance(cfg, dict) and "distribution" in cfg:
+            return float(np.random.choice(cfg["distribution"]))
+        return float(cfg.get("mean", default))
+
     return default
 
 
 def get_weather_sensitivity(survey: Optional[Dict], default: float = 0.5) -> float:
-    """Get weather sensitivity from survey (Q5.1)."""
+    """
+    Weather sensitivity value from survey.
+
+    Indicates how strongly weather affects a user's willingness to visit
+    POIs (0 = insensitive, 1 = highly sensitive). If not provided in
+    survey, the default value is returned.
+
+    Parameters
+    ----------
+    survey : dict or None
+        Survey calibration dictionary.
+    default : float
+        Fallback sensitivity value.
+
+    Returns
+    -------
+    float
+        Weather sensitivity.
+    """
     if survey and "weather_sensitivity" in survey:
-        return survey["weather_sensitivity"]["mean"]
+        return float(survey["weather_sensitivity"].get("mean", default))
     return default
 
 
 def get_event_boost(survey: Optional[Dict], default: float = 0.5) -> float:
-    """Get event interest boost from survey (Q5.2)."""
+    """
+    Event interest boost from survey.
+
+    Used to increase scores for POIs that are events when a user has
+    indicated interest in events.
+
+    Parameters
+    ----------
+    survey : dict or None
+        Survey calibration dictionary.
+    default : float
+        Fallback boost when survey data is missing.
+
+    Returns
+    -------
+    float
+        Multiplicative or additive boost value (implementation uses mean).
+    """
     if survey and "event_interest" in survey:
-        return survey["event_interest"]["mean"]
+        return float(survey["event_interest"].get("mean", default))
     return default
 
 
 def get_trip_style_weight(survey: Optional[Dict], category: str, default: float = 0.5) -> float:
-    """Get category weight from trip style preferences (Q2.1)."""
+    """
+    Weight for a POI category derived from the user's trip style.
+
+    Parameters
+    ----------
+    survey : dict or None
+        Survey calibration dictionary (may contain `trip_style_weights`).
+    category : str
+        Category name to lookup (e.g., 'museum', 'restaurant').
+    default : float
+        Fallback weight when category is not present.
+
+    Returns
+    -------
+    float
+        Weight for the category (0-1).
+    """
     if survey and "trip_style_weights" in survey:
-        return survey["trip_style_weights"].get(category, default)
+        return float(survey["trip_style_weights"].get(category, default))
     return default
 
 
 def get_poi_ranking_weight(survey: Optional[Dict], category: str, default: float = 0.5) -> float:
-    """Get POI category importance from rankings (Q4.2)."""
+    """
+    POI category importance derived from ranking questions.
+
+    Parameters
+    ----------
+    survey : dict or None
+        Survey calibration dictionary (may contain `poi_category_rankings`).
+    category : str
+        Category to query.
+    default : float
+        Fallback value if category absent.
+
+    Returns
+    -------
+    float
+        Importance weight for the category.
+    """
     if survey and "poi_category_rankings" in survey:
-        return survey["poi_category_rankings"].get(category, default)
+        return float(survey["poi_category_rankings"].get(category, default))
     return default
 
 
 def get_review_check_probability(survey: Optional[Dict], default: float = 0.75) -> float:
-    """Get probability that user checks reviews (Q6.2)."""
+    """
+    Probability that the user checks reviews before visiting a POI.
+
+    Parameters
+    ----------
+    survey : dict or None
+        Survey calibration dictionary (may contain `review_behavior`).
+    default : float
+        Fallback probability.
+
+    Returns
+    -------
+    float
+        Probability in range 0-1.
+    """
     if survey and "review_behavior" in survey:
-        return survey["review_behavior"].get("review_check_probability", default)
+        return float(survey["review_behavior"].get("review_check_probability", default))
     return default
 
 
 def get_min_acceptable_rating(survey: Optional[Dict], default: float = 3.5) -> float:
-    """Get minimum acceptable POI rating from survey (Q6.3)."""
+    """
+    Minimum acceptable POI rating as reported in the survey.
+
+    Parameters
+    ----------
+    survey : dict or None
+        Survey calibration dictionary (may contain `review_behavior`).
+    default : float
+        Fallback minimum rating.
+
+    Returns
+    -------
+    float
+        Minimum acceptable rating (e.g., 3.5).
+    """
     if survey and "review_behavior" in survey:
-        return survey["review_behavior"].get("min_acceptable_rating", default)
+        return float(survey["review_behavior"].get("min_acceptable_rating", default))
     return default
 
 
 def get_popularity_preference(survey: Optional[Dict], default: float = 0.5) -> float:
-    """Get preference for popular vs hidden destinations (Q9.2)."""
+    """
+    Preference for popular versus hidden destinations.
+
+    Higher values indicate a preference for popular, well-known places.
+
+    Parameters
+    ----------
+    survey : dict or None
+        Survey calibration dictionary.
+    default : float
+        Fallback preference value.
+
+    Returns
+    -------
+    float
+        Popularity preference (0-1).
+    """
     if survey and "destination_preference" in survey:
-        return survey["destination_preference"].get("popularity_preference", default)
+        return float(survey["destination_preference"].get("popularity_preference", default))
     return default
 
 
 def get_preferred_time_periods(survey: Optional[Dict]) -> Dict[str, float]:
-    """Get active hour probabilities from survey (Q3.2)."""
+    """
+    Active hour probability distribution.
+
+    Parameters
+    ----------
+    survey : dict or None
+        Survey calibration dictionary (may contain `active_hours`).
+
+    Returns
+    -------
+    dict
+        Mapping of human-readable time-period keys to probabilities.
+    """
     if survey and "active_hours" in survey:
         return survey["active_hours"]
+
     # Default distribution (balanced across day)
     return {
         "6am–9am": 0.1,
@@ -144,14 +332,24 @@ def get_preferred_time_periods(survey: Optional[Dict]) -> Dict[str, float]:
 
 def sample_dwell_time(survey: Optional[Dict], interest_level: str = "somewhat_interested") -> int:
     """
-    Sample dwell time (seconds) based on interest level (Q6.1).
-    
-    Args:
-        survey: Survey calibration dict
-        interest_level: 'very_interested', 'somewhat_interested', or 'not_interested'
-        
-    Returns:
-        Dwell time in seconds
+    Sample dwell time (seconds) based on interest level.
+
+    The survey may specify time `ranges` and associated `probabilities` for
+    each interest level. We first normalize the provided probabilities and
+    sample a time range, then sample uniformly within that range. If no
+    survey data is present, sensible default ranges are used.
+
+    Parameters
+    ----------
+    survey : dict or None
+        Survey calibration dictionary containing `dwell_time` optionally.
+    interest_level : {'very_interested', 'somewhat_interested', 'not_interested'}
+        Interest level determining which dwell-time distribution to sample.
+
+    Returns
+    -------
+    int
+        Dwell time in seconds sampled according to the survey or defaults.
     """
     import numpy as np
     
@@ -192,7 +390,7 @@ def sample_dwell_time(survey: Optional[Dict], interest_level: str = "somewhat_in
 if __name__ == "__main__":
     calib = load_survey_weights()
     if calib:
-        print("\n📊 Survey Calibration Loaded:")
+        print("\n[INFO] Survey Calibration Loaded:")
         for k, v in calib.items():
             if isinstance(v, dict) and len(str(v)) < 100:
                 print(f"   {k} = {v}")
@@ -201,4 +399,4 @@ if __name__ == "__main__":
             else:
                 print(f"   {k} = <complex object>")
     else:
-        print("\n⚠️ No survey calibration available")
+        print("\n[WARNING] No survey calibration available")
