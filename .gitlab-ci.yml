@@ -28,9 +28,6 @@ backend-tests:
       SALT_ROUNDS=10
       ML_SERVICE_URL=http://ml-service:8000
       EOF
-    # Use legacy builder (not buildkit) to avoid hanging
-    - export DOCKER_BUILDKIT=0
-    - export COMPOSE_DOCKER_CLI_BUILD=0
   script:
     - timeout 20m bash ./run-tests.sh || exit 1
   after_script:
