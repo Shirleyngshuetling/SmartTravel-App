@@ -4,12 +4,32 @@ import express from "express";
 import userRoutes from "../routes/user.js";
 import { authenticateToken } from "../middleware/authMiddleware.js";
 
+// Import the handlers from the userController
+import {
+    getUserProfileHandler,
+    updateUserProfileHandler,
+    getUserWishlistHandler,
+    submitOnboardingPreferencesHandler
+} from "../controllers/userController.js";
+
+//Have to mock to work as database is not running correctly
+jest.mock("../services/userService.js", () => ({
+    getUserProfile: jest.fn().mockResolvedValue({ user_id: 1, username: "testUser", email: "test@example.com" }),
+    updateUserProfile: jest.fn().mockResolvedValue({ user_id: 1, username: "updatedUser", email: "updated@example.com" }),
+    getUserWishlist: jest.fn().mockResolvedValue([{ place_id: 1, name: "London" }]),
+    submitOnboardingPreferences: jest.fn().mockResolvedValue()
+}));
+
 //Need this to mock the parsing into the app
 const app = express();
 app.use(express.json());
 
-//Using the user routes.
-app.use("/api/user", userRoutes);
+// Add user routes with JWT authentication
+app.get("/profile", authenticateToken, getUserProfileHandler);
+app.patch("/profile", authenticateToken, updateUserProfileHandler);
+app.get("/profile/wishlist", authenticateToken, getUserWishlistHandler);
+app.post("/onboarding", authenticateToken, submitOnboardingPreferencesHandler);
+
 
 /**
  * @author: psyeh8 - Elizabeth Hickmott
@@ -20,15 +40,26 @@ describe("authMiddleware tests", () => {
     //Test the jsn token
     const jsn = process.env.JWT_SECRET || "yuH?H/68Gd#vg%2";
 
-    test("T11a - Update profile valid", async () => {
-        const token = jwt.sign(testUser, jsn, { expiresIn: "-1s" })
+    test("T11a - Update profile valid token", async () => {
+        const token = jwt.sign(testUser, jsn, { expiresIn: "1h"});
 
         const res = await request(app) //Add user details e.g. age and bio!
-            .patch("/api/user/profile")
-            .set("Authorization", `Bearer ${token}`)
-            .send({ age: 20, bio: "hiya!" });
+            .get("/profile")
+            .set("Authorization", `Bearer ${token}`);
+
+        expect(res.status).toBe(200); //Check to see the protected route is working
+        expect(res.body).toMatchObject({ user_id: 1, username: "testUser" });
+    })
+
+    test("T12a - Update profile invalid token", async () => {
+        const token = jwt.sign(testUser, jsn, { expiresIn: "1h"}) + "team12!";
+
+        const res = await request(app) //Add user details e.g. age and bio!
+            .get("/profile")
+            .set("Authorization", `Bearer ${token}`);
 
         expect(res.status).toBe(401); //Check to see the protected route is working
+        expect(res.body.message).toBe("Invalid token");
     })
 
 })

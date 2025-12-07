@@ -41,7 +41,7 @@ describe("authMiddleware tests", () => {
         const res = await request(app).get("/protected");
 
 
-        //Expects the middleare to accept the valid token!
+        //Expects the middleware to accept the valid token!
         expect(res.status).toBe(401);
         expect(res.body.message).toBe("Token missing");
     })
