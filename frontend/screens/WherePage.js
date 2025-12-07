@@ -48,7 +48,7 @@ const WherePage = ({ navigation }) => {
     <ImageBackground 
       source={require('../appPhoto/V1_background.png')} 
       style={styles.background}
-      // 背景图位置微调，确保上半部分留给标题
+      // Fine-tune background image position to ensure the top part is reserved for the title
       imageStyle={{ 
         resizeMode: 'cover', 
         transform: [
@@ -58,22 +58,22 @@ const WherePage = ({ navigation }) => {
         ] 
       }}
     >
-      {/* 【关键修改】这里去掉了 SafeAreaView 包裹整个页面
-         因为如果 SafeAreaView 包裹所有，底部白色背景会被 Home Indicator (黑条) 顶上去，露出背景图。
-         我们改为只在 Header 部分使用 SafeAreaView 或者手动加 Padding
+      {/* [Key Modification] Removed SafeAreaView wrapping the entire page.
+         Because if SafeAreaView wraps everything, the bottom white background gets pushed up by the Home Indicator (black bar), revealing the background image.
+         We changed it to use SafeAreaView only for the Header or add manual Padding.
       */}
       <SafeAreaView edges={['top']} style={styles.safeArea}>
         
-        {/* Header - 紧贴顶部 */}
+        {/* Header - Sticks to the top */}
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Ready to start a new travel?</Text>
           <Text style={styles.headerSubtitle}>Where do you want to visit this time?</Text>
         </View>
 
-        {/* Main Card - 填满剩余空间，底部直角 */}
+        {/* Main Card - Fills remaining space, square corners at the bottom */}
         <View style={styles.sheetContainer}>
           
-          {/* Search Bar - 嵌入在白色区域顶部 */}
+          {/* Search Bar - Embedded at the top of the white area */}
           <View style={styles.searchContainer}>
              <View style={styles.searchBar}>
                 <Ionicons name="search" size={20} color="#000" style={styles.searchIcon} />
@@ -177,7 +177,7 @@ const WherePage = ({ navigation }) => {
           </ScrollView>
 
           {/* Footer - Continue Button */}
-          {/* 使用绝对定位悬浮在底部，并添加底部内边距以适配 iPhone Home Indicator */}
+          {/* Use absolute positioning to float at the bottom, and add bottom padding to adapt to the iPhone Home Indicator */}
           <View style={styles.footer}>
              <TouchableOpacity 
                 style={[
@@ -199,12 +199,12 @@ const WherePage = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   background: { flex: 1, backgroundColor: '#D1CBED' },
-  safeArea: { flex: 1 }, // 这一层不再负责底部的 safe area，只负责顶部
+  safeArea: { flex: 1 }, // This layer is no longer responsible for the bottom safe area, only the top
   
   // Header
   header: { 
     paddingHorizontal: 24, 
-    marginTop: 16, // 【修改 1】上移，不再留白
+    marginTop: 16, // [Modification 1] Move up, no longer leaving whitespace
     marginBottom: 20,
   },
   headerTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 24, color: '#000', lineHeight: 32 },
@@ -212,11 +212,11 @@ const styles = StyleSheet.create({
   
   // Main Sheet Container
   sheetContainer: {
-    flex: 1, // 【修改 2】占满剩余空间
+    flex: 1, // [Modification 2] Fill remaining space
     backgroundColor: '#ffffffff',
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
-    // 【修改 2】移除底部 margin 和 radius，确保覆盖到底
+    // [Modification 2] Remove bottom margin and radius to ensure it covers to the bottom
     marginBottom: 0,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 10,
     elevation: 10,
-    overflow: 'hidden', // 确保内容不溢出圆角
+    overflow: 'hidden', // Ensure content does not overflow the rounded corners
   },
   
   // Search Bar
@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
 
   // Scroll Content
   scrollContent: { 
-    paddingBottom: 120 // 底部留出足够空间给悬浮按钮
+    paddingBottom: 120 // Leave enough space at the bottom for the floating button
   },
   section: { marginBottom: 24 },
   sectionTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 18, color: '#000', marginBottom: 12 },
@@ -350,10 +350,10 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#fff', // 按钮背后有个白色背景，防止内容滚动时透明
+    backgroundColor: '#fff', // White background behind the button to prevent transparency when content scrolls
     paddingHorizontal: 20,
     paddingTop: 20,
-    paddingBottom: Platform.OS === 'ios' ? 40 : 20, // 适配 iPhone 底部黑条
+    paddingBottom: Platform.OS === 'ios' ? 40 : 20, // Adapt to iPhone bottom black bar (Home Indicator)
     borderTopWidth: 1,
     borderTopColor: '#f0f0f0',
   },
