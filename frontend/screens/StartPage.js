@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons'; // 引入图标库
 const StartPage = ({ navigation }) => {
 
   const handleStart = () => {
-    navigation.navigate('NamePage');
+    navigation.navigate('WherePage');
   };
 
   const handleSkip = () => {
@@ -23,7 +23,14 @@ const StartPage = ({ navigation }) => {
       source={require('../appPhoto/V1_background.png')} 
       style={styles.background}
       // 【关键修改】放大背景图
-      imageStyle={{ resizeMode: 'cover', transform: [{ scale: 1.2 }] }}
+      imageStyle={{ 
+        resizeMode: 'cover', 
+        transform: [
+          { scale: 1.2 }, 
+          { translateY: 15 }, 
+          { translateX: 6 }
+        ] 
+      }}
     >
       <SafeAreaView style={styles.container}>
         
@@ -91,39 +98,38 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   promptSection: {
-    marginTop: 60,
+    marginTop: 20,
   },
   welcomeTitle: {
-    fontFamily: 'Poppins-Bold',
-    fontSize: 28,
+    fontFamily: 'Poppins-SemiBold',
+    fontSize: 30,
     color: '#000',
     marginBottom: 8,
   },
   subTitle: {
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'Inter-Regular',
     fontSize: 18,
     color: '#333',
   },
   actionSection: {
     flex: 1,
-    justifyContent: 'flex-end', // 把按钮推到底部
+    justifyContent: 'flex-end',
     alignItems: 'center',
     paddingBottom: 80,
-    gap: 20, // 按钮之间的间距
+    gap: 20,
   },
-  // 新的 Start 按钮样式
   startButton: {
+    backgroundColor: '#000',
+    borderRadius: 12,
     width: '100%',
-    height: 60,
-    backgroundColor: '#000', // 使用深黑色作为主色调，显眼且高级
-    borderRadius: 30, // 胶囊形状
+    height: 56,
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 5,
-    elevation: 6,
+    elevation: 8,
   },
   startButtonContent: {
     flexDirection: 'row',
@@ -131,11 +137,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   startButtonText: {
-    fontFamily: 'Poppins-Bold', // 继续使用手写体，保持风格
-    fontSize: 24, // 字体调大
+    fontFamily: 'Poppins-Bold',
+    fontSize: 18, // 字体调大
     color: '#fff',
     marginRight: 10,
-    paddingBottom: 4, // 手写体通常基线有点偏，微调一下
   },
   iconStyle: {
     opacity: 0.9,
@@ -147,7 +152,7 @@ const styles = StyleSheet.create({
   skipText: {
     fontFamily: 'Inter-Medium',
     fontSize: 16,
-    color: '#000000ff', 
+    color: '#1e1e1eff', 
     textDecorationLine: 'underline', // 给 Skip 加个下划线，表示它是次要操作
   },
 });
