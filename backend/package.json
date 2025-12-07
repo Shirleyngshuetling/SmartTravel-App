@@ -6,13 +6,17 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "docs": "jsdoc -c jsdoc.json"
+    "docs": "jsdoc -c jsdoc.json",
+    "test": "jest",
+    "test:watch": "jest --watchAll"
+  },
+
+  "jest": {
+    "testEnvironment": "node",
+    "setupFilesAfterEnv": ["./tests/setup.js"]
   },
   "dependencies": {
     "axios": "^1.6.0",
-    "morgan": "^1.10.0",
-    "winston": "^3.9.0",
-  "uuid": "^9.0.0",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
@@ -20,9 +24,19 @@
     "ioredis": "^5.3.2",
     "jsonwebtoken": "^9.0.2",
     "mongodb": "^4.0.0",
-    "pg": "^8.11.5"
+    "morgan": "^1.10.0",
+    "pg": "^8.11.5",
+    "uuid": "^9.0.0",
+    "winston": "^3.9.0"
   },
   "devDependencies": {
-    "jsdoc": "^4.0.5"
+    "@testcontainers/mongodb": "^11.9.0",
+    "@testcontainers/postgresql": "^11.9.0",
+    "@testcontainers/redis": "^11.9.0",
+    "jest": "^30.2.0",
+    "jsdoc": "^4.0.5",
+    "supertest": "^7.1.4",
+    "testcontainers": "^11.9.0",
+    "wiremock-captain": "^4.1.3"
   }
 }
