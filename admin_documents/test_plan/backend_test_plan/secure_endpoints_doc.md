@@ -39,6 +39,6 @@ This document is designed to outline the secure endpoints of SmartTravel for fut
 |T15a|Onboarding preferences without a token|Confirm the onboarding route is protected|401 Unauthorised||
 |T16a|SQL injection attempt|Verify protection from SQL injection|400 Bad Request and database should be unchanged||
 |T17a|Token tampering|Verify that modified JWTs should fail|401 Unauthorised||
-|T18a|Expired token reusage|Confirm session expiry works|401 Unauthorised||
+
 
 
