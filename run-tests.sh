@@ -6,17 +6,28 @@ RED='\033[0;31m'
 YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
+# Detect docker compose command (new vs old)
+if command -v docker &> /dev/null && docker compose version &> /dev/null; then
+    DOCKER_COMPOSE="docker compose"
+elif command -v docker-compose &> /dev/null; then
+    DOCKER_COMPOSE="docker-compose"
+else
+    echo -e "${RED}Error: Neither 'docker compose' nor 'docker-compose' found${NC}"
+    exit 1
+fi
+
+echo -e "${YELLOW}Using: $DOCKER_COMPOSE${NC}"
 echo -e "${YELLOW}Starting test environment...${NC}"
 
 # Clean up any existing test containers
-docker-compose -f docker-compose.test.yml down -v 2>/dev/null
+$DOCKER_COMPOSE -f docker-compose.test.yml down -v 2>/dev/null
 
 # Build and start services in background
 echo -e "${YELLOW}Building and starting services...${NC}"
-docker-compose -f docker-compose.test.yml up --build -d
+$DOCKER_COMPOSE -f docker-compose.test.yml up --build -d
 
 # Get the container ID
-CONTAINER_ID=$(docker-compose -f docker-compose.test.yml ps -q backend-test)
+CONTAINER_ID=$($DOCKER_COMPOSE -f docker-compose.test.yml ps -q backend-test)
 
 # Follow only the backend-test container logs
 echo -e "${YELLOW}Running tests...${NC}\n"
@@ -28,7 +39,7 @@ TEST_EXIT_CODE=$(docker inspect "$CONTAINER_ID" --format='{{.State.ExitCode}}')
 
 # Clean up
 echo -e "\n${YELLOW}Cleaning up test environment...${NC}"
-docker-compose -f docker-compose.test.yml down -v
+$DOCKER_COMPOSE -f docker-compose.test.yml down -v
 
 # Report results
 echo ""
