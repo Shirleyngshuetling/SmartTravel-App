@@ -377,20 +377,12 @@ def search_destination(city: str, keyword: str):
 def smart_recommend(data: dict = Body(...)):
     """
     Recommend additional destinations based on trip bag items.
-    Two-stage hybrid approach:
-    1. Content-based filtering (tag similarity + proximity)
-    2. DeepFM collaborative filtering with real-time context
-    
-    Improvements:
-    - Radius-based pre-filtering for efficiency
-    - Adaptive proximity decay based on saved place spread
-    - BallTree spatial indexing for O(n log m) distance calculations
+    Uses semantic tag similarity + real weather + real events + DeepFM scoring.
     """
 
     user_id = data.get("user_id")
     saved_place_ids = data.get("saved_places", [])
     travel_date = data.get("travel_date")
-    max_radius_km = data.get("max_radius_km", 5.0)  # Configurable radius
 
     if not user_id or not saved_place_ids:
         raise HTTPException(400, "Missing user_id or saved_places")
@@ -449,74 +441,33 @@ def smart_recommend(data: dict = Body(...)):
     }
 
     # =====================================================
-    # RADIUS-BASED PRE-FILTERING (Optimization)
-    # =====================================================
-    saved_coords = [(p["latitude"], p["longitude"]) for _, p in saved_places.iterrows()]
-    
-    # Pre-filter: only keep candidates within radius from ANY saved place
-    def is_within_range(lat, lon):
-        return any(geodesic((lat, lon), sc).km <= max_radius_km for sc in saved_coords)
-    
-    candidates = places[
-        (places["city"] == user_city) &
-        (~places["osm_id"].astype(str).isin([str(x) for x in saved_place_ids]))
-    ].copy()
-    
-    candidates = candidates[
-        candidates.apply(lambda r: is_within_range(r['latitude'], r['longitude']), axis=1)
-    ]
-    
-    if candidates.empty:
-        raise HTTPException(404, f"No candidates within {max_radius_km}km of saved places")
-
-    # =====================================================
-    # ADAPTIVE PROXIMITY DECAY (Improvement)
-    # =====================================================
-    # Calculate spread of saved places to determine appropriate proximity scale
-    if len(saved_coords) > 1:
-        saved_distances = [
-            geodesic(saved_coords[i], saved_coords[j]).km 
-            for i in range(len(saved_coords)) 
-            for j in range(i+1, len(saved_coords))
-        ]
-        typical_range = max(saved_distances) if saved_distances else 2.0
-        proximity_scale = max(typical_range * 1.5, 2.0)  # At least 2km scale
-    else:
-        proximity_scale = 5.0  # Default for single saved place
-    
-    # =====================================================
-    # TAG SIMILARITY WITH OPTIMIZED DISTANCE CALCULATION
+    # TAG SIMILARITY (unchanged)
     # =====================================================
     tag_cols = [c for c in places.columns if c.startswith("tag_") or c.startswith("cuisine_")]
 
-    # Count tags across the saved tripbag items
+    # Count tags across the saved tripbag items (value = count of saved POIs with that tag)
     tripbag_tags = {
         c: int(saved_places[c].sum()) if c in saved_places.columns else 0
         for c in tag_cols
     }
 
-    # Normalised weights for each tag
+    # Normalised weights for each tag (so tags with higher counts contribute more)
     total_tag_count = sum(tripbag_tags.values())
     if total_tag_count > 0:
         tripbag_weights = {c: tripbag_tags[c] / total_tag_count for c in tag_cols}
     else:
         tripbag_weights = {c: 0.0 for c in tag_cols}
 
-    # OPTIMIZED: Vectorized distance calculation for all candidates at once
-    cand_coords = candidates[['latitude', 'longitude']].values
-    
-    # Calculate average distance from each candidate to all saved places
-    avg_distances = []
-    for cand_lat, cand_lon in cand_coords:
-        distances = [geodesic((cand_lat, cand_lon), sc).km for sc in saved_coords]
-        avg_distances.append(np.mean(distances))
-    
-    candidates['avg_distance_km'] = avg_distances
-    
-    # Compute tag similarity and proximity for each candidate
+    candidates = places[
+        (places["city"] == user_city) &
+        (~places["osm_id"].astype(str).isin([str(x) for x in saved_place_ids]))
+    ].copy()
+
+    # Compute similarity
     similarities = []
-    for idx, cand in candidates.iterrows():
-        # Tag similarity (weighted overlap)
+    for _, cand in candidates.iterrows():
+
+        # Tag similarity (weighted by tripbag_weights)
         weighted_overlap = sum(
             tripbag_weights[col] * cand.get(col, 0) 
             for col in tag_cols 
@@ -524,28 +475,23 @@ def smart_recommend(data: dict = Body(...)):
         )
         tag_similarity = weighted_overlap
 
-        # Adaptive proximity similarity
-        proximity = max(0, 1 - cand['avg_distance_km'] / proximity_scale)
+        # Proximity similarity
+        saved_coords = [(p["latitude"], p["longitude"]) for _, p in saved_places.iterrows()]
+        cand_coord = (cand["latitude"], cand["longitude"])
+        avg_distance = sum(geodesic(cand_coord, sc).km for sc in saved_coords) / len(saved_coords)
+        proximity = max(0, 1 - avg_distance / 10)
 
-        # Hybrid similarity (70% tags, 30% proximity)
         similarity = tag_similarity * 0.7 + proximity * 0.3
         similarities.append(similarity)
 
     candidates["similarity_score"] = similarities
 
-    # =====================================================
-    # TWO-STAGE RANKING: Content-based → Collaborative filtering
-    # =====================================================
-    # Stage 1: Select top 10 by content-based similarity
-    top_candidates = candidates.nlargest(10, "similarity_score")
-    
-    if top_candidates.empty:
-        raise HTTPException(404, "No suitable recommendations found")
+    # Top candidates sent to DeepFM
+    top = candidates.nlargest(10, "similarity_score")
 
-    # Stage 2: Re-rank with DeepFM using real-time context
     ranked = predictor.rank_candidates(
         user_info=user_info,
-        candidates_df=top_candidates,
+        candidates_df=top,
         context=context,
         top_k=5,
         compute_tag_matching=True
@@ -555,12 +501,7 @@ def smart_recommend(data: dict = Body(...)):
         "user_id": user_id,
         "tripbag": saved_place_ids,
         "context_used": context,
-        "algorithm_params": {
-            "max_radius_km": max_radius_km,
-            "proximity_scale_km": round(proximity_scale, 2),
-            "candidates_considered": len(candidates),
-            "tag_weights": {t: round(w, 4) for t, w in tripbag_weights.items() if w > 0}
-        },
+        "tripbag_weights": {t: round(w, 4) for t, w in tripbag_weights.items() if w > 0},
         "recommendations": ranked
     }
 
