@@ -150,7 +150,7 @@ describe('Auth Controller Endpoints', () => {
     test("T6a - Login Wrong Username", async () => {
         bcrypt.compare.mockResolvedValueOnce(false)
         pool.connect.mockResolvedValueOnce({
-            query: jest.fn().mockResolvedValue({ rows: [] }), // NO USER FOUND
+            query: jest.fn().mockResolvedValue({ rows: [] }), // no user is found (hence empty array)
             release: jest.fn()
         });
         const res = await request(app)
