@@ -56,6 +56,16 @@ CONFIG_PATH = MODEL_DIR_SAVED / "model_config_multilabel.pkl"
 #  Predictor Class (Enhanced)
 # ==========================================================
 class DeepFMPredictor:
+    """
+    DeepFMPredictor
+
+    Wrapper around a trained DeepFM model to produce per-user/place
+    predictions and to rank candidate places for a user. Handles feature
+    encoding, scaling and optional on-the-fly tag-matching feature
+    computation so the predictor can be used independently from the
+    training pipeline.
+    """
+
     def __init__(self):
         print("\n" + "="*70)
         print("Initializing DeepFM Predictor (Enhanced)")
@@ -130,7 +140,7 @@ class DeepFMPredictor:
         # Binary features (wants_* + is_*)
         for f in self.binary_features:
             fixlen_feature_columns.append(
-                DenseFeat(f, 1)  # ✅ DenseFeat, not SparseFeat
+                DenseFeat(f, 1)  # DenseFeat, not SparseFeat
             )
         
         # Dense features (includes tag matching!)
@@ -148,7 +158,7 @@ class DeepFMPredictor:
         if not MODEL_PATH.exists():
             raise FileNotFoundError(f"[ERROR] Model not found at {MODEL_PATH}")
         
-        # ✅ FIX: Match training architecture exactly
+        # FIX: Match training architecture exactly
         sparse_features_only = [f for f in fixlen_feature_columns if isinstance(f, SparseFeat)]
         
         self.model = DeepFM(
@@ -163,7 +173,7 @@ class DeepFMPredictor:
         )
         
         try:
-            # ✅ OPTIMIZATION: Use weights_only for faster loading
+            # OPTIMIZATION: Use weights_only for faster loading
             state_dict = torch.load(MODEL_PATH, map_location=self.device, weights_only=True)
             self.model.load_state_dict(state_dict)
             self.model.eval()
@@ -189,18 +199,23 @@ class DeepFMPredictor:
     # ======================================================
     def predict_score(self, row_dict):
         """
-        Predict feedback score for one (user, place) record.
-        
-        Args:
-            row_dict: Dictionary with all features including:
-                     - User features (user_id, age, preference, wants_*)
-                     - POI features (osm_id, poi_category, tag_*, cuisine_*)
-                     - POI quality features (poi_popularity_score, poi_destination_quality, etc.)
-                     - Context features (weather, season, time_of_day)
-                     - Tag matching features (if precomputed)
-                     
-        Returns:
-            float: Predicted rating (1-5)
+        Predict a feedback score for a single (user, place) record.
+
+        Parameters
+        ----------
+        row_dict : dict
+            Dictionary containing all features required by the model. Typical
+            keys include user attributes (e.g. `user_id`, `age`, `wants_*`),
+            POI attributes (e.g. `osm_id`, `tag_*`, `cuisine_*`), POI quality
+            signals (e.g. `poi_popularity_score`) and optional context fields
+            (e.g. `weather_condition`, `hour`). Missing features are filled
+            with sensible defaults before prediction.
+
+        Returns
+        -------
+        float
+            Predicted rating clipped to the [1.0, 5.0] range. Returns a
+            fallback value (3.0) if the model output is non-finite.
         """
         data = pd.DataFrame([row_dict])
 
@@ -259,7 +274,7 @@ class DeepFMPredictor:
         with torch.no_grad():
             pred = self.model.predict(model_input)
         
-        # ✅ Handle NaN/Inf before conversion
+        # Handle NaN/Inf before conversion
         result = np.clip(pred[0], 1.0, 5.0)
         if not np.isfinite(result):
             return 3.0  # Default fallback
@@ -270,17 +285,29 @@ class DeepFMPredictor:
     # ======================================================
     def rank_candidates(self, user_info, candidates_df, context=None, top_k=5, compute_tag_matching=True):
         """
-        Rank multiple candidate places for a given user.
-        
-        Args:
-            user_info: Dict with user features (user_id, age, preference, etc.)
-            candidates_df: DataFrame with candidate places (must include tag_* and cuisine_* columns)
-            context: Optional dict with context features (weather, season, etc.)
-            top_k: Number of top recommendations to return
-            compute_tag_matching: If True, compute tag matching features on the fly
-            
-        Returns:
-            List of dicts with top-k ranked places
+        Rank candidate POIs for a user and return the top-k results.
+
+        Parameters
+        ----------
+        user_info : dict
+            User attributes used to construct model inputs (e.g. `user_id`, `age`).
+        candidates_df : pandas.DataFrame
+            Candidate POIs; should include `tag_*` and `cuisine_*` columns when
+            `compute_tag_matching` is True.
+        context : dict, optional
+            Optional runtime context (weather, season, hour, etc.) applied to
+            every candidate.
+        top_k : int, optional
+            Number of top results to return (default 5).
+        compute_tag_matching : bool, optional
+            If True and tag-matching columns are absent, compute matching
+            features on the fly (default True).
+
+        Returns
+        -------
+        list[dict]
+            List of top-k candidate dictionaries with keys like `place_id`,
+            `name`, `category`, `city` and `prediction` sorted by prediction.
         """
         # Validate user info
         required = ["user_id"]
@@ -288,7 +315,7 @@ class DeepFMPredictor:
             if feat not in user_info:
                 user_info[feat] = "unknown"
         
-        # ✅ OPTIMIZATION: Vectorized row construction (avoid iterrows)
+        # OPTIMIZATION: Vectorized row construction (avoid iterrows)
         n_candidates = len(candidates_df)
         
         # Create user info columns efficiently
@@ -306,7 +333,7 @@ class DeepFMPredictor:
         # Keep a copy for final results
         final_results_df = model_features_df.copy()
 
-        # ✅ OPTIONAL: Compute tag matching features if not present
+        # OPTIONAL: Compute tag matching features if not present
         if compute_tag_matching and "tag_match_ratio" not in model_features_df.columns:
             print("[INFO] Computing tag matching features on the fly...")
             model_features_df = self._compute_tag_matching_features(model_features_df)
@@ -316,7 +343,7 @@ class DeepFMPredictor:
             if feat in self.label_encoders:
                 le = self.label_encoders[feat]
                 if feat in model_features_df.columns:
-                    # ✅ Vectorized encoding using pandas' categorical
+                    # Vectorized encoding using pandas' categorical
                     feat_values = model_features_df[feat].astype(str)
                     # Create mapping dict for faster lookup
                     class_to_idx = {cls: idx for idx, cls in enumerate(le.classes_)}
@@ -327,10 +354,10 @@ class DeepFMPredictor:
         # 2. Handle binary features (wants_* + is_*) as DENSE - BATCH
         missing_binary = [f for f in self.binary_features if f not in model_features_df.columns]
         if missing_binary:
-            # ✅ Batch assignment
+            # Batch assignment
             model_features_df[missing_binary] = 0
         
-        # ✅ Vectorized clip for all binary features at once
+        # Vectorized clip for all binary features at once
         model_features_df[self.binary_features] = (
             model_features_df[self.binary_features]
             .fillna(0)
@@ -340,7 +367,7 @@ class DeepFMPredictor:
         )
 
         # 3. Handle dense features - BATCH
-        # ✅ Define defaults dict for faster lookup
+        # Define defaults dict for faster lookup
         dense_defaults = {
             "distance_from_home_km": 5.0,
             "dwell_time_seconds": 120.0,
@@ -355,7 +382,7 @@ class DeepFMPredictor:
             default_val = dense_defaults.get(feat, 0.0)
             model_features_df[feat] = default_val
         
-        # ✅ Batch numeric conversion for all dense features
+        # Batch numeric conversion for all dense features
         model_features_df[self.dense_features] = (
             model_features_df[self.dense_features]
             .apply(pd.to_numeric, errors="coerce")
@@ -373,7 +400,7 @@ class DeepFMPredictor:
         model_input = {}
         n_samples = len(model_features_df)
         
-        # ✅ Pre-determine dtypes to avoid repeated checks
+        # Pre-determine dtypes to avoid repeated checks
         sparse_features_set = set(self.base_sparse_features)
         
         for name in self.feature_names:
@@ -390,12 +417,12 @@ class DeepFMPredictor:
 
         # 6. Predict with larger batch size
         try:
-            # ✅ Use larger batch_size for faster inference + no_grad
+            # Use larger batch_size for faster inference + no_grad
             with torch.no_grad():
                 preds = self.model.predict(model_input, batch_size=512)
             preds_clipped = np.clip(preds.ravel(), 1.0, 5.0)  # ravel is faster than reshape
             
-            # ✅ Replace NaN/Inf with default value (3.0) for JSON compliance
+            # Replace NaN/Inf with default value (3.0) for JSON compliance
             preds_clipped = np.nan_to_num(preds_clipped, nan=3.0, posinf=5.0, neginf=1.0)
             final_results_df["prediction"] = preds_clipped
         except Exception as e:
@@ -424,8 +451,21 @@ class DeepFMPredictor:
 
     def _compute_tag_matching_features(self, df):
         """
-        Compute tag matching features using vectorized operations + semantic mapping.
-        ✅ MATCHES training pipeline (merge_user_place_context.py) logic.
+        Compute tag-matching and preference-alignment features for a batch of
+        user/place rows.
+
+        Parameters
+        ----------
+        df : pandas.DataFrame
+            DataFrame containing both user `wants_*` columns and POI `tag_*`/
+            `cuisine_*` columns. The function returns the same DataFrame with
+            additional dense features used by the model (e.g. `tag_match_ratio`,
+            `weighted_match_score`).
+
+        Returns
+        -------
+        pandas.DataFrame
+            The input DataFrame extended with computed matching features.
         """
         # Semantic mapping: specific venue types → high-level categories
         SEMANTIC_MAP = {
@@ -631,9 +671,20 @@ class DeepFMPredictor:
     # ======================================================
     def explain_prediction(self, user_info, place_info):
         """
-        Explain why a place was recommended.
-        
-        Returns dict with explanation including matching tags.
+        Produce a compact explanation for a single predicted score.
+
+        Parameters
+        ----------
+        user_info : dict
+            User fields (should include `wants_*` flags used to compute matching).
+        place_info : dict
+            POI attributes including `tag_*` flags.
+
+        Returns
+        -------
+        dict
+            Explanation containing `predicted_rating`, `user_wants`, `place_tags`,
+            and a small `matching_tags` list, plus a `tag_match_ratio` score.
         """
         # Get prediction
         score = self.predict_score({**user_info, **place_info})

@@ -33,7 +33,21 @@ from generate_realistic_behavior import (
 # ==========================================================
 
 def generate_session_metrics(user, trip_num):
-    """Session quality tracking."""
+    """
+    Generate lightweight session metrics for a user's trip session.
+
+    Parameters
+    ----------
+    user : Mapping-like
+        User record (expects `user_id` key and persona-related fields).
+    trip_num : int
+        Index of the trip for this user (used to create a stable session id).
+
+    Returns
+    -------
+    dict
+        Small dictionary with `session_id`, `session_quality` and `device_type`.
+    """
     return {
         "session_id": f"sess_{user['user_id']}_{trip_num}",
         "session_quality": random.uniform(0.3, 1.0),
@@ -41,16 +55,64 @@ def generate_session_metrics(user, trip_num):
     }
 
 def calculate_position_bias(position):
-    """Position bias: earlier results get more attention."""
+    """
+    Compute a position-based attention bias.
+
+    Earlier (lower) positions receive higher attention; this returns a
+    multiplicative factor in (0, 1].
+
+    Parameters
+    ----------
+    position : int
+        1-based rank position in a result list.
+
+    Returns
+    -------
+    float
+        Position bias multiplier.
+    """
     return 1.0 / (1.0 + np.log(position))
 
 def calculate_session_fatigue(position):
-    """Session fatigue: attention decreases over time."""
+    """
+    Compute session fatigue as a simple linear decay of attention.
+
+    Ensures a lower bound so sessions never reach zero attention.
+
+    Parameters
+    ----------
+    position : int
+        1-based interaction index within a session.
+
+    Returns
+    -------
+    float
+        Fatigue multiplier in [0.3, 1.0].
+    """
     fatigue = 1.0 - (position * 0.03)  # 3% reduction per position
     return max(0.3, fatigue)
 
 def calculate_advanced_dwell_time(rating, position, session_fatigue, review_count):
-    """Enhanced dwell time with position bias and fatigue."""
+    """
+    Compute an enhanced dwell time (in seconds) that accounts for rating,
+    result position, session fatigue and social proof (review count).
+
+    Parameters
+    ----------
+    rating : float
+        Predicted/observed POI rating (1.0 - 5.0).
+    position : int
+        Position in the result list (1-based).
+    session_fatigue : float
+        Fatigue multiplier previously computed for the session.
+    review_count : int
+        Number of reviews used as social-proof signal.
+
+    Returns
+    -------
+    int
+        Dwell time in seconds (clamped to [2, 300]).
+    """
     base_dwell = 45
     
     # Rating effect
@@ -85,7 +147,16 @@ def calculate_advanced_dwell_time(rating, position, session_fatigue, review_coun
     return int(max(2, min(300, base_dwell)))
 
 def generate_abandonment_scenario():
-    """Decide if session will be abandoned."""
+    """
+    Randomly decide whether a session will be abandoned and produce
+    a small scenario describing the abandonment behavior.
+
+    Returns
+    -------
+    dict
+        Keys: `will_abandon` (bool), optional `abandonment_reason` and
+        `abandon_after_n_views` when abandoning.
+    """
     if random.random() < 0.15:  # 15% abandonment rate
         return {
             "will_abandon": True,
@@ -97,7 +168,30 @@ def generate_abandonment_scenario():
     return {"will_abandon": False}
 
 def calculate_uncertainty(user, place, context, review_count):
-    """Calculate prediction uncertainty."""
+    """
+    Estimate a simple prediction uncertainty score for a POI recommendation.
+
+    Factors include low review counts, missing feature values and context
+    mismatches (e.g., outdoor places in bad weather). Returns both an
+    uncertainty value and a coarse confidence level.
+
+    Parameters
+    ----------
+    user : Mapping-like
+        User information (unused for now but kept for extensibility).
+    place : Mapping-like
+        POI attributes (expects `price_level`, `category`, etc.).
+    context : dict
+        Runtime context such as `weather_condition`.
+    review_count : int
+        Number of reviews as a social-proof signal.
+
+    Returns
+    -------
+    dict
+        Contains `prediction_uncertainty`, `prediction_confidence`, and
+        `confidence_level` (very_high/high/medium/low).
+    """
     uncertainty = 0.0
     
     # Low review count → high uncertainty
@@ -135,7 +229,25 @@ def calculate_uncertainty(user, place, context, review_count):
     }
 
 def calculate_booking_likelihood(rating, uncertainty, price_match, review_count):
-    """Calculate booking probability."""
+    """
+    Compute a simple booking likelihood score based on multiple signals.
+
+    Parameters
+    ----------
+    rating : float
+        POI rating (1-5).
+    uncertainty : float
+        Prediction uncertainty in [0,1]. Lower uncertainty increases booking.
+    price_match : bool
+        Whether the POI price level matches user budget/preferences.
+    review_count : int
+        Number of reviews (social proof increases booking probability).
+
+    Returns
+    -------
+    float
+        Booking probability clipped to [0.0, 1.0].
+    """
     base_prob = 0.1
     
     if rating >= 4.5:
@@ -161,17 +273,26 @@ def calculate_booking_likelihood(rating, uncertainty, price_match, review_count)
 # ==========================================================
 def generate_advanced_behavior():
     """
-    Generate synthetic data with ALL advanced features.
+    Generate synthetic user-place interactions including advanced features.
+
+    This function extends the base realistic behavior generator by adding
+    session-level metrics, position bias, session fatigue, abandonment
+    scenarios, uncertainty estimation and booking likelihood.
+
+    Returns
+    -------
+    pandas.DataFrame
+        DataFrame of generated feedback interactions (one row per interaction).
     """
     print("\n" + "="*70)
-    print("🚀 ADVANCED BEHAVIOR GENERATION")
+    print("[INFO] ADVANCED BEHAVIOR GENERATION")
     print("="*70)
     
     users = pd.read_csv(PROCESSED_DIR / "users.csv")
     places = pd.read_csv(PROCESSED_DIR / "places_combined.csv")
     places = places.dropna(subset=["lat", "lon"])
     
-    print(f"📊 {len(users)} users, {len(places)} places")
+    print(f"[INFO] {len(users)} users, {len(places)} places")
     
     feedback_rows = []
     start_date = datetime(2024, 9, 1)
@@ -324,11 +445,11 @@ def generate_advanced_behavior():
     out_path = PROCESSED_DIR / "feedback_advanced.csv"
     feedback_df.to_csv(out_path, index=False)
     
-    print(f"\n✅ Generated {len(feedback_df)} interactions")
+    print(f"\n[SUCCESS] Generated {len(feedback_df)} interactions")
     print(f"   Booking rate: {feedback_df['booked'].mean():.1%}")
     print(f"   Avg confidence: {feedback_df['prediction_confidence'].mean():.2f}")
     print(f"   Abandonment rate: {feedback_df['session_abandoned'].mean():.1%}")
-    print(f"\n💾 Saved to: {out_path}")
+    print(f"\n[SUCCESS] Saved to: {out_path}")
     
     return feedback_df
 

@@ -7,7 +7,7 @@ def get_postgres_conn():
         dbname="smarttravel",
         user="admin",
         password="admin",
-        host="postgres",   # 👈 matches the service name in docker-compose
+        host="postgres",   # matches the service name in docker-compose
         port=5432
     )
     return conn
