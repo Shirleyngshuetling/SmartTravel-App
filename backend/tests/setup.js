@@ -62,7 +62,24 @@ afterEach(async () => {
 
   // 2. Clean Postgres (Safe Check)
   if (pgClient) {
-    await pgClient.query('TRUNCATE TABLE users, trips RESTART IDENTITY CASCADE');
+    // Truncate main tables - CASCADE will handle dependent tables
+    await pgClient.query(`
+      TRUNCATE TABLE 
+        users, 
+        cities,
+        places_of_interest,
+        travel_plans,
+        trip_days,
+        tripbag_items,
+        schedule_entries,
+        schedule_links,
+        search_history,
+        weather_context,
+        recommendations,
+        recommendation_places,
+        local_events
+      RESTART IDENTITY CASCADE
+    `);
   }
 
   // 3. Clean Redis (Safe Check)

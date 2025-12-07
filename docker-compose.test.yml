@@ -67,7 +67,7 @@ services:
       - POSTGRES_PASSWORD=admin
       - POSTGRES_DB=smarttravel_test
     volumes:
-      - ./backend/tests/init_test_db.sql:/docker-entrypoint-initdb.d/init_test_db.sql
+      - ./database/init_postgres.sql:/docker-entrypoint-initdb.d/init_postgres.sql
     networks:
       - test-network
     logging:
