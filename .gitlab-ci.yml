@@ -30,7 +30,3 @@ backend-tests:
     paths:
       - backend/coverage/
     expire_in: 1 week
-  only:
-    - merge_requests
-    - main
-    - develop
