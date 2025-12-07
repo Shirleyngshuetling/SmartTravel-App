@@ -23,12 +23,12 @@ describe("authMiddleware tests", () => {
     test("T11a - Update profile valid", async () => {
         const token = jwt.sign(testUser, jsn, { expiresIn: "-1s" })
 
-        const res = await request(app)
+        const res = await request(app) //Add user details e.g. age and bio!
             .patch("/api/user/profile")
             .set("Authorization", `Bearer ${token}`)
             .send({ age: 20, bio: "hiya!" });
 
-        expect(res.status).toBe(401);
+        expect(res.status).toBe(401); //Check to see the protected route is working
     })
 
 })
