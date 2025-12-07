@@ -130,7 +130,7 @@ const TindercardPage = ({ navigation, route }) => {
       <ImageBackground 
         source={require('../appPhoto/V1_background.png')} 
         style={styles.background}
-        // 【修改点 1】添加 blurRadius 实现毛玻璃效果，数值越大越模糊
+        // [Modification 1] Add blurRadius to achieve frosted glass effect; higher values mean more blur
         blurRadius={8}
         imageStyle={{ 
         resizeMode: 'cover', 
@@ -174,7 +174,7 @@ const TindercardPage = ({ navigation, route }) => {
         <ImageBackground 
            source={require('../appPhoto/V1_background.png')} 
            style={styles.background}
-           // 【修改点 1】完成页也保持模糊，风格统一
+           // [Modification 1] Keep the finished page blurred as well for consistent style
            blurRadius={8}
            imageStyle={{ resizeMode: 'cover', opacity: 0.5 }}
         >
@@ -199,7 +199,7 @@ const TindercardPage = ({ navigation, route }) => {
     <ImageBackground 
       source={require('../appPhoto/V1_background.png')} 
       style={styles.background}
-      // 【修改点 1】主界面的背景也加上模糊
+      // [Modification 1] Add blur to the main interface background as well
       blurRadius={8}
       imageStyle={{ resizeMode: 'cover', transform: [{ scale: 1.15 }, { translateY: 20 }] }}
     >
@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    // 保持底部对齐
+    // Maintain bottom alignment
     alignItems: 'flex-end', 
   },
   headerTextContainer: {
@@ -334,7 +334,7 @@ const styles = StyleSheet.create({
     fontSize: 16, 
     color: '#333',
     textAlign: 'left',
-    // 【修改点 2】间距由 -4 改为 8，增加两行文字之间的空隙
+    // [Modification 2] Changed spacing from -4 to 8 to increase the gap between text lines
     marginTop: 6,
     marginBottom: 4,
   },
@@ -343,7 +343,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 15,
-    // 因为文字间距变大了，pill 也要稍微抬高一点以保持视觉平衡
+    // Since text spacing increased, raise the pill slightly to maintain visual balance
     marginBottom: 4, 
   },
   progressText: { fontFamily: 'Inter-Bold', fontSize: 14, color: '#000' },
