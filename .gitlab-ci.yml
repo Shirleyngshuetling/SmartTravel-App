@@ -1,7 +1,36 @@
 stages:
   - check
+  - test
 
 check_job:
   stage: check
   script:
     - echo "CI pipeline check passed"
+
+backend-tests:
+  stage: test
+  tags:
+    - linux
+  image: docker:24.0.5
+  services:
+    - docker:24.0.5-dind
+  variables:
+    DOCKER_DRIVER: overlay2
+    DOCKER_TLS_CERTDIR: "/certs"
+  before_script:
+    - docker info
+    - docker compose version
+  script:
+    - chmod +x ./run-tests.sh
+    - ./run-tests.sh
+  artifacts:
+    when: always
+    reports:
+      junit: backend/junit.xml
+    paths:
+      - backend/coverage/
+    expire_in: 1 week
+  only:
+    - merge_requests
+    - main
+    - develop
