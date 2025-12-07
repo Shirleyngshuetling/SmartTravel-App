@@ -17,16 +17,17 @@ backend-tests:
   variables:
     DOCKER_DRIVER: overlay2
     DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_VERIFY: 1
+    DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
   before_script:
-    - docker info
+    - until docker info; do sleep 1; done
     - docker compose version
   script:
     - chmod +x ./run-tests.sh
     - ./run-tests.sh
   artifacts:
     when: always
-    reports:
-      junit: backend/junit.xml
     paths:
       - backend/coverage/
     expire_in: 1 week
