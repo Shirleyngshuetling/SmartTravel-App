@@ -16,6 +16,23 @@ backend-tests:
     - which docker
     - docker info
     - docker compose version || docker-compose version
+    # Create .env file for tests
+    - |
+      cat > .env << EOF
+      # Database Configuration
+      PG_URI=postgresql://admin:admin@postgres:5432/smarttravel
+      MONGO_URI=mongodb://mongo:27017
+      REDIS_HOST=redis
+      REDIS_PORT=6379
+      
+      # Auth Configuration
+      JWT_SECRET=yuH?H/68Gd#vg%2
+      SALT_ROUNDS=10
+      
+      # ML Service
+      ML_SERVICE_URL=http://ml-service:8000
+      EOF
+    - cat .env
   script:
     - bash ./run-tests.sh
   after_script:
