@@ -19,8 +19,7 @@ RUN pip install --no-cache-dir --timeout 600 -r requirements.txt
 # Copy application code, data, and models
 COPY app/ ./app/
 COPY data/ ./data/
-COPY Data_czx/ ./Data_czx/
-COPY models/ ./models/
+COPY model/ ./model/
 COPY run_pipeline.sh ./
 
 EXPOSE 8000
