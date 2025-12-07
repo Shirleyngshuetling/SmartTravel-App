@@ -9,8 +9,6 @@ check_job:
 
 backend-tests:
   stage: test
-  tags:
-    - linux
   timeout: 30m
   before_script:
     - docker info
