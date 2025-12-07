@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, ImageBackground, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons'; // 引入图标库
+import { Ionicons } from '@expo/vector-icons'; // Import icon library
 
 const StartPage = ({ navigation }) => {
 
@@ -14,15 +14,15 @@ const StartPage = ({ navigation }) => {
   };
 
   const handleBack = () => {
-    navigation.goBack(); // 返回上一页 (Login)
+    navigation.goBack(); // Go back to previous page (Login)
   };
 
   return (
     <ImageBackground 
-      // 记得检查路径
+      // Remember to check the path
       source={require('../appPhoto/V1_background.png')} 
       style={styles.background}
-      // 【关键修改】放大背景图
+      // [Key Modification] Scale up background image
       imageStyle={{ 
         resizeMode: 'cover', 
         transform: [
@@ -34,23 +34,23 @@ const StartPage = ({ navigation }) => {
     >
       <SafeAreaView style={styles.container}>
         
-        {/* 顶部栏：返回按钮 */}
+        {/* Top bar: Back button */}
         <View style={styles.topBar}>
           <TouchableOpacity onPress={handleBack} style={styles.backButton}>
             <Ionicons name="chevron-back" size={28} color="#000" />
           </TouchableOpacity>
         </View>
 
-        {/* 欢迎语区域 */}
+        {/* Welcome message section */}
         <View style={styles.promptSection}>
           <Text style={styles.welcomeTitle}>Hi Ocean,</Text>
           <Text style={styles.subTitle}>it’s time for your next explore!</Text>
         </View>
 
-        {/* 底部操作区域 */}
+        {/* Bottom action section */}
         <View style={styles.actionSection}>
           
-          {/* 【核心修改】美化后的 Start 按钮 */}
+          {/* [Core Modification] Beautified Start button */}
           <TouchableOpacity 
             style={styles.startButton} 
             onPress={handleStart} 
@@ -62,7 +62,7 @@ const StartPage = ({ navigation }) => {
             </View>
           </TouchableOpacity>
 
-          {/* Skip 按钮 */}
+          {/* Skip button */}
           <TouchableOpacity style={styles.skipButton} onPress={handleSkip}>
             <Text style={styles.skipText}>Skip</Text>
           </TouchableOpacity>
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
   topBar: {
     height: 50,
     justifyContent: 'center',
-    alignItems: 'flex-start', // 靠左对齐
+    alignItems: 'flex-start', // Align left
     marginTop: 10,
   },
   backButton: {
@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
     height: 40,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.5)', // 给返回键加个淡淡的背景，防背景太花看不清
+    backgroundColor: 'rgba(255,255,255,0.5)', // Add a faint background to the back button to ensure visibility
     borderRadius: 20,
   },
   promptSection: {
@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
   },
   startButtonText: {
     fontFamily: 'Poppins-Bold',
-    fontSize: 18, // 字体调大
+    fontSize: 18, // Increase font size
     color: '#fff',
     marginRight: 10,
   },
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter-Medium',
     fontSize: 16,
     color: '#1e1e1eff', 
-    textDecorationLine: 'underline', // 给 Skip 加个下划线，表示它是次要操作
+    textDecorationLine: 'underline', // Add underline to Skip to indicate it is a secondary action
   },
 });
 
