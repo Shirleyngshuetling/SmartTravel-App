@@ -160,7 +160,7 @@ PERSONAS: Dict[str, Dict[str, Any]] = {
         "age_range": (32, 50),
         "explore_radius_km": 80,
         "price_max": 4,
-        "preferred_categories": ["park", "museum", "attraction", "zoo", "aquarium"],  # ✅ ADDED
+        "preferred_categories": ["park", "museum", "attraction", "zoo", "aquarium"],  
         "trip_frequency": 0.5,
         "interactions_per_trip": (10, 20),
         "booking_rate": 0.35,
@@ -169,7 +169,7 @@ PERSONAS: Dict[str, Dict[str, Any]] = {
         "age_range": (25, 45),
         "explore_radius_km": 120,
         "price_max": 5,
-        "preferred_categories": ["restaurant", "cafe", "bar", "pub", "food"],  # ✅ ADDED
+        "preferred_categories": ["restaurant", "cafe", "bar", "pub", "food"],  # ADDED
         "trip_frequency": 0.9,
         "interactions_per_trip": (20, 40),
         "booking_rate": 0.25,
@@ -178,7 +178,7 @@ PERSONAS: Dict[str, Dict[str, Any]] = {
         "age_range": (28, 55),
         "explore_radius_km": 50,
         "price_max": 5,
-        "preferred_categories": ["restaurant", "hotel", "cafe", "bar"],  # ✅ ADDED
+        "preferred_categories": ["restaurant", "hotel", "cafe", "bar"],  # ADDED
         "trip_frequency": 0.4,
         "interactions_per_trip": (5, 12),
         "booking_rate": 0.45,
@@ -187,7 +187,7 @@ PERSONAS: Dict[str, Dict[str, Any]] = {
         "age_range": (30, 65),
         "explore_radius_km": 100,
         "price_max": 4,
-        "preferred_categories": ["museum", "gallery", "theater", "attraction", "historic"],  # ✅ ADDED
+        "preferred_categories": ["museum", "gallery", "theater", "attraction", "historic"],  # ADDED
         "trip_frequency": 0.6,
         "interactions_per_trip": (12, 25),
         "booking_rate": 0.30,
@@ -196,7 +196,7 @@ PERSONAS: Dict[str, Dict[str, Any]] = {
         "age_range": (20, 70),
         "explore_radius_km": 30,
         "price_max": 3,
-        "preferred_categories": ["restaurant", "cafe", "park", "shopping", "bar"],  # ✅ ADDED
+        "preferred_categories": ["restaurant", "cafe", "park", "shopping", "bar"],  # ADDED
         "trip_frequency": 0.95,
         "interactions_per_trip": (8, 15),
         "booking_rate": 0.20,
@@ -229,6 +229,22 @@ def get_season(date: datetime) -> str:
 # Distance Calculation
 # ==========================================================
 def calculate_distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """
+    Calculate the geographic distance between two points using geopy.
+
+    Parameters
+    ----------
+    lat1, lon1 : float
+        Latitude and longitude of the origin point in decimal degrees.
+    lat2, lon2 : float
+        Latitude and longitude of the destination point in decimal degrees.
+
+    Returns
+    -------
+    float
+        Distance in kilometres. If a geodesic calculation fails, returns a
+        large sentinel value (9999.0).
+    """
     try:
         return geodesic((lat1, lon1), (lat2, lon2)).km
     except Exception:
@@ -355,8 +371,26 @@ def generate_clickstream_data(
     rating: float, booked: bool, review_count: int
 ) -> Dict[str, Any]:
     """
-    Generate app engagement metrics using survey calibration.
-    Dwell time represents app browsing duration (Q6.1), not physical visit time.
+    Produce clickstream-style engagement metrics for a single user-POI interaction.
+
+    This models app-level behaviors such as whether a user inspects reviews,
+    how long they spend in the app `dwell_time_seconds`, and whether they
+    complete a booking flow.
+
+    Parameters
+    ----------
+    rating : float
+        Predicted or sampled POI rating (1.0 - 5.0).
+    booked : bool
+        Whether the user proceeds to book the POI.
+    review_count : int
+        Number of reviews for the POI (used to modify dwell time).
+
+    Returns
+    -------
+    dict
+        Dictionary with keys: `dwell_time_seconds`, `clicked`, `booked`,
+        `review_count`, and `checked_reviews`.
     """
     # Determine interest level based on rating
     if rating >= 4.5:
@@ -395,7 +429,7 @@ def generate_clickstream_data(
 
 
 # ==========================================================
-# ✅ Feature Extraction Helpers
+# Feature Extraction Helpers
 # ==========================================================
 def get_wants_fields(users_df: pd.DataFrame) -> List[str]:
     """Extract all wants_* columns from user dataframe."""
@@ -425,6 +459,24 @@ WEATHER_TEMPS = {
 
 
 def generate_context(trip_date: datetime, season: str, city: str) -> Dict[str, Any]:
+    """
+    Generate a lightweight runtime context for a trip date and city.
+
+    Parameters
+    ----------
+    trip_date : datetime
+        Date/time of the trip (used to sample hour and season-dependent values).
+    season : str
+        Season name (one of 'winter','spring','summer','autumn').
+    city : str
+        City name (used to approximate event density heuristics).
+
+    Returns
+    -------
+    dict
+        Context dictionary containing `time_of_day`, `hour`, `temperature`,
+        `weather_condition`, `event_count`, and `event_rank`.
+    """
     # Sample hour based on survey active hours (Q3.2) if available
     if SURVEY and "active_hours" in SURVEY:
         time_periods = list(SURVEY["active_hours"].keys())
@@ -489,30 +541,36 @@ def generate_context(trip_date: datetime, season: str, city: str) -> Dict[str, A
 
 
 # ==========================================================
-# ✅ Preference Matching: wants_* → tag_* / cuisine_*
+# Preference Matching: wants_* → tag_* / cuisine_*
 # ==========================================================
 def calculate_preference_boost(
     trip_prefs: Dict[str, bool], place: pd.Series, tag_fields: List[str], cuisine_fields: List[str]
 ) -> float:
     """
     Calculate preference boost by matching user wants_* with POI tag_* and cuisine_* features.
-    
-    Uses SEMANTIC MAPPING to match specific venue types to high-level POI categories:
-    - wants_cafe → tag_food, tag_social
-    - wants_museum → tag_museum, tag_cultural, tag_historic
-    - wants_pub → tag_nightlife, tag_social
-    - etc.
-    
-    Args:
-        trip_prefs: Dict of wants_* features from user (e.g., {"wants_cafe": True})
-        place: POI row with tag_* and cuisine_* features
-        tag_fields: List of all tag_* column names
-        cuisine_fields: List of all cuisine_* column names
-        
-    Returns:
-        Boost score (positive if match, negative if mismatch)
+
+    Uses a semantic mapping to relate specific user wants (e.g. `wants_cafe`)
+    to high-level POI tag columns (e.g. `tag_food`, `tag_social`). The function
+    counts matched wants and returns a scalar boost that downstream rating
+    logic uses to adjust predicted ratings.
+
+    Parameters
+    ----------
+    trip_prefs : dict
+        Mapping of `wants_*` flags from the user profile (True/False values).
+    place : pandas.Series
+        POI row containing `tag_*` and `cuisine_*` indicator columns.
+    tag_fields : list
+        List of all `tag_*` column names present in the POI dataframe.
+    cuisine_fields : list
+        List of all `cuisine_*` column names present in the POI dataframe.
+
+    Returns
+    -------
+    float
+        Numeric boost; positive values favour the POI, negative values penalize it.
     """
-    # ✅ COMPREHENSIVE SEMANTIC MAPPING: specific venue types → high-level categories
+    # COMPREHENSIVE SEMANTIC MAPPING: specific venue types → high-level categories
     # Maps user wants_* preferences to POI tag_* features using OSM taxonomy
     SEMANTIC_MAP = {
         # Food & Dining - Casual & Quick Service
@@ -634,7 +692,7 @@ def calculate_preference_boost(
         "yes": ["attraction"],  # Generic OSM tag
         "video;music": ["entertainment", "indoor", "cinema"],
         
-        # ✅ High-level semantic categories (for direct matching)
+        # High-level semantic categories (for direct matching)
         "outdoor": ["park", "nature", "recreation", "outdoor", "scenic", "garden"],
         "indoor": ["museum", "gallery", "cultural", "indoor", "shopping"],
         "cultural": ["museum", "gallery", "art", "cultural", "historic", "theatre", "library"],
@@ -706,7 +764,7 @@ def calculate_preference_boost(
     # Calculate match ratio
     match_ratio = matches / total_wants if total_wants > 0 else 0.0
     
-    # ✅ FIXED: Softer penalties to avoid 25% of ratings being 1.0 stars
+    # FIXED: Softer penalties to avoid 25% of ratings being 1.0 stars
     # Boost: strong match = +1.5, partial match = +0.3 to +1.0, no match = -0.3
     if match_ratio >= 0.7:
         boost = 1.5  # Strong match (reduced from 2.0)
@@ -975,7 +1033,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
     users = pd.read_csv(USER_DATASET)
     places = pd.read_csv(POI_DATASET)
 
-    # ✅ Check if users have swipe preferences
+    # Check if users have swipe preferences
     if "swiped_tags" not in users.columns:
         print("[WARNING] Users missing swipe data! Run generate_users_with_swipes.py first.")
         print("          Generating fallback users without swipes...")
@@ -984,14 +1042,14 @@ def generate_realistic_behavior() -> pd.DataFrame:
 
     # Clean POI data
     places = places.dropna(subset=["latitude", "longitude"]).reset_index(drop=True)
-    print(f"\n✅ Loaded {len(users)} users and {len(places)} POIs")
+    print(f"\n[SUCCESS] Loaded {len(users)} users and {len(places)} POIs")
     
     if POI_CALIB:
-        print(f"✅ Using POI calibration from {POI_CALIB['total_pois']} real POIs")
+        print(f"[SUCCESS] Using POI calibration from {POI_CALIB['total_pois']} real POIs")
     else:
-        print("⚠️ POI calibration not found - using POI features directly")
+        print("[WARNING] POI calibration not found - using POI features directly")
 
-    # ✅ Dynamically extract feature columns
+    # Dynamically extract feature columns
     WANTS_FIELDS = get_wants_fields(users)
     TAG_FIELDS = get_tag_fields(places)
     CUISINE_FIELDS = get_cuisine_fields(places)
@@ -1001,7 +1059,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
     print(f"  POI tag_* features: {len(TAG_FIELDS)}")
     print(f"  POI cuisine_* features: {len(CUISINE_FIELDS)}")
     
-    # ✅ OPTIMIZATION: Pre-compute city coordinates lookup
+    # OPTIMIZATION: Pre-compute city coordinates lookup
     city_coords = {city: coords for city, coords in UK_CITIES.items()}
     
     poi_lat_rad = np.radians(places["latitude"].values)
@@ -1021,7 +1079,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
     feedback_rows: List[Dict[str, Any]] = []
     start_date = datetime(2024, 9, 1)
     
-    # ✅ OPTIMIZATION: Filter active users upfront
+    # OPTIMIZATION: Filter active users upfront
     users["is_active"] = users["persona"].apply(
         lambda p: random.random() <= PERSONAS[p]["trip_frequency"]
     )
@@ -1070,7 +1128,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
                 }
                 interaction_type = "general"
 
-            # ✅ VECTORIZED DISTANCE CALCULATION
+            # VECTORIZED DISTANCE CALCULATION
             distances = compute_haversine_distances(
                 user_lat,
                 user_lon,
@@ -1089,7 +1147,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
             nearby_places = places.loc[nearby_mask].copy()
             nearby_places["distance_km"] = distances[nearby_mask]
 
-            # ✅ VECTORIZED WEIGHT CALCULATION
+            # VECTORIZED WEIGHT CALCULATION
             if SURVEY:
                 distance_bias = SURVEY_DISTANCE_MEAN if SURVEY_DISTANCE_MEAN else explore_radius
                 denom = max(explore_radius + distance_bias, 1e-3)
@@ -1120,7 +1178,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
 
             # Trip preferences boost (only for trip planning, batch process)
             if is_trip_planning and sum(trip_prefs.values()) > 0:
-                # ✅ VECTORIZED PREFERENCE MATCHING
+                # VECTORIZED PREFERENCE MATCHING
                 # Pre-compute which tags user wants
                 wanted_tags = [w.replace("wants_", "") for w, v in trip_prefs.items() if v]
                 wanted_tag_cols = [f"tag_{t}" for t in wanted_tags if f"tag_{t}" in TAG_FIELDS]
@@ -1160,7 +1218,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
                 replace=False
             )
 
-            # ✅ BATCH PROCESS ALL INTERACTIONS FOR THIS TRIP
+            # BATCH PROCESS ALL INTERACTIONS FOR THIS TRIP
             # Generate all random values at once
             has_wikis = (sampled_places["has_wikipedia"] == 1).values
             wiki_pageviews = sampled_places["wikipedia_pageviews_avg"].fillna(0).values
@@ -1239,20 +1297,20 @@ def generate_realistic_behavior() -> pd.DataFrame:
                     "poi_wikipedia_pageviews_log": place.get("wikipedia_pageviews_log", 0),
                 }
 
-                # ✅ Attach user's swipe data
+                # Attach user's swipe data
                 row["swiped_tags"] = user.get("swiped_tags", "")
                 row["negative_tags"] = user.get("negative_tags", "")
                 row["preference_strength"] = user.get("preference_strength", "{}")
 
-                # ✅ Attach all wants_* flags from user profile
+                # Attach all wants_* flags from user profile
                 for wants_key in WANTS_FIELDS:
                     row[wants_key] = user.get(wants_key, 0)
                 
-                # ✅ Attach all POI tag_* features for DeepFM cross-feature learning
+                # Attach all POI tag_* features for DeepFM cross-feature learning
                 for tag_key in TAG_FIELDS:
                     row[tag_key] = place.get(tag_key, 0)
                 
-                # ✅ Attach all POI cuisine_* features
+                # Attach all POI cuisine_* features
                 for cuisine_key in CUISINE_FIELDS:
                     row[cuisine_key] = place.get(cuisine_key, 0)
 

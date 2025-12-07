@@ -19,7 +19,7 @@ PROCESSED_DIR = BASE_DIR / "data" / "processed"
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True) # Ensure directory exists
 
 # ==========================================================
-# 🆕 Swipe Card Definitions (✅ ALIGNED with actual POI tags)
+# Swipe Card Definitions (ALIGNED with actual POI tags)
 # ==========================================================
 SWIPE_CARDS = {
     "chill_cafe": {
@@ -150,11 +150,34 @@ UK_CITIES = {
 }
 
 # ==========================================================
-# 🆕 Swipe Session Simulator
+# Swipe Session Simulator
 # ==========================================================
 def simulate_swipe_session(persona_name: str, persona_config: Dict) -> Dict:
     """
-    Simulate user swiping through 8 category cards.
+    Simulate a user's swipe session over the available swipe cards.
+
+    The session simulates a user swiping right on preferred cards and
+    left on others, accumulating tag-level preference strengths and a
+    simple negative-tag list for disliked categories.
+
+    Parameters
+    ----------
+    persona_name : str
+        Key of the persona from :data:`PERSONAS` used to bias swipes.
+    persona_config : dict
+        Persona configuration dictionary (expects keys like
+        ``card_swipe_enthusiasm`` and ``preferred_cards``).
+
+    Returns
+    -------
+    dict
+        Dictionary containing:
+        - ``swiped_cards``: list of card ids swiped right
+        - ``swiped_tags``: list of tags collected from swiped cards
+        - ``negative_tags``: list of tags disliked (from left-swiped cards)
+        - ``preference_strength``: mapping tag -> aggregated weight
+        - ``preference_confidence``: float in [0,1] reflecting swipe signal
+        - ``total_swipes``: total number of cards processed
     """
     swiped_cards = []
     negative_cards = []
@@ -207,12 +230,30 @@ def simulate_swipe_session(persona_name: str, persona_config: Dict) -> Dict:
 
 
 # ==========================================================
-# 🆕 Enhanced User Generation
+# Enhanced User Generation
 # ==========================================================
 def generate_users_with_swipe_preferences(n: int = 500) -> pd.DataFrame:
+    """
+    Generate a DataFrame of synthetic users with swipe-derived preferences.
+
+    This function simulates swipe sessions for each generated user and
+    materialises ``wants_*`` binary features (one column per tag) which
+    downstream training pipelines expect.
+
+    Parameters
+    ----------
+    n : int, optional
+        Number of users to generate (default 500).
+
+    Returns
+    -------
+    pandas.DataFrame
+        Generated users including swipe-derived fields and wants_* features.
+    """
+
     users = []
-    
-    print(f"👤 Generating {n} users with swipe preferences...")
+
+    print(f"[INFO] Generating {n} users with swipe preferences...")
     
     for i in range(n):
         persona_name = random.choice(list(PERSONAS.keys()))
@@ -256,7 +297,7 @@ def generate_users_with_swipe_preferences(n: int = 500) -> pd.DataFrame:
     
     df = pd.DataFrame(users)
     
-    print(f"\n✅ Generated {len(df)} users")
+    print(f"\n[SUCCESS] Generated {len(df)} users")
     return df
 
 
@@ -270,10 +311,10 @@ if __name__ == "__main__":
     # Save
     out_path = PROCESSED_DIR / "users.csv" # Overwrite base users.csv
     users.to_csv(out_path, index=False)
-    print(f"\n💾 Saved enhanced users → {out_path}")
+    print(f"\n[SUCCESS] Saved enhanced users → {out_path}")
     
     # Show sample
-    print("\n📋 Sample user profile:")
+    print("\n[INFO] Sample user profile:")
     sample = users.iloc[0]
     print(f"  User: {sample['user_id']}")
     print(f"  Persona: {sample['persona']}")
