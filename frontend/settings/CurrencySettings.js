@@ -12,6 +12,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
 
+/**
+ * Currency Settings screen component for selecting preferred currency
+ * @component
+ * @param {Object} props - Component props
+ * @param {Object} props.navigation - Navigation object for screen transitions
+ * @returns {JSX.Element} Currency settings screen UI
+ */
 const CurrencySettings = ({ navigation }) => {
   // Available currencies
   const currencies = [
@@ -25,6 +32,10 @@ const CurrencySettings = ({ navigation }) => {
   // State to track selected currency (default: USD)
   const [selectedCurrency, setSelectedCurrency] = useState('USD');
 
+  /**
+   * Handles currency selection
+   * @param {string} currencyCode - Selected currency code
+   */
   const handleSelectCurrency = (currencyCode) => {
     setSelectedCurrency(currencyCode);
     // Here you can also save to AsyncStorage or context for app-wide use
@@ -107,6 +118,10 @@ const CurrencySettings = ({ navigation }) => {
   );
 };
 
+/**
+ * Stylesheet for CurrencySettings component
+ * @type {Object}
+ */
 const styles = StyleSheet.create({
   container: {
     flex: 1,

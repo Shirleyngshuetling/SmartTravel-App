@@ -35,8 +35,10 @@ const Profile = ({ navigation }) => {
 
   const handleMenuPress = (item) => {
     if (item.screen) {
+      // 只要 App.js 里注册的名字和这里的 item.screen 一致，就能跳转
       navigation.navigate(item.screen);
     } else {
+      console.log(`Maps to ${item.title}`);
     }
   };
 

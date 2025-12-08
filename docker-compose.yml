@@ -17,20 +17,19 @@ services:
       - ./backend/src:/app/src
       - ./backend/package.json:/app/package.json
       - ./backend/package-lock.json:/app/package-lock.json
-      - /app/node_modules
-   ports:
-     - "5000:5000"
-   command: node src/index.js 
-   environment:
-     - NODE_ENV=development
-     - MONGO_URI=mongodb://mongo:27017/smarttravel
-     - PG_URI=postgres://admin:admin@postgres:5432/smarttravel
-     - REDIS_HOST=redis
-   depends_on:
-     - mongo
-     - redis
-   networks:
-     - smarttravel
+    ports:
+      - "5000:5000"
+    command: node src/index.js  
+    environment:
+      - NODE_ENV=development
+      - MONGO_URI=mongodb://mongo:27017/smarttravel
+      - PG_URI=postgres://admin:admin@postgres:5432/smarttravel
+      - REDIS_HOST=redis
+    depends_on:
+      - mongo
+      - redis
+    networks:
+      - smarttravel
 
 
  ml_service:
@@ -61,31 +60,29 @@ services:
    networks:
      - smarttravel
 
+  postgres:
+    image: postgis/postgis:15-3.4 #Changed from postgres:15 to postgis for the GEOGRAPHY field
+    environment:
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=admin
+      - POSTGRES_DB=smarttravel
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init_postgres.sql:/docker-entrypoint-initdb.d/init_postgres.sql
+    networks:
+      - smarttravel
 
- postgres:
-   image: postgis/postgis:15-3.4 #Changed from postgres:15 to postgis for the GEOGRAPHY field
-   environment:
-     - POSTGRES_USER=admin
-     - POSTGRES_PASSWORD=admin
-     - POSTGRES_DB=smarttravel
-   ports:
-     - "5432:5432"
-   volumes:
-     - postgres_data:/var/lib/postgresql/data
-     - ./database/init_postgres.sql:/docker-entrypoint-initdb.d/init_postgres.sql
-   networks:
-     - smarttravel
-
-
- redis:
-   image: redis:alpine
-   command: ["redis-server", "/etc/redis/redis.conf"]
-   ports:
-     - "6379:6379"
-   volumes:
-   - ./database/redis.conf:/etc/redis/redis.conf
-   networks:
-     - smarttravel
+  redis:
+    image: redis:alpine
+    command: ["redis-server", "/etc/redis/redis.conf"]
+    ports:
+      - "6379:6379"
+    volumes:
+    - ./database/redis.conf:/etc/redis/redis.conf
+    networks:
+      - smarttravel
 
 
 networks:

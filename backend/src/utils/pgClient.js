@@ -1,4 +1,5 @@
 import pg from "pg";
+import logger from './logger.js';
 
 const { Pool } = pg;
 
@@ -10,7 +11,7 @@ const pool = new Pool({
 });
 
 pool.on("error", (err) => {
-  console.error("❌ Postgres error:", err);
+  logger.error('Postgres error', { error: err && err.message, stack: err && err.stack });
 });
 
 export default pool;

@@ -8,13 +8,10 @@ Matches DB schema:
     city_id
     place_name
     category
-    place_rating
-    price_range
-    total_reviews
+    category_type
+    place_popularity
     image_urls[]
-    typical_duration_minutes
-    opening_hours JSONB
-    hotel_stars
+    opening_hours JSONB // for some
     tags[]
     cuisine
     lat, lon
@@ -24,13 +21,17 @@ Matches DB schema:
 import ast
 import json
 import pandas as pd
+import re
+import requests
+from functools import lru_cache
 from pathlib import Path
+import time
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = BASE_DIR / "ml_service2"/"data"/"processed"
 
-GOOGLE_PATH = DATA_DIR / "google_places_multilabel.csv"
-#OSM_PATH = DATA_DIR / "osm_places_multilabel.csv"
+# path for new deepfm CSV
+DATASET_PATH = DATA_DIR / "deepfm_training_dataset.csv"
 CITIES_PATH = DATA_DIR / "cities.csv"
 
 OUTPUT_PATH = DATA_DIR / "places_for_db.csv"
@@ -55,6 +56,61 @@ def safe_tags(val):
     return str(val).split("|")
 
 
+def safe_semantic_tags(val):
+    """Split semantic tag strings into a list. Accepts ';', '|' or ',' as separators."""
+    if pd.isna(val):
+        return []
+    s = str(val)
+    if ";" in s:
+        parts = [p.strip() for p in s.split(";") if p.strip()]
+    elif "|" in s:
+        parts = [p.strip() for p in s.split("|") if p.strip()]
+    else:
+        parts = [p.strip() for p in s.split(",") if p.strip()]
+    return parts
+
+
+# --------------------------
+# Wikimedia image resolver
+# --------------------------
+HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"}
+# cap how many external fetches we perform in one run to avoid overloading the network
+MAX_WIKIMEDIA_FETCH = 4000
+_fetch_stats = {"count": 0}
+
+
+@lru_cache(maxsize=4096)
+def _fetch_wikimedia_image_url_cached(image_name: str):
+    """Return the og:image URL from a Wikimedia File: page or None."""
+    if not image_name or not isinstance(image_name, str):
+        return None
+    full_link = "https://commons.wikimedia.org/wiki/File:" + image_name
+    try:
+        resp = requests.get(full_link, headers=HEADERS, timeout=10)
+        if resp.status_code != 200:
+            return None
+        match = re.search(r'<meta property="og:image" content="([^\"]+)"', resp.text)
+        if match:
+            return match.group(1)
+    except Exception:
+        return None
+    return None
+
+
+def fetch_wikimedia_image_url(image_name: str):
+    """Wrapper that enforces a global cap and returns a URL or None.
+
+    Uses an LRU-cached HTTP fetch under the hood so repeated names are cheap.
+    """
+    if _fetch_stats["count"] >= MAX_WIKIMEDIA_FETCH:
+        return None
+    url = _fetch_wikimedia_image_url_cached(image_name)
+    # only increment if we actually attempted a network fetch for this name
+    # the lru_cache prevents duplicate fetches for the same name
+    _fetch_stats["count"] += 1
+    return url
+
+
 def typical_duration(category):
     """Simple duration heuristic."""
     if category in ["museum", "art_gallery", "tourist_attraction"]:
@@ -64,82 +120,104 @@ def typical_duration(category):
     return 45
 
 
+def derive_category_type_from_tags_and_category(tags, category):
+    """Derive a high-level category_type from tags (list) or category (str).
+
+    Returns a short category_type string (e.g. 'cultural', 'dining', 'accommodation', 'attraction')
+    or the original category when no mapping applies.
+    """
+    try:
+        tag_str = "|".join(tags).lower() if isinstance(tags, (list, tuple)) else ""
+    except Exception:
+        tag_str = ""
+
+    if tag_str:
+        if any(k in tag_str for k in ["museum", "gallery", "art", "cultural", "historic"]):
+            return "cultural"
+        if any(k in tag_str for k in ["restaurant", "cafe", "food", "dining", "fast_food", "bar", "pub"]):
+            return "dining"
+        if any(k in tag_str for k in ["hotel", "hostel", "guest_house", "accommodation"]):
+            return "accommodation"
+        if any(k in tag_str for k in ["attraction", "viewpoint", "scenic", "park", "garden", "monument"]):
+            return "attraction"
+
+    if isinstance(category, str):
+        c = category.lower()
+        if "museum" in c or "gallery" in c or "cultural" in c:
+            return "cultural"
+        if "restaurant" in c or "cafe" in c or "food" in c:
+            return "dining"
+        if "hotel" in c or "accommodation" in c:
+            return "accommodation"
+        if "attraction" in c or "park" in c or "viewpoint" in c:
+            return "attraction"
+
+    return category
+
+
+def choose_popularity_column(df_row, raw_row=None):
+    """Choose a sensible popularity value from available columns.
+
+    Priority: popularity_score > wikipedia_pageviews_avg > sitelinks_count > total_reviews > place_rating
+    """
+    # raw_row is expected to be the original deepfm row when available
+    if raw_row is not None:
+        for col in ("popularity_score", "wikipedia_pageviews_avg", "sitelinks_count", "total_reviews", "place_rating", "rating"):
+            if col in raw_row and pd.notna(raw_row.get(col)):
+                return raw_row.get(col)
+
+    # fallback to already-present dataframe columns
+    for col in ("popularity_score", "wikipedia_pageviews_avg", "sitelinks_count", "total_reviews", "place_rating"):
+        if col in df_row.index and pd.notna(df_row.get(col)):
+            return df_row.get(col)
+
+    return None
+
+
 # ==========================================================
 # MAIN PREP FUNCTION
 # ==========================================================
 def prepare_places_for_db():
 
     print("📥 Loading datasets...")
-    google = pd.read_csv(GOOGLE_PATH) if GOOGLE_PATH.exists() else pd.DataFrame()
     #osm = pd.read_csv(OSM_PATH) if OSM_PATH.exists() else pd.DataFrame()
     cities = pd.read_csv(CITIES_PATH)
+    dataset = pd.read_csv(DATASET_PATH)
+
+    
 
     if cities.empty:
         raise ValueError("❌ cities.csv must contain: city_name, city_id")
 
     frames = []
 
-    # ======================================================
-    # 🟦 GOOGLE
-    # ======================================================
-    if not google.empty:
+    if DATASET_PATH.exists():
+        if not dataset.empty:
+            # images column sometimes contains a python list literal; reuse safe_list
+            deepfm_df = pd.DataFrame({
+                "place_id": dataset.get("osm_id"),  # Convert osm_id to place_id
+                "place_name": dataset.get("name"),
+                "city": dataset.get("city"),
+                "category": dataset.get("category"),
+                "category_type": dataset.get("category_type"),
+                "popularity_score": dataset.get("popularity_score"),
+                "opening_hours": dataset.get("opening_hours").apply(
+                    lambda x: safe_list(x) if isinstance(x, str) else None
+                ) if "opening_hours" in dataset.columns else None,
+                "tags": dataset.get("semantic_tags_str").apply(safe_semantic_tags) if "semantic_tags_str" in dataset.columns else dataset.get("keywords").apply(lambda x: safe_semantic_tags(x) if isinstance(x, str) else []) if "keywords" in dataset.columns else [[] for _ in range(len(dataset))],
+                "cuisine": dataset.get("cuisine") if "cuisine" in dataset.columns else None,
+                "image_urls": dataset.get("images").apply(lambda x: safe_list(x) if not pd.isna(x) else []) if "images" in dataset.columns else dataset.get("image").apply(lambda x: [x] if isinstance(x, str) else []) if "image" in dataset.columns else [[] for _ in range(len(dataset))],
+                "lat": dataset.get("latitude") if "latitude" in dataset.columns else dataset.get("lat"),
+                "lon": dataset.get("longitude") if "longitude" in dataset.columns else dataset.get("lon"),
+            })
 
-        google_df = pd.DataFrame({
-            "source": "google",
-            "place_name": google["place_name"],
-            "city": google["city"],
-            "category": google["category"],
-            "place_rating": google["place_rating"],
-            "price_range": google["price_range"],
-            "total_reviews": google["user_ratings_total"],
-            "opening_hours": google["opening_hours"].apply(
-                lambda x: x.split("|") if isinstance(x, str) else None
-            ),
-            "tags": google["types_list"].apply(safe_tags),
-            "cuisine": google.get("cuisine"),
-            "image_urls": google["image_url"].apply(
-                lambda x: [x] if isinstance(x, str) else []
-            ),
-            "hotel_stars": None,  # temporary put None
-            "typical_duration_minutes": google["category"].apply(typical_duration),
-            "lat": google["lat"],
-            "lon": google["lon"],
-        })
+            frames.append(deepfm_df)
 
-        frames.append(google_df)
-
-
-#     # ======================================================
-#     # 🟩 OSM
-#     # ======================================================
-#    # if not osm.empty:
-
-#         osm_df = pd.DataFrame({
-#             "source": "osm",
-#             "place_name": osm["place_name"],
-#             "city": osm["city"],
-#             "category": osm["category"],
-#             "place_rating": None,   # OSM does not have ratings
-#             "price_range": None,    # OSM does not have pricing
-#             "total_reviews": 0,     # OSM does not have review count
-#             "opening_hours": osm["opening_hours"].apply(
-#                 lambda x: safe_list(x) if pd.notna(x) else None
-#             ),
-#             "tags": osm["types_list"].apply(safe_tags),
-#             "cuisine": osm.get("cuisine"),
-#             "image_urls": [[] for _ in range(len(osm))],
-#             "hotel_stars": None,  # requested None
-#             "typical_duration_minutes": osm["category"].apply(typical_duration),
-#             "lat": osm["lat"],
-#             "lon": osm["lon"],
-#         })
-
-#         frames.append(osm_df)
 
     # ======================================================
     # 🟧 COMBINE
     # ======================================================
-    df = pd.concat(frames, ignore_index=True)
+    df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
     # Cleanup missing place names
     df = df.dropna(subset=["place_name"]).copy()
@@ -147,18 +225,127 @@ def prepare_places_for_db():
     print(f"📊 Total combined POIs: {len(df)}")
 
     # ======================================================
+    # Ensure new DB schema fields: category_type, place_popularity
+    # ======================================================
+    if not df.empty:
+        # derive tags into lists if necessary
+        if "tags" not in df.columns:
+            df["tags"] = [[] for _ in range(len(df))]
+
+        # derive category_type from tags/category
+        df["category_type"] = df.apply(
+            lambda r: derive_category_type_from_tags_and_category(r.get("tags", []), r.get("category")),
+            axis=1,
+        )
+
+        # derive place_popularity from best available columns
+        if "place_popularity" not in df.columns or df["place_popularity"].isnull().all():
+            # prefer existing popularity_score / wikipedia_pageviews_avg etc when available
+            if "popularity_score" in df.columns:
+                df["place_popularity"] = df["popularity_score"]
+            elif "wikipedia_pageviews_avg" in df.columns:
+                df["place_popularity"] = df["wikipedia_pageviews_avg"]
+            elif "total_reviews" in df.columns:
+                df["place_popularity"] = df["total_reviews"]
+            elif "place_rating" in df.columns:
+                df["place_popularity"] = df["place_rating"]
+            else:
+                df["place_popularity"] = None
+
+        # make sure image_urls, opening_hours, cuisine, lat, lon exist
+        for col in ("image_urls", "opening_hours", "cuisine", "lat", "lon"):
+            if col not in df.columns:
+                df[col] = None
+
+        # Reorder / ensure columns to match DB schema
+        desired_cols = [
+            "place_id",
+            "city",
+            "city_id",
+            "place_name",
+            "category",
+            "category_type",
+            "place_popularity",
+            "image_urls",
+            "opening_hours",
+            "tags",
+            "cuisine",
+            "lat",
+            "lon",
+            "geom",
+        ]
+
+        for c in desired_cols:
+            if c not in df.columns:
+                df[c] = None
+
+        df = df[desired_cols]
+
+        # Attempt to resolve Wikimedia File: names into real image URLs for image_urls lists.
+        # Only applies when an item does not already look like a URL. We keep a hard cap on
+        # external fetches (MAX_WIKIMEDIA_FETCH) to avoid long runs.
+        print(f"\n🔄 Resolving Wikimedia image URLs (max {MAX_WIKIMEDIA_FETCH} fetches)...")
+        
+        resolved_count = [0]  # Using list to allow modification in nested function
+        total_images = df["image_urls"].apply(lambda x: len(x) if isinstance(x, list) else 0).sum()
+        
+        def _resolve_image_list(items):
+            if items is None:
+                return []
+            # ensure we have a list
+            if isinstance(items, str):
+                try:
+                    items = ast.literal_eval(items)
+                except Exception:
+                    items = [items]
+            if not isinstance(items, (list, tuple)):
+                return []
+
+            resolved = []
+            for it in items:
+                if not isinstance(it, str) or it.strip() == "":
+                    continue
+                it = it.strip()
+                # already a URL? keep as-is
+                if it.startswith("http://") or it.startswith("https://"):
+                    resolved.append(it)
+                    resolved_count[0] += 1
+                    continue
+
+                # try raw name then underscore variant
+                url = fetch_wikimedia_image_url(it)
+                if not url:
+                    url = fetch_wikimedia_image_url(it.replace(" ", "_"))
+                
+                if url:
+                    resolved_count[0] += 1
+                    print(f"  ✅ [{resolved_count[0]}/{total_images}] Resolved: {it[:50]}{'...' if len(it) > 50 else ''}")
+                
+                resolved.append(url if url else it)
+                
+                # Show progress for fetch limit
+                if _fetch_stats["count"] % 100 == 0 and _fetch_stats["count"] > 0:
+                    print(f"  📡 Fetched {_fetch_stats['count']}/{MAX_WIKIMEDIA_FETCH} from Wikimedia API")
+                
+                # Add small delay to avoid rate limiting
+                if _fetch_stats["count"] % 50 == 0:
+                    time.sleep(0.5)
+
+            return resolved
+
+        if "image_urls" in df.columns:
+            df["image_urls"] = df["image_urls"].apply(_resolve_image_list)
+            print(f"\n✅ Image resolution complete: {resolved_count[0]} URLs resolved out of {total_images} images")
+
+    # ======================================================
     # 🔗 MAP CITY → city_id
     # ======================================================
-    cities["city_lower"] = cities["city_name"].str.lower()
-    df["city_lower"] = df["city"].str.lower()
-
-    df = df.merge(
-        cities[["city_id", "city_lower"]],
-        on="city_lower",
-        how="left"
-    )
-
-    df.drop(columns=["city", "city_lower"], inplace=True)
+    # Create a mapping dictionary for better control
+    city_mapping = dict(zip(cities["city_name"], cities["city_id"]))
+    df["city_id"] = df["city"].map(city_mapping)
+    
+    # Drop the city column as we now have city_id
+    df.drop(columns=["city"], inplace=True)
 
     # ======================================================
     # 🗺 GEOMETRY COLUMN

@@ -1,22 +1,27 @@
 import pool from "../utils/pgClient.js";
 import getMongo from "../utils/mongoClient.js";
+import logger from '../utils/logger.js';
 
-
-export const addToWishlist = async (user_id, place_id, note, user_rating) => {
-    // Implementation to fetch destination details from database
-
+/**
+ * Insert or update a tripbag (wishlist) item for a user.
+ * @param {number|string} user_id - User identifier
+ * @param {number|string} place_id - Place identifier
+ * @param {number|null} user_rating - Optional user rating
+ * @returns {Promise<Object>} Result or confirmation message
+ */
+export const addToWishlist = async (user_id, place_id, user_rating) => {
     const client = await pool.connect();
     let res;
 
     try {
         res = await client.query(
             `INSERT INTO tripbag_items
-            (user_id, place_id, added_at, notes, user_rating, is_removed, removed_at)
+            (user_id, place_id, added_at, user_rating, is_removed, removed_at)
             VALUES ($1, $2, NOW(), $3, $4, FALSE, NULL)
             ON CONFLICT (user_id, place_id) DO UPDATE 
-            SET is_removed = FALSE, removed_at = NULL, notes = EXCLUDED.notes, user_rating = EXCLUDED.user_rating, added_at = NOW()
+            SET is_removed = FALSE, removed_at = NULL, user_rating = EXCLUDED.user_rating, added_at = NOW()
             RETURNING *`,
-            [user_id, place_id, note, user_rating]
+            [user_id, place_id, user_rating]
         );
     } finally {
         client.release();
@@ -26,6 +31,12 @@ export const addToWishlist = async (user_id, place_id, note, user_rating) => {
 
 }
 
+/**
+ * Mark a tripbag item as removed for a user.
+ * @param {number|string} user_id - User identifier
+ * @param {number|string} place_id - Place identifier
+ * @returns {Promise<Object>} Result or confirmation message
+ */
 export const removeFromWishlist = async (user_id, place_id) => {
     const client = await pool.connect();
     let res;
@@ -62,6 +73,21 @@ export const removeFromWishlist = async (user_id, place_id) => {
 
 */
 
+/**
+ * Record a user interaction (view/click) and related context into MongoDB.
+ * @param {string|number} rec_id - Recommendation batch id
+ * @param {string|number} user_id - User identifier
+ * @param {string} session_id - Session identifier
+ * @param {string} event - Event type (e.g., "view", "click")
+ * @param {string} entity_type - Entity type (e.g., "destination")
+ * @param {string|number} entity_id - Entity identifier
+ * @param {string|number} city_id - City identifier
+ * @param {Object} metrics - Engagement metrics (e.g., dwell time)
+ * @param {Object} device - Device information
+ * @param {Object} ab - A/B test metadata
+ * @param {string} surface - UI surface where event occurred
+ * @returns {Promise<void>} Resolves when recorded (errors are logged)
+ */
 export const recordViewDetails = async (rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface) => {
     try {
         const mongo = await getMongo();
@@ -169,7 +195,7 @@ export const recordViewDetails = async (rec_id, user_id, session_id, event, enti
         });
 
     } catch (err) {
-        console.error("❌ Mongo insert error:", err);
+        logger.error('Mongo insert error', { error: err && err.message, stack: err && err.stack });
     }
 
     // update mongodb feature store: avg_click_rate
@@ -206,6 +232,6 @@ export const recordViewDetails = async (rec_id, user_id, session_id, event, enti
             { upsert: true }
         );
     } catch (err) {
-        console.error("❌ Feature update error:", err);
+        logger.error('Feature update error', { error: err && err.message, stack: err && err.stack });
     }
 }

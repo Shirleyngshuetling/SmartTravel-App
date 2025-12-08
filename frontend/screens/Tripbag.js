@@ -18,6 +18,8 @@ import { useFonts } from 'expo-font';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from '@react-navigation/native';
 import BottomBar from "../components/BottomBar";
+import PlaceCard from "../components/PlaceCard";
+import SimilarPlacesSection from "../components/SimilarPlacesSection"; 
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
 import {
@@ -31,27 +33,72 @@ const Tripbag = () => {
     'OceanTrace': require('../assets/fonts/OceanTrace.ttf'),
   });
 
+  const { favoritePlaces, toggleFavorite } = useFavorites();
   const { addPlaceToTrip } = useTripContext();
 
   const [activeFilter, setActiveFilter] = useState("All");
+  const filterTabs = ['All', 'Hotels', 'Food & Drinks', 'Entertainment', 'Tourism', 'Shopping'];
 
   const [selectedForArrange, setSelectedForArrange] = useState({});
 
-
-    id: place.id,
-    name: place.title,
-    category: place.category,
-    rating: place.rating,
-  };
-
-
-    const groups = {};
-    tripbagPlaces.forEach(place => {
-
+  // === 1. 数据转换逻辑 ===
+  const tripbagPlaces = (favoritePlaces || []).map(place => {
+    
+    // 解析时间
+    let status = "Open";
+    let closeTime = "18:00"; 
+    if (place.openTime) {
+       if (place.openTime.includes('Closes')) {
+          closeTime = place.openTime.split('Closes')[1]?.trim();
+       } else if (place.openTime.includes('24 Hours')) {
+          status = "24H";
+          closeTime = "Always";
+       }
     }
 
+    const rawPrice = place.price; 
+    
+    return {
+      id: place.id,
+      name: place.title,
+      image: typeof place.image === 'string' ? { uri: place.image } : place.image,
+      category: place.category, 
+      location: place.location,
+      rating: place.rating,
+      tag: place.tag,         
+      cuisine: place.cuisine, 
+      price: rawPrice,        
+      status: status,
+      closeTime: closeTime,
+      checked: selectedForArrange[place.id] || false,
+    };
+  });
+
+  // === 2. Smart Recommend 分组逻辑 (基于 Tag 或 Cuisine) ===
+  const getSmartRecommendSections = () => {
+    if (activeFilter !== "All") return [];
+
+    const groups = {};
+    
+    tripbagPlaces.forEach(place => {
+      const isFood = place.category === 'Food & Drinks';
+      const key = isFood ? place.cuisine : place.tag;
+
+      if (key) {
+        if (!groups[key]) {
+          groups[key] = [];
+        }
+        groups[key].push(place);
+      }
+    });
+
     const sections = [];
+    Object.keys(groups).forEach(key => {
+      if (groups[key].length >= 2) {
         sections.push({
+          category: key, 
+          places: groups[key],
+          recommendedPlace: groups[key][0], 
         });
       }
     });
@@ -62,15 +109,26 @@ const Tripbag = () => {
   const smartRecommendSections = getSmartRecommendSections();
 
   const getPlacesNotInSmartRecommend = () => {
-
+    if (activeFilter !== "All") return [];
+    
     const placesInSmartRecommend = new Set();
     smartRecommendSections.forEach(section => {
+      section.places.forEach(place => placesInSmartRecommend.add(place.id));
     });
 
     return tripbagPlaces.filter(place => !placesInSmartRecommend.has(place.id));
   };
 
   const remainingPlaces = getPlacesNotInSmartRecommend();
+
+  const getFilteredPlaces = () => {
+    if (activeFilter === "All") {
+      return tripbagPlaces;
+    }
+    return tripbagPlaces.filter(place => place.category === activeFilter);
+  };
+
+  const filteredPlaces = getFilteredPlaces();
 
   const toggleCheckbox = (placeId) => {
     setSelectedForArrange(prev => ({
@@ -86,15 +144,39 @@ const Tripbag = () => {
     }
   };
 
+  // 新增：跳转到 Explore 页面并设置 Filter
+  const handleSeeMore = (category) => {
+    if (!category) return;
+    
+    // 映射 Tripbag 的 category 到 Explore 的 Filter 名称
+    // Explore filters: ['All', 'Hotels', 'Food & Drinks', 'Entertainment', 'Tourism', 'Shopping']
+    // category 可能是 'Hotels', 'Food & Drinks' 等，直接使用即可
+    // 如果 category 是具体的 tag (如 Italian)，则需要映射回大类
+    
+    let targetFilter = category;
+    
+    // 简单的映射检查 (如果 category 已经是 Explore 的大类之一)
+    const validFilters = ['Hotels', 'Food & Drinks', 'Entertainment', 'Tourism', 'Shopping'];
+    if (!validFilters.includes(category)) {
+      // 尝试反向查找 (这里简单处理，如果不是大类，默认跳回 All 或者不做处理，
+      // 实际项目中可以建立 Tag -> Category 的映射表)
+      // 由于 PlaceCard 传入的是 place.category，它已经是 'Hotels' 等大类了，所以通常直接可用。
+    }
+
+    navigation.navigate('Explore', { targetFilter: targetFilter });
+  };
+
   const handleArrangeMap = () => {
     const selectedPlaceIds = Object.keys(selectedForArrange).filter(id => selectedForArrange[id]);
     
     if (selectedPlaceIds.length === 0) {
+      Alert.alert('No Places Selected', 'Please select places to arrange.');
       return;
     }
     const selectedPlaces = favoritePlaces.filter(place => 
       selectedPlaceIds.includes(place.id)
     );
+    selectedPlaces.forEach(place => addPlaceToTrip(place));
     navigation.navigate('Roadmap');
   };
 
@@ -104,6 +186,7 @@ const Tripbag = () => {
     <View style={styles.emptyContainer}>
       <Ionicons name="bag-outline" size={80} color="#d0d0d0" />
       <Text style={styles.emptyTitle}>Your Tripbag is empty</Text>
+      <Text style={styles.emptyText}>Go to Explore to add some places!</Text>
     </View>
   );
 
@@ -153,6 +236,7 @@ const Tripbag = () => {
               <Text style={styles.selectionText}>
                 Select places and Sketch your map !
               </Text>
+              <TouchableOpacity style={styles.arrangeButton} onPress={handleArrangeMap}>
                 <Text style={styles.arrangeButtonText}>
                   Arrange your map ({selectedCount} places)
                 </Text>
@@ -160,25 +244,27 @@ const Tripbag = () => {
             </View>
 
             <View style={styles.filterContainer}>
-              {filterTabs.map((tab) => (
-                <Pressable
-                  key={tab}
-                  style={[
-                    styles.filterTab,
-                    activeFilter === tab && styles.activeFilterTab
-                  ]}
-                  onPress={() => setActiveFilter(tab)}
-                >
-                  <Text
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {filterTabs.map((tab) => (
+                  <Pressable
+                    key={tab}
                     style={[
-                      styles.filterText,
-                      activeFilter === tab && styles.activeFilterText,
+                      styles.filterTab,
+                      activeFilter === tab && styles.activeFilterTab
                     ]}
+                    onPress={() => setActiveFilter(tab)}
                   >
-                    {tab}
-                  </Text>
-                </Pressable>
-              ))}
+                    <Text
+                      style={[
+                        styles.filterText,
+                        activeFilter === tab && styles.activeFilterText,
+                      ]}
+                    >
+                      {tab}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
             </View>
 
             <ScrollView
@@ -186,27 +272,45 @@ const Tripbag = () => {
               contentContainerStyle={styles.scrollContent}
               showsVerticalScrollIndicator={false}
             >
-                            />
-                          ))}
+              {/* Smart Recommend Section */}
+              {activeFilter === "All" && smartRecommendSections.map((section, index) => (
+                 <SimilarPlacesSection
+                    key={index}
+                    category={section.category}
+                    recommendedPlace={section.recommendedPlace}
+                    similarPlaces={section.places}
+                    onToggleCheckbox={toggleCheckbox}
+                    onDelete={handleDelete}
+                    onSeeMore={handleSeeMore}
+                 />
+              ))}
 
+              {/* Remaining Places */}
               {activeFilter === "All" && remainingPlaces.length > 0 && (
-                  {remainingPlaces.map((place) => (
-                    <PlaceCard
-                      key={place.id}
-                      onToggleCheckbox={() => toggleCheckbox(place.id)}
-                      onDelete={() => handleDelete(place.id)}
-                    />
-                  ))}
-                </View>
+                 <View style={styles.otherPlacesContainer}>
+                    {/* 其他地点列表 */}
+                    {remainingPlaces.map((place) => (
+                      <PlaceCard
+                        key={place.id}
+                        {...place}
+                        onToggleCheckbox={() => toggleCheckbox(place.id)}
+                        onDelete={() => handleDelete(place.id)}
+                        onSeeMore={handleSeeMore}
+                      />
+                    ))}
+                 </View>
               )}
 
+              {/* Filtered View */}
               {activeFilter !== "All" && (
                 <>
                   {filteredPlaces.map((place) => (
                     <PlaceCard
                       key={place.id}
+                      {...place}
                       onToggleCheckbox={() => toggleCheckbox(place.id)}
                       onDelete={() => handleDelete(place.id)}
+                      onSeeMore={handleSeeMore}
                     />
                   ))}
                 </>
@@ -261,6 +365,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   locationText: {
+    fontSize: 16,
     fontFamily: FontFamily.interSemiBold,
     fontWeight: "600",
     color: Color.colorLemonchiffon,
@@ -319,6 +424,12 @@ const styles = StyleSheet.create({
     backgroundColor: Color.colorWhite,
   },
   filterTab: {
+    paddingBottom: 6, 
+    marginRight: 24,
+    marginLeft: 10, 
+    alignItems: 'center', 
+    justifyContent: 'center',
+    minWidth: 40, 
   },
   activeFilterTab: {
     borderBottomWidth: 2,
@@ -328,6 +439,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: FontFamily.interMedium,
     color: "#999",
+    textAlign: 'center',
   },
   activeFilterText: {
     color: Color.colorBlack,
@@ -339,6 +451,9 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingTop: 16,
     paddingBottom: 100,
+  },
+  otherPlacesContainer: {
+    marginTop: 8,
   },
   emptyContainer: {
     flex: 1,
