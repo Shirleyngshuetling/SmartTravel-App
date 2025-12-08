@@ -22,7 +22,9 @@ import ProfileScreen from './screens/Profile';
 // New Onboarding Screens
 import LoginPage from './screens/LoginPage';
 import StartPage from './screens/StartPage';
+import WherePage from './screens/WherePage.js';
 import NamePage from './screens/NamePage';
+import TindercardPage from './screens/TindercardPage';
 
 const Stack = createNativeStackNavigator();
 
@@ -37,6 +39,8 @@ const App = () => {
     'OceanTrace': require('./assets/fonts/OceanTrace.ttf'),
     // Added for the new Login Page design
     'Poppins-Bold': require('./assets/fonts/Poppins-Bold.ttf'),
+    'Poppins-SemiBold': require('./assets/fonts/Poppins-SemiBold.ttf'),
+    'Poppins-Regular': require('./assets/fonts/Poppins-Regular.ttf'),
     'PlayfairDisplay-Bold': require('./assets/fonts/PlayfairDisplay.ttf'),
   });
 
@@ -76,9 +80,19 @@ const App = () => {
                 options={{ animation: 'fade' }}
               />
               <Stack.Screen
+                name="WherePage" 
+                component={WherePage} 
+                options={{ animation: 'slide_from_right' }} 
+              />
+              <Stack.Screen
                 name="NamePage"
                 component={NamePage}
                 options={{ animation: 'slide_from_right' }}
+              />
+              <Stack.Screen 
+                name="TindercardPage" 
+                component={TindercardPage} 
+                options={{ animation: 'slide_from_right' }} 
               />
 
               {/* --- Main App Screens --- */}
