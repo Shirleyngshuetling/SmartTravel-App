@@ -59,14 +59,22 @@ export async function registerUser(username, password, full_name, email) {
 }
 
 export async function loginUser(username, password) {
+    // Detect SQL injection attempts
+    const suspicious = /['";]/;
+    if (suspicious.test(username) || suspicious.test(password)) {
+        const err = new Error("Invalid input detected.");
+        err.status = 400; // indicates a bad request
+        throw err;        // will be caught in controller
+    }
+
     const client = await pool.connect();
     let res;
 
     try {
         res = await client.query(
             `SELECT user_id, username
-            FROM users
-            WHERE username = $1 AND password = $2 AND is_active = TRUE`,
+             FROM users
+             WHERE username = $1 AND password = $2 AND is_active = TRUE`,
             [username, password]
         );
     } finally {

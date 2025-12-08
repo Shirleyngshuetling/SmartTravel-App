@@ -63,6 +63,11 @@ export const loginUserHandler = async (req, res) => {
     if (!username || !password)
       return res.status(400).json({ message: "Username and password required" });
 
+    const sus = /['";]/;
+    if (sus.test(username) || sus.test(password)) {
+        return res.status(401).json({ message: "Invalid input." });
+    }
+
     let client; 
     try {
       client = await pool.connect(); //Connecting to postgreSQL

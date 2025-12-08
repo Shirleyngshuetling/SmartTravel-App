@@ -62,15 +62,8 @@ describe('Auth Controller Endpoints', () => {
         email: 'test2@example.com'
     };
 
-    let token = '';
-
-    /**
-     * T1a - Register new user
-     * This test should tst that a valid user registration request returns a HTTP 201 token and a JSON body containing the user object
-     * @author: psyeh8 - Elizabeth Hickmott
-     */
     test('T1a - Register new user', async () => {
-        pool.connect.mockResolvedValueOnce({
+        pool.connect.mockResolvedValueOnce({ //mocking the database insert
             query: jest.fn().mockResolvedValueOnce({
                 rows: [{user_id: 1, username: "testUser"}]
             }),
@@ -83,16 +76,18 @@ describe('Auth Controller Endpoints', () => {
 
     })
 
+
     test('T2a - Register Duplicate usernames', async () => {
         pool.connect.mockResolvedValueOnce({
-            query: jest.fn().mockRejectedValueOnce({code: "23505"}),
+            query: jest.fn().mockRejectedValueOnce({code: "23505"}), //code 23505 simulates a duplicate key error
             release: jest.fn()
         });
 
         const res = await request(app).post('/api/auth/register').send(testUser);
-        expect(res.statusCode).toBe(409);
+        expect(res.statusCode).toBe(409); //409 flag as there has been conflict i.e. same username
 
     })
+
 
     test('T3a -Register missing fields', async () => {
         pool.connect.mockResolvedValueOnce({
@@ -103,8 +98,9 @@ describe('Auth Controller Endpoints', () => {
         });
 
         const res = await request(app).post('/api/auth/register').send(testUser2);
-        expect(res.statusCode).toBe(400)
+        expect(res.statusCode).toBe(400) //error flag as the registration is missing details
     });
+
 
 
     test("T4a - Login Valid Credentials", async () => {
@@ -125,9 +121,10 @@ describe('Auth Controller Endpoints', () => {
             .post("/api/auth/login")
             .send(testUser);
 
-        expect(res.statusCode).toBe(200);
+        expect(res.statusCode).toBe(200); //200 flag as should be successful as credentials are valid and password is hashed
         expect(res.body).toHaveProperty("token");
     });
+
 
     test("T5a - Login with wrong password", async () => {
         bcrypt.compare.mockResolvedValueOnce(false)
@@ -144,8 +141,9 @@ describe('Auth Controller Endpoints', () => {
             .post("/api/auth/login")
             .send({ username: "testUser", password: "wrong" });
 
-        expect(res.statusCode).toBe(401);
+        expect(res.statusCode).toBe(401);  //401 as they should not get access to the account as the details are wrong
     });
+
 
     test("T6a - Login Wrong Username", async () => {
         bcrypt.compare.mockResolvedValueOnce(false)
@@ -157,7 +155,7 @@ describe('Auth Controller Endpoints', () => {
             .post("/api/auth/login")
             .send({ username: "wrong", password: "password123!" });
 
-        expect(res.statusCode).toBe(401);
+        expect(res.statusCode).toBe(401); //unauthorised again as no username exists.
     });
 
 })
