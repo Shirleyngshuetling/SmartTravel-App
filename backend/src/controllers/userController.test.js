@@ -83,5 +83,23 @@ describe("authMiddleware tests", () => {
         expect(res.body.message).toBe("Token missing");
     });
 
+    test("T15a - Submit onboarding preferences", async () => {
+        const token = jwt.sign(testUser, jsn, { expiresIn: "1h" });
+
+        const preferences = {
+            preferred_categories: ['museums', 'restaurants', 'nature']
+        }
+
+        const res = await request(app)
+            .post("/api/user/onboarding")
+            .set("Authorization", `Bearer ${token}`)
+            .send(preferences);
+
+        expect(res.status).toBe(200);
+        expect(res.body.message).toBe("Onboarding preferences submitted successfully");
+
+
+    })
+
 
 })
