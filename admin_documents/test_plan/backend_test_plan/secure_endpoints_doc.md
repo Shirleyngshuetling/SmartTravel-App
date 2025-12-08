@@ -39,14 +39,14 @@ This document is designed to outline the secure endpoints of SmartTravel for fut
 // and are protected via the authenticateToken middleware. Therefore, the API behaviour can be tested end-to-end using Supertest.
 
 | Test ID | Test Name             | Purpose       | Expected Behaviour         | Pass (P) /fail (F) |
-|---------|-----------------------|---------------|----------------------------|-------------------|
-| T11a    |Update profile valid|Verify that the profile updates work with the valid data|200 OK and profile updated|                   |
-| T12a    |Update profile invalid|Verify the profile updates don't work with invalid data|400 Bad Request|                   |
-| T13a    |View wishlist with token|Verify wishlist retrieval works|200 OK and returns wishlist array|                   |
-| T14a    |View wishlist without token|Verify wishlist is protected and secured|401 Unauthorised|                   |
-| T15a    |Submit onboarding preferences|Verify onboarding saves preferences|200 OK and preferences saved|                   |
-| T16a    |Onboarding preferences without a token|Confirm the onboarding route is protected|401 Unauthorised|                   |
-| T17a    |SQL injection attempt|Verify protection from SQL injection|400 Bad Request and database should be unchanged|                   |
+|---------|-----------------------|---------------|----------------------------|--------------------|
+| T11a    |Update profile valid|Verify that the profile updates work with the valid data|200 OK and profile updated| P                  |
+| T12a    |Update profile invalid|Verify the profile updates don't work with invalid data|400 Bad Request| P                  |
+| T13a    |View wishlist with token|Verify wishlist retrieval works|200 OK and returns wishlist array| P                  |
+| T14a    |View wishlist without token|Verify wishlist is protected and secured|401 Unauthorised| P                  |
+| T15a    |Submit onboarding preferences|Verify onboarding saves preferences|200 OK and preferences saved| P                  |
+| T16a    |Onboarding preferences without a token|Confirm the onboarding route is protected|401 Unauthorised| P                  |
+| T17a    |SQL injection attempt|Verify protection from SQL injection|400 Bad Request and database should be unchanged| P                  |
 
 
 
