@@ -25,10 +25,10 @@ const app = express();
 app.use(express.json());
 
 // Add user routes with JWT authentication
-app.get("/profile", authenticateToken, getUserProfileHandler);
-app.patch("/profile", authenticateToken, updateUserProfileHandler);
-app.get("/profile/wishlist", authenticateToken, getUserWishlistHandler);
-app.post("/onboarding", authenticateToken, submitOnboardingPreferencesHandler);
+app.get("/api/user/profile", authenticateToken, getUserProfileHandler);
+app.patch("/api/user/profile", authenticateToken, updateUserProfileHandler);
+app.get("/api/user/profile/wishlist", authenticateToken, getUserWishlistHandler);
+app.post("/api/user/onboarding", authenticateToken, submitOnboardingPreferencesHandler);
 
 
 /**
@@ -44,7 +44,7 @@ describe("authMiddleware tests", () => {
         const token = jwt.sign(testUser, jsn, { expiresIn: "1h"});
 
         const res = await request(app) //Add user details e.g. age and bio!
-            .get("/profile")
+            .get("/api/user/profile")
             .set("Authorization", `Bearer ${token}`);
 
         expect(res.status).toBe(200); //Check to see the protected route is working
@@ -55,7 +55,7 @@ describe("authMiddleware tests", () => {
         const token = jwt.sign(testUser, jsn, { expiresIn: "1h"}) + "team12!";
 
         const res = await request(app) //Add user details e.g. age and bio!
-            .get("/profile")
+            .get("/api/user/profile")
             .set("Authorization", `Bearer ${token}`);
 
         expect(res.status).toBe(401); //Check to see the protected route is working
@@ -66,12 +66,22 @@ describe("authMiddleware tests", () => {
         const token = jwt.sign(testUser, jsn, { expiresIn: "1h" });
 
         const res = await request(app)
-            .get("/profile/wishlist")
+            .get("/api/user/profile/wishlist")
             .set("Authorization", `Bearer ${token}`);
 
         expect(res.status).toBe(200);
         expect(Array.isArray(res.body)).toBe(true);
         expect(res.body[0]).toMatchObject({ place_id: 1, name: "London" });
     });
+
+    test("T14a - View wishlist without token", async () => {
+
+        const res = await request(app)
+            .get("/api/user/profile/wishlist");
+
+        expect(res.status).toBe(401);
+        expect(res.body.message).toBe("Token missing");
+    });
+
 
 })

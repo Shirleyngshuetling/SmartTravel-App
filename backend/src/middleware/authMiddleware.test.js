@@ -2,7 +2,6 @@ import request from "supertest";
 import jwt from "jsonwebtoken";
 import { authenticateToken } from "../middleware/authMiddleware.js";
 import express from "express";
-import * as test from "node:test";
 
 // Create a mock Express app for testing the middleware
 const app = express();
