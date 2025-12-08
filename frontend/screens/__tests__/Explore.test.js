@@ -1,6 +1,6 @@
 /**
  * Explore Screen - Basic Tests
- * Simple tests without async complexity
+ * Tests after fixing useEffect dependency arrays
  */
 
 import React from 'react';
@@ -8,7 +8,7 @@ import { render } from '@testing-library/react-native';
 import ExploreScreen from '../Explore';
 
 // ============================================================================
-// MOCKS - Same pattern as Tripbag
+// MOCKS
 // ============================================================================
 
 const mockRoute = { params: {} };
@@ -19,28 +19,35 @@ jest.mock('../../components/BottomBar', () => 'BottomBar');
 jest.mock('../../components/MapSection', () => 'MapSection');
 jest.mock('../../components/RecommendationCard', () => 'RecommendationCard');
 
-// Mock contexts
+// Mock contexts - return stable references
+const mockToggleFavorite = jest.fn();
+const mockIsFavorite = jest.fn(() => false);
+const mockFavoritePlaces = []; // Stable empty array
+
 jest.mock('../../contexts/FavoritesContext', () => ({
   useFavorites: () => ({
-    favoritePlaces: [],
-    toggleFavorite: jest.fn(),
-    isFavorite: () => false,
+    favoritePlaces: mockFavoritePlaces, // Use stable reference
+    toggleFavorite: mockToggleFavorite,
+    isFavorite: mockIsFavorite,
   }),
 }));
 
-// Mock fetch to prevent API calls
-global.fetch = jest.fn(() => 
+// Mock fetch - return resolved promise immediately
+global.fetch = jest.fn(() =>
   Promise.resolve({
     ok: true,
     json: () => Promise.resolve({
       recommendations: [],
-      category_list: [{ category: 'tourism' }],
+      category_list: [
+        { category: 'tourism' },
+        { category: 'restaurants' },
+      ],
     }),
   })
 );
 
 // ============================================================================
-// TESTS - Same simple pattern as Tripbag
+// TESTS
 // ============================================================================
 
 describe('Explore - Basic Tests', () => {
@@ -65,12 +72,38 @@ describe('Explore - Basic Tests', () => {
     expect(getByText('London')).toBeTruthy();
   });
 
-  test('shows SmartTravel branding', () => {
-    const { queryByText } = render(
+
+
+  test('displays All filter by default', () => {
+    const { getByText } = render(
       <ExploreScreen navigation={mockNavigation} route={mockRoute} />
     );
     
-    // Component renders successfully
-    expect(queryByText('London')).toBeTruthy();
+    expect(getByText('All')).toBeTruthy();
+  });
+
+  test('renders BottomBar component', () => {
+    const { UNSAFE_getByType } = render(
+      <ExploreScreen navigation={mockNavigation} route={mockRoute} />
+    );
+    
+    expect(UNSAFE_getByType('BottomBar')).toBeTruthy();
+  });
+
+  test('handles navigation prop', () => {
+    const { getByText } = render(
+      <ExploreScreen navigation={mockNavigation} route={mockRoute} />
+    );
+    
+    // Should render successfully with navigation
+    expect(getByText('London')).toBeTruthy();
+  });
+
+  test('handles empty route params', () => {
+    const { getByText } = render(
+      <ExploreScreen navigation={mockNavigation} route={{ params: {} }} />
+    );
+    
+    expect(getByText('London')).toBeTruthy();
   });
 });
