@@ -20,30 +20,33 @@ def parse_tag_string(tag_str: Any) -> Set[str]:
     return set(str(tag_str).split("|"))
 
 
-# 🆕 NEW: Extract tags from binary is_* columns
-def extract_tags_from_binary_columns(row: pd.Series, prefix: str = "is_") -> Set[str]:
+# 🆕 NEW: Extract tags from binary tag_* columns (UPDATED for OSM tags)
+def extract_tags_from_binary_columns(row: pd.Series, prefix: str = "tag_") -> Set[str]:
     """
-    Extract tag names from binary is_* columns in a DataFrame row.
+    Extract tag names from binary tag_* columns in a DataFrame row.
     
     Args:
         row: pandas Series (one row from DataFrame)
-        prefix: Column prefix to look for (default "is_")
+        prefix: Column prefix to look for (default "tag_" for OSM tags)
         
     Returns:
-        Set of tag names (without the "is_" prefix) where value == 1
+        Set of tag names (without the "tag_" prefix) where value == 1
         
     Example:
-        row = {"is_cafe": 1, "is_museum": 0, "is_park": 1}
+        row = {"tag_cafe": 1, "tag_museum": 0, "tag_park": 1}
         → returns {"cafe", "park"}
     """
     tags = set()
     
     for col_name in row.index:
         if isinstance(col_name, str) and col_name.startswith(prefix):
+            # Skip tag matching result columns
+            if col_name in ["tag_overlap_count", "tag_match_ratio"]:
+                continue
             try:
                 # Check if the value is 1 (tag is present)
                 if int(row[col_name]) == 1:
-                    # Remove "is_" prefix to get tag name
+                    # Remove "tag_" prefix to get tag name
                     tag_name = col_name[len(prefix):]
                     tags.add(tag_name)
             except (ValueError, TypeError):
@@ -85,7 +88,7 @@ def compute_tag_match_features(
         user_negative_tags: User's disliked tags (pipe-separated string)
         poi_tags: POI tags as pipe-separated string (legacy, optional)
         preference_strength_str: User preference strengths (dict or JSON string)
-        poi_row: Full DataFrame row containing is_* binary columns (NEW)
+        poi_row: Full DataFrame row containing tag_* binary columns (NEW)
     
     Returns:
         Dictionary with dense features:
@@ -165,18 +168,39 @@ def compute_categorical_preference_match(
     """
     Compute higher-level category group matching based on persona.
     
-    ✅ UPDATED: Now supports binary is_* columns
+    ✅ UPDATED: Now supports binary tag_* columns (OSM category tags)
     """
     # ✅ Define category groups matching your 8 swipe cards
     CATEGORY_GROUPS = {
-        "chill_cafe": ["cafe", "bakery", "library", "book_store", "casual_dining"],
-        "dining_nightlife": ["restaurant", "bar", "nightlife", "social", "food", "dining", "takeaway", "quick_service"],
-        "art_history": ["museum", "art_gallery", "historic", "cultural", "church", "religious", "mosque"],
-        "entertainment": ["movie_theater", "entertainment", "aquarium", "theater", "amusement_arcade"],
-        "nature": ["park", "outdoor", "nature", "garden", "recreation", "family"],
-        "shopping": ["shopping", "mall", "store", "clothing_store", "department_store", "jewelry_store", "indoor"],
-        "accommodation": ["lodging", "hotel", "spa", "accommodation", "wellness"],
-        "attractions": ["tourist_attraction", "point_of_interest", "landmark", "attraction"],
+        "chill_cafe": 
+            ["cafe", "bakery", "library", "books", "casual_dining", "sweet"],
+
+        "dining_nightlife": 
+            ["restaurant", "bar", "nightlife", "social", "food", "dining",
+            "pub", "quick_service", "fast_food", "takeaway"],
+
+        "art_history": 
+            ["museum", "art", "church", "historic", "cultural", "gallery",
+            "place_of_worship", "monument", "memorial", "archaeological_site",
+            "stately_home", "ruins", "manor", "townhall", "courthouse",
+            "windmill", "dovecote", "folly", "locomotive", "ship", "aircraft",
+            "tomb", "optical_telegraph", "technical_monument"],
+
+        "entertainment": 
+            ["entertainment", "cinema", "theatre", "nightclub", "social",
+            "amusement_arcade", "aquarium", "casino", "theme_park"],
+
+        "nature": 
+            ["park", "outdoor", "nature", "recreation", "family", "garden", "scenic", "viewpoint"],
+
+        "shopping": 
+            ["shopping", "market", "mall", "marketplace"],
+
+        "accommodation": 
+            ["hotel", "accommodation", "wellness", "guest_house", "apartment", "room", "house"],
+
+        "attractions": 
+            ["attraction", "tourist_attraction", "point_of_interest", "zoo"],
     }
     
     # Persona to preferred card groups
@@ -225,7 +249,7 @@ def add_tag_matching_features_batch(df: pd.DataFrame) -> pd.DataFrame:
     
     Args:
         df: DataFrame with columns: swiped_tags, negative_tags, 
-            is_* binary columns, preference_strength, preference, category
+            tag_* binary columns (OSM categories), preference_strength, preference, category
     
     Returns:
         Original DataFrame with added matching feature columns
@@ -276,18 +300,18 @@ def add_tag_matching_features_batch(df: pd.DataFrame) -> pd.DataFrame:
 # ============================================
 if __name__ == "__main__":
     # Test with binary columns (mimics real data)
-    print("🧪 Testing with binary is_* columns:\n")
+    print("🧪 Testing with binary tag_* columns:\n")
     
     test_row = pd.Series({
         "place_id": "test_001",
         "place_name": "Cozy Cafe",
         "category": "cafe",
-        "is_cafe": 1,
-        "is_food": 1,
-        "is_outdoor": 1,
-        "is_restaurant": 0,
-        "is_museum": 0,
-        "is_nightlife": 0,
+        "tag_cafe": 1,
+        "tag_food": 1,
+        "tag_outdoor": 1,
+        "tag_restaurant": 0,
+        "tag_museum": 0,
+        "tag_nightlife": 0,
     })
     
     # User preferences

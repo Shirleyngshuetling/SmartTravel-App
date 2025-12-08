@@ -2,15 +2,17 @@
 SmartTravel - DeepFM Trainer 
 ---------------------------------------------------------
 Trains DeepFM using:
-  • Multi-label semantic tags (is_*)
+  • OSM category tags (tag_*)
+  • Cuisine features (cuisine_*)
   • User trip preferences (wants_*)
   • Tag matching features (tag_match_ratio, weighted_match_score, etc.)
+  • POI quality features (poi_popularity_score, poi_destination_quality, etc.)
   • Context features (weather, season, events)
 
-✅ Compatible with merge_enhanced_deepfm_CORRECTED.py output
+✅ Compatible with merge_user_place_context.py output
 
 Input:
-  data/processed/user_place_context_multilabel.csv
+  data/processed/user_feedback_place.csv
   
 Output:
   model/saved_models/deepfm_smarttravel_multilabel.pth
@@ -45,7 +47,7 @@ from deepctr_torch.inputs import SparseFeat, DenseFeat, get_feature_names
 # ==========================================================
 # Paths
 # ==========================================================
-CSV_PATH = DATA_DIR / "processed" / "user_place_context_multilabel.csv"
+CSV_PATH = DATA_DIR / "processed" / "user_feedback_place.csv"
 MODEL_DIR_SAVED = MODEL_DIR / "saved_models"
 MODEL_DIR_SAVED.mkdir(parents=True, exist_ok=True)
 
@@ -55,17 +57,19 @@ SCALER_PATH = MODEL_DIR_SAVED / "dense_scaler_multilabel.pkl"
 CONFIG_PATH = MODEL_DIR_SAVED / "model_config_multilabel.pkl"
 
 
+import argparse
+
 # ==========================================================
 # Training Function with FULL Feature Set
 # ==========================================================
-def train_multilabel():
+def train_multilabel(args):
     seed_everything(42)
 
     # 1️⃣ Load dataset
     if not CSV_PATH.exists():
         print(f"❌ ERROR: {CSV_PATH} not found!")
         print("   Please run the merge pipeline first:")
-        print("   python merge_enhanced_deepfm_CORRECTED.py")
+        print("   python data/merge_user_place_context.py")
         return
     
     df = pd.read_csv(CSV_PATH)
@@ -73,39 +77,44 @@ def train_multilabel():
     
     # 2️⃣ Identify feature types from DataFrame columns
     
-    # Base categorical features
+    # Base categorical features (updated for user_feedback_place.csv structure)
     base_sparse_features = [
         "user_id", "home_city", "preference", 
-        "place_id", "category", "city",
+        "osm_id", "poi_category", "poi_city",  # ✅ Updated from place_id/category/city
         "time_of_day", "weather_condition", "season"
     ]
     # Keep only features that exist in DataFrame
     base_sparse_features = [f for f in base_sparse_features if f in df.columns]
     
-    # Binary features: wants_* (trip preferences)
+    # Binary features: wants_* (user trip preferences)
     wants_features = [col for col in df.columns if col.startswith("wants_")]
     
-    # Binary features: is_* (place semantic tags)
-    is_features = [col for col in df.columns if col.startswith("is_")]
+    # Binary features: tag_* (OSM category tags from POI)
+    tag_features = [col for col in df.columns if col.startswith("tag_") and not col.startswith("tag_overlap") and not col.startswith("tag_match")]
     
-    # 🔧 FIX 1: Reduce number of tags to prevent overfitting
-    if is_features:
-        tag_usage = df[is_features].sum().sort_values(ascending=False)
-        top_is_features = tag_usage.head(20).index.tolist()  # ✅ Reduced from 50 to 20
-        print(f"\n🏷️  Using top {len(top_is_features)} place tags (reduced to prevent overfitting)")
+    # Binary features: cuisine_* (cuisine types)
+    cuisine_features = [col for col in df.columns if col.startswith("cuisine_")]
+    
+    # 🔧 Reduce number of tag features to prevent overfitting
+    if tag_features:
+        tag_usage = df[tag_features].sum().sort_values(ascending=False)
+        top_tag_features = tag_usage.head(30).index.tolist()  # ✅ Top 30 most common OSM tags
+        print(f"\n🏷️  Using top {len(top_tag_features)} OSM tags out of {len(tag_features)} total")
     else:
-        top_is_features = []
+        top_tag_features = []
     
     # All binary features
-    binary_features = wants_features + top_is_features
+    binary_features = wants_features + top_tag_features + cuisine_features
     
-    # ✅ Dense features (INCLUDES TAG MATCHING!)
+    # ✅ Dense features (INCLUDES TAG MATCHING + POI QUALITY!)
     base_dense_features = [
         # User features
-        "age", "price_sensitivity",
+        "age", "price_sensitivity", "explore_radius_km",
         
-        # Place features
-        "place_rating", "price_level",
+        # POI quality features (from deepfm_training_dataset.csv)
+        "poi_popularity_score", "poi_distance_to_center", "poi_density",
+        "poi_osm_completeness", "poi_is_destination", "poi_destination_quality",
+        "poi_has_wikipedia", "poi_wikipedia_pageviews_log",
         
         # Context features
         "hour", "temperature", "event_count", "event_rank",
@@ -131,7 +140,8 @@ def train_multilabel():
     print(f"\n📊 Feature breakdown:")
     print(f"   • Base categorical: {len(base_sparse_features)}")
     print(f"   • User preferences (wants_*): {len(wants_features)}")
-    print(f"   • Place tags (is_*): {len(top_is_features)}")
+    print(f"   • OSM category tags (tag_*): {len(top_tag_features)}")
+    print(f"   • Cuisine features (cuisine_*): {len(cuisine_features)}")
     print(f"   • Dense features: {len(dense_features)}")
     print(f"   • Total features: {len(base_sparse_features) + len(binary_features) + len(dense_features)}")
     
@@ -141,7 +151,7 @@ def train_multilabel():
         print(f"\n✅ Tag matching features found: {tag_match_features}")
     else:
         print(f"\n⚠️  WARNING: No tag matching features found!")
-        print("   Make sure you ran merge_enhanced_deepfm_CORRECTED.py")
+        print("   Make sure you ran merge_user_place_context.py")
     
     # 3️⃣ Clean and validate data
     
@@ -321,6 +331,11 @@ def train_multilabel():
         scaler = StandardScaler()
         train_df[dense_features] = scaler.fit_transform(train_df[dense_features])
         test_df[dense_features] = scaler.transform(test_df[dense_features])
+        
+        # Save scaler immediately after fitting
+        with open(SCALER_PATH, "wb") as f:
+            pickle.dump(scaler, f)
+        print(f"✅ Saved scaler → {SCALER_PATH}")
     # 7️⃣ Define DeepFM feature columns
     EMBEDDING_DIM = 8  
     fixlen_feature_columns = []
@@ -349,23 +364,6 @@ def train_multilabel():
     print(f"   • Dense features: {len([f for f in fixlen_feature_columns if isinstance(f, DenseFeat)])}")
     print(f"   • Total input dimension: {len(feature_names)}")
     print(f"   • Embedding dimension: {EMBEDDING_DIM} (reduced to prevent overfitting)")
-    
-    # Save model configuration
-    MODEL_CONFIG = {
-        "embedding_dim": EMBEDDING_DIM,
-        "base_sparse_features": base_sparse_features,
-        "wants_features": wants_features,
-        "is_features": top_is_features,
-        "binary_features": binary_features,
-        "dense_features": dense_features,
-        "vocab_sizes": vocab_sizes,
-        "feature_names": feature_names,
-        "target": target,
-    }
-    
-    with open(CONFIG_PATH, "wb") as f:
-        pickle.dump(MODEL_CONFIG, f)
-    print(f"✅ Saved model configuration → {CONFIG_PATH}")
 
     # 8️⃣ Prepare model input
     train_model_input = {name: train_df[name].values for name in feature_names}
@@ -406,45 +404,38 @@ def train_multilabel():
     
     print(f"   ✅ Data checks passed")
 
-    # 8.5 Using Optimized Hyperparameters (hardcoded values)
+    # 8.5 Using Optimized Hyperparameters (from command line)
     print("\n🔍 Using Optimized Hyperparameters...")
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    # Best parameters provided by the user
-    best_params = {
-        'n_layers': 2, 
-        'n_units_l0': 153, 
-        'n_units_l1': 135, 
-        'lr': 0.004724312589928426, 
-        'dnn_dropout': 0.1671502290701058, 
-        'l2_reg_embedding': 0.0039880756130083374, 
-        'l2_reg_dnn': 0.0013176990201905722
-    }
+    # Construct hidden units from args
+    dnn_hidden_units = []
+    if args.n_layers > 0:
+        if args.n_units_l0:
+            dnn_hidden_units.append(args.n_units_l0)
+        if args.n_layers > 1 and args.n_units_l1:
+            dnn_hidden_units.append(args.n_units_l1)
+        if args.n_layers > 2 and args.n_units_l2:
+            dnn_hidden_units.append(args.n_units_l2)
     
-    print(f"   Params: {best_params}")
-    
-    # Construct hidden units from best params
-    best_hidden_units = []
-    for i in range(best_params["n_layers"]):
-        best_hidden_units.append(best_params[f"n_units_l{i}"])
-    
-    print(f"   Best Hidden Units: {tuple(best_hidden_units)}")
+    print(f"   Hidden Units: {tuple(dnn_hidden_units)}")
 
     # Save model configuration WITH hardcoded best params
     MODEL_CONFIG = {
         "embedding_dim": EMBEDDING_DIM,
         "base_sparse_features": base_sparse_features,
         "wants_features": wants_features,
-        "is_features": top_is_features,
+        "tag_features": top_tag_features,
+        "cuisine_features": cuisine_features,
         "binary_features": binary_features,
         "dense_features": dense_features,
         "vocab_sizes": vocab_sizes,
         "feature_names": feature_names,
         "target": target,
-        "dnn_hidden_units": tuple(best_hidden_units),
-        "dnn_dropout": best_params["dnn_dropout"],
-        "l2_reg_embedding": best_params["l2_reg_embedding"],
-        "l2_reg_dnn": best_params["l2_reg_dnn"],
+        "dnn_hidden_units": tuple(dnn_hidden_units),
+        "dnn_dropout": args.dnn_dropout,
+        "l2_reg_embedding": args.l2_reg_embedding,
+        "l2_reg_dnn": args.l2_reg_dnn,
     }
     with open(CONFIG_PATH, "wb") as f:
         pickle.dump(MODEL_CONFIG, f)
@@ -457,10 +448,10 @@ def train_multilabel():
         dnn_feature_columns=fixlen_feature_columns,
         task="regression",
         device=device,
-        dnn_hidden_units=tuple(best_hidden_units),
-        dnn_dropout=best_params["dnn_dropout"],
-        l2_reg_embedding=best_params["l2_reg_embedding"],
-        l2_reg_dnn=best_params["l2_reg_dnn"],
+        dnn_hidden_units=tuple(dnn_hidden_units),
+        dnn_dropout=args.dnn_dropout,
+        l2_reg_embedding=args.l2_reg_embedding,
+        l2_reg_dnn=args.l2_reg_dnn,
     )
     
     total_params = sum(p.numel() for p in model.parameters())
@@ -474,7 +465,7 @@ def train_multilabel():
         print(f"   ❌ ERROR: No trainable parameters!")
         return
     
-    optimizer = torch.optim.Adam(model.parameters(), lr=best_params["lr"], weight_decay=1e-5)
+    optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=1e-5)
 
     # Check initial prediction variance
     model.compile(
@@ -484,13 +475,11 @@ def train_multilabel():
     )
 
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer, mode='min', factor=0.5, patience=10
-        
-, verbose=True
+        optimizer, mode='min', factor=0.5, patience=10, verbose=True
     )
 
     # ✅ ADD: Test initial predictions
-    initial_preds = model.predict(test_model_input, batch_size=256)
+    initial_preds = model.predict(test_model_input, batch_size=args.batch_size)
     pred_mean = initial_preds.mean()
     pred_std = initial_preds.std()
 
@@ -507,11 +496,11 @@ def train_multilabel():
     print("\n🧠 Training DeepFM with enhanced features...")
     print(f"   Device: {device}")
     print(f"   Embedding dim: {EMBEDDING_DIM}")
-    print(f"   DNN architecture: {tuple(best_hidden_units)} with {best_params['dnn_dropout']:.2f} dropout")
-    print(f"   Batch size: 64")
+    print(f"   DNN architecture: {tuple(dnn_hidden_units)} with {args.dnn_dropout:.2f} dropout")
+    print(f"   Batch size: {args.batch_size}")
     print(f"   Max epochs: 20 (with early stopping)")
-    print(f"   Learning rate: {best_params['lr']:.5f}")
-    print(f"   L2 regularization: {best_params['l2_reg_dnn']:.5f}")
+    print(f"   Learning rate: {args.lr:.5f}")
+    print(f"   L2 regularization: {args.l2_reg_dnn:.5f}")
 
     # Debug: Check feature ranges and target correlation
     print(f"\n🔍 Feature-Target Correlation:")
@@ -549,7 +538,7 @@ def train_multilabel():
         history = model.fit(
             train_model_input,
             train_df[target].values,
-            batch_size=64,
+            batch_size=args.batch_size,
             epochs=1,
             verbose=1,
             validation_data=(test_model_input, test_df[target].values)
@@ -720,4 +709,16 @@ def train_multilabel():
 # Entry point
 # ==========================================================
 if __name__ == "__main__":
-    train_multilabel()
+    parser = argparse.ArgumentParser(description='Train DeepFM model with specified hyperparameters.')
+    parser.add_argument('--n_layers', type=int, default=2, help='Number of DNN layers.')
+    parser.add_argument('--n_units_l0', type=int, default=254, help='Number of units in DNN layer 0.')
+    parser.add_argument('--n_units_l1', type=int, default=232, help='Number of units in DNN layer 1.')
+    parser.add_argument('--n_units_l2', type=int, default=128, help='Number of units in DNN layer 2.')
+    parser.add_argument('--lr', type=float, default=0.000357, help='Learning rate.')
+    parser.add_argument('--dnn_dropout', type=float, default=0.0596, help='DNN dropout rate.')
+    parser.add_argument('--l2_reg_embedding', type=float, default=0.000058, help='L2 regularization for embeddings.')
+    parser.add_argument('--l2_reg_dnn', type=float, default=0.001048, help='L2 regularization for DNN.')
+    parser.add_argument('--batch_size', type=int, default=64, help='Batch size for training.')
+    
+    args = parser.parse_args()
+    train_multilabel(args)

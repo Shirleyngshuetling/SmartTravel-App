@@ -1,28 +1,21 @@
 import express from "express";
 
-import {
-    addToWishlistHandler,
-    likeRecommendationHandler,
-    recordViewDetailsHandler,
-    dislikeRecommendationHandler,
-    removeFromWishlistHandler,
-} from "../controllers/interactionController.js";
-
 
 const router = express.Router();
 
 // PUT /api/interactions/wishlist
-router.put("/wishlist", addToWishlistHandler);
+router.put("/wishlist", getWishlist);
+
 // DELETE /api/interactions/wishlist
-router.delete("/wishlist", removeFromWishlistHandler);
+router.delete("/wishlist", removeFromWishlist);
 
 // PUT /api/interactions/view
-router.put("/view", recordViewDetailsHandler);
-
+router.put("/view", getViewDetails);
 // PUT /api/interactions/like
-router.put("/like", likeRecommendationHandler);
+router.put("/like", likeRecommendation);
+
 // PUT /api/interactions/dislike
-router.put("/dislike", dislikeRecommendationHandler);
+router.put("/dislike", dislikeRecommendation);
 
 
 export default router;

@@ -11,13 +11,6 @@ import Roadmap from './screens/Roadmap.js';
 
 const Stack = createNativeStackNavigator();
 
-// Placeholder Profile screen
-const ProfileScreen = () => (
-  <View style={styles.placeholderScreen}>
-    <Text style={styles.placeholderText}>Profile Screen</Text>
-    <Text style={styles.placeholderSubtext}>Coming soon...</Text>
-  </View>
-);
 
 const App = () => {
   const [hideSplashScreen, setHideSplashScreen] = React.useState(false);

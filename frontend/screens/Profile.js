@@ -5,8 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Image,
-  Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -39,7 +37,6 @@ const Profile = ({ navigation }) => {
     if (item.screen) {
       navigation.navigate(item.screen);
     } else {
-      console.log(`Navigate to ${item.title}`);
     }
   };
 

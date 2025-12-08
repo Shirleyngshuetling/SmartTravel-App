@@ -2,12 +2,14 @@
 SmartTravel – DeepFM Predictor (ENHANCED WITH TAG MATCHING)
 -----------------------------------------------------------
 Loads the trained DeepFM model and performs predictions using:
-  • Multi-label semantic tags (is_*)
+  • OSM category tags (tag_*)
+  • Cuisine features (cuisine_*)
   • User trip preferences (wants_*)
   • Tag matching features (tag_match_ratio, weighted_match_score, etc.)
+  • POI quality features (poi_popularity_score, poi_destination_quality, etc.)
   • Context features (weather, season, events)
 
-✅ Compatible with deepfm_train_CORRECTED.py output
+✅ Compatible with deepfm_train.py output
 
 Input:
     - model/saved_models/deepfm_smarttravel_multilabel.pth
@@ -72,7 +74,8 @@ class DeepFMPredictor:
         self.embedding_dim = config["embedding_dim"]
         self.base_sparse_features = config["base_sparse_features"]
         self.wants_features = config["wants_features"]
-        self.is_features = config["is_features"]
+        self.tag_features = config.get("tag_features", [])
+        self.cuisine_features = config.get("cuisine_features", [])
         self.binary_features = config["binary_features"]
         self.dense_features = config["dense_features"]
         self.vocab_sizes = config["vocab_sizes"]
@@ -83,7 +86,8 @@ class DeepFMPredictor:
         print(f"   • Embedding dimension: {self.embedding_dim}")
         print(f"   • Base sparse features: {len(self.base_sparse_features)}")
         print(f"   • User preferences (wants_*): {len(self.wants_features)}")
-        print(f"   • Place tags (is_*): {len(self.is_features)}")
+        print(f"   • OSM category tags (tag_*): {len(self.tag_features)}")
+        print(f"   • Cuisine features (cuisine_*): {len(self.cuisine_features)}")
         print(f"   • Binary features total: {len(self.binary_features)}")
         print(f"   • Dense features: {len(self.dense_features)}")
         print(f"   • Total features: {len(self.feature_names)}")
@@ -157,8 +161,16 @@ class DeepFMPredictor:
         )
         
         try:
-            self.model.load_state_dict(torch.load(MODEL_PATH, map_location=self.device))
+            # ✅ OPTIMIZATION: Use weights_only for faster loading
+            state_dict = torch.load(MODEL_PATH, map_location=self.device, weights_only=True)
+            self.model.load_state_dict(state_dict)
             self.model.eval()
+            
+            # ✅ OPTIMIZATION: Use half precision on GPU for 2x speedup
+            # if self.device == "cuda":
+            #     self.model = self.model.half()
+            #     print(f"✅ Using FP16 (half precision) for faster inference")
+            
             print(f"✅ DeepFM model loaded successfully")
         except Exception as e:
             raise RuntimeError(
@@ -180,7 +192,8 @@ class DeepFMPredictor:
         Args:
             row_dict: Dictionary with all features including:
                      - User features (user_id, age, preference, wants_*)
-                     - Place features (place_id, category, is_*, place_rating)
+                     - POI features (osm_id, poi_category, tag_*, cuisine_*)
+                     - POI quality features (poi_popularity_score, poi_destination_quality, etc.)
                      - Context features (weather, season, time_of_day)
                      - Tag matching features (if precomputed)
                      
@@ -233,10 +246,15 @@ class DeepFMPredictor:
         # 5. Build model input
         model_input = {name: data[name].values for name in self.feature_names}
         
-        # 6. Predict
-        pred = self.model.predict(model_input)
+        # 6. Predict with torch.no_grad() for faster inference
+        with torch.no_grad():
+            pred = self.model.predict(model_input)
         
-        return float(np.clip(pred[0], 1.0, 5.0))
+        # ✅ Handle NaN/Inf before conversion
+        result = np.clip(pred[0], 1.0, 5.0)
+        if not np.isfinite(result):
+            result = 3.0  # Default fallback
+        return float(result)
 
     # ======================================================
     #  Rank multiple candidate places for a user
@@ -247,7 +265,7 @@ class DeepFMPredictor:
         
         Args:
             user_info: Dict with user features (user_id, age, preference, etc.)
-            candidates_df: DataFrame with candidate places (must include is_* columns)
+            candidates_df: DataFrame with candidate places (must include tag_* and cuisine_* columns)
             context: Optional dict with context features (weather, season, etc.)
             top_k: Number of top recommendations to return
             compute_tag_matching: If True, compute tag matching features on the fly
@@ -261,68 +279,80 @@ class DeepFMPredictor:
             if feat not in user_info:
                 user_info[feat] = "unknown"
         
-        # Build rows
-        rows = []
-        for _, place in candidates_df.iterrows():
-            row = {**user_info, **place.to_dict()}
-            if context:
-                row.update(context)
-            rows.append(row)
-
-        final_results_df = pd.DataFrame(rows)
-        model_features_df = final_results_df.copy()
+        # ✅ OPTIMIZATION: Vectorized row construction (avoid iterrows)
+        n_candidates = len(candidates_df)
+        
+        # Create user info columns efficiently
+        user_dict = {k: [v] * n_candidates for k, v in user_info.items()}
+        user_df = pd.DataFrame(user_dict)
+        
+        # Concatenate horizontally (avoid dict construction per row)
+        model_features_df = pd.concat([user_df, candidates_df.reset_index(drop=True)], axis=1)
+        
+        # Add context if provided
+        if context:
+            for k, v in context.items():
+                model_features_df[k] = v
+        
+        # Keep a copy for final results
+        final_results_df = model_features_df.copy()
 
         # ✅ OPTIONAL: Compute tag matching features if not present
         if compute_tag_matching and "tag_match_ratio" not in model_features_df.columns:
             print("🔄 Computing tag matching features on the fly...")
             model_features_df = self._compute_tag_matching_features(model_features_df)
 
-        # 1. Encode categorical features
+        # 1. Encode categorical features (optimized)
         for feat in self.base_sparse_features:
             if feat in self.label_encoders:
                 le = self.label_encoders[feat]
                 if feat in model_features_df.columns:
-                    model_features_df[feat] = model_features_df[feat].astype(str)
-                    model_features_df[feat] = model_features_df[feat].map(
-                        lambda x: le.transform([x])[0] if x in le.classes_ else 0
-                    )
+                    # ✅ Vectorized encoding using pandas' categorical
+                    feat_values = model_features_df[feat].astype(str)
+                    # Create mapping dict for faster lookup
+                    class_to_idx = {cls: idx for idx, cls in enumerate(le.classes_)}
+                    model_features_df[feat] = feat_values.map(class_to_idx).fillna(0).astype(np.int64)
                 else:
                     model_features_df[feat] = 0
 
-        # 2. Handle binary features (wants_* + is_*) as DENSE
+        # 2. Handle binary features (wants_* + is_*) as DENSE - BATCH
         missing_binary = [f for f in self.binary_features if f not in model_features_df.columns]
         if missing_binary:
-            for feat in missing_binary:
-                model_features_df[feat] = 0
+            # ✅ Batch assignment
+            model_features_df[missing_binary] = 0
         
-        for feat in self.binary_features:
-            model_features_df[feat] = model_features_df[feat].fillna(0).astype(int).clip(0, 1)
+        # ✅ Vectorized clip for all binary features at once
+        model_features_df[self.binary_features] = (
+            model_features_df[self.binary_features]
+            .fillna(0)
+            .astype(np.int32)
+            .clip(0, 1)
+            .astype(np.float32)  # Dense features need float
+        )
 
-        # 3. Handle dense features
-        for feat in self.dense_features:
-            if feat not in model_features_df.columns:
-                # Defaults
-                if "tag_" in feat or feat in ["weighted_match_score", "preference_alignment", "category_group_match"]:
-                    model_features_df[feat] = 0.0
-                elif feat == "distance_from_home_km":
-                    model_features_df[feat] = 5.0
-                elif feat == "dwell_time_seconds":
-                    model_features_df[feat] = 120.0
-                elif feat == "hour":
-                    model_features_df[feat] = 14
-                elif feat == "temperature":
-                    model_features_df[feat] = 12.0
-                elif feat == "event_count":
-                    model_features_df[feat] = 0
-                else:
-                    model_features_df[feat] = 0.0
-            
-            # Ensure numeric
-            model_features_df[feat] = (
-                pd.to_numeric(model_features_df[feat], errors="coerce")
-                .fillna(0)
-                .astype("float32")
-            )
+        # 3. Handle dense features - BATCH
+        # ✅ Define defaults dict for faster lookup
+        dense_defaults = {
+            "distance_from_home_km": 5.0,
+            "dwell_time_seconds": 120.0,
+            "hour": 14.0,
+            "temperature": 12.0,
+            "event_count": 0.0,
+        }
+        
+        missing_dense = [f for f in self.dense_features if f not in model_features_df.columns]
+        for feat in missing_dense:
+            # Use default from dict or 0.0
+            default_val = dense_defaults.get(feat, 0.0)
+            model_features_df[feat] = default_val
+        
+        # ✅ Batch numeric conversion for all dense features
+        model_features_df[self.dense_features] = (
+            model_features_df[self.dense_features]
+            .apply(pd.to_numeric, errors="coerce")
+            .fillna(0)
+            .astype(np.float32)
+        )
 
         # 4. Scale dense features
         if self.dense_features:
@@ -330,24 +360,34 @@ class DeepFMPredictor:
                 model_features_df[self.dense_features]
             )
 
-        # 5. Build model input
+        # 5. Build model input - OPTIMIZED
         model_input = {}
+        n_samples = len(model_features_df)
+        
+        # ✅ Pre-determine dtypes to avoid repeated checks
+        sparse_features_set = set(self.base_sparse_features)
+        
         for name in self.feature_names:
             if name in model_features_df.columns:
-                # ✅ FIX: Binary features are DENSE (float), not sparse (int)
-                is_categorical_sparse = name in self.base_sparse_features
-                dtype = np.int64 if is_categorical_sparse else np.float32
-                model_input[name] = model_features_df[name].to_numpy(dtype=dtype)
+                # Direct numpy conversion with correct dtype
+                if name in sparse_features_set:
+                    model_input[name] = model_features_df[name].values.astype(np.int64)
+                else:
+                    model_input[name] = model_features_df[name].values.astype(np.float32)
             else:
-                print(f"⚠️  Warning: Feature '{name}' missing, using default")
-                is_categorical_sparse = name in self.base_sparse_features
-                dtype = np.int64 if is_categorical_sparse else np.float32
-                model_input[name] = np.zeros(len(model_features_df), dtype=dtype)
+                # Missing feature - pre-allocate zeros
+                dtype = np.int64 if name in sparse_features_set else np.float32
+                model_input[name] = np.zeros(n_samples, dtype=dtype)
 
-        # 6. Predict
+        # 6. Predict with larger batch size
         try:
-            preds = self.model.predict(model_input)
-            preds_clipped = np.clip(preds.reshape(-1), 1.0, 5.0)
+            # ✅ Use larger batch_size for faster inference + no_grad
+            with torch.no_grad():
+                preds = self.model.predict(model_input, batch_size=512)
+            preds_clipped = np.clip(preds.ravel(), 1.0, 5.0)  # ravel is faster than reshape
+            
+            # ✅ Replace NaN/Inf with default value (3.0) for JSON compliance
+            preds_clipped = np.nan_to_num(preds_clipped, nan=3.0, posinf=5.0, neginf=1.0)
             final_results_df["prediction"] = preds_clipped
         except Exception as e:
             print(f"❌ Prediction error: {e}")
@@ -356,43 +396,97 @@ class DeepFMPredictor:
         # 7. Show sample
         if len(final_results_df) > 0:
             print(f"\n🎯 Top {min(top_k, len(final_results_df))} predictions:")
-            sample = final_results_df.nlargest(top_k, "prediction")[["place_name", "category", "city", "prediction"]]
+            sample = final_results_df.nlargest(top_k, "prediction")[["name", "category", "city", "prediction"]]
             for idx, row in sample.iterrows():
-                print(f"   {row['place_name']:<30} ({row['category']:<15}) → {row['prediction']:.2f}★")
+                print(f"   {row['name']:<30} ({row['category']:<15}) → {row['prediction']:.2f}★")
 
-        # 8. Return top-k
-        return (
-            final_results_df.sort_values("prediction", ascending=False)
-            .head(top_k)[["place_id", "place_name", "category", "city", "prediction"]]
-            .to_dict(orient="records")
-        )
+        # 8. Return top-k with category_type
+        top_results = final_results_df.sort_values("prediction", ascending=False).head(top_k)
+        
+        results = top_results[["osm_id", "name", "category", "category_type", "city", "prediction"]]
+        results = results.fillna("unknown")
+        
+        # Rename osm_id to place_id for backend compatibility
+        results = results.rename(columns={"osm_id": "place_id"})
+
+        results = results.rename(columns={"osm_id": "place_id"})
+
+        return results.to_dict(orient="records")
 
     def _compute_tag_matching_features(self, df):
         """
-        Compute tag matching features on the fly if not present.
-        This is a simplified version - for production, use the full tag_matching module.
+        Compute tag matching features using vectorized operations for batch efficiency.
+        Optimized version avoiding row-by-row iteration.
         """
-        # Extract user's wants_* tags
+        # Extract user's wants_* tags (vectorized)
         wants_cols = [col for col in df.columns if col.startswith("wants_")]
         
-        for idx, row in df.iterrows():
-            # Get active wants
-            user_wants = set([col.replace("wants_", "") for col in wants_cols if row.get(col, 0) == 1])
-            
-            # Get active place tags
-            place_tags = set([col.replace("is_", "") for col in self.is_features if row.get(col, 0) == 1])
-            
-            # Compute overlap
-            overlap = user_wants & place_tags
-            
-            # Simple features
-            df.at[idx, "tag_overlap_count"] = float(len(overlap))
-            df.at[idx, "tag_match_ratio"] = float(len(overlap) / max(len(user_wants), 1))
-            df.at[idx, "has_negative_tag"] = 0.0  # Would need negative tags
-            df.at[idx, "weighted_match_score"] = float(len(overlap) / max(len(user_wants), 1))
-            df.at[idx, "preference_alignment"] = float(len(overlap) / max(len(user_wants), 1))
-            df.at[idx, "category_group_match"] = 0.5  # Placeholder
-            df.at[idx, "is_preferred_category_group"] = float(len(overlap) > 0)
+        # Extract place tag_* tags (vectorized)
+        tag_cols = [col for col in self.tag_features if col in df.columns]
+        
+        if not wants_cols or not tag_cols:
+            # No tags to match, return defaults
+            df["tag_overlap_count"] = 0.0
+            df["tag_match_ratio"] = 0.0
+            df["has_negative_tag"] = 0.0
+            df["weighted_match_score"] = 0.0
+            df["preference_alignment"] = 0.0
+            df["category_group_match"] = 0.5
+            df["is_preferred_category_group"] = 0.0
+            return df
+        
+        # Create binary matrices for wants and place tags
+        wants_matrix = df[wants_cols].fillna(0).astype(int).values  # (n_rows, n_wants)
+        tag_matrix = df[tag_cols].fillna(0).astype(int).values       # (n_rows, n_tags)
+        
+        # Map tag names between wants_* and tag_*
+        wants_tags = [col.replace("wants_", "") for col in wants_cols]
+        poi_tags = [col.replace("tag_", "") for col in tag_cols]
+        
+        # Build overlap matrix: only consider matching tag names
+        # For each wants_tag, find if it exists in poi_tags
+        overlap_matrix = np.zeros((len(df), len(wants_tags)), dtype=int)
+        
+        for i, want_tag in enumerate(wants_tags):
+            if want_tag in poi_tags:
+                j = poi_tags.index(want_tag)
+                # Element-wise AND: user wants it AND place has it
+                overlap_matrix[:, i] = wants_matrix[:, i] & tag_matrix[:, j]
+        
+        # Vectorized computations
+        # 1. tag_overlap_count: sum of matching tags per row
+        tag_overlap_count = overlap_matrix.sum(axis=1).astype(float)
+        
+        # 2. Number of user wants per row (avoid division by zero)
+        user_wants_count = wants_matrix.sum(axis=1)
+        user_wants_count = np.maximum(user_wants_count, 1)  # Avoid div by zero
+        
+        # 3. tag_match_ratio: overlap / user_wants
+        tag_match_ratio = tag_overlap_count / user_wants_count
+        
+        # 4. weighted_match_score (same as ratio for now, can add weights later)
+        weighted_match_score = tag_match_ratio.copy()
+        
+        # 5. preference_alignment (same as ratio)
+        preference_alignment = tag_match_ratio.copy()
+        
+        # 6. has_negative_tag (placeholder - would need negative tag data)
+        has_negative_tag = np.zeros(len(df), dtype=float)
+        
+        # 7. category_group_match (placeholder)
+        category_group_match = np.full(len(df), 0.5, dtype=float)
+        
+        # 8. is_preferred_category_group (1 if any overlap, 0 otherwise)
+        is_preferred_category_group = (tag_overlap_count > 0).astype(float)
+        
+        # Assign to DataFrame
+        df["tag_overlap_count"] = tag_overlap_count
+        df["tag_match_ratio"] = tag_match_ratio
+        df["has_negative_tag"] = has_negative_tag
+        df["weighted_match_score"] = weighted_match_score
+        df["preference_alignment"] = preference_alignment
+        df["category_group_match"] = category_group_match
+        df["is_preferred_category_group"] = is_preferred_category_group
         
         return df
 
@@ -410,12 +504,13 @@ class DeepFMPredictor:
         
         # Get matching tags
         user_wants = [feat.replace("wants_", "") for feat in self.wants_features if user_info.get(feat, 0) == 1]
-        place_tags = [feat.replace("is_", "") for feat in self.is_features if place_info.get(feat, 0) == 1]
+        place_tags = [feat.replace("tag_", "") for feat in self.tag_features if place_info.get(feat, 0) == 1]
         matching = set(user_wants) & set(place_tags)
         
         return {
-            "place_name": place_info.get("place_name", "Unknown"),
+            "place_name": place_info.get("name", "Unknown"),
             "category": place_info.get("category", "Unknown"),
+            "category_type": place_info.get("category_type", "Unknown"),
             "predicted_rating": score,
             "user_wants": user_wants[:10],
             "place_tags": place_tags[:10],
@@ -457,21 +552,23 @@ if __name__ == "__main__":
     
     # Example place
     place_info = {
-        "place_id": "google_123",
-        "place_name": "British Museum",
-        "category": "museum",
-        "city": "London",
-        "place_rating": 4.7,
-        "price_level": 1,
-        "lat": 51.5194,
-        "lon": -0.1270,
+        "osm_id": "140328710",
+        "poi_name": "British Museum",
+        "poi_category": "museum",
+        "poi_city": "London",
+        "poi_popularity_score": 0.85,
+        "poi_destination_quality": 0.92,
+        "poi_has_wikipedia": 1,
+        "poi_wikipedia_pageviews_log": 8.5,
+        "poi_osm_completeness": 0.88,
+        "poi_is_destination": 1,
         # Place tags
-        "is_museum": 1,
-        "is_art": 1,
-        "is_historic": 1,
-        "is_cultural": 1,
-        "is_food": 0,
-        "is_outdoor": 0,
+        "tag_museum": 1,
+        "tag_cultural": 1,
+        "tag_historic": 1,
+        "tag_indoor": 1,
+        "tag_food": 0,
+        "tag_outdoor": 0,
     }
     
     # Context
@@ -492,7 +589,7 @@ if __name__ == "__main__":
     print("TEST 1: Single Prediction")
     print("="*70)
     score = predictor.predict_score({**user_info, **place_info, **context})
-    print(f"\n✅ Predicted rating for {place_info['place_name']}: {score:.2f}★")
+    print(f"\n✅ Predicted rating for {place_info['poi_name']}: {score:.2f}★")
     
     # Test explanation
     print("\n" + "="*70)

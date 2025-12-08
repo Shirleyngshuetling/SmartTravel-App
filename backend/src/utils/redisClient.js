@@ -16,10 +16,12 @@ redis.on("error", (err) => {
   console.error("❌ Redis client error:", err);
 });
 
-// Optional: Add a success log
-redis.on("connect", () => {
-    console.log(`✅ Redis connected to ${REDIS_HOST}:${REDIS_PORT}`);
-});
+// Only need to log the  success if it is not a test
+if (process.env.NODE_ENV !== "test") {
+    redis.on("connect", () => {
+        console.log(`Redis connected to ${REDIS_HOST}:${REDIS_PORT}`);
+    });
+}
 
 // 3. Export the client immediately (no blocking Top-Level await)
 export default redis;

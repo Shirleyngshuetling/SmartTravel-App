@@ -1,151 +1,204 @@
 """
-SmartTravel – Survey Calibration Loader
----------------------------------------
-Converts questionnaire responses into numerical calibration weights used by:
-    - realistic behaviour simulator
-    - rating model (distance, price, category bias)
-    - season/weather/context modules
+SmartTravel - Survey Calibration Loader
+----------------------------------------
+Loads survey calibration parameters for behavior generation.
+Compatible with new survey questionnaire structure.
 """
 
-import pandas as pd
-import numpy as np
+import pickle
 from pathlib import Path
+from typing import Dict, Any, Optional
+import random
 
-DATA_DIR = Path("data/external")
-SURVEY_FILE = DATA_DIR / "survey.csv"
+BASE_DIR = Path(__file__).resolve().parents[3]
+DATA_DIR = BASE_DIR / "data"
+PROCESSED_DIR = DATA_DIR / "synthetic" / "calibration"
 
-# -----------------------------
-# Helper mappings
-# -----------------------------
-TRAVEL_SCOPE_WEIGHTS = {
-    "Local": 0.5,
-    "Mostly local": 0.7,
-    "Mixed": 1.0,
-    "Mostly distant": 1.3,
-    "Anywhere": 1.5,
-}
+SURVEY_CALIBRATION_PKL = PROCESSED_DIR / "survey_calibration.pkl"
 
-BOOKING_MAP = {
-    "Mostly visit": 0.1,
-    "Occasionally": 0.25,
-    "Often book": 0.45,
-}
 
-CROWD_MAP = {
-    "Prefer quiet places": -0.4,
-    "Neutral": 0.0,
-    "Prefer popular places": 0.4,
-}
-
-TIME_MAP = {
-    "Morning": 0.8,
-    "Afternoon": 1.0,
-    "Evening": 1.2,
-    "Anytime": 1.0
-}
-
-PERSONA_MAP = {
-    "foodie": ["restaurant", "cafe", "bar", "pub"],
-    "budget": ["museum", "park", "attraction"],
-    "local_explorer": ["restaurant", "cafe", "park"],
-    "culture_enthusiast": ["museum", "historical", "gallery"],
-    "family": ["zoo", "aquarium", "park"],
-    "business": ["restaurant", "hotel", "cafe"],
-    "nightlife": ["bar", "club", "pub"],
-    "nature": ["park", "nature"]
-}
-
-# -----------------------------
-# Main Loader
-# -----------------------------
-def load_survey_weights(survey_path=SURVEY_FILE):
-    # 1. Check if file exists
-    if not survey_path.exists():
-        print("⚠️ No survey file found → running simulator WITHOUT calibration.")
-        return False
+def load_survey_weights() -> Optional[Dict[str, Any]]:
+    """
+    Load survey calibration parameters.
+    
+    Returns:
+        Dictionary with calibration parameters, or None if not available
+    """
+    if not SURVEY_CALIBRATION_PKL.exists():
+        print("⚠️ No survey calibration found → running simulator WITHOUT calibration.")
+        return None
     
     try:
-        df = pd.read_csv(survey_path)
-
-        if df.empty:
-            print("⚠️ Survey file is empty → skipping calibration.")
-            return False
-
-        # -----------------------------
-        # CATEGORY PREFERENCES (normalised 0–1)
-        # -----------------------------
-        category_cols = [
-            "pref_restaurant","pref_cafe","pref_park","pref_museum",
-            "pref_historical","pref_shopping","pref_nightlife",
-            "pref_attractions","pref_nature","pref_family"
-        ]
-
-        category_weights = df[category_cols].mean() / 5.0
-        category_weights = category_weights.to_dict()
-
-        # -----------------------------
-        # DISTANCE SENSITIVITY
-        # -----------------------------
-        avg_daytrip_distance = df["daytrip_distance_km"].mean()
-
-        # Travel scope multiplier (Local → Distant)
-        avg_scope_mult = df["travel_scope"].map(TRAVEL_SCOPE_WEIGHTS).mean()
-
-        effective_radius = avg_daytrip_distance * avg_scope_mult
-
-        # -----------------------------
-        # PRICE SENSITIVITY
-        # -----------------------------
-        avg_price_sensitivity = df["price_sensitivity"].mean()
-
-        # -----------------------------
-        # BOOKING RATE
-        # -----------------------------
-        booking_rate = df["booking_frequency"].map(BOOKING_MAP).mean()
-
-        # -----------------------------
-        # CROWD PREFERENCE (popularity bias)
-        # -----------------------------
-        crowd_bias = df["crowd_preference"].map(CROWD_MAP).mean()
-
-        # -----------------------------
-        # WEATHER / SEASONALITY
-        # -----------------------------
-        weather_sensitivity = df["weather_sensitivity"].mean()
-        season_pref = df["preferred_season"].value_counts(normalize=True).to_dict()
-
-        # -----------------------------
-        # TIME-OF-DAY WEIGHTS
-        # -----------------------------
-        time_weights = df["preferred_time"].map(TIME_MAP).value_counts(normalize=True).to_dict()
-
-        # -----------------------------
-        # PERSONA DISTRIBUTION
-        # -----------------------------
-        persona_distribution = df["persona"].value_counts(normalize=True).to_dict()
-
-        # -----------------------------
-        # RETURN CALIBRATION OBJECT
-        # -----------------------------
-        return {
-            "category_weights": category_weights,
-            "explore_radius_km": float(effective_radius),
-            "avg_price_sensitivity": float(avg_price_sensitivity),
-            "booking_rate": float(booking_rate),
-            "crowd_bias": float(crowd_bias),
-            "weather_sensitivity": float(weather_sensitivity),
-            "season_preference": season_pref,
-            "time_weights": time_weights,
-            "persona_distribution": persona_distribution
-        }
+        with open(SURVEY_CALIBRATION_PKL, "rb") as f:
+            calibration = pickle.load(f)
+        
+        if calibration.get("is_default", False):
+            print("📊 Using DEFAULT survey calibration (no real responses yet)")
+        else:
+            print(f"📊 Using survey calibration from {calibration['response_count']} responses")
+        
+        return calibration
     except Exception as e:
-        print(f"❌ Error loading survey: {e}")
-        print("⚠️ Running WITHOUT survey calibration.")
-        return False
+        print(f"⚠️ Failed to load survey calibration: {e}")
+        return None
 
 
+def get_exploration_radius(survey: Optional[Dict], user_persona: str, default: float = 5.0) -> float:
+    """Get exploration radius from survey or use default."""
+    import numpy as np
+    
+    if survey and "exploration_radius" in survey:
+        # Sample from survey distribution
+        if "distribution" in survey["exploration_radius"]:
+            return float(np.random.choice(survey["exploration_radius"]["distribution"]))
+        return survey["exploration_radius"]["mean"]
+    return default
+
+
+def get_tag_match_weight(survey: Optional[Dict], default: float = 0.5) -> float:
+    """Get tag matching importance weight from survey (Q8.1)."""
+    import numpy as np
+    
+    if survey and "tag_match_influence" in survey:
+        if "distribution" in survey["tag_match_influence"]:
+            return float(np.random.choice(survey["tag_match_influence"]["distribution"]))
+        return survey["tag_match_influence"]["mean"]
+    return default
+
+
+def get_negative_tag_penalty(survey: Optional[Dict], default: float = -0.5) -> float:
+    """Get negative tag penalty from survey (Q8.2)."""
+    import numpy as np
+    
+    if survey and "negative_tag_penalty" in survey:
+        if "distribution" in survey["negative_tag_penalty"]:
+            return float(np.random.choice(survey["negative_tag_penalty"]["distribution"]))
+        return survey["negative_tag_penalty"]["mean"]
+    return default
+
+
+def get_weather_sensitivity(survey: Optional[Dict], default: float = 0.5) -> float:
+    """Get weather sensitivity from survey (Q5.1)."""
+    if survey and "weather_sensitivity" in survey:
+        return survey["weather_sensitivity"]["mean"]
+    return default
+
+
+def get_event_boost(survey: Optional[Dict], default: float = 0.5) -> float:
+    """Get event interest boost from survey (Q5.2)."""
+    if survey and "event_interest" in survey:
+        return survey["event_interest"]["mean"]
+    return default
+
+
+def get_trip_style_weight(survey: Optional[Dict], category: str, default: float = 0.5) -> float:
+    """Get category weight from trip style preferences (Q2.1)."""
+    if survey and "trip_style_weights" in survey:
+        return survey["trip_style_weights"].get(category, default)
+    return default
+
+
+def get_poi_ranking_weight(survey: Optional[Dict], category: str, default: float = 0.5) -> float:
+    """Get POI category importance from rankings (Q4.2)."""
+    if survey and "poi_category_rankings" in survey:
+        return survey["poi_category_rankings"].get(category, default)
+    return default
+
+
+def get_review_check_probability(survey: Optional[Dict], default: float = 0.75) -> float:
+    """Get probability that user checks reviews (Q6.2)."""
+    if survey and "review_behavior" in survey:
+        return survey["review_behavior"].get("review_check_probability", default)
+    return default
+
+
+def get_min_acceptable_rating(survey: Optional[Dict], default: float = 3.5) -> float:
+    """Get minimum acceptable POI rating from survey (Q6.3)."""
+    if survey and "review_behavior" in survey:
+        return survey["review_behavior"].get("min_acceptable_rating", default)
+    return default
+
+
+def get_popularity_preference(survey: Optional[Dict], default: float = 0.5) -> float:
+    """Get preference for popular vs hidden destinations (Q9.2)."""
+    if survey and "destination_preference" in survey:
+        return survey["destination_preference"].get("popularity_preference", default)
+    return default
+
+
+def get_preferred_time_periods(survey: Optional[Dict]) -> Dict[str, float]:
+    """Get active hour probabilities from survey (Q3.2)."""
+    if survey and "active_hours" in survey:
+        return survey["active_hours"]
+    # Default distribution (balanced across day)
+    return {
+        "6am–9am": 0.1,
+        "9am–12pm": 0.2,
+        "12pm–3pm": 0.2,
+        "3pm–6pm": 0.2,
+        "6pm–9pm": 0.2,
+        "9pm–12am": 0.1,
+        "After 12am": 0.0
+    }
+
+
+def sample_dwell_time(survey: Optional[Dict], interest_level: str = "somewhat_interested") -> int:
+    """
+    Sample dwell time (seconds) based on interest level (Q6.1).
+    
+    Args:
+        survey: Survey calibration dict
+        interest_level: 'very_interested', 'somewhat_interested', or 'not_interested'
+        
+    Returns:
+        Dwell time in seconds
+    """
+    import numpy as np
+    
+    if survey and "dwell_time" in survey and interest_level in survey["dwell_time"]:
+        dwell_config = survey["dwell_time"][interest_level]
+        
+        # Sample a time range based on probabilities
+        if "probabilities" in dwell_config and "ranges" in dwell_config:
+            time_ranges = list(dwell_config["ranges"].keys())
+            probs = [dwell_config["probabilities"].get(r, 0) for r in time_ranges]
+            
+            # Normalize probabilities
+            prob_sum = sum(probs)
+            if prob_sum > 0:
+                probs = [p / prob_sum for p in probs]
+            else:
+                probs = [1.0 / len(probs)] * len(probs)
+            
+            # Choose time range
+            chosen_range = np.random.choice(time_ranges, p=probs)
+            min_time, max_time = dwell_config["ranges"][chosen_range]
+            
+            # Sample within range
+            return int(random.uniform(min_time, max_time))
+    
+    # Fallback defaults
+    defaults = {
+        "very_interested": (60, 120),
+        "somewhat_interested": (20, 60),
+        "not_interested": (5, 15)
+    }
+    
+    min_time, max_time = defaults.get(interest_level, (20, 60))
+    return int(random.uniform(min_time, max_time))
+
+
+# Backwards compatibility
 if __name__ == "__main__":
     calib = load_survey_weights()
-    print("Survey Calibration Loaded:")
-    for k, v in calib.items():
-        print(k, "=", v)
+    if calib:
+        print("\n📊 Survey Calibration Loaded:")
+        for k, v in calib.items():
+            if isinstance(v, dict) and len(str(v)) < 100:
+                print(f"   {k} = {v}")
+            elif isinstance(v, (int, float, str)):
+                print(f"   {k} = {v}")
+            else:
+                print(f"   {k} = <complex object>")
+    else:
+        print("\n⚠️ No survey calibration available")
