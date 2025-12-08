@@ -62,4 +62,16 @@ describe("authMiddleware tests", () => {
         expect(res.body.message).toBe("Invalid token");
     })
 
+    test("T13a - View wishlist with token", async () => {
+        const token = jwt.sign(testUser, jsn, { expiresIn: "1h" });
+
+        const res = await request(app)
+            .get("/profile/wishlist")
+            .set("Authorization", `Bearer ${token}`);
+
+        expect(res.status).toBe(200);
+        expect(Array.isArray(res.body)).toBe(true);
+        expect(res.body[0]).toMatchObject({ place_id: 1, name: "London" });
+    });
+
 })
