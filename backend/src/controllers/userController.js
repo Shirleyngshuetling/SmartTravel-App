@@ -18,7 +18,7 @@ import {
 
 /**
  * This function retrieves the user's profile info
- * @Author Ethan Williamson and Elizabeth Hickmott (psyeh8 - documentation)
+ * @Author Ethan Williamson (logic)  and Elizabeth Hickmott (psyeh8 - documentation)
  */
 export async function getUserProfileHandler(req, res) {
     try {
@@ -38,7 +38,7 @@ export async function getUserProfileHandler(req, res) {
 
 /**
  * Updates the user's profile with the data sent in the request body
- * @Author Ethan Williamson and Elizabeth Hickmott (psyeh8 - documentation)
+ * @Author Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8 - documentation)
  */
 export async function updateUserProfileHandler(req, res) {
     try {
@@ -54,7 +54,7 @@ export async function updateUserProfileHandler(req, res) {
 
 /**
  * This gets the user's wishlist (e.g. saved hotels)
- * @Author Ethan Williamson and Elizabeth Hickmott (psyeh8 - documentation)
+ * @Author Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8 - documentation)
  */
 export async function getUserWishlistHandler(req, res) {
     try {
@@ -72,7 +72,7 @@ export async function getUserWishlistHandler(req, res) {
  * @param req - the request object that contains the user info
  * @param res
  * @returns {Promise<*>}
- * @author: Ethan Williamson and Elizabeth Hickmott (psyeh8)
+ * @author: Ethan Williamson(logic) and Elizabeth Hickmott (psyeh8 - logic and documentation)
  */
 export async function submitOnboardingPreferencesHandler(req, res) {
     try {

@@ -4,35 +4,52 @@ import getMongo from "../utils/mongoClient.js";
 import pool from "../utils/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
 
+/**
+ * This function builds a small hash of the context for caching.
+ * @param city - city name
+ * @param travel_date - travel date
+ * @returns {string} - 8-caharcater MD5 hash
+ * @author - Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (docs)
+ */
 function buildCtxHash({ city, travel_date }) {
   const raw = JSON.stringify({ city, travel_date });
   return crypto.createHash("md5").update(raw).digest("hex").slice(0, 8);
 }
 
+/**
+ * This function retrieves the recommended destinations for a user from Ml service.
+ * @param user_id - user id (unique)
+ * @param city - city name
+ * @param travel_date - travel date the user will go
+ * @returns {Promise<{source: string, rec_id: null, timestamp: *, user: *, city: *, context: *, recommendations: *}|any>} - Recommendation payload including enriched recommendations
+ * @throws - will throw an error if mL services returns no recommendations.
+ * @author - Shirley Ng Shuet Ling (logic - used AI), Ethan Williamson (logic - used AI) and Elizabeth Hickmott (docs)
+ */
 export async function getRecommendedFeed({ user_id, city, travel_date }) {
   const algo = "deepfm";
   const ctx_hash = buildCtxHash({ city, travel_date });
 
+  //Builds a Redis cache key based on user, city, date, algorithm, and context hash.
   const cacheKey = `rcache:rec:${user_id}:${city}:${travel_date}:${algo}:${ctx_hash}`;
 
-  // 1. Redis
+  // 1. Redis (checks the redis cache first)
   const cached = await redis.get(cacheKey);
   if (cached) return { source: "cache", ...JSON.parse(cached) };
 
-  // 2. Call ML
+  // 2. Call ML service for recommendations
   const mlResponse = await mlGetRecommended({ user_id, city, travel_date });
 
   if (!mlResponse.recommendations?.length)
     throw new Error("ML service returned no recommendations");
 
-  // 3. Insert into Postgres (optional - skip if user doesn't exist)
+  // 3. Insert recommendations into Postgres
   const client = await pool.connect();
   let recId = null;
 
   try {
     await client.query("BEGIN");
 
-    // Check if user exists first
+    // Check if user exists
     const userCheck = await client.query(
       `SELECT user_id FROM users WHERE user_id = $1`,
       [user_id]
@@ -42,6 +59,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
       console.warn(`⚠️  User ${user_id} not found in database, skipping Postgres insert`);
       await client.query("ROLLBACK");
     } else {
+        //Insert recommendation record
       const res = await client.query(
         `INSERT INTO recommendations
         (user_id, city_id, weather_id, generated_at, travel_date, algorithm)
@@ -91,7 +109,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
     client.release();
   }
 
-  // 4. Insert into Mongo
+  // 4. Insert recommendations into MongoDB
   try {
     const mongo = await getMongo();
     const logs = mongo.collection("recommendation_logs");
@@ -110,7 +128,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
     console.error("❌ Mongo insert error:", err);
   }
 
-  // 5. Enrich recommendations with place details
+  // 5. Enrich recommendations with place details info from Postgre
   const placeIds = mlResponse.recommendations.map(item => item.place_id);
   
   let enrichedRecommendations = [...mlResponse.recommendations];
@@ -140,7 +158,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
     }
   }
 
-  // 6. Cache
+  // 6. Cache the recommendations in Redis for 30 minutes
   const payload = {
     rec_id: recId,
     timestamp: mlResponse.timestamp,

@@ -2,50 +2,106 @@ import axios from "axios";
 
 const ML_SERVICE_URL = process.env.ML_SERVICE_URL || "http://10.249.84.179:8000";
 
+
+//Creates a reusable Axios client for communicating the with ML service
 const mlClient = axios.create({
-  baseURL: ML_SERVICE_URL,
-  timeout: 60000,
+  baseURL: ML_SERVICE_URL, //points to the ML service
+  timeout: 60000, // prevents hanging requests as it fails after 60 secs (1 min)
 });
 
+/**
+ * This function fetched the recommended destinations for a specific user.
+ * @param user_id - the user's id from database
+ * @param city - the city for the recommendations for
+ * @param travel_date - the user's travel date
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlGetRecommended({ user_id, city, travel_date }) {
-  const res = await mlClient.get("/api/feed/recommended", {
+    // GET /api/feed/recommended?user_id=...&city=...&travel_date=...
+    const res = await mlClient.get("/api/feed/recommended", {
     params: { user_id, city, travel_date },
   });
   return res.data;
 }
 
+/**
+ * This function fetches the trending destinations for a given city.
+ * @param city - the city that the database is querying.
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlGetTrending({ city }) {
-  const res = await mlClient.get("/api/feed/trending", { params: { city } });
+    // GET /api/feed/trending?city=...
+    const res = await mlClient.get("/api/feed/trending", { params: { city } });
   return res.data;
 }
 
+/**
+ * This function gets the nearby attractions for a given city.
+ * @param city - the city that the database is querying
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlGetNearby({ city }) {
-  const res = await mlClient.get("/api/feed/nearby", { params: { city } });
+    // GET /api/feed/nearby?city=...
+    const res = await mlClient.get("/api/feed/nearby", { params: { city } });
   return res.data;
 }
 
+/**
+ * This function gets the details for a specific destination.
+ * @param place_id - the destination's unique place id.
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Shirley Ng Shuet Ling (logic), Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlGetDestinationDetails({ place_id }) {
-  const res = await mlClient.get("/api/destination/details", { //
+    // GET /api/destination/details?place_id=...
+    const res = await mlClient.get("/api/destination/details", { //
     params: { place_id },
   });
   return res.data;
 }
 
+/**
+ * This functions gets the ML-generated recommendation score for each user based on their preferences for a city.
+ * @param user_id - the user's unique id
+ * @param place_id - the destination's unique id
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlGetRecommendationScore({ user_id, place_id }) {
-  const res = await mlClient.get("/api/destination/recommendation_score", { //
+    // GET /api/destination/recommendation_score?user_id=...&place_id=...
+    const res = await mlClient.get("/api/destination/recommendation_score", { //
     params: { user_id, place_id },
   });
   return res.data;
 }
 
+/**
+ * This functions searches destinations within a city using a keyword.
+ * @param city - the city that we are searching within.
+ * @param keyword - the search query
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlSearchDestination({ city, keyword }) {
+    // GET /api/destination/search?city=...&keyword=...
   const res = await mlClient.get("/api/destination/search", {
     params: { city, keyword },
   });
   return res.data;
 }
 
+/**
+ * This function submits the user onboarding preferences for personalisation.
+ * @param user_id - the user's unique id
+ * @param preferences - the user's preferences
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlUserOnboarding({ user_id, preferences }) {
+    // POST /api/user/onboarding
   const res = await mlClient.post("/api/user/onboarding", {
     user_id,
     preferences,
@@ -53,7 +109,14 @@ export async function mlUserOnboarding({ user_id, preferences }) {
   return res.data;
 }
 
+/**
+ * This function fetches the weather data for a city
+ * @param city - the city we need to fetch the weather for
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlGetCurrentWeather({ city }) {
+    // GET /api/weather/current?city=...
   const res = await mlClient.get("/api/weather/current", {
     params: { city },
   });
