@@ -2,11 +2,21 @@ import axios from "axios";
 
 const ML_SERVICE_URL = process.env.ML_SERVICE_URL || "http://10.249.84.179:8000";
 
+
+//Creates a reusable Axios client for communicating the with ML service
 const mlClient = axios.create({
-  baseURL: ML_SERVICE_URL,
-  timeout: 60000,
+  baseURL: ML_SERVICE_URL, //points to the ML service
+  timeout: 60000, // prevents hanging requests as it fails after 60 secs (1 min)
 });
 
+/**
+ * This function fetched the recommended destinations for a specific user.
+ * @param user_id - the user's id from database
+ * @param city - the city for the recommendations for
+ * @param travel_date - the user's travel date
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlGetRecommended({ user_id, city, travel_date }) {
   const res = await mlClient.get("/api/feed/recommended", {
     params: { user_id, city, travel_date },
@@ -14,6 +24,11 @@ export async function mlGetRecommended({ user_id, city, travel_date }) {
   return res.data;
 }
 
+/**
+ *
+ * @param city
+ * @returns {Promise<any>}
+ */
 export async function mlGetTrending({ city }) {
   const res = await mlClient.get("/api/feed/trending", { params: { city } });
   return res.data;
