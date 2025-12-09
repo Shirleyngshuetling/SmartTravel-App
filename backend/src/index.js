@@ -46,14 +46,31 @@ app.use(morgan('combined', {
 }));
 
 // Routes
+//Authentication endpoints
 app.use("/api/auth", authRoutes);
+
+// Feed endpoints (recommended / trending)
 app.use("/api/feed", feedRoutes);
+
+// Destination details and search endpoints
 app.use("/api/destination", destinationRoutes);
+
+// User interaction endpoints (wishlist, likes, views)
 app.use("/api/interactions", interactionRoutes);
+
+// User profile, wishlist, and onboarding
 app.use("/api/user", userRoutes);
+
+// Travel plan endpoints (CRUD for travel plans)
 app.use("/api/travelplan", travelPlanRoutes);
+
+// Proxy endpoint (for Wikimedia images)
 app.use("/api/proxy", proxyRoutes);
+
+// Weather data endpoints
 app.use("/api/weather", weatherRoutes);
+
+// Tripbag endpoints (specialized wishlist/tripbag)
 app.use("/api/tripbag", tripbagRoutes);
 
 // Health check 

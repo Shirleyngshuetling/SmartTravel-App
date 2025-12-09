@@ -10,6 +10,7 @@ import {
  * @param {Object} req - Express request (expects query.id)
  * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with destination details
+ * @author Ethan Williamson (logic and documentation)
  */
 export const destinationDetailsHandler = async (req, res) => {
     const { id } = req.query;
@@ -25,6 +26,7 @@ export const destinationDetailsHandler = async (req, res) => {
  * @param {Object} req - Express request (expects query.id)
  * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with nearby destinations
+ * @author Ethan Williamson (logic and documentation)
  */
 export const nearbyDestinationsHandler = async (req, res) => {
     const { id } = req.query;
@@ -40,6 +42,7 @@ export const nearbyDestinationsHandler = async (req, res) => {
  * @param {Object} req - Express request (expects query.query)
  * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with search results
+ * @author Ethan Williamson (logic and documentation)
  */
 export const destinationSearchHandler = async (req, res) => {
     const { query } = req.query;
