@@ -93,6 +93,13 @@ export async function mlSearchDestination({ city, keyword }) {
   return res.data;
 }
 
+/**
+ * This function submits the user onboarding preferences for personalisation.
+ * @param user_id - the user's unique id
+ * @param preferences - the user's preferences
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlUserOnboarding({ user_id, preferences }) {
   const res = await mlClient.post("/api/user/onboarding", {
     user_id,
