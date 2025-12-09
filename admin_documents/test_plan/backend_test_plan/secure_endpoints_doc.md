@@ -1,6 +1,7 @@
 # SmartTravel Secure Endpoints Documentation
 This document is designed to outline the secure endpoints of SmartTravel for future challenges. This document also stores test plans and authentication. 
-
+- Created by Elizabeth Hickmott (psyeh8)
+- 
 ## Plan:
 - Password Hashing: Using bcrypt to use 10 salt rounds.
 - Authentication: JSON web tokens will expire in 1 hour.
