@@ -101,6 +101,7 @@ export async function mlSearchDestination({ city, keyword }) {
  * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
  */
 export async function mlUserOnboarding({ user_id, preferences }) {
+    // POST /api/user/onboarding
   const res = await mlClient.post("/api/user/onboarding", {
     user_id,
     preferences,
@@ -108,7 +109,14 @@ export async function mlUserOnboarding({ user_id, preferences }) {
   return res.data;
 }
 
+/**
+ * This function fetches the weather data for a city
+ * @param city - the city we need to fetch the weather for
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlGetCurrentWeather({ city }) {
+    // GET /api/weather/current?city=...
   const res = await mlClient.get("/api/weather/current", {
     params: { city },
   });
