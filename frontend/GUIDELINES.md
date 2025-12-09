@@ -2,17 +2,19 @@
 
 ## 1. Project Structure
 
-/frontend
-│
-├── /assets # Images used in the UI
-├── /components # Reusable UI features
-├── /context # Shared logic used by multiple screens
-├── /screens # Main screen components
-├── /scripts # Utility scripts (e.g., SVG validation)
-└── /tests # Testing files
-
-markdown
-Copy code
+### Frontend:
+- Assets 
+  - Images used in the UI
+- Components 
+  - Reusable UI features
+- Context 
+  - Shared logic used by multiple screens
+- Screens 
+  - Main screen components
+- Scripts 
+  - Utility scripts (e.g., SVG validation)
+- Tests 
+  - Testing files
 
 ### Folder Descriptions
 
@@ -102,25 +104,29 @@ Copy code
 
 ### File Header Documentation
 ```js
+
 /**
  * Description
  * @tag {type} name - Description
  * @returns {type} Description
+ * @author [name]
  */
-React Native Component Documentation
-js
+ 
+React Native Component Documentation:
 /**
  * Main component description
  * @param {Object} props - Component props
  * @returns {JSX.Element}
+ * @author [name]
  */
-Important Function Documentation
-js
+ 
+Important Function Documentation:
 /**
  * What the function does
  * @param {string} param - What the param is
  * @returns {type} What it returns
+ * @author [name]
  */
+ 
 Inline Comments
-js
-// What this loop doe
+// What this loop does
