@@ -15,7 +15,7 @@ const mlClient = axios.create({
  * @param city - the city for the recommendations for
  * @param travel_date - the user's travel date
  * @returns {Promise<any>} - the ML service's response data.
- * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
  */
 export async function mlGetRecommended({ user_id, city, travel_date }) {
     // GET /api/feed/recommended?user_id=...&city=...&travel_date=...
@@ -29,7 +29,7 @@ export async function mlGetRecommended({ user_id, city, travel_date }) {
  * This function fetches the trending destinations for a given city.
  * @param city - the city that the database is querying.
  * @returns {Promise<any>} - the ML service's response data.
- * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
  */
 export async function mlGetTrending({ city }) {
     // GET /api/feed/trending?city=...
@@ -41,7 +41,7 @@ export async function mlGetTrending({ city }) {
  * This function gets the nearby attractions for a given city.
  * @param city - the city that the database is querying
  * @returns {Promise<any>} - the ML service's response data.
- * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
  */
 export async function mlGetNearby({ city }) {
     // GET /api/feed/nearby?city=...
@@ -53,7 +53,7 @@ export async function mlGetNearby({ city }) {
  * This function gets the details for a specific destination.
  * @param place_id - the destination's unique place id.
  * @returns {Promise<any>} - the ML service's response data.
- * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ * @author: Shirley Ng Shuet Ling (logic), Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
  */
 export async function mlGetDestinationDetails({ place_id }) {
     // GET /api/destination/details?place_id=...
@@ -67,17 +67,26 @@ export async function mlGetDestinationDetails({ place_id }) {
  * This functions gets the ML-generated recommendation score for each user based on their preferences for a city.
  * @param user_id - the user's unique id
  * @param place_id - the destination's unique id
- * @returns {Promise<any>}- the ML service's response data.
- * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
  */
 export async function mlGetRecommendationScore({ user_id, place_id }) {
-  const res = await mlClient.get("/api/destination/recommendation_score", { //
+    // GET /api/destination/recommendation_score?user_id=...&place_id=...
+    const res = await mlClient.get("/api/destination/recommendation_score", { //
     params: { user_id, place_id },
   });
   return res.data;
 }
 
+/**
+ * This functions searches destinations within a city using a keyword.
+ * @param city - the city that we are searching within.
+ * @param keyword - the search query
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlSearchDestination({ city, keyword }) {
+    // GET /api/destination/search?city=...&keyword=...
   const res = await mlClient.get("/api/destination/search", {
     params: { city, keyword },
   });
