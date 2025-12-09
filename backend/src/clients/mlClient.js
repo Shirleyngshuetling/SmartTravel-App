@@ -18,24 +18,34 @@ const mlClient = axios.create({
  * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
  */
 export async function mlGetRecommended({ user_id, city, travel_date }) {
-  const res = await mlClient.get("/api/feed/recommended", {
+    // GET /api/feed/recommended?user_id=...&city=...&travel_date=...
+    const res = await mlClient.get("/api/feed/recommended", {
     params: { user_id, city, travel_date },
   });
   return res.data;
 }
 
 /**
- *
- * @param city
- * @returns {Promise<any>}
+ * This function fetches the trending destinations for a given city.
+ * @param city - the city that the database is querying.
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
  */
 export async function mlGetTrending({ city }) {
-  const res = await mlClient.get("/api/feed/trending", { params: { city } });
+    // GET /api/feed/trending?city=...
+    const res = await mlClient.get("/api/feed/trending", { params: { city } });
   return res.data;
 }
 
+/**
+ * This function gets the nearby attractions for a given city.
+ * @param city - the city that the database is querying
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlGetNearby({ city }) {
-  const res = await mlClient.get("/api/feed/nearby", { params: { city } });
+    // GET /api/feed/nearby?city=...
+    const res = await mlClient.get("/api/feed/nearby", { params: { city } });
   return res.data;
 }
 
