@@ -6,6 +6,7 @@ import jwt from "jsonwebtoken"; //Import library for jsonwebtokens
  * @param {*} res Express response object 
  * @param {*} next  Express next middleware function
  * @returns  Sends a 401 or 403 response if authentication fails
+ * @author Elizabeth Hickmott (psyeh8 - logic and documentation)
  */
 export const authenticateToken = (req, res, next) => {
 
