@@ -1,5 +1,6 @@
 # SmartTravel Travel Plan Service Documentation
 This document outlines the `travelPlanService.js` for SmartTravel test plan. It focuses on testing CRUD (create, read, update, delete) operations, database inserts/updates, and error handling.
+- Created by Elizabeth Hickmott (psyeh8)
 
 ## Plan:
 - PostgreSQL: mock the client to test queries without a real database.

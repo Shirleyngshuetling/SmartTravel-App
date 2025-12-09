@@ -1,5 +1,6 @@
 # SmartTravel Destination Service Documentation
 This document outlines the `destinationService.js` for SmartTravel, including its functionality, secure considerations, and test plans.
+- Created by Elizabeth Hickmott (psyeh8)
 
 ## Plan:
 - Database: PostgreSQL with paramaterised queries to prevent SQL injection

@@ -1,6 +1,7 @@
 # SmartTravel Interaction Service Documentation
 This document outlines the `interactionService.js` for SmartTravel test plan. It focuses on testing wishlist management and user interaction recording.
-
+- Created by Elizabeth Hickmott (psyeh8) 
+- 
 ## Plan:
 - Database safety: Use parameterised queries to prevent SQL injection
 - MongoDB safety: Ensure inserts and updates handle errors. 

@@ -1,5 +1,6 @@
 # SmartTravel Feed Service Documentation
 This document outlines the `feedService.js` for SmartTravel test plan. It focuses on testing ML recommendations, caching, database inserts, enrichment, and logging.
+- Created by Elizabeth Hickmott (psyeh8)
 
 ## Plan:
 - Caching: Redis is used to cache recommendations for 30 mins. 
