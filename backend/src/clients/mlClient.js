@@ -63,6 +63,13 @@ export async function mlGetDestinationDetails({ place_id }) {
   return res.data;
 }
 
+/**
+ * This functions gets the ML-generated recommendation score for each user based on their preferences for a city.
+ * @param user_id - the user's unique id
+ * @param place_id - the destination's unique id
+ * @returns {Promise<any>}- the ML service's response data.
+ * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlGetRecommendationScore({ user_id, place_id }) {
   const res = await mlClient.get("/api/destination/recommendation_score", { //
     params: { user_id, place_id },
