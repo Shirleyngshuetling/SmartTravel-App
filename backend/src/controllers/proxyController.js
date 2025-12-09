@@ -28,6 +28,8 @@ import logger from '../utils/logger.js';
  * Response headers:
  * - Content-Type: Forwarded from the original image
  * - Cache-Control: public, max-age=86400 (24 hours)
+ *
+ * @author Ethan Williamson (logic and documentation)
  */
 export async function proxyHandler(req, res) {
   try {
