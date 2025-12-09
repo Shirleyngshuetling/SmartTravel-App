@@ -87,6 +87,7 @@ export const removeFromWishlist = async (user_id, place_id) => {
  * @param {Object} ab - A/B test metadata
  * @param {string} surface - UI surface where event occurred
  * @returns {Promise<void>} Resolves when recorded (errors are logged)
+ * @author - Ethan Williamson (logic and docs)
  */
 export const recordViewDetails = async (rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface) => {
     try {
