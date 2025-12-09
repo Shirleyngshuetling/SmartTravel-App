@@ -2,10 +2,16 @@ import pool from "../utils/pgClient.js";
 
 /*
 travel_plans
-
 plan_id, user_id, plan_name, city_id, start_date, end_date, number_of_travelers, budget_range, plan_status, created_at, updated_at
 */
 
+/**
+ * This function creates a new travel plan for a user.
+ * @param userId - the user id of the user creating the plan
+ * @param planDetails - details of the travel plan
+ * @returns {Promise<*>} - create a new travel plan with all fields including plan_id
+ * @author - Ethan Williamson (logic) and Elizabeth Hickmott (docs)
+ */
 export async function createTravelPlan(userId, planDetails) {
     const client = await pool.connect();
     let res;
@@ -26,6 +32,12 @@ export async function createTravelPlan(userId, planDetails) {
     return res.rows[0];
 }
 
+/**
+ * This function retrieve a travel plan by its id!
+ * @param planId - the id of the travel plan
+ * @returns {Promise<*>} - the travel plan details or null if not found.
+ * @author - Ethan Williamson (logic) and Elizabeth Hickmott (docs)
+ */
 export async function getTravelPlan(planId) {
     const client = await pool.connect();
     let res;
@@ -44,6 +56,12 @@ export async function getTravelPlan(planId) {
     return res.rows[0];
 }
 
+/**
+ * This function deletes a travel plan by its ID.
+ * @param planId - od of the travel plan
+ * @returns {Promise<{message: string}>} - the confirmation message
+ * @author - Ethan Williamson (logic) and Elizabeth Hickmott (docs)
+ */
 export async function deleteTravelPlan(planId) {
     const client = await pool.connect();
 
