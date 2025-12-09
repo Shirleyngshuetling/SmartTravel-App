@@ -8,6 +8,7 @@ import logger from '../utils/logger.js';
  * @param {number|string} place_id - Place identifier
  * @param {number|null} user_rating - Optional user rating
  * @returns {Promise<Object>} Result or confirmation message
+ * @author - Ethan Williamson (logic and docs)
  */
 export const addToWishlist = async (user_id, place_id, user_rating) => {
     const client = await pool.connect();
@@ -36,6 +37,7 @@ export const addToWishlist = async (user_id, place_id, user_rating) => {
  * @param {number|string} user_id - User identifier
  * @param {number|string} place_id - Place identifier
  * @returns {Promise<Object>} Result or confirmation message
+ * @author - Ethan Williamson (logic and docs)
  */
 export const removeFromWishlist = async (user_id, place_id) => {
     const client = await pool.connect();
