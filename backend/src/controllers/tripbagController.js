@@ -41,6 +41,8 @@ import pool from "../utils/pgClient.js";
  * - context_used: Weather, season, time, events data used
  * - tripbag_tags: Tags extracted from saved places
  * - recommendations: Top 5 ranked recommendations with scores
+ *
+ * @author - Ethan Williamson (logic and documentation)
  */
 export async function getSmartRecommendationsHandler(req, res) {
     try {
