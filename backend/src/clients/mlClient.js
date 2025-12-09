@@ -49,8 +49,15 @@ export async function mlGetNearby({ city }) {
   return res.data;
 }
 
+/**
+ * This function gets the details for a specific destination.
+ * @param place_id - the destination's unique place id.
+ * @returns {Promise<any>} - the ML service's response data.
+ * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
+ */
 export async function mlGetDestinationDetails({ place_id }) {
-  const res = await mlClient.get("/api/destination/details", { //
+    // GET /api/destination/details?place_id=...
+    const res = await mlClient.get("/api/destination/details", { //
     params: { place_id },
   });
   return res.data;
