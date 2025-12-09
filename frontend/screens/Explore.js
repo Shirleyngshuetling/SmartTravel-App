@@ -32,6 +32,7 @@ import {
   FontFamily,
   Color,
 } from '../GlobalStyles';
+import mockRecommendationsData from '../mockData/recommendationsResponse.json';
 
 // Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -40,16 +41,29 @@ const GAP = 15;
 
 // API configuration
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
+const TEST_MODE = Constants.expoConfig?.extra?.testModeFrontend === 'true';
+const USER_ID = 'u0001'; // Fixed user ID
 
 /**
  * Helper function to format category_type strings for display
- * @param {string} categoryType - Raw category type (e.g., "historical_landmarks")
- * @returns {string} Formatted category type (e.g., "Historical Landmarks")
+ * @param {string|Array} categoryType - Raw category type (e.g., "historical_landmarks" or ["attraction", "museum"])
+ * @returns {string} Formatted category type (e.g., "Historical Landmarks" or "Attraction")
  * @example
  * formatCategoryType("historical_landmarks"); // Returns "Historical Landmarks"
+ * formatCategoryType(["attraction", "museum"]); // Returns "Attraction"
  */
 const formatCategoryType = (categoryType) => {
   if (!categoryType) return 'Other';
+  
+  // If it's an array, take the first element
+  if (Array.isArray(categoryType)) {
+    if (categoryType.length === 0) return 'Other';
+    categoryType = categoryType[0];
+  }
+  
+  // Must be a string at this point
+  if (typeof categoryType !== 'string') return 'Other';
+  
   return categoryType
     .split('_')
     .map(word => word.charAt(0).toUpperCase() + word.slice(1))
@@ -78,8 +92,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  // Smart recommendations from tripbag
+  const [smartRecommendations, setSmartRecommendations] = useState([]);
+  const [recommendationContext, setRecommendationContext] = useState(null);
+  const [isLoadingSmartRecs, setIsLoadingSmartRecs] = useState(false);
+
   // Favorites context
-  const { toggleFavorite, isFavorite } = useFavorites();
+  const { toggleFavorite, isFavorite, favoritePlaces } = useFavorites();
   
   // Map visibility and animation
   const [isMapVisible, setIsMapVisible] = useState(true);
@@ -87,7 +106,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const scrollViewRef = useRef(null);
 
   /**
-   * Fetches recommended places from backend API
+   * Fetches recommended places from backend API or use mock data
    * @async
    * @param {string} city - City to fetch recommendations for
    * @param {string} [userId='u0001'] - User ID for personalized recommendations
@@ -97,16 +116,30 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    */
   const fetchRecommendations = async (city, userId = 'u0001', travelDate = '2025-12-10') => {
     setIsLoading(true);
+    setError(null);
+    
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}`
-      );
+      let data;
       
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+      // Check if test mode is enabled
+      if (TEST_MODE) {
+        console.log('🧪 Test Mode: Using mock data for recommendations');
+        // Simulate network delay
+        await new Promise(resolve => setTimeout(resolve, 500));
+        // Use mock data
+        data = mockRecommendationsData;
+      } else {
+        // Fetch from real API
+        const response = await fetch(
+          `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}`
+        );
+        
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        
+        data = await response.json();
       }
-      
-      const data = await response.json();
       
       // Extract category filters from category_list
       if (data.category_list && Array.isArray(data.category_list)) {
@@ -163,6 +196,130 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   useEffect(() => {
     fetchRecommendations(currentCity);
   }, [currentCity]);
+
+  /**
+   * Fetches smart recommendations based on places in tripbag
+   * @async
+   * @returns {Promise<void>}
+   */
+  const fetchSmartRecommendations = async () => {
+    // Only fetch if we have places in the tripbag
+    if (!favoritePlaces || favoritePlaces.length === 0) {
+      setSmartRecommendations([]);
+      setRecommendationContext(null);
+      return;
+    }
+
+    // Extract place IDs from favorite places
+    const savedPlaceIds = favoritePlaces.map(place => place.id);
+
+    setIsLoadingSmartRecs(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/tripbag/smart_recommend`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          user_id: USER_ID,
+          saved_places: savedPlaceIds,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      // Store context information
+      setRecommendationContext({
+        contextUsed: data.context_used,
+        tripbagWeights: data.tripbag_weights,
+      });
+      
+      // Fetch full details for each recommendation
+      const recommendationsWithDetails = await Promise.all(
+        (data.recommendations || []).map(async (rec) => {
+          try {
+            const detailsResponse = await fetch(
+              `${API_BASE_URL}/api/destination/details?id=${rec.place_id}`
+            );
+            
+            if (detailsResponse.ok) {
+              const details = await detailsResponse.json();
+              
+              return {
+                id: rec.place_id,
+                title: details.name || rec.name,
+                category: details.category || rec.category,
+                tag: formatCategoryType(details.category_type || rec.category_type),
+                categoryType: formatCategoryType(details.category_type || rec.category_type),
+                location: details.city || rec.city,
+                city: details.city || rec.city,
+                prediction: rec.prediction,
+                image: details.images?.[0] || details.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+                rating: details.rating || null,
+                cuisine: details.cuisine || null,
+                openTime: details.opening_hours || null,
+                price: details.price || null,
+              };
+            } else {
+              // Fallback if details fetch fails
+              return {
+                id: rec.place_id,
+                title: rec.name,
+                category: rec.category,
+                tag: formatCategoryType(rec.category_type),
+                categoryType: formatCategoryType(rec.category_type),
+                location: rec.city,
+                city: rec.city,
+                prediction: rec.prediction,
+                image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+                rating: null,
+                cuisine: null,
+                openTime: null,
+                price: null,
+              };
+            }
+          } catch (error) {
+            console.error(`Error fetching details for ${rec.place_id}:`, error);
+            // Return basic info on error
+            return {
+              id: rec.place_id,
+              title: rec.name,
+              category: rec.category,
+              tag: formatCategoryType(rec.category_type),
+              categoryType: formatCategoryType(rec.category_type),
+              location: rec.city,
+              city: rec.city,
+              prediction: rec.prediction,
+              image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+              rating: null,
+              cuisine: null,
+              openTime: null,
+              price: null,
+            };
+          }
+        })
+      );
+
+      setSmartRecommendations(recommendationsWithDetails);
+      console.log('Smart recommendations fetched:', recommendationsWithDetails.length);
+
+    } catch (error) {
+      console.error('Error fetching smart recommendations:', error);
+      setSmartRecommendations([]);
+    } finally {
+      setIsLoadingSmartRecs(false);
+    }
+  };
+
+  // Fetch smart recommendations when tripbag changes
+  useEffect(() => {
+    fetchSmartRecommendations();
+  }, [favoritePlaces]);
 
   /**
    * Listens to route params and auto-switches the selected filter
@@ -283,6 +440,30 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    */
   const handleToggleFavorite = (placeId, placeData) => {
     toggleFavorite(placeId, placeData);
+  };
+
+  /**
+   * Helper function to extract matched tags for a specific place
+   * @param {Object} place - Place object
+   * @returns {Array<string>} Array of matching tag names
+   */
+  const getMatchingTagsForPlace = (place) => {
+    if (!recommendationContext || !recommendationContext.tripbagWeights) return [];
+    
+    const matchedTags = Object.keys(recommendationContext.tripbagWeights)
+      .filter(key => key.startsWith('tag_'))
+      .map(key => key.replace('tag_', ''));
+    
+    const placeCategoryType = place.categoryType?.toLowerCase() || '';
+    
+    // Filter tags that match this place's category_type
+    return matchedTags.filter(tag => {
+      const tagLower = tag.toLowerCase();
+      return placeCategoryType === tagLower || placeCategoryType.includes(tagLower);
+    }).map(tag => {
+      // Capitalize for display
+      return tag.charAt(0).toUpperCase() + tag.slice(1);
+    });
   };
 
   /**
@@ -483,7 +664,42 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             <Text style={styles.emptySubtext}>Try selecting a different city or filter</Text>
           </View>
         ) : (
-          filteredSections.map((section, sectionIndex) => (
+          <>
+            {/* Smart Recommendations Section - Based on Tripbag */}
+            {smartRecommendations.length > 0 && selectedFilter === 'All' && (
+              <View style={styles.section}>
+                <View style={styles.tripbagHeader}>
+                  <Ionicons name="sparkles" size={20} color="#ae3cff" style={{ marginRight: 8 }} />
+                  <Text style={styles.tripbagTitle}>Based off of your Tripbag</Text>
+                </View>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.cardsContainerHorizontal}
+                >
+                  {smartRecommendations.map((item, itemIndex) => (
+                    <View key={`smart-${item.id}-${itemIndex}`} style={styles.smartCardContainer}>
+                      <View style={styles.smartCardWrapper}>
+                        <RecommendationCard
+                          {...item}
+                          showPrice={true}
+                          isFavorite={isFavorite(item.id)}
+                          onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                        />
+                      </View>
+                      {/* AI Match Score - Below the card */}
+                      <View style={styles.aiScoreBadge}>
+                        <Ionicons name="analytics" size={12} color="#ae3cff" />
+                        <Text style={styles.aiScoreText}>AI Match: {item.prediction.toFixed(1)}</Text>
+                      </View>
+                    </View>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            {/* Regular Filtered Sections */}
+            {filteredSections.map((section, sectionIndex) => (
             <View key={sectionIndex} style={styles.section}>
               
               {/* Section Header */}
@@ -541,7 +757,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               )}
 
             </View>
-          ))
+            ))}
+          </>
         )}
 
         {/* Bottom spacing for scroll */}
@@ -715,6 +932,43 @@ const styles = StyleSheet.create({
   },
   bottomSpacer: {
     height: 100,
+  },
+  // Smart Recommendations from Tripbag
+  tripbagHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SIDE_PADDING,
+    marginBottom: 16,
+  },
+  tripbagTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    fontFamily: FontFamily.interSemiBold,
+  },
+  smartCardContainer: {
+    marginRight: 15,
+  },
+  smartCardWrapper: {
+    marginBottom: 8,
+  },
+  aiScoreBadge: {
+    backgroundColor: '#f5f0ff',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderColor: '#e0d4ff',
+  },
+  aiScoreText: {
+    color: '#ae3cff',
+    fontSize: 11,
+    fontWeight: '600',
+    fontFamily: FontFamily.interSemiBold,
   },
   // Loading, Error, and Empty States
   loadingContainer: {
