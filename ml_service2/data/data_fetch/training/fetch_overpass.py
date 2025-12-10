@@ -6,7 +6,7 @@ from typing import Dict, List, Any, Optional
 import json
 
 # ==========================================================
-# 0️⃣ Configuration
+# 0. Configuration
 # ==========================================================
 BASE_DIR = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = BASE_DIR / "processed"
@@ -547,8 +547,8 @@ def main():
     if missing_city > 0 or missing_postcode > 0 or missing_country > 0:
         # Find rows where at least one address field is missing
         # TODO head is 50 here to remove when pushing to pipeline
-        missing_mask = df["addr_city"].isna() | df["addr_postcode"].isna() | df["addr_country"].isna().head(50)
-        missing_indices = df[missing_mask].index.tolist()
+        missing_mask = df["addr_city"].isna() | df["addr_postcode"].isna() | df["addr_country"].isna()
+        missing_indices = df[missing_mask].head(50).index.tolist()
         total_to_enrich = len(missing_indices)
         
         print(f"   Enriching {total_to_enrich} entries with missing address data...")
