@@ -134,9 +134,15 @@ generate-training-csvs:
     - which git-lfs || echo "WARNING - git-lfs not found, please install it on the runner"
     - git lfs install
     - cd ml_service2
-    # Install Python dependencies in user space (no sudo required)
-    - pip install --user --no-cache-dir -r requirements.txt || python3 -m pip install --user --no-cache-dir -r requirements.txt
+    # Create virtual environment to avoid PEP 668 externally-managed-environment error
+    - python3 -m venv venv
+    - source venv/bin/activate
+    # Install Python dependencies in virtual environment
+    - pip install --no-cache-dir -r requirements.txt
   script:
+    # Activate virtual environment for script execution
+    - cd ml_service2
+    - source venv/bin/activate
     # Step 1: Fetch Overpass & Wikidata
     - echo "Fetching OSM data from Overpass API..."
     - python -m data.data_fetch.training.fetch_overpass || echo "WARNING - Fetch overpass skipped/failed"
