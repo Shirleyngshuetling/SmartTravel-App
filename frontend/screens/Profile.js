@@ -12,13 +12,6 @@ import { Ionicons } from '@expo/vector-icons';
 import BottomBar from '../components/BottomBar';
 import { FontFamily, Color } from '../GlobalStyles';
 
-/**
- * Profile screen component displaying user profile information and settings menu
- * @component
- * @param {Object} props - Component props
- * @param {Object} props.navigation - Navigation object for screen transitions
- * @returns {JSX.Element} Profile screen UI
- */
 const Profile = ({ navigation }) => {
   // Menu items configuration
   const manageAccountItems = [
@@ -40,26 +33,15 @@ const Profile = ({ navigation }) => {
     { id: 10, title: 'Privacy and data management', icon: 'lock-closed-outline', screen: null },
   ];
 
-  /**
-   * Handles menu item press events
-   * @param {Object} item - Menu item object
-   * @param {string} item.screen - Target screen name for navigation
-   * @param {string} item.title - Menu item title for logging
-   */
   const handleMenuPress = (item) => {
     if (item.screen) {
-      // Navigate to specified screen if defined
+      // 只要 App.js 里注册的名字和这里的 item.screen 一致，就能跳转
       navigation.navigate(item.screen);
     } else {
       console.log(`Maps to ${item.title}`);
     }
   };
 
-  /**
-   * Renders individual menu item
-   * @param {Object} item - Menu item object
-   * @returns {JSX.Element} Menu item component
-   */
   const renderMenuItem = (item) => (
     <TouchableOpacity
       key={item.id}
@@ -132,10 +114,6 @@ const Profile = ({ navigation }) => {
   );
 };
 
-/**
- * Stylesheet for Profile component
- * @type {Object}
- */
 const styles = StyleSheet.create({
   container: {
     flex: 1,

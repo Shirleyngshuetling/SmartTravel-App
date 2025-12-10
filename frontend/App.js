@@ -3,17 +3,13 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useFonts } from 'expo-font';
 import { View, Text, StyleSheet } from 'react-native';
-
-// Contexts
 import { FavoritesProvider } from './contexts/FavoritesContext';
 import { TripProvider } from './contexts/TripContext';
 
-// Settings Screens
 import CurrencySettings from './settings/CurrencySettings';
 import DistanceSettings from './settings/DistanceSettings';
 import TemperatureSettings from './settings/TemperatureSettings';
 
-// Main Screens
 import ExploreScreen from './screens/Explore';
 import Tripbag from './screens/Tripbag';
 import Roadmap from './screens/Roadmap.js';
@@ -28,10 +24,10 @@ import TindercardPage from './screens/TindercardPage';
 
 const Stack = createNativeStackNavigator();
 
+
 const App = () => {
   const [hideSplashScreen, setHideSplashScreen] = React.useState(false);
 
-  // Load fonts including the new ones required for the UI design
   const [fontsLoaded, error] = useFonts({
     'Inter-Regular': require('./assets/fonts/Inter-Regular.ttf'),
     'Inter-Medium': require('./assets/fonts/Inter-Medium.ttf'),
@@ -45,7 +41,6 @@ const App = () => {
   });
 
   React.useEffect(() => {
-    // Simulate splash screen delay
     setTimeout(() => {
       setHideSplashScreen(true);
     }, 1000);
@@ -61,7 +56,7 @@ const App = () => {
         <NavigationContainer>
           {hideSplashScreen ? (
             <Stack.Navigator
-              initialRouteName="Login" // Set Login as the entry point
+              initialRouteName="Explore"
               screenOptions={{
                 headerShown: false,
                 animation: 'none',
@@ -128,13 +123,11 @@ const App = () => {
                   animation: 'none',
                 }}
               />
-
-              {/* --- Settings Screens --- */}
               <Stack.Screen
                 name="CurrencySettings"
                 component={CurrencySettings}
                 options={{
-                  animation: 'slide_from_right',
+                  animation: 'slide_from_right', 
                   animationDuration: 350,
                 }}
               />
@@ -156,8 +149,7 @@ const App = () => {
               />
             </Stack.Navigator>
           ) : (
-            // Display LoginPage as the fallback during the initial delay
-            <LoginPage />
+            <ExploreScreen />
           )}
         </NavigationContainer>
       </TripProvider>

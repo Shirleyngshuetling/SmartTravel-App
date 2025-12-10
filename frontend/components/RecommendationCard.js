@@ -10,26 +10,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
 
 const IMAGE_HEIGHT = 160;
+const PLACEHOLDER_IMAGE = 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
 
-/**
- * RecommendationCard component for displaying recommended places
- * @component
- * @param {Object} props - Component props
- * @param {string} props.category - Place category
- * @param {string} props.title - Place title/name
- * @param {string} props.location - Place location
- * @param {string} props.rating - Place rating
- * @param {string} props.tag - Place tag/category
- * @param {string} props.cuisine - Cuisine type
- * @param {string} props.openTime - Opening hours
- * @param {string} props.price - Price information
- * @param {string} props.image - Image URL
- * @param {boolean} props.isFavorite - Whether place is favorited
- * @param {Function} props.onToggleFavorite - Favorite toggle handler
- * @param {Object} props.style - Additional styles
- * @param {boolean} [props.showPrice=true] - Whether to show price
- * @returns {JSX.Element} Recommendation card UI
- */
 export default function RecommendationCard({
   category,
   title,
@@ -43,142 +25,45 @@ export default function RecommendationCard({
   isFavorite,
   onToggleFavorite,
   style,
-  showPrice = true, // New property, default true
+  showPrice = true, // 新增属性，默认为 true
 }) {
+
+  const [imageError, setImageError] = React.useState(false);
+  const [imageLoaded, setImageLoaded] = React.useState(false);
+
+  // Use placeholder if no image or if image failed to load
+  const imageUri = (!image || imageError) ? PLACEHOLDER_IMAGE : image;
 
   const isFood = category === 'Food & Drinks';
   const isHotel = category === 'Hotels';
   const isBasic = !isFood && !isHotel;
 
-  /**
-   * Parses opening hours object and returns formatted string for current day
-   * @param {Object|string} openingHours - Opening hours from Google Places API
-   * @returns {Object} {text: string, isOpen: boolean}
-   */
-  const parseOpeningHours = (openingHours) => {
-    // Handle null, undefined, or 'None' string
-    if (!openingHours || openingHours === 'None' || openingHours === 'NULL') {
-      return { text: null, isOpen: null };
-    }
-
-    // If it's already a formatted string (legacy format)
-    if (typeof openingHours === 'string') {
-      const isOpen = openingHours.toLowerCase().includes('open');
-      return { text: openingHours, isOpen };
-    }
-
-    // Handle Google Places API object format
-    if (typeof openingHours === 'object') {
-      const { openNow, weekdayDescriptions } = openingHours;
-      
-      if (!weekdayDescriptions || weekdayDescriptions.length === 0) {
-        return { text: null, isOpen: openNow };
-      }
-
-      // Get current day (0 = Sunday, 1 = Monday, etc.)
-      const today = new Date().getDay();
-      const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const todayName = dayNames[today];
-
-      // Find today's hours from weekdayDescriptions
-      const todayHours = weekdayDescriptions.find(desc => desc.startsWith(todayName));
-      
-      if (todayHours) {
-        // Extract time from "Monday: 9:00 AM – 5:00 PM" format
-        const timeMatch = todayHours.match(/:\s*(.+)$/);
-        if (timeMatch) {
-          const timeStr = timeMatch[1].trim();
-          
-          // Check for special cases
-          if (timeStr.toLowerCase() === 'closed') {
-            return { text: 'Closed', isOpen: false };
-          }
-          if (timeStr.toLowerCase().includes('open 24 hours')) {
-            return { text: 'Open 24 hours', isOpen: true };
-          }
-          
-          // Format time range (e.g., "9:00 AM – 5:00 PM" -> "9AM-5PM")
-          const simplifiedTime = timeStr
-            .replace(/\s*AM/g, 'AM')
-            .replace(/\s*PM/g, 'PM')
-            .replace(/\s*–\s*/g, '-')
-            .replace(/\s*-\s*/g, '-')
-            .replace(/:00/g, ''); // Remove :00 for cleaner display
-          
-          return { text: simplifiedTime, isOpen: openNow };
-        }
-      }
-    }
-
-    return { text: null, isOpen: null };
-  };
-
-  /**
-   * Renders opening time with status styling
-   * @param {Object|string} openingHours - Opening hours data
-   * @returns {JSX.Element|null} Formatted time UI
-   */
-  const renderOpenTime = (openingHours) => {
-    const { text, isOpen } = parseOpeningHours(openingHours);
+  const renderOpenTime = (timeString) => {
+    if (!timeString) return null;
     
-    if (!text) return null;
-    
-    const statusColor = isOpen === true ? styles.statusGreen : isOpen === false ? styles.statusRed : styles.statusBlack;
+    if (timeString.includes(' · ')) {
+      const [status, time] = timeString.split(' · ');
+      return (
+        <Text>
+          <Text style={styles.statusGreen}>{status}</Text>
+          <Text style={styles.statusBlack}> · {time}</Text>
+        </Text>
+      );
+    }
     
     return (
-      <Text style={statusColor}>
-        {text}
-      </Text>
+       <Text style={timeString.startsWith('Open') ? styles.statusGreen : styles.statusBlack}>
+          {timeString}
+       </Text>
     );
   };
 
-  /**
-   * Formats price range for display
-   * @param {string} priceRange - Price range (e.g., "10-20")
-   * @returns {string|null} Formatted price string
-   */
-  const formatPrice = (priceRange) => {
-    if (!priceRange || priceRange === 'None' || priceRange === 'NULL') {
-      return null;
-    }
-    
-    // Handle "10-20" format
-    if (priceRange.includes('-')) {
-      const [min, max] = priceRange.split('-');
-      return `£${min}-£${max}`;
-    }
-    
-    // Handle single price
-    return `£${priceRange}`;
-  };
-
-  /**
-   * Renders information line with label, time, and optional price
-   * @param {string} labelText - Label text
-   * @param {Object|string} openingHours - Opening hours data
-   * @param {string} priceRange - Price range (optional)
-   * @returns {JSX.Element} Information line UI
-   */
-  const renderInfoLine = (labelText, openingHours, priceRange = null) => {
-    const timeElement = renderOpenTime(openingHours);
-    const priceFormatted = showPrice && priceRange ? formatPrice(priceRange) : null;
-    
+  const renderInfoLine = (labelText, timeString) => {
     return (
       <View style={styles.rowLine}>
-        <View style={styles.infoLeft}>
-          <Text style={styles.infoText} numberOfLines={1}>
-            {labelText}
-            {timeElement && (
-              <>
-                <Text style={{color: '#ccc'}}> | </Text>
-                {timeElement}
-              </>
-            )}
-          </Text>
-        </View>
-        {priceFormatted && (
-          <Text style={styles.priceText} numberOfLines={1}>{priceFormatted}</Text>
-        )}
+        <Text style={styles.infoText} numberOfLines={1}>
+          {labelText} <Text style={{color: '#ccc'}}>|</Text> {renderOpenTime(timeString)}
+        </Text>
       </View>
     );
   };
@@ -187,7 +72,16 @@ export default function RecommendationCard({
     <View style={[styles.cardContainer, style]}>
       
       <View style={styles.imageWrapper}>
-        <Image source={{ uri: image }} style={styles.image} />
+        <Image 
+          source={{ uri: imageUri }} 
+          style={styles.image}
+          onLoad={() => setImageLoaded(true)}
+          onError={(error) => {
+            console.log('Image load error for:', title, error.nativeEvent.error);
+            setImageError(true);
+          }}
+          defaultSource={require('../assets/adaptive-icon.png')}
+        />
 
         <TouchableOpacity style={styles.favoriteButton} onPress={onToggleFavorite}>
           <Ionicons
@@ -203,8 +97,8 @@ export default function RecommendationCard({
               {location}
             </Text>
             <View style={styles.ratingContainer}>
-              <Text style={styles.rating}>{rating}</Text>
               <Ionicons name="star" size={10} color="#000" />
+              <Text style={styles.rating}>{rating}</Text>
             </View>
           </View>
           <Text style={styles.title} numberOfLines={1}>
@@ -215,21 +109,29 @@ export default function RecommendationCard({
 
       <View style={styles.bottomInfoContainer}>
         
-        {isBasic && tag && (
+        {isBasic && (
            <View style={styles.basicInfo}>
-              {renderInfoLine(tag, openTime, price)}
+              {renderInfoLine(tag, openTime)}
            </View>
         )}
 
-        {isFood && cuisine && (
+        {isFood && (
           <View style={styles.infoGroup}>
-            {renderInfoLine(cuisine, openTime, price)}
+            {renderInfoLine(cuisine, openTime)}
+            {/* 只有当 showPrice 为 true 且 price 存在时才显示 */}
+            {showPrice && price && (
+              <Text style={styles.priceText} numberOfLines={1}>{price}</Text>
+            )}
           </View>
         )}
 
-        {isHotel && tag && (
+        {isHotel && (
           <View style={styles.infoGroup}>
-            {renderInfoLine(tag, openTime, price)}
+             {renderInfoLine(tag, openTime)}
+             {/* 只有当 showPrice 为 true 且 price 存在时才显示 */}
+             {showPrice && price && (
+               <Text style={styles.priceText} numberOfLines={1}>{price}</Text>
+             )}
           </View>
         )}
 
@@ -238,10 +140,6 @@ export default function RecommendationCard({
   );
 }
 
-/**
- * Stylesheet for RecommendationCard component
- * @type {Object}
- */
 const styles = StyleSheet.create({
   cardContainer: {
     width: 180, 
@@ -322,15 +220,6 @@ const styles = StyleSheet.create({
   infoGroup: {
     gap: 2,
   },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  infoLeft: {
-    flex: 1,
-    marginRight: 8,
-  },
   basicInfo: {},
   rowLine: {
     flexDirection: 'row',
@@ -346,20 +235,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 11,
   },
-  statusRed: {
-    color: '#ff4444',
-    fontWeight: '600',
-    fontSize: 11,
-  },
   statusBlack: {
     color: '#333',
     fontWeight: '400',
     fontSize: 11,
   },
   priceText: {
-    fontSize: 12,
+    fontSize: 14,
     color: '#333',
     fontFamily: FontFamily.interBold,
     fontWeight: '700',
+    marginTop: 4,
   },
 });

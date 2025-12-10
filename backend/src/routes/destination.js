@@ -6,6 +6,10 @@ import {
 } from "../controllers/destinationController.js";
 
 
+/**
+ * This file stores the destination endpoints that interact with ML service and database. This retrieves the POI info for nearby recommendations and search results.
+ * @author Ethan Williamson (logic) and Elizabeth Hickmott (docs)
+ */
 const router = express.Router();
 
 // GET /api/destination/details

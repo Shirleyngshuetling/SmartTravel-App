@@ -8,6 +8,7 @@ import logger from '../utils/logger.js';
  * @param {Object} req - Express request
  * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with weather data
+ * @author - Ethan Williamson (logic and documentation)
  */
 export async function weatherHandler(req, res) {
   try {

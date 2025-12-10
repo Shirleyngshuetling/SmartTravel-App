@@ -1,10 +1,3 @@
-/**
- * ExploreScreen component - Main exploration screen for discovering places
- * @file ExploreScreen.js
- * @module screens/ExploreScreen
- * @description Main screen for exploring recommended places with filtering, search, and map integration
- */
-
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -22,7 +15,6 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Constants from 'expo-constants';
 import WeatherEveningHot1 from '../assets/Weather-Evening-Hot-1.svg';
 import MapSection from '../components/MapSection';
 import RecommendationCard from '../components/RecommendationCard';
@@ -32,123 +24,68 @@ import {
   FontFamily,
   Color,
 } from '../GlobalStyles';
-import mockRecommendationsData from '../mockData/recommendationsResponse.json';
 
-// Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const SIDE_PADDING = 20;
 const GAP = 15;
 
-// API configuration
-const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
-const TEST_MODE = Constants.expoConfig?.extra?.testModeFrontend === 'true';
-const USER_ID = 'u0001'; // Fixed user ID
+const API_BASE_URL = 'http://10.249.94.128:5000';
 
-/**
- * Helper function to format category_type strings for display
- * @param {string|Array} categoryType - Raw category type (e.g., "historical_landmarks" or ["attraction", "museum"])
- * @returns {string} Formatted category type (e.g., "Historical Landmarks" or "Attraction")
- * @example
- * formatCategoryType("historical_landmarks"); // Returns "Historical Landmarks"
- * formatCategoryType(["attraction", "museum"]); // Returns "Attraction"
- */
-const formatCategoryType = (categoryType) => {
-  if (!categoryType) return 'Other';
-  
-  // If it's an array, take the first element
-  if (Array.isArray(categoryType)) {
-    if (categoryType.length === 0) return 'Other';
-    categoryType = categoryType[0];
-  }
-  
-  // Must be a string at this point
-  if (typeof categoryType !== 'string') return 'Other';
-  
-  return categoryType
-    .split('_')
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
+const filters = ['All', 'Hotels', 'Food & Drinks', 'Entertainment', 'Tourism', 'Shopping',];
+
+// Category mapping for API data
+const CATEGORY_FILTER_MAP = {
+  'tourism': 'Tourism',
+  'amenity': 'Food & Drinks',
+  'leisure': 'Entertainment',
+  'historic': 'Tourism',
+  'shop': 'Shopping',
 };
 
-/**
- * ExploreScreen component - Main exploration interface
- * @component
- * @param {Object} props - Component props
- * @param {Object} props.navigation - React Navigation object for screen transitions
- * @param {Object} props.route - Route object containing parameters
- * @param {Object} props.route.params - Route parameters including targetFilter
- * @returns {JSX.Element} Explore screen UI
- * @example
- * // Basic usage
- * <ExploreScreen navigation={navigation} route={route} />
- */
+// Tag generation based on category
+const generateTag = (category) => {
+  const tagMap = {
+    'tourism': 'Attraction',
+    'amenity': 'Restaurant',
+    'leisure': 'Activity',
+    'historic': 'Historical',
+    'shop': 'Store',
+  };
+  return tagMap[category] || 'NULL';
+};
+
 const ExploreScreen = ({ navigation, route = {} }) => {
-  // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
   const [currentCity, setCurrentCity] = useState('London'); 
   const [isCityModalVisible, setCityModalVisible] = useState(false); 
   const [recommendedPlaces, setRecommendedPlaces] = useState([]);
-  const [categoryFilters, setCategoryFilters] = useState(['All']);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Smart recommendations from tripbag
-  const [smartRecommendations, setSmartRecommendations] = useState([]);
-  const [recommendationContext, setRecommendationContext] = useState(null);
-  const [isLoadingSmartRecs, setIsLoadingSmartRecs] = useState(false);
-
-  // Favorites context
-  const { toggleFavorite, isFavorite, favoritePlaces } = useFavorites();
-  
-  // Map visibility and animation
+  const { toggleFavorite, isFavorite } = useFavorites();
   const [isMapVisible, setIsMapVisible] = useState(true);
   const mapHeight = useRef(new Animated.Value(280)).current;
   const scrollViewRef = useRef(null);
 
-  /**
-   * Fetches recommended places from backend API or use mock data
-   * @async
-   * @param {string} city - City to fetch recommendations for
-   * @param {string} [userId='u0001'] - User ID for personalized recommendations
-   * @param {string} [travelDate='2025-12-10'] - Travel date for recommendations
-   * @returns {Promise<void>}
-   * @throws {Error} If API request fails
-   */
+  // Fetch recommendations from API
   const fetchRecommendations = async (city, userId = 'u0001', travelDate = '2025-12-10') => {
     setIsLoading(true);
     setError(null);
-    
     try {
-      let data;
+      const response = await fetch(
+        `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}`
+      );
       
-      // Check if test mode is enabled
-      if (TEST_MODE) {
-        console.log('🧪 Test Mode: Using mock data for recommendations');
-        // Simulate network delay
-        await new Promise(resolve => setTimeout(resolve, 500));
-        // Use mock data
-        data = mockRecommendationsData;
-      } else {
-        // Fetch from real API
-        const response = await fetch(
-          `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}`
-        );
-        
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        
-        data = await response.json();
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
       
-      // Extract category filters from category_list
-      if (data.category_list && Array.isArray(data.category_list)) {
-        const filters = ['All', ...data.category_list.map(cat => formatCategoryType(cat.category))];
-        setCategoryFilters(filters);
-      }
+      const data = await response.json();
       
       // Transform API data to match component format
-      const transformedData = data.recommendations.map(item => {
+      // Prefer API-provided fields (tag, cuisine, openTime/open_time) when present,
+      // otherwise fall back to generated/default values.
+      const transformedData = data.map(item => {
         const imageUrl = item.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
         
         // Log image URLs for debugging
@@ -156,28 +93,20 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           console.log(`Image for ${item.title}:`, item.image);
         }
         
-        // Get primary category_type for display
-        const primaryCategoryType = item.category_type && item.category_type.length > 0 
-          ? formatCategoryType(item.category_type[0]) 
-          : 'Other';
-        
         return {
           id: item.id,
           title: item.title,
           location: item.location,
-          rating: parseFloat(item.rating) || 0,
-          price: item.price && item.price !== 'None' ? item.price : 'NULL',
+          rating: item.rating || 0,
+          price: (item.price === 0 || item.price) ? (typeof item.price === 'number' ? `$${item.price}` : item.price) : 'NULL',
           image: imageUrl,
-          category: item.category,
-          categoryTypes: item.category_type || [],
-          displayCategory: primaryCategoryType,
-          tag: primaryCategoryType,
-          cuisine: 'NULL',
-          openTime: item.currentOpeningHours && item.currentOpeningHours !== 'None' ? item.currentOpeningHours : null,
+          category: CATEGORY_FILTER_MAP[item.category] || 'Tourism',
+          originalCategory: item.category,
+          tag: item.tag || generateTag(item.category),
+          cuisine: item.cuisine || 'NULL',
+          openTime: item.openTime || item.open_time || 'NULL',
           confidence: item.confidence,
           date: item.date,
-          lat: item.lat,
-          lon: item.lon,
         };
       });
       
@@ -186,7 +115,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       console.error('Error fetching recommendations:', err);
       setError(err.message);
       setRecommendedPlaces([]);
-      setCategoryFilters(['All']);
     } finally {
       setIsLoading(false);
     }
@@ -197,134 +125,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     fetchRecommendations(currentCity);
   }, [currentCity]);
 
-  /**
-   * Fetches smart recommendations based on places in tripbag
-   * @async
-   * @returns {Promise<void>}
-   */
-  const fetchSmartRecommendations = async () => {
-    // Only fetch if we have places in the tripbag
-    if (!favoritePlaces || favoritePlaces.length === 0) {
-      setSmartRecommendations([]);
-      setRecommendationContext(null);
-      return;
-    }
-
-    // Extract place IDs from favorite places
-    const savedPlaceIds = favoritePlaces.map(place => place.id);
-
-    setIsLoadingSmartRecs(true);
-
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/tripbag/smart_recommend`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          user_id: USER_ID,
-          saved_places: savedPlaceIds,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const data = await response.json();
-      
-      // Store context information
-      setRecommendationContext({
-        contextUsed: data.context_used,
-        tripbagWeights: data.tripbag_weights,
-      });
-      
-      // Fetch full details for each recommendation
-      const recommendationsWithDetails = await Promise.all(
-        (data.recommendations || []).map(async (rec) => {
-          try {
-            const detailsResponse = await fetch(
-              `${API_BASE_URL}/api/destination/details?id=${rec.place_id}`
-            );
-            
-            if (detailsResponse.ok) {
-              const details = await detailsResponse.json();
-              
-              return {
-                id: rec.place_id,
-                title: details.name || rec.name,
-                category: details.category || rec.category,
-                tag: formatCategoryType(details.category_type || rec.category_type),
-                categoryType: formatCategoryType(details.category_type || rec.category_type),
-                location: details.city || rec.city,
-                city: details.city || rec.city,
-                prediction: rec.prediction,
-                image: details.images?.[0] || details.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
-                rating: details.rating || null,
-                cuisine: details.cuisine || null,
-                openTime: details.opening_hours || null,
-                price: details.price || null,
-              };
-            } else {
-              // Fallback if details fetch fails
-              return {
-                id: rec.place_id,
-                title: rec.name,
-                category: rec.category,
-                tag: formatCategoryType(rec.category_type),
-                categoryType: formatCategoryType(rec.category_type),
-                location: rec.city,
-                city: rec.city,
-                prediction: rec.prediction,
-                image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
-                rating: null,
-                cuisine: null,
-                openTime: null,
-                price: null,
-              };
-            }
-          } catch (error) {
-            console.error(`Error fetching details for ${rec.place_id}:`, error);
-            // Return basic info on error
-            return {
-              id: rec.place_id,
-              title: rec.name,
-              category: rec.category,
-              tag: formatCategoryType(rec.category_type),
-              categoryType: formatCategoryType(rec.category_type),
-              location: rec.city,
-              city: rec.city,
-              prediction: rec.prediction,
-              image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
-              rating: null,
-              cuisine: null,
-              openTime: null,
-              price: null,
-            };
-          }
-        })
-      );
-
-      setSmartRecommendations(recommendationsWithDetails);
-      console.log('Smart recommendations fetched:', recommendationsWithDetails.length);
-
-    } catch (error) {
-      console.error('Error fetching smart recommendations:', error);
-      setSmartRecommendations([]);
-    } finally {
-      setIsLoadingSmartRecs(false);
-    }
-  };
-
-  // Fetch smart recommendations when tripbag changes
+  // === Listen to route params and auto-switch the selected filter ===
   useEffect(() => {
-    fetchSmartRecommendations();
-  }, [favoritePlaces]);
-
-  /**
-   * Listens to route params and auto-switches the selected filter
-   */
-  useEffect(() => {
+    // Fix: use optional chaining to ensure route and params exist
     const targetFilter = route?.params?.targetFilter;
     if (targetFilter) {
       setSelectedFilter(targetFilter);
@@ -335,12 +138,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
   }, [route]); // Dependency only needs to watch route changes
 
-  /**
-   * Groups data by specified field (tag, category, etc.)
-   * @param {Array} data - Array of place objects to group
-   * @param {string} [groupByField='tag'] - Field to group by
-   * @returns {Array} Array of grouped sections
-   */
   const groupDataByTag = (data, groupByField = 'tag') => {
     const groups = {};
     data.forEach(item => {
@@ -354,41 +151,24 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }));
   };
 
-  /**
-   * Gets filtered sections based on selected filter
-   * @returns {Array} Array of section objects for rendering
-   */
   const getFilteredSections = () => {
     if (recommendedPlaces.length === 0) {
       return [];
     }
 
     if (selectedFilter === 'All') {
-      // Group all places by their display category
-      const byCategory = {};
-      
-      // Initialize categories based on available filters
-      categoryFilters.forEach(filter => {
-        if (filter !== 'All') {
-          byCategory[filter] = [];
-        }
-      });
+      // Group all places by category for "All" view
+      const byCategory = {
+        Tourism: [],
+        Hotels: [],
+        'Food & Drinks': [],
+        Entertainment: [],
+        Shopping: [],
+      };
 
       recommendedPlaces.forEach(place => {
-        // Add place to all its applicable category types
-        if (place.categoryTypes && Array.isArray(place.categoryTypes)) {
-          place.categoryTypes.forEach(catType => {
-            const formattedCat = formatCategoryType(catType);
-            if (byCategory[formattedCat]) {
-              byCategory[formattedCat].push(place);
-            }
-          });
-        }
-        
-        // Also add to display category if not already added
-        if (byCategory[place.displayCategory] && 
-            !byCategory[place.displayCategory].some(p => p.id === place.id)) {
-          byCategory[place.displayCategory].push(place);
+        if (byCategory[place.category]) {
+          byCategory[place.category].push(place);
         }
       });
 
@@ -406,26 +186,47 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         });
       }
 
-      // Add category sections for categories that have items
-      Object.keys(byCategory).forEach(category => {
-        if (byCategory[category].length > 0) {
-          sections.push({ 
-            title: `Explore ${category}`, 
-            data: byCategory[category].slice(0, 3), 
-            targetFilter: category
-          });
-        }
-      });
+      // Add category sections
+      if (byCategory.Hotels.length > 0) {
+        sections.push({ 
+          title: 'Find a comfortable hotel!', 
+          data: byCategory.Hotels.slice(0, 3), 
+          targetFilter: 'Hotels' 
+        });
+      }
+      if (byCategory['Food & Drinks'].length > 0) {
+        sections.push({ 
+          title: 'Food & Drinks fuel your travel!', 
+          data: byCategory['Food & Drinks'].slice(0, 3), 
+          targetFilter: 'Food & Drinks' 
+        });
+      }
+      if (byCategory.Tourism.length > 0) {
+        sections.push({ 
+          title: 'Grab some Places of Interest!', 
+          data: byCategory.Tourism.slice(0, 3), 
+          targetFilter: 'Tourism' 
+        });
+      }
+      if (byCategory.Entertainment.length > 0) {
+        sections.push({ 
+          title: 'Enjoy your life with Entertainment!', 
+          data: byCategory.Entertainment.slice(0, 3), 
+          targetFilter: 'Entertainment' 
+        });
+      }
+      if (byCategory.Shopping.length > 0) {
+        sections.push({ 
+          title: 'Go shopping!', 
+          data: byCategory.Shopping.slice(0, 3), 
+          targetFilter: 'Shopping' 
+        });
+      }
 
       return sections;
     } else {
-      // Filter by selected category - match against category_type array
-      const filtered = recommendedPlaces.filter(place => {
-        return place.categoryTypes.some(catType => 
-          formatCategoryType(catType) === selectedFilter
-        ) || place.displayCategory === selectedFilter;
-      });
-      
+      // Filter by selected category
+      const filtered = recommendedPlaces.filter(place => place.category === selectedFilter);
       if (filtered.length === 0) {
         return [];
       }
@@ -433,43 +234,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
   };
 
-  /**
-   * Handles toggling favorite status for a place
-   * @param {string} placeId - ID of the place
-   * @param {Object} placeData - Full place data object
-   */
   const handleToggleFavorite = (placeId, placeData) => {
     toggleFavorite(placeId, placeData);
   };
 
-  /**
-   * Helper function to extract matched tags for a specific place
-   * @param {Object} place - Place object
-   * @returns {Array<string>} Array of matching tag names
-   */
-  const getMatchingTagsForPlace = (place) => {
-    if (!recommendationContext || !recommendationContext.tripbagWeights) return [];
-    
-    const matchedTags = Object.keys(recommendationContext.tripbagWeights)
-      .filter(key => key.startsWith('tag_'))
-      .map(key => key.replace('tag_', ''));
-    
-    const placeCategoryType = place.categoryType?.toLowerCase() || '';
-    
-    // Filter tags that match this place's category_type
-    return matchedTags.filter(tag => {
-      const tagLower = tag.toLowerCase();
-      return placeCategoryType === tagLower || placeCategoryType.includes(tagLower);
-    }).map(tag => {
-      // Capitalize for display
-      return tag.charAt(0).toUpperCase() + tag.slice(1);
-    });
-  };
-
-  /**
-   * Handles filter change and scrolls to top
-   * @param {string} filter - New filter to apply
-   */
   const handleFilterChange = (filter) => {
     setSelectedFilter(filter);
     if (scrollViewRef.current) {
@@ -477,9 +245,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
   };
 
-  /**
-   * Toggles map visibility with animation
-   */
   const toggleMapVisibility = () => {
     const toValue = isMapVisible ? 0 : 280;
     setIsMapVisible(!isMapVisible);
@@ -490,13 +255,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }).start();
   };
 
-  // Calculate grid card width for responsive layout
   const gridCardWidth = (SCREEN_WIDTH - (SIDE_PADDING * 2) - GAP) / 2;
 
-  /**
-   * Handles city change and resets UI state
-   * @param {string} city - New city to set
-   */
   const handleCityChange = (city) => {
     setCurrentCity(city);
     setCityModalVisible(false);
@@ -510,7 +270,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   return (
     <View style={styles.container}>
-      {/* Top Gradient Bar */}
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
@@ -520,7 +279,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           <Text style={styles.smarttravel}>SmartTravel</Text>
         </SafeAreaView>
 
-        {/* Location, Weather, and Search Bar */}
         <View style={styles.upperBar}>
           <View style={styles.locationWeatherContainer}>
             <TouchableOpacity 
@@ -551,14 +309,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           </View>
         </View>
 
-        {/* Filter Scroll Bar */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           style={styles.filterScrollView}
           contentContainerStyle={styles.filterScrollContent}
         >
-          {categoryFilters.map((filter) => (
+          {filters.map((filter) => (
             <TouchableOpacity
               key={filter}
               onPress={() => handleFilterChange(filter)}
@@ -580,7 +337,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         </ScrollView>
       </LinearGradient>
 
-      {/* City Selection Modal */}
       <Modal
         visible={isCityModalVisible}
         transparent={true}
@@ -618,12 +374,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         </TouchableWithoutFeedback>
       </Modal>
 
-      {/* Animated Map Section */}
       <Animated.View style={[styles.mapWrapper, { height: mapHeight }]}>
         <MapSection city={currentCity} /> 
       </Animated.View>
 
-      {/* Map Toggle Handle */}
       <View style={styles.swipeHandleContainer}>
         <TouchableOpacity 
           onPress={toggleMapVisibility}
@@ -633,7 +387,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         </TouchableOpacity>
       </View>
 
-      {/* Main Content Scroll */}
       <ScrollView
         ref={scrollViewRef}
         style={styles.scrollView}
@@ -664,45 +417,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             <Text style={styles.emptySubtext}>Try selecting a different city or filter</Text>
           </View>
         ) : (
-          <>
-            {/* Smart Recommendations Section - Based on Tripbag */}
-            {smartRecommendations.length > 0 && selectedFilter === 'All' && (
-              <View style={styles.section}>
-                <View style={styles.tripbagHeader}>
-                  <Ionicons name="sparkles" size={20} color="#ae3cff" style={{ marginRight: 8 }} />
-                  <Text style={styles.tripbagTitle}>Based off of your Tripbag</Text>
-                </View>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.cardsContainerHorizontal}
-                >
-                  {smartRecommendations.map((item, itemIndex) => (
-                    <View key={`smart-${item.id}-${itemIndex}`} style={styles.smartCardContainer}>
-                      <View style={styles.smartCardWrapper}>
-                        <RecommendationCard
-                          {...item}
-                          showPrice={true}
-                          isFavorite={isFavorite(item.id)}
-                          onToggleFavorite={() => handleToggleFavorite(item.id, item)}
-                        />
-                      </View>
-                      {/* AI Match Score - Below the card */}
-                      <View style={styles.aiScoreBadge}>
-                        <Ionicons name="analytics" size={12} color="#ae3cff" />
-                        <Text style={styles.aiScoreText}>AI Match: {item.prediction.toFixed(1)}</Text>
-                      </View>
-                    </View>
-                  ))}
-                </ScrollView>
-              </View>
-            )}
-
-            {/* Regular Filtered Sections */}
-            {filteredSections.map((section, sectionIndex) => (
+          filteredSections.map((section, sectionIndex) => (
             <View key={sectionIndex} style={styles.section}>
               
-              {/* Section Header */}
               <TouchableOpacity 
                 style={styles.sectionHeaderTouchable}
                 disabled={!section.targetFilter}
@@ -721,18 +438,17 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 )}
               </TouchableOpacity>
 
-              {/* Horizontal Scroll for "All" filter, Grid for specific filters */}
               {selectedFilter === 'All' ? (
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.cardsContainerHorizontal}
                 >
-                  {section.data.map((item, itemIndex) => (
+                  {section.data.map((item) => (
                     <RecommendationCard
-                      key={`${sectionIndex}-${item.id}-${itemIndex}`}
+                      key={item.id}
                       {...item}
-                      showPrice={true} 
+                      showPrice={false} 
                       isFavorite={isFavorite(item.id)}
                       onToggleFavorite={() => handleToggleFavorite(item.id, item)}
                     />
@@ -740,9 +456,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 </ScrollView>
               ) : (
                 <View style={styles.gridContainer}>
-                  {section.data.map((item, itemIndex) => (
+                  {section.data.map((item) => (
                     <RecommendationCard
-                      key={`${sectionIndex}-${item.id}-${itemIndex}`}
+                      key={item.id}
                       {...item}
                       style={{ 
                           width: gridCardWidth, 
@@ -757,24 +473,17 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               )}
 
             </View>
-            ))}
-          </>
+          ))
         )}
 
-        {/* Bottom spacing for scroll */}
         <View style={styles.bottomSpacer} />
       </ScrollView>
 
-      {/* Bottom Navigation Bar */}
       <BottomBar activeTab="Explore" />
     </View>
   );
 };
 
-/**
- * Stylesheet for ExploreScreen component
- * @type {Object}
- */
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -932,43 +641,6 @@ const styles = StyleSheet.create({
   },
   bottomSpacer: {
     height: 100,
-  },
-  // Smart Recommendations from Tripbag
-  tripbagHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SIDE_PADDING,
-    marginBottom: 16,
-  },
-  tripbagTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#333',
-    fontFamily: FontFamily.interSemiBold,
-  },
-  smartCardContainer: {
-    marginRight: 15,
-  },
-  smartCardWrapper: {
-    marginBottom: 8,
-  },
-  aiScoreBadge: {
-    backgroundColor: '#f5f0ff',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    borderWidth: 1,
-    borderColor: '#e0d4ff',
-  },
-  aiScoreText: {
-    color: '#ae3cff',
-    fontSize: 11,
-    fontWeight: '600',
-    fontFamily: FontFamily.interSemiBold,
   },
   // Loading, Error, and Empty States
   loadingContainer: {

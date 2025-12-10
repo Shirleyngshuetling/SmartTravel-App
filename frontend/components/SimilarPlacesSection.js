@@ -11,23 +11,12 @@ import {
 } from "../GlobalStyles";
 import { LinearGradient } from "expo-linear-gradient";
 
-// Enable layout animations for Android
 if (Platform.OS === 'android') {
   if (UIManager.setLayoutAnimationEnabledExperimental) {
     UIManager.setLayoutAnimationEnabledExperimental(true);
   }
 }
 
-/**
- * RecommendationGauge component for showing match percentage
- * @component
- * @param {Object} props - Component props
- * @param {string} props.label - Gauge label
- * @param {number} props.value - Value from 0-10
- * @param {Function} props.onPress - Press handler
- * @param {boolean} props.isSelected - Whether gauge is selected
- * @returns {JSX.Element} Recommendation gauge UI
- */
 const RecommendationGauge = ({ label, value, onPress, isSelected }) => {
   const percentage = Math.min(Math.max(value, 0), 10) * 10;
   
@@ -60,13 +49,6 @@ const RecommendationGauge = ({ label, value, onPress, isSelected }) => {
   );
 };
 
-/**
- * DetailView component for showing expanded recommendation details
- * @component
- * @param {Object} props - Component props
- * @param {string} props.type - Type of detail view ('weather' or 'interest')
- * @returns {JSX.Element} Detail view UI
- */
 const DetailView = ({ type }) => {
   if (type === 'weather') {
     return (
@@ -117,18 +99,6 @@ const DetailView = ({ type }) => {
   return null;
 };
 
-/**
- * SimilarPlacesSection component for showing recommended similar places
- * @component
- * @param {Object} props - Component props
- * @param {string} props.category - Place category
- * @param {Object} props.recommendedPlace - Main recommended place
- * @param {Array} props.similarPlaces - Array of similar places
- * @param {Function} props.onToggleCheckbox - Checkbox toggle handler
- * @param {Function} props.onDelete - Delete place handler
- * @param {Function} props.onSeeMore - See more places handler
- * @returns {JSX.Element} Similar places section UI
- */
 const SimilarPlacesSection = ({
   category,
   recommendedPlace,
@@ -140,16 +110,11 @@ const SimilarPlacesSection = ({
   const [isExpanded, setIsExpanded] = useState(true); 
   const [selectedDetail, setSelectedDetail] = useState(null); 
 
-  // Recommendation scores for different criteria
   const recommendationReasons = {
     weather: 9.5, 
     interest: 8.0, 
   };
 
-  /**
-   * Toggles detail view for recommendation reasons
-   * @param {string} type - Detail type ('weather' or 'interest')
-   */
   const toggleDetail = (type) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setSelectedDetail(selectedDetail === type ? null : type);
@@ -182,7 +147,7 @@ const SimilarPlacesSection = ({
           {recommendedPlace && (
             <View style={styles.recommendedSection}>
               <View style={styles.cardContainer}>
-                 {/* Pass onDelete and onSeeMore to PlaceCard */}
+                 {/* 传递 onDelete 和 onSeeMore 到 PlaceCard */}
                  <PlaceCard
                     {...recommendedPlace}
                     onToggleCheckbox={() => onToggleCheckbox(recommendedPlace.id)}
@@ -230,7 +195,7 @@ const SimilarPlacesSection = ({
               .filter(place => place.id !== recommendedPlace?.id)
               .map((place) => (
                 <View key={place.id} style={styles.cardContainer}>
-                    {/* Pass onDelete and onSeeMore to PlaceCard */}
+                    {/* 传递 onDelete 和 onSeeMore 到 PlaceCard */}
                     <PlaceCard
                       {...place}
                       onToggleCheckbox={() => onToggleCheckbox(place.id)}
@@ -246,10 +211,6 @@ const SimilarPlacesSection = ({
   );
 };
 
-/**
- * Stylesheet for SimilarPlacesSection component
- * @type {Object}
- */
 const styles = StyleSheet.create({
   container: {
     width: "100%",

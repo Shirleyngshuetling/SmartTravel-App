@@ -8,29 +8,35 @@ import {
     removeFromWishlistHandler,
 } from "../controllers/interactionController.js";
 
-
+/**
+ * This file includes the interaction routes such as wishlist management.
+ * @author Ethan Williamson (logic) and Elizabeth Hickmott (docs)
+ */
 const router = express.Router();
 
 // PUT /api/interactions/wishlist
-router.put("/wishlist", addToWishlistHandler);
+router.put("/wishlist", addToWishlistHandler); //Adds a destination/item to the user's wishlist.
+
 // DELETE /api/interactions/wishlist
-router.delete("/wishlist", removeFromWishlistHandler);
+router.delete("/wishlist", removeFromWishlistHandler); //Removes a destination/item from the user's wishlist.
 
 // PUT /api/interactions/view
-router.put("/view", recordViewDetailsHandler);
+router.put("/view", recordViewDetailsHandler); //Records that a user has viewed a destination/item
 
 // PUT /api/interactions/like
-router.put("/like", likeRecommendationHandler);
+//router.put("/like", likeRecommendationHandler);
 // PUT /api/interactions/dislike
-router.put("/dislike", dislikeRecommendationHandler);
+//router.put("/dislike", dislikeRecommendationHandler);
 
 
 export default router;
 
 
 
-/*| PUT | /api/interactions/wishlist | Adds to wishlist |
+/*
+| PUT | /api/interactions/wishlist | Adds to wishlist |
 | DELETE | /api/interactions/wishlist | Remove item from a wishlist |
 | PUT | /api/interactions/view | If clicked on shows how long it was viewed for |
 | PUT | /api/interactions/like | Like a recommendation |
-| PUT | /api/interactions/dislike | Dislike a recommendation |*/
+| PUT | /api/interactions/dislike | Dislike a recommendation |
+*/
