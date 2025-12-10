@@ -150,8 +150,7 @@ generate-training-csvs:
       EOF
     - docker build -f Dockerfile.datagen -t ml-datagen .
   script:
-    # Run data generation inside the container
-    - cd ml_service2
+    # Run data generation inside the container (already in ml_service2 from before_script)
     - |
       docker run --rm -v $(pwd):/app -w /app ml-datagen sh -c "
       echo 'Fetching OSM data from Overpass API...'
