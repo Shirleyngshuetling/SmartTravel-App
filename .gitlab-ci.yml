@@ -176,11 +176,13 @@ generate-training-csvs:
     
     # Commit and push to Git LFS
     - echo "Committing and pushing to Git LFS..."
+    
     - git config user.email "ci@gitlab.com"
     - git config user.name "GitLab CI"
     - git add ml_service2/data/**/*.csv || true
-    - git add ml_service2/model/**/*.pth || true
-    - git add ml_service2/model/**/*.pkl || true
+    - git add ml_service2/data/synthetic/calibration/*.pkl || true
+    - git add ml_service2/model/saved_models/*.pth || true
+    - git add ml_service2/model/saved_models/*.pkl || true
     - git add .gitattributes || true
     - git status --short
     - |
@@ -195,8 +197,9 @@ generate-training-csvs:
     name: "training-data-${CI_COMMIT_SHORT_SHA}"
     paths:
       - ml_service2/data/**/*.csv
-      - ml_service2/model/**/*.pth
-      - ml_service2/model/**/*.pkl
+      - ml_service2/data/synthetic/calibration/*.pkl
+      - ml_service2/model/saved_models/*.pth
+      - ml_service2/model/saved_models/*.pkl
     expire_in: 7 days
   only:
     - main
