@@ -131,7 +131,10 @@ generate-training-csvs:
   when: manual  # Only runs when manually triggered
   allow_failure: false
   before_script:
-    - apt-get update && apt-get install -y git-lfs
+    # Install Git LFS
+    - apt-get update && apt-get install -y curl git
+    - curl -s https://packagecloud.io/install/repositories/github/git-lfs/script.deb.sh | bash
+    - apt-get install -y git-lfs
     - git lfs install
     - cd ml_service2
     - pip install --no-cache-dir -r requirements.txt
