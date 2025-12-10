@@ -127,19 +127,15 @@ check_job:
 # Click "Run" in GitLab CI/CD pipelines to execute
 generate-training-csvs:
   stage: data-generation
-  image: python:3.10-slim
   when: manual  # Only runs when manually triggered
   allow_failure: false
-  tags:
-    - linux
   before_script:
-    # Install Git LFS
-    - apt-get update && apt-get install -y curl git
-    - curl -s https://packagecloud.io/install/repositories/github/git-lfs/script.deb.sh | bash
-    - apt-get install -y git-lfs
+    # Verify Git LFS is installed (should be pre-installed on shell runner)
+    - which git-lfs || echo "WARNING - git-lfs not found, please install it on the runner"
     - git lfs install
     - cd ml_service2
-    - pip install --no-cache-dir -r requirements.txt
+    # Install Python dependencies in user space (no sudo required)
+    - pip install --user --no-cache-dir -r requirements.txt || python3 -m pip install --user --no-cache-dir -r requirements.txt
   script:
     # Step 1: Fetch Overpass & Wikidata
     - echo "Fetching OSM data from Overpass API..."
@@ -206,3 +202,5 @@ generate-training-csvs:
       - ml_service2/model/saved_models/*.pth
       - ml_service2/model/saved_models/*.pkl
     expire_in: 7 days
+  tags:
+    - linux
