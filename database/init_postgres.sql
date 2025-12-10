@@ -1,4 +1,4 @@
--- UUID & PostGIS Extensions
+-- TEXT & PostGIS Extensions
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS postgis;
 
@@ -17,6 +17,20 @@ CREATE TABLE users (
     full_name VARCHAR(255),
     email VARCHAR(255) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
+
+    age INTEGER,
+    preference VARCHAR(50) 
+        CHECK (preference IN (
+            'culture_history',
+            'foodie',
+            'nature_outdoor',
+            'entertainment',
+            'shopper',
+            'chill_relax'
+        )),
+    price_sensitivity INTEGER,          -- 1–5
+    home_city VARCHAR(255),             -- for distance & context
+
     preferred_city_id TEXT REFERENCES cities(city_id),
     profile_image_url TEXT,
     signup_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -27,19 +41,16 @@ CREATE TABLE users (
 );
 
 CREATE TABLE places_of_interest (
-    place_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
+    place_id TEXT PRIMARY KEY,
+    google_id TEXT DEFAULT NULL,
     city_id TEXT NOT NULL REFERENCES cities(city_id) ON DELETE CASCADE,
     place_name VARCHAR(255) NOT NULL,
     description TEXT,
     category VARCHAR(100),
-    address TEXT,
-    place_rating DECIMAL(3,2),
-    price_range VARCHAR(50),
-    total_reviews INTEGER DEFAULT 0,
-    image_urls TEXT[],
+    category_type VARCHAR(100),
+    popularity_score DECIMAL(4,3),
+    image_urls TEXT,
     typical_duration_minutes INTEGER,
-    opening_hours JSONB,
-    hotel_stars DECIMAL(3,1),
     tags TEXT[], 
     cuisine VARCHAR(100),
     lat DECIMAL(10, 8),
@@ -59,6 +70,16 @@ CREATE TABLE travel_plans (
     number_of_travelers INTEGER DEFAULT 1,
     budget_range VARCHAR(50),
     plan_status VARCHAR(50) DEFAULT 'planning',
+
+    wants_chill_cafe BOOLEAN DEFAULT FALSE,
+    wants_dining_nightlife BOOLEAN DEFAULT FALSE,
+    wants_art_history BOOLEAN DEFAULT FALSE,
+    wants_entertainment BOOLEAN DEFAULT FALSE,
+    wants_nature BOOLEAN DEFAULT FALSE,
+    wants_shopping BOOLEAN DEFAULT FALSE,
+    wants_accommodation BOOLEAN DEFAULT FALSE,
+    wants_attractions BOOLEAN DEFAULT FALSE,
+
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -69,6 +90,22 @@ CREATE TABLE trip_days (
     day_number INTEGER NOT NULL,
     date DATE,
     UNIQUE(plan_id, day_number)
+);
+
+CREATE TABLE user_place_feedback (
+    user_id TEXT REFERENCES users(user_id),
+    place_id TEXT REFERENCES places_of_interest(place_id),
+
+    total_clicks INTEGER DEFAULT 0,
+    total_views INTEGER DEFAULT 0,
+    total_dwell_seconds INTEGER DEFAULT 0,
+    scroll_depth DECIMAL(4,2),
+
+    last_interaction TIMESTAMPTZ,
+
+    implicit_rating DECIMAL(3,2),    -- 1–5 rating used for DeepFM training
+
+    PRIMARY KEY (user_id, place_id)
 );
 
 CREATE TABLE tripbag_items (
@@ -97,6 +134,10 @@ CREATE TABLE schedule_entries (
     sequence_order INTEGER NOT NULL,
     scheduled_time TIME,
     estimated_duration_minutes INTEGER,
+
+    transport_mode VARCHAR(50),
+    transport_duration_minutes INTEGER,
+    distance_km DECIMAL(10,2),
 
     notes TEXT,
     is_completed BOOLEAN DEFAULT FALSE,
@@ -133,6 +174,8 @@ CREATE TABLE weather_context (
     date DATE NOT NULL,
     condition VARCHAR(100),
     temp DECIMAL(5,2),
+    humidity INTEGER,
+    wind DECIMAL(5,2),
     provider VARCHAR(100),
     fetched_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -144,7 +187,8 @@ CREATE TABLE recommendations (
     weather_id TEXT REFERENCES weather_context(weather_id),
     generated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     travel_date DATE,
-    algorithm VARCHAR(100)
+    algorithm VARCHAR(100),
+    session_id TEXT
 );
 
 CREATE TABLE recommendation_places (
@@ -152,8 +196,12 @@ CREATE TABLE recommendation_places (
     place_id TEXT REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
     rank INTEGER,
     confidence_score DECIMAL(5,4),
+    viewed BOOLEAN DEFAULT FALSE,
     clicked BOOLEAN DEFAULT FALSE,
-    clicked_at TIMESTAMP WITH TIME ZONE,
+    clicked_at TIMESTAMPTZ,
+    dwell_time_seconds INTEGER,
+    scroll_depth DECIMAL(4,2),
+    impression_at TIMESTAMPTZ,
     feedback_score DECIMAL(3,2),
     PRIMARY KEY (rec_id, place_id)
 );

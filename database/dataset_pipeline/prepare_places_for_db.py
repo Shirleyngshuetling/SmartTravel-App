@@ -56,18 +56,31 @@ def safe_tags(val):
     return str(val).split("|")
 
 
-def safe_semantic_tags(val):
-    """Split semantic tag strings into a list. Accepts ';', '|' or ',' as separators."""
-    if pd.isna(val):
-        return []
-    s = str(val)
-    if ";" in s:
-        parts = [p.strip() for p in s.split(";") if p.strip()]
-    elif "|" in s:
-        parts = [p.strip() for p in s.split("|") if p.strip()]
-    else:
-        parts = [p.strip() for p in s.split(",") if p.strip()]
-    return parts
+def extract_tags_from_binary_columns(row, dataset_columns):
+    """Extract tags from binary tag_* and cuisine_* columns.
+    
+    Returns a list of tag names where the binary value is 1.
+    For example, if tag_museum=1 and cuisine_italian=1, returns ['museum', 'italian'].
+    """
+    tags = []
+    
+    # Get all tag_* columns
+    tag_cols = [col for col in dataset_columns if col.startswith('tag_')]
+    for col in tag_cols:
+        if col in row.index and row[col] == 1:
+            # Extract the tag name (remove 'tag_' prefix)
+            tag_name = col.replace('tag_', '')
+            tags.append(tag_name)
+    
+    # Get all cuisine_* columns
+    cuisine_cols = [col for col in dataset_columns if col.startswith('cuisine_')]
+    for col in cuisine_cols:
+        if col in row.index and row[col] == 1:
+            # Extract the cuisine name (remove 'cuisine_' prefix)
+            cuisine_name = col.replace('cuisine_', '')
+            tags.append(cuisine_name)
+    
+    return tags
 
 
 # --------------------------
@@ -75,7 +88,7 @@ def safe_semantic_tags(val):
 # --------------------------
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"}
 # cap how many external fetches we perform in one run to avoid overloading the network
-MAX_WIKIMEDIA_FETCH = 4000
+MAX_WIKIMEDIA_FETCH = 1
 _fetch_stats = {"count": 0}
 
 
@@ -120,41 +133,6 @@ def typical_duration(category):
     return 45
 
 
-def derive_category_type_from_tags_and_category(tags, category):
-    """Derive a high-level category_type from tags (list) or category (str).
-
-    Returns a short category_type string (e.g. 'cultural', 'dining', 'accommodation', 'attraction')
-    or the original category when no mapping applies.
-    """
-    try:
-        tag_str = "|".join(tags).lower() if isinstance(tags, (list, tuple)) else ""
-    except Exception:
-        tag_str = ""
-
-    if tag_str:
-        if any(k in tag_str for k in ["museum", "gallery", "art", "cultural", "historic"]):
-            return "cultural"
-        if any(k in tag_str for k in ["restaurant", "cafe", "food", "dining", "fast_food", "bar", "pub"]):
-            return "dining"
-        if any(k in tag_str for k in ["hotel", "hostel", "guest_house", "accommodation"]):
-            return "accommodation"
-        if any(k in tag_str for k in ["attraction", "viewpoint", "scenic", "park", "garden", "monument"]):
-            return "attraction"
-
-    if isinstance(category, str):
-        c = category.lower()
-        if "museum" in c or "gallery" in c or "cultural" in c:
-            return "cultural"
-        if "restaurant" in c or "cafe" in c or "food" in c:
-            return "dining"
-        if "hotel" in c or "accommodation" in c:
-            return "accommodation"
-        if "attraction" in c or "park" in c or "viewpoint" in c:
-            return "attraction"
-
-    return category
-
-
 def choose_popularity_column(df_row, raw_row=None):
     """Choose a sensible popularity value from available columns.
 
@@ -193,22 +171,26 @@ def prepare_places_for_db():
 
     if DATASET_PATH.exists():
         if not dataset.empty:
+            # Get all column names for tag extraction
+            dataset_columns = dataset.columns.tolist()
+            
             # images column sometimes contains a python list literal; reuse safe_list
             deepfm_df = pd.DataFrame({
                 "place_id": dataset.get("osm_id"),  # Convert osm_id to place_id
                 "place_name": dataset.get("name"),
                 "city": dataset.get("city"),
                 "category": dataset.get("category"),
-                "category_type": dataset.get("category_type"),
+                "category_type": dataset.get("category_type") if "category_type" in dataset.columns and dataset.get("category_type").notna().any() else dataset.get("category"),
                 "popularity_score": dataset.get("popularity_score"),
                 "opening_hours": dataset.get("opening_hours").apply(
                     lambda x: safe_list(x) if isinstance(x, str) else None
                 ) if "opening_hours" in dataset.columns else None,
-                "tags": dataset.get("semantic_tags_str").apply(safe_semantic_tags) if "semantic_tags_str" in dataset.columns else dataset.get("keywords").apply(lambda x: safe_semantic_tags(x) if isinstance(x, str) else []) if "keywords" in dataset.columns else [[] for _ in range(len(dataset))],
+                "tags": dataset.apply(lambda row: extract_tags_from_binary_columns(row, dataset_columns), axis=1),
                 "cuisine": dataset.get("cuisine") if "cuisine" in dataset.columns else None,
                 "image_urls": dataset.get("images").apply(lambda x: safe_list(x) if not pd.isna(x) else []) if "images" in dataset.columns else dataset.get("image").apply(lambda x: [x] if isinstance(x, str) else []) if "image" in dataset.columns else [[] for _ in range(len(dataset))],
                 "lat": dataset.get("latitude") if "latitude" in dataset.columns else dataset.get("lat"),
                 "lon": dataset.get("longitude") if "longitude" in dataset.columns else dataset.get("lon"),
+                "google_place_id": dataset.get("google_place_id"),
             })
 
             frames.append(deepfm_df)
@@ -233,10 +215,6 @@ def prepare_places_for_db():
             df["tags"] = [[] for _ in range(len(df))]
 
         # derive category_type from tags/category
-        df["category_type"] = df.apply(
-            lambda r: derive_category_type_from_tags_and_category(r.get("tags", []), r.get("category")),
-            axis=1,
-        )
 
         # derive place_popularity from best available columns
         if "place_popularity" not in df.columns or df["place_popularity"].isnull().all():
@@ -259,6 +237,7 @@ def prepare_places_for_db():
 
         # Reorder / ensure columns to match DB schema
         desired_cols = [
+            "google_place_id",
             "place_id",
             "city",
             "city_id",
