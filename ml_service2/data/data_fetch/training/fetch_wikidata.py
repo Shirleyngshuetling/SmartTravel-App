@@ -7,7 +7,7 @@ from typing import Dict, List, Any, Optional
 import json
 
 # ==========================================================
-# 0️⃣ Configuration
+# 0. Configuration
 # ==========================================================
 BASE_DIR = Path(__file__).resolve().parents[2]
 PROCESSED_DIR = BASE_DIR / "processed"
@@ -23,7 +23,7 @@ REQUEST_DELAY = 0.5  # seconds between requests
 
 
 # ==========================================================
-# 1️⃣ Wikidata API - Fetch entity data
+# 1. Wikidata API - Fetch entity data
 # ==========================================================
 def extract_wikidata_id(wikidata_value: str) -> Optional[str]:
     """
@@ -87,7 +87,7 @@ def fetch_wikidata_entity(wikidata_id: str) -> Optional[Dict[str, Any]]:
         return None
         
     except Exception as e:
-        print(f"  ⚠️  Error fetching Wikidata for {wikidata_id}: {e}")
+        print(f"    Error fetching Wikidata for {wikidata_id}: {e}")
         return None
 
 
@@ -306,7 +306,7 @@ def get_wikipedia_pageviews(wikipedia_url: str) -> Optional[int]:
 
 
 # ==========================================================
-# 2️⃣ Process POIs
+# 2. Process POIs
 # ==========================================================
 def enrich_poi_with_wikidata(poi_row: pd.Series) -> Dict[str, Any]:
     """
@@ -380,20 +380,20 @@ def enrich_poi_with_wikidata(poi_row: pd.Series) -> Dict[str, Any]:
 
 
 # ==========================================================
-# 3️⃣ Main execution
+# 3. Main execution
 # ==========================================================
 def main():
     """Main execution function."""
     print("=" * 60)
-    print("🌐 Fetching Wikidata for POIs")
+    print("Fetching Wikidata for POIs")
     print("=" * 60)
     
     # Load input CSV
     if not INPUT_FILE.exists():
-        print(f"❌ Input file not found: {INPUT_FILE}")
+        print(f"Input file not found: {INPUT_FILE}")
         return
     
-    print(f"\n📂 Loading POIs from: {INPUT_FILE.name}")
+    print(f"\nLoading POIs from: {INPUT_FILE.name}")
     df = pd.read_csv(INPUT_FILE)
     print(f"   Total POIs: {len(df)}")
     
@@ -402,11 +402,11 @@ def main():
     print(f"   POIs with Wikidata: {len(df_with_wikidata)}")
     
     if len(df_with_wikidata) == 0:
-        print("❌ No POIs with Wikidata found!")
+        print("No POIs with Wikidata found!")
         return
     
     # Process each POI
-    print(f"\n🔄 Fetching Wikidata information...")
+    print(f"\nFetching Wikidata information...")
     enriched_data = []
     
     total = len(df_with_wikidata)
@@ -427,13 +427,13 @@ def main():
     df_enriched.to_csv(OUTPUT_FILE, index=False, encoding="utf-8")
     
     print("\n" + "=" * 60)
-    print(f"✅ SUCCESS!")
+    print(f"SUCCESS!")
     print(f"   Total enriched POIs: {len(df_enriched)}")
     print(f"   Output file: {OUTPUT_FILE}")
     print("=" * 60)
     
     # Summary statistics
-    print("\n📈 Summary:")
+    print("\nSummary:")
     print(f"   POIs with instance_of: {df_enriched['instance_of'].notna().sum()}")
     print(f"   POIs with images: {df_enriched['images'].notna().sum()}")
     print(f"   POIs with sitelinks: {df_enriched['sitelinks_count'].notna().sum()}")
@@ -443,21 +443,21 @@ def main():
     
     # Top categories by sitelinks
     if df_enriched['sitelinks_count'].notna().sum() > 0:
-        print("\n📊 POIs with most Wikipedia language versions:")
+        print("\nPOIs with most Wikipedia language versions:")
         top_sitelinks = df_enriched.nlargest(10, 'sitelinks_count')[['name', 'city', 'sitelinks_count', 'category']]
         for _, row in top_sitelinks.iterrows():
             print(f"   {row['name']} ({row['city']}) - {row['sitelinks_count']} languages [{row['category']}]")
     
     # Top pageviews
     if df_enriched['wikipedia_pageviews_avg'].notna().sum() > 0:
-        print("\n📊 POIs with highest Wikipedia pageviews:")
+        print("\nPOIs with highest Wikipedia pageviews:")
         top_pageviews = df_enriched.nlargest(10, 'wikipedia_pageviews_avg')[['name', 'city', 'wikipedia_pageviews_avg', 'category']]
         for _, row in top_pageviews.iterrows():
             print(f"   {row['name']} ({row['city']}) - {int(row['wikipedia_pageviews_avg'])} avg daily views [{row['category']}]")
     
     # Show some ticket prices
     if df_enriched['ticket_price'].notna().sum() > 0:
-        print("\n💰 Sample POIs with ticket prices:")
+        print("\nSample POIs with ticket prices:")
         with_prices = df_enriched[df_enriched['ticket_price'].notna()][['name', 'city', 'ticket_price', 'category']].head(10)
         for _, row in with_prices.iterrows():
             print(f"   {row['name']} ({row['city']}) - {row['ticket_price']} [{row['category']}]")
