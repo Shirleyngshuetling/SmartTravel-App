@@ -51,7 +51,7 @@ stages:
 
 # Alternative: Docker-based backend unit tests (if npm caching has issues)
 # This uses Dockerfile.test to ensure all dependencies are properly installed
-backend-unit-tests-docker:
+backend-unit-tests:
   stage: test
   image: docker:latest
   services:
