@@ -52,9 +52,8 @@ services:
   ml-service-test:
     build:
       context: ./ml_service2
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.test
     working_dir: /app
-    command: pytest tests/ -v --tb=short --color=yes
     env_file:
       - .env
     environment:
