@@ -17,6 +17,7 @@ stages:
   - test
   - integration
   - check
+  - data-generation
 
 # ==============================================================================
 # UNIT TESTS
@@ -116,3 +117,89 @@ check_job:
   stage: check
   script:
     - echo "CI pipeline check passed"
+
+# ==============================================================================
+# DATA GENERATION (Manual Trigger Only)
+# ==============================================================================
+
+# CSV Generation for Git LFS
+# This job generates training data CSVs and should be run manually when needed
+# Click "Run" in GitLab CI/CD pipelines to execute
+generate-training-csvs:
+  stage: data-generation
+  image: python:3.10-slim
+  when: manual  # Only runs when manually triggered
+  allow_failure: false
+  before_script:
+    - apt-get update && apt-get install -y git-lfs
+    - git lfs install
+    - cd ml_service2
+    - pip install --no-cache-dir -r requirements.txt
+  script:
+    # Step 1: Fetch Overpass & Wikidata
+    - echo "Fetching OSM data from Overpass API..."
+    - python -m data.data_fetch.training.fetch_overpass || echo "WARNING - Fetch overpass skipped/failed"
+    
+    - echo "Fetching Wikidata..."
+    - python -m data.data_fetch.training.fetch_wikidata || echo "WARNING - Fetch wikidata skipped/failed"
+    
+    # Step 2: Merge datasets
+    - echo "Merging Overpass and Wikidata..."
+    - python -m data.data_fetch.merge_overpass_wikidata
+    
+    - echo "Adding Google Place IDs..."
+    - python -m data.data_fetch.add_google_place_id
+    
+    # Step 3: Calibration
+    - echo "Calibrating POI statistics..."
+    - python -m data.synthetic.calibration.calibrate_poi_statistics
+    
+    - echo "Loading survey data..."
+    - python -m data.synthetic.calibration.load_survey
+    
+    - echo "Processing survey data..."
+    - python -m data.synthetic.calibration.survey_processor
+    
+    # Step 4: Generate synthetic data
+    - echo "Generating synthetic users with swipes..."
+    - python -m data.synthetic.generate_users_with_swipes
+    
+    - echo "Generating realistic behavior..."
+    - python -m data.synthetic.generate_realistic_behavior
+    
+    # Step 5: Merge for training
+    - echo "Merging user-place context..."
+    - python -m data.merge_user_place_context
+    
+    - echo "CSV generation complete!"
+    - echo "Generated CSVs are ready for Git LFS commit"
+    
+    # Commit and push to Git LFS
+    - echo "Committing and pushing to Git LFS..."
+    - git config user.email "ci@gitlab.com"
+    - git config user.name "GitLab CI"
+    - git add ml_service2/data/**/*.csv || true
+    - git add ml_service2/model/**/*.pth || true
+    - git add ml_service2/model/**/*.pkl || true
+    - git add .gitattributes || true
+    - git status --short
+    - |
+      if git diff --cached --quiet; then
+        echo "No changes to commit"
+      else
+        git commit -m "chore: update training data and models [skip ci]"
+        git push https://oauth2:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git HEAD:${CI_COMMIT_REF_NAME}
+        echo "Successfully pushed to Git LFS!"
+      fi
+  artifacts:
+    name: "training-data-${CI_COMMIT_SHORT_SHA}"
+    paths:
+      - ml_service2/data/**/*.csv
+      - ml_service2/model/**/*.pth
+      - ml_service2/model/**/*.pkl
+    expire_in: 7 days
+  only:
+    - main
+    - develop
+  tags:
+    - docker  # Adjust based on your runner tags
