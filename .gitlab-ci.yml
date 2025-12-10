@@ -125,63 +125,73 @@ check_job:
 # CSV Generation for Git LFS
 # This job generates training data CSVs and should be run manually when needed
 # Click "Run" in GitLab CI/CD pipelines to execute
+# Uses Docker-in-Docker to run in a containerized Python environment
 generate-training-csvs:
   stage: data-generation
+  image: docker:latest
+  services:
+    - docker:dind
   when: manual  # Only runs when manually triggered
   allow_failure: false
   before_script:
-    # Verify Git LFS is installed (should be pre-installed on shell runner)
-    - which git-lfs || echo "WARNING - git-lfs not found, please install it on the runner"
+    # Install git-lfs in the docker:latest image
+    - apk add --no-cache git git-lfs curl
     - git lfs install
+    # Build a custom Python container with all dependencies
     - cd ml_service2
-    # Create virtual environment to avoid PEP 668 externally-managed-environment error
-    - python3 -m venv venv
-    - source venv/bin/activate
-    # Install Python dependencies in virtual environment
-    - pip install --no-cache-dir -r requirements.txt
+    - |
+      cat > Dockerfile.datagen <<EOF
+      FROM python:3.10-slim
+      WORKDIR /app
+      # Install git and git-lfs for committing
+      RUN apt-get update && apt-get install -y git git-lfs curl && rm -rf /var/lib/apt/lists/*
+      RUN git lfs install
+      # Copy requirements and install dependencies
+      COPY requirements.txt .
+      RUN pip install --no-cache-dir -r requirements.txt
+      # Copy application code
+      COPY . .
+      EOF
+    - docker build -f Dockerfile.datagen -t ml-datagen .
   script:
-    # Activate virtual environment for script execution
+    # Run data generation inside the container
     - cd ml_service2
-    - source venv/bin/activate
-    # Step 1: Fetch Overpass & Wikidata
-    - echo "Fetching OSM data from Overpass API..."
-    - python -m data.data_fetch.training.fetch_overpass || echo "WARNING - Fetch overpass skipped/failed"
+    - |
+      docker run --rm -v $(pwd):/app -w /app ml-datagen sh -c "
+      echo 'Fetching OSM data from Overpass API...'
+      python -m data.data_fetch.training.fetch_overpass || echo 'WARNING - Fetch overpass skipped/failed'
+      
+      echo 'Fetching Wikidata...'
+      python -m data.data_fetch.training.fetch_wikidata || echo 'WARNING - Fetch wikidata skipped/failed'
+      
+      echo 'Merging Overpass and Wikidata...'
+      python -m data.data_fetch.merge_overpass_wikidata
+      
+      echo 'Adding Google Place IDs...'
+      python -m data.data_fetch.add_google_place_id
+      
+      echo 'Calibrating POI statistics...'
+      python -m data.synthetic.calibration.calibrate_poi_statistics
+      
+      echo 'Loading survey data...'
+      python -m data.synthetic.calibration.load_survey
+      
+      echo 'Processing survey data...'
+      python -m data.synthetic.calibration.survey_processor
+      
+      echo 'Generating synthetic users with swipes...'
+      python -m data.synthetic.generate_users_with_swipes
+      
+      echo 'Generating realistic behavior...'
+      python -m data.synthetic.generate_realistic_behavior
+      
+      echo 'Merging user-placeContext...'
+      python -m data.merge_user_place_context
+      
+      echo 'CSV generation complete!'
+      "
     
-    - echo "Fetching Wikidata..."
-    - python -m data.data_fetch.training.fetch_wikidata || echo "WARNING - Fetch wikidata skipped/failed"
-    
-    # Step 2: Merge datasets
-    - echo "Merging Overpass and Wikidata..."
-    - python -m data.data_fetch.merge_overpass_wikidata
-    
-    - echo "Adding Google Place IDs..."
-    - python -m data.data_fetch.add_google_place_id
-    
-    # Step 3: Calibration
-    - echo "Calibrating POI statistics..."
-    - python -m data.synthetic.calibration.calibrate_poi_statistics
-    
-    - echo "Loading survey data..."
-    - python -m data.synthetic.calibration.load_survey
-    
-    - echo "Processing survey data..."
-    - python -m data.synthetic.calibration.survey_processor
-    
-    # Step 4: Generate synthetic data
-    - echo "Generating synthetic users with swipes..."
-    - python -m data.synthetic.generate_users_with_swipes
-    
-    - echo "Generating realistic behavior..."
-    - python -m data.synthetic.generate_realistic_behavior
-    
-    # Step 5: Merge for training
-    - echo "Merging user-place context..."
-    - python -m data.merge_user_place_context
-    
-    - echo "CSV generation complete!"
-    - echo "Generated CSVs are ready for Git LFS commit"
-    
-    # Commit and push to Git LFS
+    # Commit and push to Git LFS (done outside container with CI credentials)
     - echo "Committing and pushing to Git LFS..."
     - cd ..  # Go back to project root for git commands
     - git config user.email "ci@gitlab.com"
