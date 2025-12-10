@@ -216,3 +216,4 @@ generate-training-csvs:
     expire_in: 7 days
   tags:
     - linux
+  allow_failure: true
