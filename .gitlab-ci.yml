@@ -66,12 +66,12 @@ backend-unit-tests-docker:
     - cd backend
     - docker build -f Dockerfile.test -t backend-test .
     # Run container as the current CI user and mount only coverage + a dedicated output dir (avoid mounting whole repo)
-    - docker run --rm --user $(id -u):$(id -g) -v $(pwd)/coverage:/app/coverage -v $(pwd)/test-output:/output backend-test sh -c "npm test -- --ci --coverage --maxWorkers=2 && cp junit.xml /output/"
+    - docker run --rm --user $(id -u):$(id -g) -v $(pwd)/coverage:/app/coverage -v $(pwd)/test-output:/output backend-test sh -c "npm test -- --ci --coverage --maxWorkers=2"
+    # Move junit.xml from test-output to backend root for GitLab artifacts
+    - mv test-output/junit.xml . || true
     # Ensure ownership of any files produced by the container is set to the runner user (shell runner can chown)
     - chown -R $(id -u):$(id -g) .. || true
     - echo "Ownership of backend files after test run:" && ls -la .. || true
-  after_script:
-    - ls -la backend
   coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
   artifacts:
     when: always
