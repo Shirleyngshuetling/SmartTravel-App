@@ -25,41 +25,18 @@ stages:
 # Backend Unit Tests (npm-based with caching)
 # Runs Jest tests with mocked dependencies (no database required)
 # Generates coverage reports and JUnit XML for GitLab integration
-backend-unit-tests:
-  stage: test
-  image: node:18-alpine
-  <<: *node_cache
-  before_script:
-    - cd backend
-    # Use npm ci with cache directory for faster installs
-    - npm ci --cache .npm --prefer-offline
-    # Verify jest is installed
-    - npx jest --version
-  script:
-    - npm test -- --ci --coverage --maxWorkers=2
-  coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
-  artifacts:
-    when: always
-    reports:
-      coverage_report:
-        coverage_format: cobertura
-        path: backend/coverage/cobertura-coverage.xml
-      junit: backend/junit.xml
-    paths:
-      - backend/coverage/
-    expire_in: 30 days
-
-# Alternative: Docker-based backend unit tests (if npm caching has issues)
-# This uses Dockerfile.test to ensure all dependencies are properly installed
-# backend-unit-tests-docker:
+# backend-unit-tests:
 #   stage: test
-#   image: docker:latest
-#   services:
-#     - docker:dind
-#   script:
+#   image: node:18-alpine
+#   <<: *node_cache
+#   before_script:
 #     - cd backend
-#     - docker build -f Dockerfile.test -t backend-test .
-#     - docker run --rm -v $(pwd)/coverage:/app/coverage -v $(pwd):/output backend-test sh -c "npm test -- --ci --coverage --maxWorkers=2 && cp junit.xml /output/"
+#     # Use npm ci with cache directory for faster installs
+#     - npm ci --cache .npm --prefer-offline
+#     # Verify jest is installed
+#     - npx jest --version
+#   script:
+#     - npm test -- --ci --coverage --maxWorkers=2
 #   coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
 #   artifacts:
 #     when: always
@@ -71,6 +48,29 @@ backend-unit-tests:
 #     paths:
 #       - backend/coverage/
 #     expire_in: 30 days
+
+# Alternative: Docker-based backend unit tests (if npm caching has issues)
+# This uses Dockerfile.test to ensure all dependencies are properly installed
+backend-unit-tests-docker:
+  stage: test
+  image: docker:latest
+  services:
+    - docker:dind
+  script:
+    - cd backend
+    - docker build -f Dockerfile.test -t backend-test .
+    - docker run --rm -v $(pwd)/coverage:/app/coverage -v $(pwd):/output backend-test sh -c "npm test -- --ci --coverage --maxWorkers=2 && cp junit.xml /output/"
+  coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
+  artifacts:
+    when: always
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: backend/coverage/cobertura-coverage.xml
+      junit: backend/junit.xml
+    paths:
+      - backend/coverage/
+    expire_in: 30 days
 
 # ==============================================================================
 # INTEGRATION TESTS (Future Implementation)
