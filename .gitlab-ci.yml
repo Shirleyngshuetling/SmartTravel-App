@@ -59,7 +59,8 @@ backend-unit-tests-docker:
   script:
     - cd backend
     - docker build -f Dockerfile.test -t backend-test .
-    - docker run --rm -v $(pwd)/coverage:/app/coverage -v $(pwd):/output backend-test sh -c "npm test -- --ci --coverage --maxWorkers=2 && cp junit.xml /output/"
+    # Run container as the current CI user so files created in mounted volumes are owned by the runner
+    - docker run --rm --user $(id -u):$(id -g) -v $(pwd)/coverage:/app/coverage -v $(pwd):/output backend-test sh -c "npm test -- --ci --coverage --maxWorkers=2 && cp junit.xml /output/"
   coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
   artifacts:
     when: always
