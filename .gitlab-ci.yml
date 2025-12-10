@@ -17,6 +17,7 @@ stages:
   - test
   - integration
   - check
+  - data-generation
 
 # ==============================================================================
 # UNIT TESTS
@@ -116,3 +117,103 @@ check_job:
   stage: check
   script:
     - echo "CI pipeline check passed"
+
+# ==============================================================================
+# DATA GENERATION (Manual Trigger Only)
+# ==============================================================================
+
+# CSV Generation for Git LFS
+# This job generates training data CSVs and should be run manually when needed
+# Click "Run" in GitLab CI/CD pipelines to execute
+# Uses Docker to run in a containerized Python environment
+generate-training-csvs:
+  stage: data-generation
+  when: manual  # Only runs when manually triggered
+  allow_failure: false
+  before_script:
+    # Verify Docker is available
+    - docker --version
+    # Build a custom Python container with all dependencies
+    - cd ml_service2
+    - |
+      cat > Dockerfile.datagen <<EOF
+      FROM python:3.10-slim
+      WORKDIR /app
+      # Install git and git-lfs for committing
+      RUN apt-get update && apt-get install -y git git-lfs curl && rm -rf /var/lib/apt/lists/*
+      RUN git lfs install
+      # Copy requirements and install dependencies
+      COPY requirements.txt .
+      RUN pip install --no-cache-dir -r requirements.txt
+      # Copy application code
+      COPY . .
+      EOF
+    - docker build -f Dockerfile.datagen -t ml-datagen .
+  script:
+    # Run data generation inside the container (already in ml_service2 from before_script)
+    - |
+      docker run --rm -v $(pwd):/app -w /app ml-datagen sh -c "
+      echo 'Fetching OSM data from Overpass API...'
+      python -m data.data_fetch.training.fetch_overpass || echo 'WARNING - Fetch overpass skipped/failed'
+      
+      echo 'Fetching Wikidata...'
+      python -m data.data_fetch.training.fetch_wikidata || echo 'WARNING - Fetch wikidata skipped/failed'
+      
+      echo 'Merging Overpass and Wikidata...'
+      python -m data.data_fetch.merge_overpass_wikidata
+      
+      echo 'Adding Google Place IDs...'
+      python -m data.data_fetch.add_google_place_id
+      
+      echo 'Calibrating POI statistics...'
+      python -m data.synthetic.calibration.calibrate_poi_statistics
+      
+      echo 'Loading survey data...'
+      python -m data.synthetic.calibration.load_survey
+      
+      echo 'Processing survey data...'
+      python -m data.synthetic.calibration.survey_processor
+      
+      echo 'Generating synthetic users with swipes...'
+      python -m data.synthetic.generate_users_with_swipes
+      
+      echo 'Generating realistic behavior...'
+      python -m data.synthetic.generate_realistic_behavior
+      
+      echo 'Merging user-placeContext...'
+      python -m data.merge_user_place_context
+      
+      echo 'CSV generation complete!'
+      "
+    
+    # Commit and push to Git LFS using git commands on the host (runner has git/git-lfs)
+    - echo "Committing and pushing to Git LFS..."
+    - cd ..  # Go back to project root for git commands
+    - which git-lfs && git lfs install || echo "WARNING - git-lfs not available, files may not be tracked properly"
+    - git config user.email "ci@gitlab.com"
+    - git config user.name "GitLab CI"
+    - git add ml_service2/data/**/*.csv || true
+    - git add ml_service2/data/synthetic/calibration/*.pkl || true
+    - git add ml_service2/model/saved_models/*.pth || true
+    - git add ml_service2/model/saved_models/*.pkl || true
+    - git add .gitattributes || true
+    - git status --short
+    - |
+      if git diff --cached --quiet; then
+        echo "No changes to commit"
+      else
+        git commit -m "chore: update training data and models [skip ci]"
+        git push https://oauth2:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git HEAD:${CI_COMMIT_REF_NAME}
+        echo "Successfully pushed to Git LFS!"
+      fi
+  artifacts:
+    name: "training-data-${CI_COMMIT_SHORT_SHA}"
+    paths:
+      - ml_service2/data/**/*.csv
+      - ml_service2/data/synthetic/calibration/*.pkl
+      - ml_service2/model/saved_models/*.pth
+      - ml_service2/model/saved_models/*.pkl
+    expire_in: 7 days
+  tags:
+    - linux
+  allow_failure: true

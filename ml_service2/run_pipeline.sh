@@ -42,35 +42,27 @@ python -m data.synthetic.generate_users_with_swipes
 python -m data.synthetic.generate_realistic_behavior
 
 # ----------------------------------------------------------
-# STEP 4: (Optional) Generate context (weather/events)
-# ----------------------------------------------------------
-if [ -f data/synthetic/generate_context.py ]; then
-    echo "🌤️ Generating synthetic context..."
-    python -m data.synthetic.generate_context
-fi
-
-# ----------------------------------------------------------
-# STEP 5: Merge users + feedback + places → DeepFM dataset
+# STEP 4: Merge users + feedback + places → DeepFM dataset
 # ----------------------------------------------------------
 echo "Merging user, feedback, and POI data..."
 python -m data.merge_user_place_context
 
 # ----------------------------------------------------------
-# STEP 6: Train DeepFM model
+# STEP 5: Train DeepFM model
 # ----------------------------------------------------------
 echo "Training DeepFM model..."
 # NOTE: The deepfm_train script saves the model, label_encoders, and dense_scaler.
 python -m model.deepfm_train
 
 # ----------------------------------------------------------
-# STEP 7: Evaluate model and log metrics (FIXED)
+# STEP 6: Evaluate model and log metrics (FIXED)
 # ----------------------------------------------------------
 echo "Evaluating trained model..."
 # CALL NEW STANDALONE EVALUATION SCRIPT THAT USES SAVED ARTIFACTS
 python -m model.deepfm_evaluate
 
 # ----------------------------------------------------------
-# STEP 8: Fetch runtime context (weather/events)
+# STEP 7: Fetch runtime context (weather/events)
 # ----------------------------------------------------------
 echo "Fetching runtime context (weather & events)..."
 python -m data.data_fetch.fetch_data_pipeline --mode runtime
