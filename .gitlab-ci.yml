@@ -58,15 +58,18 @@ backend-unit-tests-docker:
     - docker:dind
   before_script:
     - docker system prune -f || true
-    # Ensure a dedicated, runner-owned output folder so the container doesn't create root-owned files
-    - mkdir -p backend/test-output
-    - chmod 775 backend/test-output || true
-    - chown $(id -u):$(id -g) backend/test-output || true
+    # Ensure dedicated, runner-owned folders so the container doesn't create root-owned files
+    - mkdir -p backend/test-output backend/coverage
+    - chmod 775 backend/test-output backend/coverage || true
+    - chown $(id -u):$(id -g) backend/test-output backend/coverage || true
   script:
     - cd backend
     - docker build -f Dockerfile.test -t backend-test .
     # Run container as the current CI user and mount only coverage + a dedicated output dir (avoid mounting whole repo)
     - docker run --rm --user $(id -u):$(id -g) -v $(pwd)/coverage:/app/coverage -v $(pwd)/test-output:/output backend-test sh -c "npm test -- --ci --coverage --maxWorkers=2 && cp junit.xml /output/"
+    # Ensure ownership of any files produced by the container is set to the runner user (shell runner can chown)
+    - chown -R $(id -u):$(id -g) .. || true
+    - echo "Ownership of backend files after test run:" && ls -la .. || true
   after_script:
     - ls -la backend
   coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
