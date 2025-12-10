@@ -219,6 +219,9 @@ class DeepFMPredictor:
         """
         data = pd.DataFrame([row_dict])
 
+        # Build missing columns dict to avoid DataFrame fragmentation
+        missing_cols = {}
+        
         # 1. Process categorical features
         for feat in self.base_sparse_features:
             if feat in self.label_encoders:
@@ -229,29 +232,33 @@ class DeepFMPredictor:
                         lambda x: le.transform([x])[0] if x in le.classes_ else 0
                     )
                 else:
-                    data[feat] = 0
+                    missing_cols[feat] = 0
 
         # 2. Process binary features (wants_* + is_*)
         for feat in self.binary_features:
             if feat in data.columns:
                 data[feat] = data[feat].fillna(0).astype(int).clip(0, 1)
             else:
-                data[feat] = 0
+                missing_cols[feat] = 0
 
-        # 3. Process dense features
+        # 3. Process dense features - collect missing defaults
         for feat in self.dense_features:
             if feat not in data.columns:
                 # Provide sensible defaults for missing features
                 if "tag_" in feat or feat in ["weighted_match_score", "preference_alignment"]:
-                    data[feat] = 0.0  # Tag matching features default to 0
+                    missing_cols[feat] = 0.0  # Tag matching features default to 0
                 elif feat == "distance_from_home_km":
-                    data[feat] = 5.0
+                    missing_cols[feat] = 5.0
                 elif feat == "dwell_time_seconds":
-                    data[feat] = 120.0
+                    missing_cols[feat] = 120.0
                 elif feat == "temperature":
-                    data[feat] = 12.0
+                    missing_cols[feat] = 12.0
                 else:
-                    data[feat] = 0.0
+                    missing_cols[feat] = 0.0
+        
+        # Add all missing columns at once to avoid fragmentation
+        if missing_cols:
+            data = pd.concat([data, pd.DataFrame([missing_cols])], axis=1)
             
             # Ensure numeric
             data[feat] = pd.to_numeric(data[feat], errors="coerce").fillna(0).astype("float32")
@@ -270,8 +277,8 @@ class DeepFMPredictor:
         # Handle NaN/Inf before conversion
         result = np.clip(pred[0], 1.0, 5.0)
         if not np.isfinite(result):
-            result = 3.0  # Default fallback
-        return float(result)
+            return 3.0  # Default fallback
+        return float(result.item()) if hasattr(result, 'item') else float(result)
 
     # ======================================================
     #  Rank multiple candidate places for a user
