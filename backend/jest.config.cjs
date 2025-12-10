@@ -22,7 +22,7 @@ module.exports = {
     reporters: [
         "default",
         ["jest-junit", {
-            outputDirectory: process.env.CI ? "/output" : ".",
+            outputDirectory: "coverage",
             outputName: "junit.xml",
             classNameTemplate: "{classname}",
             titleTemplate: "{title}",
