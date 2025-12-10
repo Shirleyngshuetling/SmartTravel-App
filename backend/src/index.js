@@ -76,5 +76,9 @@ app.use("/api/tripbag", tripbagRoutes);
 // Health check 
 app.get('/', (req, res) => res.send('Backend running!'));
 
-// Start server
-app.listen(5000, () => logger.info('Server running on port 5000'));
+// Start server only if not in test environment
+if (process.env.NODE_ENV !== 'test') {
+  app.listen(5000, () => logger.info('Server running on port 5000'));
+}
+
+export default app;
