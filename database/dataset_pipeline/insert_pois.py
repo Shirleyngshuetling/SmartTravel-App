@@ -112,7 +112,7 @@ def insert_pois():
             try:
                 data = {
                     "place_id": row.get("place_id"),  # Use place_id directly from CSV (osm_id)
-                    "google_id": row.get("google_place_id"),  # No google_id in our dataset
+                    "google_id": None,  # No google_id in our dataset
                     "city_id": int(row.get("city_id")) if row.get("city_id") else None,
                     "place_name": row.get("place_name"),
                     "description": None,                         # CSV has no description column

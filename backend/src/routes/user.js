@@ -1,5 +1,7 @@
 import express from "express";
-import { authenticateToken } from "../middleware/authMiddleware.js"; //Used to protect user routes (with JWT authentication)  
+import {
+    authenticateToken
+} from "../middleware/authMiddleware.js"; //Used to protect user routes (with JWT authentication)
 
 import {
     getUserProfileHandler,
@@ -8,7 +10,10 @@ import {
     submitOnboardingPreferencesHandler
 } from "../controllers/userController.js";
 
-
+/**
+ * This file handles user routes such as profile management, wishlist retrieval, and onboarding preferences.
+ * @author Ethan Williamson (logic and docs) and Elizabeth Hickmott (docs)
+ */
 const router = express.Router();
 
 // GET /api/user/profile/
@@ -24,3 +29,10 @@ router.get("/profile/wishlist", authenticateToken, getUserWishlistHandler); //Re
 router.post("/onboarding", authenticateToken, submitOnboardingPreferencesHandler); //Initial tinder style preference submission 
 
 export default router;
+/**
+ * ----------------------------------------------------------------
+ * | GET    | /api/user/profile            | Get logged-in user's profile           |
+ * | PATCH  | /api/user/profile            | Update logged-in user's profile        |
+ * | GET    | /api/user/profile/wishlist   | Retrieve logged-in user's wishlist     |
+ * | POST   | /api/user/onboarding         | Submit onboarding preferences          |
+ */

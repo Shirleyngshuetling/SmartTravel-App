@@ -10,6 +10,7 @@ import logger from '../utils/logger.js';
  * @param {Object} req - Express request (expects body.user_id and body.place_id)
  * @param {Object} res - Express response
  * @returns {Promise<void>} 200 on success
+ * @author Ethan Williamson (logic and documentation)
  */
 export async function addToWishlistHandler(req, res) {
   try {
@@ -35,6 +36,7 @@ export async function addToWishlistHandler(req, res) {
  * @param {Object} req - Express request (expects body.user_id and body.place_id)
  * @param {Object} res - Express response
  * @returns {Promise<void>} 200 on success
+ * @author Ethan Williamson (logic and documentation)
  */
 export async function removeFromWishlistHandler(req, res) {
   try {
@@ -92,6 +94,7 @@ export async function removeFromWishlistHandler(req, res) {
  * @param {Object} req - Express request (expects many fields in body such as rec_id, user_id, etc.)
  * @param {Object} res - Express response
  * @returns {Promise<void>} 200 on success
+ * @author Ethan Williamson (logic and documentation)
  */
 export async function recordViewDetailsHandler(req, res) {
     try {
@@ -114,6 +117,7 @@ export async function recordViewDetailsHandler(req, res) {
  * Unimplemented: like a recommendation.
  * @param {Object} req
  * @param {Object} res
+ * @author Ethan Williamson (logic and documentation)
  */
 export async function likeRecommendationHandler(req, res) {
   // Implementation for liking a recommendation
@@ -123,6 +127,7 @@ export async function likeRecommendationHandler(req, res) {
  * Unimplemented: dislike a recommendation.
  * @param {Object} req
  * @param {Object} res
+ * @author Ethan Williamson (logic and documentation)
  */
 export async function dislikeRecommendationHandler(req, res) {
   // Implementation for disliking a recommendation

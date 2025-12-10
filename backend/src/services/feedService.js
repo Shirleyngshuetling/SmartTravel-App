@@ -3,47 +3,63 @@ import redis from "../utils/redisClient.js";
 import getMongo from "../utils/mongoClient.js";
 import pool from "../utils/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
-import { getPlaceDetails, getPhotoUrl } from "../utils/googleClient.js";
-import logger from '../utils/logger.js';
 
+/**
+ * This function builds a small hash of the context for caching.
+ * @param city - city name
+ * @param travel_date - travel date
+ * @returns {string} - 8-caharcater MD5 hash
+ * @author - Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (docs)
+ */
 function buildCtxHash({ city, travel_date }) {
   const raw = JSON.stringify({ city, travel_date });
   return crypto.createHash("md5").update(raw).digest("hex").slice(0, 8);
 }
 
+/**
+ * This function retrieves the recommended destinations for a user from Ml service.
+ * @param user_id - user id (unique)
+ * @param city - city name
+ * @param travel_date - travel date the user will go
+ * @returns {Promise<{source: string, rec_id: null, timestamp: *, user: *, city: *, context: *, recommendations: *}|any>} - Recommendation payload including enriched recommendations
+ * @throws - will throw an error if mL services returns no recommendations.
+ * @author - Shirley Ng Shuet Ling (logic - used AI), Ethan Williamson (logic - used AI) and Elizabeth Hickmott (docs)
+ */
 export async function getRecommendedFeed({ user_id, city, travel_date }) {
   const algo = "deepfm";
   const ctx_hash = buildCtxHash({ city, travel_date });
 
+  //Builds a Redis cache key based on user, city, date, algorithm, and context hash.
   const cacheKey = `rcache:rec:${user_id}:${city}:${travel_date}:${algo}:${ctx_hash}`;
 
-  // 1. Redis
+  // 1. Redis (checks the redis cache first)
   const cached = await redis.get(cacheKey);
   if (cached) return { source: "cache", ...JSON.parse(cached) };
 
-  // 2. Call ML
+  // 2. Call ML service for recommendations
   const mlResponse = await mlGetRecommended({ user_id, city, travel_date });
 
   if (!mlResponse.recommendations?.length)
     throw new Error("ML service returned no recommendations");
 
-  // 3. Insert into Postgres (optional - skip if user doesn't exist)
+  // 3. Insert recommendations into Postgres
   const client = await pool.connect();
   let recId = null;
 
   try {
     await client.query("BEGIN");
 
-    // Check if user exists first
+    // Check if user exists
     const userCheck = await client.query(
       `SELECT user_id FROM users WHERE user_id = $1`,
       [user_id]
     );
 
     if (userCheck.rows.length === 0) {
-      logger.warn(`User ${user_id} not found in database, skipping Postgres insert`);
+      console.warn(`⚠️  User ${user_id} not found in database, skipping Postgres insert`);
       await client.query("ROLLBACK");
     } else {
+        //Insert recommendation record
       const res = await client.query(
         `INSERT INTO recommendations
         (user_id, city_id, weather_id, generated_at, travel_date, algorithm)
@@ -80,7 +96,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
             [recId, item.place_id, i + 1, item.prediction || item.score]
           );
         } catch (placeErr) {
-          logger.warn(`Skipping place ${item.place_id}`, { error: placeErr && placeErr.message });
+          console.warn(`⚠️  Skipping place ${item.place_id}:`, placeErr.message);
         }
       }
 
@@ -88,12 +104,12 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
     }
   } catch (err) {
     await client.query("ROLLBACK");
-    logger.error('Postgres error', { error: err && err.message, stack: err && err.stack });
+    console.error("❌ Postgres error:", err);
   } finally {
     client.release();
   }
 
-  // 4. Insert into Mongo
+  // 4. Insert recommendations into MongoDB
   try {
     const mongo = await getMongo();
     const logs = mongo.collection("recommendation_logs");
@@ -109,10 +125,10 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
       items: mlResponse.recommendations,
     });
   } catch (err) {
-    logger.error('Mongo insert error', { error: err && err.message, stack: err && err.stack });
+    console.error("❌ Mongo insert error:", err);
   }
 
-  // 5. Enrich recommendations with place details
+  // 5. Enrich recommendations with place details info from Postgre
   const placeIds = mlResponse.recommendations.map(item => item.place_id);
   
   let enrichedRecommendations = [...mlResponse.recommendations];
@@ -137,50 +153,12 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
         ...item,
         ...(placeDetailsMap.get(item.place_id) || {})
       }));
-
-      // Fetch additional details from Google
-      enrichedRecommendations = await Promise.all(enrichedRecommendations.map(async (item) => {
-        if (!item.google_id) return item;
-
-        try {
-          const details = await getPlaceDetails(item.google_id);
-          if (!details) return item;
-
-          const updates = {};
-
-          // Image (if missing)
-          if ((!item.image_urls || item.image_urls.length === 0) && details.photos && details.photos.length > 0) {
-            const photoUrl = getPhotoUrl(details.photos[0].name);
-            if (photoUrl) {
-              updates.image_urls = photoUrl;
-            }
-          }
-
-          // Opening Hours
-          if (details.currentOpeningHours) {
-            updates.opening_hours = details.currentOpeningHours;
-          }
-
-          // Price Range
-          if (details.priceRange) {
-            updates.price_range = details.priceRange;
-          }
-
-          // Rating
-          if (details.rating) {
-            updates.google_rating = details.rating;
-          }
-
-          return { ...item, ...updates };
-        } catch (gErr) {
-          logger.warn(`Failed to fetch Google details for ${item.place_id}`, { error: gErr && gErr.message });
-          return item;
-        }
-      }));
     } catch (err) {
-      logger.error('Error enriching recommendations', { error: err && err.message, stack: err && err.stack });
+      console.error("❌ Error enriching recommendations:", err);
     }
   }
+
+  // 6. Cache the recommendations in Redis for 30 minutes
   const payload = {
     rec_id: recId,
     timestamp: mlResponse.timestamp,

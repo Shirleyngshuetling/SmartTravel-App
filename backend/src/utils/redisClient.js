@@ -1,5 +1,4 @@
 import Redis from "ioredis";
-import logger from './logger.js';
 
 // Use environment variables, defaulting to Docker Compose defaults
 const REDIS_HOST = process.env.REDIS_HOST || "redis";
@@ -14,12 +13,12 @@ const redis = new Redis({
 // 2. Keep the robust error handler
 redis.on("error", (err) => {
   // Log the error but allow ioredis's internal reconnect logic to handle it
-  logger.error('Redis client error', { error: err && err.message, stack: err && err.stack });
+  console.error("❌ Redis client error:", err);
 });
 
 // Optional: Add a success log
 redis.on("connect", () => {
-  logger.info(`Redis connected to ${REDIS_HOST}:${REDIS_PORT}`);
+    console.log(`✅ Redis connected to ${REDIS_HOST}:${REDIS_PORT}`);
 });
 
 // 3. Export the client immediately (no blocking Top-Level await)
