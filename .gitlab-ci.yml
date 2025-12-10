@@ -1,5 +1,116 @@
+# GitLab CI/CD Pipeline Configuration
+# This pipeline runs unit tests and (future) integration tests for the SmartTravel application
+
+# Global cache configuration for npm packages
+.node_cache: &node_cache
+  cache:
+    key:
+      files:
+        - backend/package-lock.json
+      prefix: npm-${CI_COMMIT_REF_SLUG}
+    paths:
+      - backend/node_modules/
+      - backend/.npm/
+    policy: pull-push
+
 stages:
+  - test
+  - integration
   - check
+
+# ==============================================================================
+# UNIT TESTS
+# ==============================================================================
+
+# Backend Unit Tests (npm-based with caching)
+# Runs Jest tests with mocked dependencies (no database required)
+# Generates coverage reports and JUnit XML for GitLab integration
+# backend-unit-tests:
+#   stage: test
+#   image: node:18-alpine
+#   <<: *node_cache
+#   before_script:
+#     - cd backend
+#     # Use npm ci with cache directory for faster installs
+#     - npm ci --cache .npm --prefer-offline
+#     # Verify jest is installed
+#     - npx jest --version
+#   script:
+#     - npm test -- --ci --coverage --maxWorkers=2
+#   coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
+#   artifacts:
+#     when: always
+#     reports:
+#       coverage_report:
+#         coverage_format: cobertura
+#         path: backend/coverage/cobertura-coverage.xml
+#       junit: backend/junit.xml
+#     paths:
+#       - backend/coverage/
+#     expire_in: 30 days
+
+# Alternative: Docker-based backend unit tests (if npm caching has issues)
+# This uses Dockerfile.test to ensure all dependencies are properly installed
+backend-unit-tests:
+  stage: test
+  image: docker:latest
+  services:
+    - docker:dind
+  before_script:
+    - docker system prune -f || true
+    # Ensure dedicated, runner-owned folders so the container doesn't create root-owned files
+    - mkdir -p backend/coverage
+    - chmod 775 backend/coverage || true
+    - chown $(id -u):$(id -g) backend/coverage || true
+  script:
+    - cd backend
+    - docker build -f Dockerfile.test -t backend-test .
+    # Run container as the current CI user and mount coverage directory
+    - docker run --rm --user $(id -u):$(id -g) -v $(pwd)/coverage:/app/coverage backend-test sh -c "npm test -- --ci --coverage --maxWorkers=2"
+    # Move junit.xml from coverage to backend root for GitLab artifacts
+    - mv coverage/junit.xml . || true
+    # Ensure ownership of any files produced by the container is set to the runner user (shell runner can chown)
+    - chown -R $(id -u):$(id -g) .. || true
+  coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
+  artifacts:
+    when: always
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: backend/coverage/cobertura-coverage.xml
+      junit: backend/junit.xml
+    paths:
+      - backend/coverage/
+      - backend/coverage/lcov-report/
+    expire_in: 30 days
+    expose_as: 'Backend Coverage Report'
+    name: 'coverage-report'
+
+# ==============================================================================
+# INTEGRATION TESTS (Future Implementation)
+# ==============================================================================
+
+# Backend Integration Tests
+# Uses docker-compose.test.yml to spin up full test environment
+# Uncomment when integration tests are ready
+# backend-integration-tests:
+#   stage: integration
+#   image: docker:latest
+#   services:
+#     - docker:dind
+#   before_script:
+#     - apk add --no-cache docker-compose
+#   script:
+#     - docker-compose -f docker-compose.test.yml up --abort-on-container-exit --exit-code-from backend-test
+#   after_script:
+#     - docker-compose -f docker-compose.test.yml down -v
+#   only:
+#     - main
+#     - merge_requests
+
+# ==============================================================================
+# CHECK
+# ==============================================================================
 
 check_job:
   stage: check
