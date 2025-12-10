@@ -183,7 +183,7 @@ generate-training-csvs:
     
     # Commit and push to Git LFS
     - echo "Committing and pushing to Git LFS..."
-    
+    - cd ..  # Go back to project root for git commands
     - git config user.email "ci@gitlab.com"
     - git config user.name "GitLab CI"
     - git add ml_service2/data/**/*.csv || true
