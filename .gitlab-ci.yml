@@ -71,7 +71,6 @@ backend-unit-tests-docker:
     - mv coverage/junit.xml . || true
     # Ensure ownership of any files produced by the container is set to the runner user (shell runner can chown)
     - chown -R $(id -u):$(id -g) .. || true
-    - echo "Ownership of backend files after test run:" && ls -la .. || true
   coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
   artifacts:
     when: always
