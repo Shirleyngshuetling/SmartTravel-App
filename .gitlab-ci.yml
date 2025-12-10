@@ -1,6 +1,18 @@
 # GitLab CI/CD Pipeline Configuration
 # This pipeline runs unit tests and (future) integration tests for the SmartTravel application
 
+# Global cache configuration for npm packages
+.node_cache: &node_cache
+  cache:
+    key:
+      files:
+        - backend/package-lock.json
+      prefix: npm-${CI_COMMIT_REF_SLUG}
+    paths:
+      - backend/node_modules/
+      - backend/.npm/
+    policy: pull-push
+
 stages:
   - test
   - integration
@@ -15,10 +27,14 @@ stages:
 # Generates coverage reports and JUnit XML for GitLab integration
 backend-unit-tests:
   stage: test
-  image: node:18
+  image: node:18-alpine
+  <<: *node_cache
   before_script:
     - cd backend
-    - npm ci
+    # Use npm ci with cache directory for faster installs
+    - npm ci --cache .npm --prefer-offline
+    # Verify jest is installed
+    - npx jest --version
   script:
     - npm test -- --ci --coverage --maxWorkers=2
   coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
@@ -32,12 +48,6 @@ backend-unit-tests:
     paths:
       - backend/coverage/
     expire_in: 30 days
-  cache:
-    key:
-      files:
-        - backend/package-lock.json
-    paths:
-      - backend/node_modules/
 
 # ==============================================================================
 # INTEGRATION TESTS (Future Implementation)
