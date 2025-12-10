@@ -204,3 +204,5 @@ generate-training-csvs:
       - ml_service2/model/saved_models/*.pth
       - ml_service2/model/saved_models/*.pkl
     expire_in: 7 days
+  tags:
+    - linux
