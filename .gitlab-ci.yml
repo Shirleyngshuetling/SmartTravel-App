@@ -70,7 +70,10 @@ backend-unit-tests-docker:
       junit: backend/junit.xml
     paths:
       - backend/coverage/
+      - backend/coverage/lcov-report/
     expire_in: 30 days
+    expose_as: 'Backend Coverage Report'
+    name: 'coverage-report'
 
 # ==============================================================================
 # INTEGRATION TESTS (Future Implementation)
