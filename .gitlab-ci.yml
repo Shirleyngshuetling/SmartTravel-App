@@ -125,18 +125,14 @@ check_job:
 # CSV Generation for Git LFS
 # This job generates training data CSVs and should be run manually when needed
 # Click "Run" in GitLab CI/CD pipelines to execute
-# Uses Docker-in-Docker to run in a containerized Python environment
+# Uses Docker to run in a containerized Python environment
 generate-training-csvs:
   stage: data-generation
-  image: docker:latest
-  services:
-    - docker:dind
   when: manual  # Only runs when manually triggered
   allow_failure: false
   before_script:
-    # Install git-lfs in the docker:latest image
-    - apk add --no-cache git git-lfs curl
-    - git lfs install
+    # Verify Docker is available
+    - docker --version
     # Build a custom Python container with all dependencies
     - cd ml_service2
     - |
@@ -191,9 +187,10 @@ generate-training-csvs:
       echo 'CSV generation complete!'
       "
     
-    # Commit and push to Git LFS (done outside container with CI credentials)
+    # Commit and push to Git LFS using git commands on the host (runner has git/git-lfs)
     - echo "Committing and pushing to Git LFS..."
     - cd ..  # Go back to project root for git commands
+    - which git-lfs && git lfs install || echo "WARNING - git-lfs not available, files may not be tracked properly"
     - git config user.email "ci@gitlab.com"
     - git config user.name "GitLab CI"
     - git add ml_service2/data/**/*.csv || true
