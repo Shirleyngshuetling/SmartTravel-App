@@ -54,6 +54,7 @@ stages:
 # This uses Dockerfile.test to ensure all dependencies are properly installed
 backend-unit-tests:
   stage: test
+  timeout: 30m
   image: docker:latest
   services:
     - docker:dind
@@ -132,6 +133,7 @@ check_job:
 # Uses Docker to run in a containerized Python environment
 generate-training-csvs:
   stage: data-generation
+  timeout: 8h
   when: manual  # Only runs when manually triggered
   allow_failure: true
   before_script:
@@ -225,6 +227,7 @@ generate-training-csvs:
 # ML Service Tests
 ml_service2_tests:
   stage: test
+  timeout: 20m
   image: docker:latest
   services:
     - docker:dind
