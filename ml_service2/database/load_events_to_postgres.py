@@ -9,7 +9,7 @@ conn = psycopg2.connect(
     dbname="smarttravel",
     user="admin",
     password="admin",
-    host="postgres",  # 👈 service name from docker-compose
+    host="postgres",  # service name from docker-compose
     port=5432
 )
 cur = conn.cursor()
@@ -34,4 +34,4 @@ conn.commit()
 cur.close()
 conn.close()
 
-print(f"✅ Loaded {len(df)} events into PostgreSQL")
+print(f"[SUCCESS] Loaded {len(df)} events into PostgreSQL")

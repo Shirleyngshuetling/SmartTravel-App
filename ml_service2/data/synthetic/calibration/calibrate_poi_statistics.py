@@ -151,7 +151,7 @@ def calibrate_price_distributions(pois_df: pd.DataFrame) -> Dict[str, Dict[int, 
     Returns:
         dict: {category: {1: prob, 2: prob, 3: prob, 4: prob}}
     """
-    print("\n💰 Price distributions (using category-based defaults - pricing data too sparse)...")
+    print("\n[INFO] Price distributions (using category-based defaults - pricing data too sparse)...")
     
     categories = normalize_category(pois_df.get("category", pd.Series(dtype=str)))
     category_types = pois_df.get("category_type", pd.Series(dtype=str)).fillna("unknown").str.lower()
@@ -242,7 +242,7 @@ def calibrate_category_popularity(pois_df: pd.DataFrame) -> Dict[str, float]:
     Returns:
         dict: {category: frequency_weight}
     """
-    print("\n📊 Calibrating category popularity...")
+    print("\n[INFO] Calibrating category popularity...")
     
     categories = normalize_category(pois_df.get("category", pd.Series(dtype=str)))
     counts = categories.value_counts()
@@ -415,7 +415,7 @@ def calibrate_photo_distribution(pois_df: pd.DataFrame) -> Tuple[float, float]:
     Returns:
         (median_photos, p90_photos)
     """
-    print("\n📸 Calibrating photo count distribution (parsing images JSON)...")
+    print("\n[INFO] Calibrating photo count distribution (parsing images JSON)...")
     
     image_counts = pois_df.get("images")
     if image_counts is None:
@@ -478,9 +478,9 @@ def calibrate_poi_statistics() -> bool:
         pickle.dump(calibration, f)
     
     print("\n" + "=" * 60)
-    print(f"POI calibration saved → {OUTPUT_PKL}")
+    print(f"[SUCCESS] POI calibration saved: {OUTPUT_PKL}")
     print("=" * 60)
-    print(f"\n📊 Summary:")
+    print(f"\n[INFO] Summary:")
     print(f"  Total POIs analyzed: {calibration['total_pois']:,}")
     print(f"  Unique categories: {calibration['categories_count']:,}")
     print(f"  Cities covered: {calibration['cities_count']:,}")

@@ -221,3 +221,16 @@ generate-training-csvs:
   tags:
     - linux
   allow_failure: true
+  
+# ML Service Tests
+ml_service2_tests:
+  stage: test
+  image: docker:latest
+  services:
+    - docker:dind
+  before_script:
+    - cd ml_service2
+    - docker build -f Dockerfile.test -t ml-service-test .
+  script:
+    - docker run --rm ml-service-test
+  allow_failure: false

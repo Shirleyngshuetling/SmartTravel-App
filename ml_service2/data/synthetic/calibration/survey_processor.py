@@ -32,8 +32,18 @@ SURVEY_CALIBRATION_PKL = CALIBRATION_DIR / "survey_calibration.pkl"
 
 def process_trip_style(responses: pd.Series) -> Dict[str, float]:
     """
-    Q2.1: Map primary trip style to category weights.
-    Maps user preferences to POI category importance.
+    Q2.1 Map primary trip style responses to POI category weights.
+
+    Parameters
+    ----------
+    responses : pandas.Series
+        Series of user-selected trip style strings (Q2.1).
+
+    Returns
+    -------
+    dict
+        Mapping of POI category -> average weight (0-1) computed from
+        all respondents who selected that trip style.
     """
     # Map trip styles to category weights (0-1)
     style_weights = {
@@ -67,7 +77,17 @@ def process_trip_style(responses: pd.Series) -> Dict[str, float]:
 
 def process_exploration_radius(responses: pd.Series) -> Dict[str, float]:
     """
-    Q3.1: Convert exploration radius responses to km values.
+    Q3.1 Convert exploration radius survey responses to numeric km statistics.
+
+    Parameters
+    ----------
+    responses : pandas.Series
+        Series of textual responses describing exploration radius ranges.
+
+    Returns
+    -------
+    dict
+        Dictionary with `mean`, `std`, and `distribution` (list of km values).
     """
     radius_map = {
         "< 1 km (walking only)": 1,
@@ -88,8 +108,18 @@ def process_exploration_radius(responses: pd.Series) -> Dict[str, float]:
 
 def process_active_hours(responses_df: pd.DataFrame) -> Dict[str, float]:
     """
-    Q3.2: Extract preferred activity time periods.
-    Returns probability distribution of when users are active.
+    Q3.2 Extract preferred activity time-period probabilities from multi-select answers.
+
+    Parameters
+    ----------
+    responses_df : pandas.DataFrame
+        Full responses DataFrame containing the `q3_2_active_hours` multi-select
+        column (pipe-separated values).
+
+    Returns
+    -------
+    dict
+        Mapping of time-period label -> empirical probability.
     """
     time_periods = [
         "6am–9am",
@@ -120,8 +150,18 @@ def process_active_hours(responses_df: pd.DataFrame) -> Dict[str, float]:
 
 def process_poi_category_ranking(responses_df: pd.DataFrame) -> Dict[str, float]:
     """
-    Q4.2: Extract POI category preferences from rankings.
-    Lower rank number = higher importance.
+    Q4.2 Convert ranking questions into category importance weights.
+
+    Parameters
+    ----------
+    responses_df : pandas.DataFrame
+        Responses containing ranking columns like `q4_2_rank_museum`.
+
+    Returns
+    -------
+    dict
+        Mapping category -> normalized weight (0-1), where higher means
+        more important based on average rank.
     """
     categories = [
         "museum", "historic", "park", "beach", "viewpoint",
@@ -147,7 +187,19 @@ def process_poi_category_ranking(responses_df: pd.DataFrame) -> Dict[str, float]
 
 def process_review_checking(responses_df: pd.DataFrame) -> Dict[str, Any]:
     """
-    Q6.2 & Q6.3: Extract review checking behavior and minimum rating threshold.
+    Q6.2 Extract review-checking behavior and minimum acceptable rating.
+
+    Parameters
+    ----------
+    responses_df : pandas.DataFrame
+        Responses that may contain `q6_2_review_frequency` and
+        `q6_3_min_rating` columns.
+
+    Returns
+    -------
+    dict
+        Keys may include `review_check_probability` and
+        `min_acceptable_rating` where present.
     """
     result = {}
     
@@ -203,8 +255,18 @@ def process_destination_preference(responses: pd.Series) -> Dict[str, float]:
 
 def process_dwell_time(responses_df: pd.DataFrame) -> Dict[str, Any]:
     """
-    Q6.1: Convert app browsing time to seconds.
-    Returns distributions for high/medium/low interest scenarios.
+    Q6.1 Convert browsing time/interest-level survey responses into dwell-time
+    distributions suitable for sampling.
+
+    Parameters
+    ----------
+    responses_df : pandas.DataFrame
+        Responses containing `q6_1_*` columns for different interest levels.
+
+    Returns
+    -------
+    dict
+        Mapping interest-level -> {"ranges":..., "probabilities":...}
     """
     time_map = {
         # Very interested
@@ -253,8 +315,18 @@ def process_dwell_time(responses_df: pd.DataFrame) -> Dict[str, Any]:
 
 def process_rating_behavior(responses_df: pd.DataFrame) -> Dict[str, Any]:
     """
-    Q7.1: Extract rating distribution patterns.
-    Critical for fuzzy logic rating generation.
+    Q7.1 Extract rating distribution patterns for different experience descriptors.
+
+    Parameters
+    ----------
+    responses_df : pandas.DataFrame
+        Survey responses with rating behavior questions.
+
+    Returns
+    -------
+    dict
+        Mapping experience type (good/great/poor) to rating probability
+        distributions used by the simulator.
     """
     rating_behavior = {}
     
@@ -289,8 +361,17 @@ def process_rating_behavior(responses_df: pd.DataFrame) -> Dict[str, Any]:
 
 def process_tag_matching_influence(responses: pd.Series) -> Dict[str, float]:
     """
-    Q8.1: Convert tag matching influence to boost weights.
-    Used for preference alignment calculation.
+    Q8.1 Convert qualitative tag-matching influence responses into numeric weights.
+
+    Parameters
+    ----------
+    responses : pandas.Series
+        Series of responses mapping to pre-defined influence scores.
+
+    Returns
+    -------
+    dict
+        Contains `mean`, `std`, and `distribution` list of numeric values.
     """
     influence_map = {
         "Minimal influence (I rate based on overall experience)": 0.1,
@@ -311,7 +392,17 @@ def process_tag_matching_influence(responses: pd.Series) -> Dict[str, float]:
 
 def process_negative_tag_penalty(responses: pd.Series) -> Dict[str, float]:
     """
-    Q8.2: Convert negative tag sensitivity to penalty weights.
+    Q8.2 Convert negative tag sensitivity responses into numeric penalty values.
+
+    Parameters
+    ----------
+    responses : pandas.Series
+        Series of responses mapping to penalty scores.
+
+    Returns
+    -------
+    dict
+        Contains `mean`, `std`, and `distribution`.
     """
     penalty_map = {
         "Doesn't matter (I can overlook it)": 0.0,
@@ -332,7 +423,17 @@ def process_negative_tag_penalty(responses: pd.Series) -> Dict[str, float]:
 
 def process_weather_sensitivity(responses: pd.Series) -> Dict[str, float]:
     """
-    Q5.1: Convert weather influence to sensitivity score.
+    Q5.1 Convert survey responses about weather influence into numeric sensitivity.
+
+    Parameters
+    ----------
+    responses : pandas.Series
+        Responses mapping to predefined numeric sensitivity values.
+
+    Returns
+    -------
+    dict
+        Contains `mean` and `std` of sensitivity across respondents.
     """
     weather_map = {
         "Not at all (I go regardless of weather)": 0.0,
@@ -352,7 +453,17 @@ def process_weather_sensitivity(responses: pd.Series) -> Dict[str, float]:
 
 def process_event_interest(responses: pd.Series) -> Dict[str, float]:
     """
-    Q5.2: Convert event interest to boost multiplier.
+    Q5.2 Convert event-interest responses into a numeric boost multiplier.
+
+    Parameters
+    ----------
+    responses : pandas.Series
+        Series of event-interest responses.
+
+    Returns
+    -------
+    dict
+        Contains `mean` and `std` for event interest.
     """
     event_map = {
         "Very unlikely (I prefer my planned itinerary)": 0.0,
@@ -375,18 +486,27 @@ def process_event_interest(responses: pd.Series) -> Dict[str, float]:
 # ==========================================================
 def process_survey_responses(csv_path: Path) -> Dict[str, Any]:
     """
-    Process survey responses and generate calibration parameters.
-    
-    Returns:
-        Dictionary with all calibrated parameters for behavior generation
+    Process survey responses CSV and generate calibration parameters used
+    by the synthetic behavior generator.
+
+    Parameters
+    ----------
+    csv_path : pathlib.Path
+        Path to the CSV file exported from the survey platform.
+
+    Returns
+    -------
+    dict
+        Calibration dictionary containing derived distributions, weights,
+        and metadata (response_count, timestamp).
     """
     print("=" * 70)
-    print("📊 PROCESSING SURVEY RESPONSES")
+    print("[INFO] PROCESSING SURVEY RESPONSES")
     print("=" * 70)
     
     # Load responses
     df = pd.read_csv(csv_path)
-    print(f"\n✅ Loaded {len(df)} survey responses")
+    print(f"\n[SUCCESS] Loaded {len(df)} survey responses")
     
     calibration = {
         "response_count": len(df),
@@ -394,72 +514,72 @@ def process_survey_responses(csv_path: Path) -> Dict[str, Any]:
     }
     
     # Process each survey section
-    print("\n🔄 Processing responses...")
+    print("\n[INFO] Processing responses...")
     
     # Q2.1: Trip style → category weights
     if "q2_1_trip_style" in df.columns:
         calibration["trip_style_weights"] = process_trip_style(df["q2_1_trip_style"])
-        print(f"   ✅ Trip style weights: {len(calibration['trip_style_weights'])} categories")
+        print(f"   [SUCCESS] Trip style weights: {len(calibration['trip_style_weights'])} categories")
     
     # Q3.1: Exploration radius
     if "q3_1_exploration_radius" in df.columns:
         calibration["exploration_radius"] = process_exploration_radius(df["q3_1_exploration_radius"])
-        print(f"   ✅ Exploration radius: {calibration['exploration_radius']['mean']:.1f} km (avg)")
+        print(f"   [SUCCESS] Exploration radius: {calibration['exploration_radius']['mean']:.1f} km (avg)")
     
     # Q3.2: Active hours
     active_hours = process_active_hours(df)
     if active_hours:
         calibration["active_hours"] = active_hours
-        print(f"   ✅ Active hours distribution extracted")
+        print(f"   [SUCCESS] Active hours distribution extracted")
     
     # Q4.2: POI category ranking
     poi_rankings = process_poi_category_ranking(df)
     if poi_rankings:
         calibration["poi_category_rankings"] = poi_rankings
-        print(f"   ✅ POI category rankings: {len(poi_rankings)} categories ranked")
+        print(f"   [SUCCESS] POI category rankings: {len(poi_rankings)} categories ranked")
     
     # Q5.1: Weather sensitivity
     if "q5_1_weather" in df.columns:
         calibration["weather_sensitivity"] = process_weather_sensitivity(df["q5_1_weather"])
-        print(f"   ✅ Weather sensitivity: {calibration['weather_sensitivity']['mean']:.2f}")
+        print(f"   [SUCCESS] Weather sensitivity: {calibration['weather_sensitivity']['mean']:.2f}")
     
     # Q5.2: Event interest
     if "q5_2_events" in df.columns:
         calibration["event_interest"] = process_event_interest(df["q5_2_events"])
-        print(f"   ✅ Event interest: {calibration['event_interest']['mean']:.2f}")
+        print(f"   [SUCCESS] Event interest: {calibration['event_interest']['mean']:.2f}")
     
     # Q6.1: Dwell time (app browsing)
     dwell_time = process_dwell_time(df)
     if dwell_time:
         calibration["dwell_time"] = dwell_time
-        print(f"   ✅ Dwell time distributions calibrated")
+        print(f"   [SUCCESS] Dwell time distributions calibrated")
     
     # Q6.2 & Q6.3: Review checking behavior
     review_behavior = process_review_checking(df)
     if review_behavior:
         calibration["review_behavior"] = review_behavior
-        print(f"   ✅ Review checking behavior extracted")
+        print(f"   [SUCCESS] Review checking behavior extracted")
     
     # Q7.1: Rating behavior (CRITICAL for fuzzy logic)
     rating_behavior = process_rating_behavior(df)
     if rating_behavior:
         calibration["rating_behavior"] = rating_behavior
-        print(f"   ✅ Rating behavior patterns extracted")
+        print(f"   [SUCCESS] Rating behavior patterns extracted")
     
     # Q8.1: Tag matching influence
     if "q8_1_tag_matching" in df.columns:
         calibration["tag_match_influence"] = process_tag_matching_influence(df["q8_1_tag_matching"])
-        print(f"   ✅ Tag matching weight: {calibration['tag_match_influence']['mean']:.2f}")
+        print(f"   [SUCCESS] Tag matching weight: {calibration['tag_match_influence']['mean']:.2f}")
     
     # Q8.2: Negative tag penalty
     if "q8_2_negative_tags" in df.columns:
         calibration["negative_tag_penalty"] = process_negative_tag_penalty(df["q8_2_negative_tags"])
-        print(f"   ✅ Negative tag penalty: {calibration['negative_tag_penalty']['mean']:.2f}")
+        print(f"   [SUCCESS] Negative tag penalty: {calibration['negative_tag_penalty']['mean']:.2f}")
     
     # Q9.2: Popular vs hidden destinations
     if "q9_2_destination_preference" in df.columns:
         calibration["destination_preference"] = process_destination_preference(df["q9_2_destination_preference"])
-        print(f"   ✅ Destination preference: {calibration['destination_preference']['popularity_preference']:.2f}")
+        print(f"   [SUCCESS] Destination preference: {calibration['destination_preference']['popularity_preference']:.2f}")
     
     return calibration
 
@@ -468,7 +588,7 @@ def save_calibration(calibration: Dict[str, Any], output_path: Path):
     """Save calibration parameters to pickle file."""
     with open(output_path, "wb") as f:
         pickle.dump(calibration, f)
-    print(f"\n💾 Saved calibration → {output_path}")
+    print(f"\n[SUCCESS] Saved calibration → {output_path}")
 
 
 # ==========================================================
@@ -571,14 +691,14 @@ if __name__ == "__main__":
         calibration = process_survey_responses(SURVEY_RESPONSES_CSV)
     else:
         # Generate defaults
-        print("⚠️ No survey responses found. Generating default calibration...")
+        print("[WARNING] No survey responses found. Generating default calibration...")
         calibration = generate_default_calibration()
     
     # Save
     save_calibration(calibration, SURVEY_CALIBRATION_PKL)
     
     print("\n" + "=" * 70)
-    print("✅ SURVEY CALIBRATION COMPLETE")
+    print("[SUCCESS] SURVEY CALIBRATION COMPLETE")
     print("=" * 70)
     print(f"\nCalibration parameters saved to:")
     print(f"  {SURVEY_CALIBRATION_PKL}")

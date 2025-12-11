@@ -12,7 +12,7 @@ import random
 import os
 
 # ==========================================================
-# 1️⃣ Path Configuration
+# Path Configuration
 # ==========================================================
 ROOT = Path(__file__).resolve().parents[1]  # → mlservice2/
 DATA_DIR = ROOT / "data"
@@ -20,7 +20,7 @@ MODEL_DIR = ROOT / "model"
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
 # ==========================================================
-# 2️⃣ Seed Utility for Reproducibility
+# Seed Utility for Reproducibility
 # ==========================================================
 def seed_everything(seed: int = 42):
     """Set random seeds for reproducible results."""
