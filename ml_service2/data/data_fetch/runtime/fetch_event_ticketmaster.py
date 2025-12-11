@@ -1,14 +1,21 @@
-"""
-SmartTravel – Ticketmaster Event Fetcher (Runtime)
---------------------------------------------------
-Fetches upcoming or live events from the Ticketmaster Discovery API.
+"""ml_service2.data.data_fetch.runtime.fetch_event_ticketmaster
+--------------------------------------------------------------
+Runtime utilities to fetch events from the Ticketmaster Discovery API.
 
-Use cases:
-  • Runtime pipeline integration → fetch_ticketmaster_events()
-  • FastAPI live endpoint → fetch_live_events(city, travel_date)
+The module provides two primary entry points used by the runtime
+pipeline and API layer:
 
-Output Schema:
-  city, title, category, start, end, venue, url, source
+- ``fetch_ticketmaster_events``: batch fetcher for a list of cities and a
+    configured look-ahead window (used by pipeline jobs).
+- ``fetch_live_events``: single-city/day fetch used by FastAPI endpoints.
+
+Returned DataFrame schema (columns):
+``city``, ``title``, ``category``, ``start``, ``end``, ``venue``, ``url``, ``source``
+
+Notes
+-----
+- Requires a valid ``TICKETMASTER_API_KEY`` set in the environment or .env.
+- Network errors are handled gracefully and result in empty lists/frames.
 """
 
 import os
@@ -18,21 +25,22 @@ import pandas as pd
 from datetime import datetime, timedelta
 from dotenv import load_dotenv
 from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 # ==========================================================
-# 0️⃣ Path setup
+# 0 - Path setup
 # ==========================================================
 BASE_DIR = Path(__file__).resolve().parents[2]  # mlservice2/data/
 PROCESSED_DIR = BASE_DIR / "processed"
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
 # ==========================================================
-# 1️⃣ API setup
+# 1 - API setup
 # ==========================================================
 load_dotenv()
 API_KEY = os.getenv("TICKETMASTER_API_KEY")
 if not API_KEY:
-    print("⚠️ TICKETMASTER_API_KEY not set - Ticketmaster events will be unavailable")
+    print("[WARNING] TICKETMASTER_API_KEY not set - Ticketmaster events will be unavailable")
     API_KEY = None  # Set to None instead of raising error
 
 BASE_URL = "https://app.ticketmaster.com/discovery/v2/events.json"
@@ -45,13 +53,31 @@ CITY_LIST = [
 
 
 # ==========================================================
-# 2️⃣ Core API Request
+# 2 - Core API Request
 # ==========================================================
-def query_ticketmaster(city: str, start_date: str, end_date: str, size: int = 50):
-    """Query Ticketmaster API for a given city and date range."""
+def query_ticketmaster(city: str, start_date: str, end_date: str, size: int = 50) -> List[Dict[str, Any]]:
+    """Query Ticketmaster API for events in a city within a date range.
+
+    Parameters
+    ----------
+    city : str
+        City name to query.
+    start_date : str
+        ISO datetime string start (e.g. '2025-12-01T00:00:00Z').
+    end_date : str
+        ISO datetime string end.
+    size : int, optional
+        Maximum number of events to request (default: 50).
+
+    Returns
+    -------
+    list of dict
+        Parsed list of event dictionaries. Returns an empty list if the API
+        key is not configured or on request failures.
+    """
     if not API_KEY:
         return []  # Return empty list if no API key
-    
+
     params = {
         "apikey": API_KEY,
         "city": city,
@@ -66,12 +92,12 @@ def query_ticketmaster(city: str, start_date: str, end_date: str, size: int = 50
         res = requests.get(BASE_URL, params=params, timeout=20)
         res.raise_for_status()
     except requests.RequestException as e:
-        print(f"⚠️ Ticketmaster request failed for {city}: {e}")
+        print(f"[WARNING] Ticketmaster request failed for {city}: {e}")
         return []
 
     data = res.json()
     events = data.get("_embedded", {}).get("events", [])
-    parsed = []
+    parsed: List[Dict[str, Any]] = []
 
     for e in events:
         embedded = e.get("_embedded", {})
@@ -92,12 +118,22 @@ def query_ticketmaster(city: str, start_date: str, end_date: str, size: int = 50
 
 
 # ==========================================================
-# 3️⃣ Runtime Pipeline Fetcher
+# 3 - Runtime Pipeline Fetcher
 # ==========================================================
-def fetch_ticketmaster_events(cities=None, days_ahead=30) -> pd.DataFrame:
-    """
-    Fetch upcoming events for multiple cities (runtime mode).
-    Returns DataFrame matching normalize_runtime_context() schema.
+def fetch_ticketmaster_events(cities: Optional[List[str]] = None, days_ahead: int = 30) -> pd.DataFrame:
+    """Fetch upcoming events for multiple cities (runtime mode).
+
+    Parameters
+    ----------
+    cities : list of str, optional
+        List of cities to query. Defaults to ``CITY_LIST``.
+    days_ahead : int, optional
+        Number of days ahead to fetch (default: 30).
+
+    Returns
+    -------
+    pandas.DataFrame
+        DataFrame containing unified event records. Empty if no events.
     """
     if cities is None:
         cities = CITY_LIST
@@ -106,51 +142,66 @@ def fetch_ticketmaster_events(cities=None, days_ahead=30) -> pd.DataFrame:
     start = today.isoformat(timespec="seconds") + "Z"
     end = (today + timedelta(days=days_ahead)).isoformat(timespec="seconds") + "Z"
 
-    all_rows = []
-    print(f"🎫 Fetching Ticketmaster events for next {days_ahead} days...")
+    all_rows: List[Dict[str, Any]] = []
+    print(f"[INFO] Fetching Ticketmaster events for next {days_ahead} days...")
 
     for city in cities:
-        print(f"🔎 Fetching events in {city} ({start} → {end}) ...")
+        print(f"[INFO] Fetching events in {city} ({start} -> {end}) ...")
         events = query_ticketmaster(city, start, end)
         all_rows.extend(events)
         time.sleep(1.0)  # be polite to API rate limits
 
     df = pd.DataFrame(all_rows)
-    print(f"✅ Total Ticketmaster events fetched: {len(df)}")
+    print(f"[SUCCESS] Total Ticketmaster events fetched: {len(df)}")
     return df
 
 
 # ==========================================================
-# 4️⃣ Live Fetcher (FastAPI endpoint)
+# 4 - Live Fetcher (FastAPI endpoint)
 # ==========================================================
 def fetch_live_events(city: str, travel_date: str) -> pd.DataFrame:
+    """Fetch live events for a given city and travel date.
+
+    Parameters
+    ----------
+    city : str
+        City name to query.
+    travel_date : str
+        ISO date string (YYYY-MM-DD) for the target day.
+
+    Returns
+    -------
+    pandas.DataFrame
+        DataFrame of events for the day. Returns an empty DataFrame when no
+        events are found or if the API key is not configured.
+    """
     dt = datetime.fromisoformat(travel_date)
 
     start = dt.isoformat(timespec="seconds") + "Z"
     end = (dt + timedelta(days=1)).isoformat(timespec="seconds") + "Z"
 
-    print(f"🎟️ Fetching live Ticketmaster events in {city} on {travel_date}")
+    print(f"[INFO] Fetching live Ticketmaster events in {city} on {travel_date}")
     events = query_ticketmaster(city, start, end)
-    
+
     if not events:
-        print(f"ℹ️ No Ticketmaster events found for {city} on {travel_date}")
+        print(f"[INFO] No Ticketmaster events found for {city} on {travel_date}")
         return pd.DataFrame()
 
     df = pd.DataFrame(events)
 
     df["rank"] = range(1, len(df) + 1)
 
-    print(f"✅ Found {len(df)} live events for {city} on {travel_date}")
+    print(f"[SUCCESS] Found {len(df)} live events for {city} on {travel_date}")
     return df
 
 
 
 # ==========================================================
-# 5️⃣ Manual CLI Test
+# 5 - Manual CLI Test
 # ==========================================================
 if __name__ == "__main__":
     print("Running standalone Ticketmaster fetch test...")
     df = fetch_ticketmaster_events()
     out_path = PROCESSED_DIR / "ticketmaster_events.csv"
     df.to_csv(out_path, index=False)
-    print(f"💾 Saved Ticketmaster events → {out_path}")
+    print(f"[SUCCESS] Saved Ticketmaster events → {out_path}")

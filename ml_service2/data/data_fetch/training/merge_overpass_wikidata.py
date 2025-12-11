@@ -9,6 +9,25 @@ import json
 # ==========================================================
 # Configuration
 # ==========================================================
+
+"""Merge Overpass and Wikidata POI datasets
+===========================================
+
+This module merges OpenStreetMap POI data fetched via Overpass with
+Wikidata enrichment results and computes a set of features used by the
+DeepFM training pipeline. Features include distance to city center,
+POI density, OSM completeness, cuisine and tag binary features,
+destination quality and overall popularity score.
+
+Functions are documented with NumPy-style docstrings where sensible.
+
+Typical usage::
+
+    python merge_overpass_wikidata.py
+
+Outputs a merged CSV at the path configured in `OUTPUT_FILE`.
+"""
+
 BASE_DIR = Path(__file__).resolve().parents[2]
 PROCESSED_DIR = BASE_DIR / "processed"
 INPUT_WIKIDATA = PROCESSED_DIR / "overpass_wikidata_pois.csv"
