@@ -1,0 +1,30 @@
+# Test Dockerfile for ML Service
+FROM python:3.11-slim
+
+# Install system dependencies for building Python packages
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    cmake \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set working directory
+WORKDIR /app
+
+# Copy dependency files
+COPY requirements.txt requirements-test.txt ./
+
+# Install all dependencies (runtime + test)
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir --timeout 600 -r requirements.txt && \
+    pip install --no-cache-dir -r requirements-test.txt
+
+# Copy application code
+COPY . .
+
+# Set dummy environment variables for testing
+ENV OPENWEATHER_API_KEY=test_key_for_ci \
+    TICKETMASTER_API_KEY=test_key_for_ci \
+    PYTEST_RUNNING=1
+
+# Run tests by default
+CMD ["pytest", "tests/", "-v", "--tb=short", "--color=yes"]

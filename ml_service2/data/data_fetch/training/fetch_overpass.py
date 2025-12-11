@@ -5,6 +5,33 @@ from pathlib import Path
 from typing import Dict, List, Any, Optional
 import json
 
+"""fetch_overpass
+=================
+
+Utilities to fetch Points-Of-Interest (POIs) from OpenStreetMap using
+the Overpass API and to enrich missing location data via Nominatim.
+
+This module provides small helpers to:
+- resolve city bounding boxes via Nominatim (`get_city_info`)
+- build Overpass QL queries (`build_overpass_query`)
+- execute queries and flatten the returned elements (`fetch_overpass_data`,
+  `extract_poi_data`)
+- optionally enrich POIs with reverse geocoding (`enrich_poi_with_nominatim`)
+- save results incrementally (`save_progress`) and a `main()` runner
+
+All top-level functions use NumPy-style docstrings. Print statements use
+bracketed status tags such as `[SUCCESS]`, `[INFO]`, `[WARNING]`, and
+`[ERROR]` to keep logs machine- and
+human-readable.
+
+Example
+-------
+Run as a script to fetch POIs for cities configured in `CITIES`::
+
+    python fetch_overpass.py
+
+"""
+
 # ==========================================================
 # 0. Configuration
 # ==========================================================
@@ -95,7 +122,7 @@ def get_city_info(city_name: str, country: str = "UK") -> Optional[Dict[str, Any
         data = response.json()
         
         if not data:
-            print(f"City not found: {city_name}")
+            print(f"[WARNING] City not found: {city_name}")
             return None
         
         result = data[0]
@@ -109,11 +136,11 @@ def get_city_info(city_name: str, country: str = "UK") -> Optional[Dict[str, Any
             "osm_type": result.get("osm_type")
         }
         
-        print(f"Found {city_name}: {city_info['display_name']}")
+        print(f"[SUCCESS] Found {city_name}: {city_info['display_name']}")
         return city_info
         
     except Exception as e:
-        print(f"Error fetching city info for {city_name}: {e}")
+        print(f"[ERROR] Error fetching city info for {city_name}: {e}")
         return None
 
 
@@ -420,7 +447,7 @@ def enrich_poi_with_nominatim(poi: Dict[str, Any]) -> Dict[str, Any]:
             time.sleep(1)  # Respect rate limits
             
         except Exception as e:
-            print(f"  Nominatim enrichment failed for POI {poi.get('name', 'unknown')}: {e}")
+            print(f"[WARNING] Nominatim enrichment failed for POI {poi.get('name', 'unknown')}: {e}")
     
     return poi
 
@@ -455,7 +482,7 @@ def save_progress(new_pois: List[Dict[str, Any]], output_file: Path, is_first: b
     else:
         df_new.to_csv(output_file, index=False, encoding="utf-8", mode="a", header=False)
     
-    print(f"       Saved {len(df_new)} new POIs to {output_file.name}")
+    print(f"      [SUCCESS] Saved {len(df_new)} new POIs to {output_file.name}")
 
 
 def main():
@@ -465,7 +492,7 @@ def main():
     total_pois_saved = 0
     
     print("=" * 60)
-    print("Fetching Points of Interest from OpenStreetMap")
+    print("[INFO] Fetching Points of Interest from OpenStreetMap")
     print("=" * 60)
     
     # Process each city
@@ -473,13 +500,13 @@ def main():
         city_name = city_config["name"]
         country = city_config["country"]
         
-        print(f"\nProcessing: {city_name}")
+        print(f"\n[INFO] Processing: {city_name}")
         print("-" * 60)
         
         # Get city boundaries from Nominatim
         city_info = get_city_info(city_name, country)
         if not city_info or not city_info.get("boundingbox"):
-            print(f"Skipping {city_name} - no bounding box found")
+            print(f"[WARNING] Skipping {city_name} - no bounding box found")
             continue
         
         bbox = [float(x) for x in city_info["boundingbox"]]
@@ -494,10 +521,10 @@ def main():
             elements = fetch_overpass_data(query)
             
             if elements is None:
-                print(f"    Failed to fetch {category} data after retries, skipping...")
+                print(f"    [WARNING] Failed to fetch {category} data")
                 continue
             
-            print(f"    Found {len(elements)} {category} POIs")
+            print(f"    [SUCCESS] Found {len(elements)} {category} POIs")
             
             # Process each element into the category buffer
             for element in elements:
@@ -515,10 +542,10 @@ def main():
     
     # Final processing and summary
     print("\n" + "=" * 60)
-    print(f"Final Processing...")
+    print(f"[INFO] Final Processing...")
     
     if total_pois_saved == 0:
-        print("No POIs found!")
+        print("[ERROR] No POIs found!")
         return
     
     # Read the saved CSV for final cleanup
@@ -533,8 +560,8 @@ def main():
         # Re-save without duplicates
         df.to_csv(output_file, index=False, encoding="utf-8")
     
-    # Enrich missing data
-    print("\nEnriching POIs with missing address data...")
+    # Enrich missing data (optional - can be slow)
+    print("\n[INFO] Enriching POIs with missing city data...")
     missing_city = df["addr_city"].isna().sum()
     missing_postcode = df["addr_postcode"].isna().sum()
     missing_country = df["addr_country"].isna().sum()
@@ -582,7 +609,7 @@ def main():
         print(f"    Enriched {enriched_count} POIs successfully")
     
     print("\n" + "=" * 60)
-    print(f" SUCCESS!")
+    print(f"[SUCCESS] SUCCESS!")
     print(f"   Total POIs: {len(df)}")
     print(f"   Output file: {output_file}")
     print(f"   Columns: {len(df.columns)}")
