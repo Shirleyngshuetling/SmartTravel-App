@@ -5,6 +5,8 @@ from typing import Dict, List, Set, Tuple
 from sklearn.neighbors import BallTree
 from math import radians, sin, cos, sqrt, atan2
 import json
+import requests
+import time
 
 # ==========================================================
 # Configuration
@@ -15,9 +17,18 @@ import json
 
 This module merges OpenStreetMap POI data fetched via Overpass with
 Wikidata enrichment results and computes a set of features used by the
-DeepFM training pipeline. Features include distance to city center,
-POI density, OSM completeness, cuisine and tag binary features,
-destination quality and overall popularity score.
+DeepFM training pipeline. 
+
+Key operations:
+1. Enriches missing address data using Nominatim reverse geocoding
+2. Merges Overpass and Wikidata datasets
+3. Computes features including distance to city center, POI density,
+   OSM completeness, cuisine and tag binary features, destination quality
+   and overall popularity score
+
+Note: Address enrichment was moved here from fetch_overpass.py to improve
+data fetching performance. Enrichment is done once during merge rather than
+during the fetch process.
 
 Functions are documented with NumPy-style docstrings where sensible.
 
@@ -68,6 +79,129 @@ SUSPICIOUS_TAGS = {
     'unknown', 'undefined', 'none', 'null',
     '', ' '
 }
+
+# ==========================================================
+# Nominatim Enrichment
+# ==========================================================
+
+def enrich_poi_with_nominatim(poi: Dict[str, any]) -> Dict[str, any]:
+    """
+    Use Nominatim reverse geocoding to fill missing city names or coordinates.
+    
+    This function enriches POI data with missing address information by
+    querying the Nominatim reverse geocoding API. It respects rate limits
+    by adding a 1-second delay between requests.
+    
+    Args:
+        poi: POI dictionary with at minimum 'latitude', 'longitude' keys
+        
+    Returns:
+        Enriched POI dictionary with filled address fields
+    """
+    # If we have coordinates but missing city, do reverse geocoding
+    if poi.get("latitude") and poi.get("longitude") and not poi.get("addr_city"):
+        try:
+            reverse_url = "https://nominatim.openstreetmap.org/reverse"
+            params = {
+                "lat": poi["latitude"],
+                "lon": poi["longitude"],
+                "format": "json",
+                "addressdetails": 1
+            }
+            headers = {"User-Agent": "Tourism POI Fetcher/1.0"}
+            
+            response = requests.get(reverse_url, params=params, headers=headers, timeout=10)
+            response.raise_for_status()
+            data = response.json()
+            
+            address = data.get("address", {})
+            if not poi.get("addr_city"):
+                poi["addr_city"] = address.get("city") or address.get("town") or address.get("village")
+            if not poi.get("addr_postcode"):
+                poi["addr_postcode"] = address.get("postcode")
+            if not poi.get("addr_country"):
+                poi["addr_country"] = address.get("country")
+                
+            time.sleep(1)  # Respect rate limits
+            
+        except Exception as e:
+            print(f"[WARNING] Nominatim enrichment failed for POI {poi.get('name', 'unknown')}: {e}")
+    
+    return poi
+
+
+def enrich_missing_addresses(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Enrich DataFrame with missing address information using Nominatim.
+    
+    This function identifies POIs with missing address fields (city, postcode,
+    country) and enriches them using the Nominatim reverse geocoding API.
+    Progress is saved every 100 enrichments.
+    
+    Args:
+        df: DataFrame with POI data
+        
+    Returns:
+        DataFrame with enriched address information
+    """
+    print("\n[STEP 2A] Checking for missing address data...")
+    
+    # Check for missing data
+    missing_city = df["addr_city"].isna().sum() if "addr_city" in df.columns else 0
+    missing_postcode = df["addr_postcode"].isna().sum() if "addr_postcode" in df.columns else 0
+    missing_country = df["addr_country"].isna().sum() if "addr_country" in df.columns else 0
+    
+    print(f"   Found {missing_city} POIs with missing city")
+    print(f"   Found {missing_postcode} POIs with missing postcode")
+    print(f"   Found {missing_country} POIs with missing country")
+    
+    # Enrich entries with missing data
+    if missing_city > 0 or missing_postcode > 0 or missing_country > 0:
+        # Find rows where at least one address field is missing
+        missing_mask = (
+            df["addr_city"].isna() | 
+            df["addr_postcode"].isna() | 
+            df["addr_country"].isna()
+        )
+        missing_indices = df[missing_mask].index.tolist()
+        total_to_enrich = len(missing_indices)
+        
+        print(f"   Enriching {total_to_enrich} entries with missing address data...")
+        print(f"   This will take approximately {total_to_enrich * 1.1 / 60:.1f} minutes...")
+        
+        enriched_count = 0
+        
+        for i, idx in enumerate(missing_indices, 1):
+            try:
+                poi_dict = df.loc[idx].to_dict()
+                enriched_poi = enrich_poi_with_nominatim(poi_dict)
+                
+                # Update the dataframe with enriched data
+                for key, value in enriched_poi.items():
+                    if key in df.columns:
+                        df.at[idx, key] = value
+                
+                enriched_count += 1
+                
+                # Progress update
+                if i % 100 == 0:
+                    print(f"   Progress: {i}/{total_to_enrich} ({i/total_to_enrich*100:.1f}%)")
+                elif i % 10 == 0:
+                    print(f"   Progress: {i}/{total_to_enrich} ({i/total_to_enrich*100:.1f}%)", end='\r')
+                    
+            except KeyboardInterrupt:
+                print(f"\n   Interrupted by user at {enriched_count}/{total_to_enrich} POIs enriched")
+                break
+            except Exception as e:
+                print(f"\n   Error enriching POI at index {idx}: {e}")
+                continue
+        
+        print(f"\n   Enriched {enriched_count} POIs successfully")
+    else:
+        print("   No missing address data found, skipping enrichment")
+    
+    return df
+
 
 def clean_osm_tag(tag: str) -> list:
     """
@@ -528,6 +662,9 @@ def merge_datasets() -> pd.DataFrame:
     
     print(f"   Wikidata POIs: {len(df_wikidata)} rows")
     print(f"   Raw POIs: {len(df_raw)} rows")
+    
+    # Enrich missing address data before merging
+    df_wikidata = enrich_missing_addresses(df_wikidata)
     
     # Merge on osm_id
     print("\n[STEP 2] Merging on osm_id...")

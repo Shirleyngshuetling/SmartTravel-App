@@ -9,15 +9,17 @@ import json
 =================
 
 Utilities to fetch Points-Of-Interest (POIs) from OpenStreetMap using
-the Overpass API and to enrich missing location data via Nominatim.
+the Overpass API.
 
 This module provides small helpers to:
 - resolve city bounding boxes via Nominatim (`get_city_info`)
 - build Overpass QL queries (`build_overpass_query`)
 - execute queries and flatten the returned elements (`fetch_overpass_data`,
   `extract_poi_data`)
-- optionally enrich POIs with reverse geocoding (`enrich_poi_with_nominatim`)
 - save results incrementally (`save_progress`) and a `main()` runner
+
+Note: Address enrichment via Nominatim is now handled in the merge script
+to improve fetch performance.
 
 All top-level functions use NumPy-style docstrings. Print statements use
 bracketed status tags such as `[SUCCESS]`, `[INFO]`, `[WARNING]`, and
@@ -408,52 +410,7 @@ def extract_poi_data(element: Dict[str, Any], city_name: str, category: str) -> 
 
 
 # ==========================================================
-# 3. Fill missing data with Nominatim
-# ==========================================================
-def enrich_poi_with_nominatim(poi: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Use Nominatim reverse geocoding to fill missing city names or coordinates.
-    
-    Args:
-        poi: POI dictionary
-        
-    Returns:
-        Enriched POI dictionary
-    """
-    # If we have coordinates but missing city, do reverse geocoding
-    if poi["latitude"] and poi["longitude"] and not poi["addr_city"]:
-        try:
-            reverse_url = "https://nominatim.openstreetmap.org/reverse"
-            params = {
-                "lat": poi["latitude"],
-                "lon": poi["longitude"],
-                "format": "json",
-                "addressdetails": 1
-            }
-            headers = {"User-Agent": "Tourism POI Fetcher/1.0"}
-            
-            response = requests.get(reverse_url, params=params, headers=headers, timeout=10)
-            response.raise_for_status()
-            data = response.json()
-            
-            address = data.get("address", {})
-            if not poi["addr_city"]:
-                poi["addr_city"] = address.get("city") or address.get("town") or address.get("village")
-            if not poi["addr_postcode"]:
-                poi["addr_postcode"] = address.get("postcode")
-            if not poi["addr_country"]:
-                poi["addr_country"] = address.get("country")
-                
-            time.sleep(1)  # Respect rate limits
-            
-        except Exception as e:
-            print(f"[WARNING] Nominatim enrichment failed for POI {poi.get('name', 'unknown')}: {e}")
-    
-    return poi
-
-
-# ==========================================================
-# 4. Main execution
+# 3. Main execution
 # ==========================================================
 def save_progress(new_pois: List[Dict[str, Any]], output_file: Path, is_first: bool = False):
     """
@@ -560,53 +517,11 @@ def main():
         # Re-save without duplicates
         df.to_csv(output_file, index=False, encoding="utf-8")
     
-    # Enrich missing data (optional - can be slow)
-    print("\n[INFO] Enriching POIs with missing city data...")
+    # Note: Address enrichment now handled in merge_overpass_wikidata.py
+    print("\n[INFO] Data fetching complete. Address enrichment will be done during merge.")
+    
     missing_city = df["addr_city"].isna().sum()
-    missing_postcode = df["addr_postcode"].isna().sum()
-    missing_country = df["addr_country"].isna().sum()
-    
-    print(f"   Found {missing_city} POIs with missing city information")
-    print(f"   Found {missing_postcode} POIs with missing postcode")
-    print(f"   Found {missing_country} POIs with missing country")
-    
-    # Enrich ALL missing entries with proper rate limiting
-    if missing_city > 0 or missing_postcode > 0 or missing_country > 0:
-        # Find rows where at least one address field is missing
-        missing_mask = df["addr_city"].isna() | df["addr_postcode"].isna() | df["addr_country"].isna()
-        missing_indices = df[missing_mask].index.tolist()
-        total_to_enrich = len(missing_indices)
-        
-        print(f"   Enriching {total_to_enrich} entries with missing address data...")
-        print(f"   This will take approximately {total_to_enrich * 1.1 / 60:.1f} minutes...")
-        
-        enriched_count = 0
-        batch_size = 100  # Save progress every 100 enrichments
-        
-        for i, idx in enumerate(missing_indices, 1):
-            try:
-                df.loc[idx] = enrich_poi_with_nominatim(df.loc[idx].to_dict())
-                enriched_count += 1
-                
-                # Progress update
-                if i % 100 == 0:
-                    print(f"   Progress: {i}/{total_to_enrich} ({i/total_to_enrich*100:.1f}%) - Saving checkpoint...")
-                    df.to_csv(output_file, index=False, encoding="utf-8")
-                elif i % 10 == 0:
-                    print(f"   Progress: {i}/{total_to_enrich} ({i/total_to_enrich*100:.1f}%)")
-                    
-            except KeyboardInterrupt:
-                print(f"\n     Interrupted by user. Saving progress...")
-                df.to_csv(output_file, index=False, encoding="utf-8")
-                print(f"   Saved progress: {enriched_count}/{total_to_enrich} POIs enriched")
-                raise
-            except Exception as e:
-                print(f"     Error enriching POI at index {idx}: {e}")
-                continue
-        
-        # Final save after enrichment
-        df.to_csv(output_file, index=False, encoding="utf-8")
-        print(f"    Enriched {enriched_count} POIs successfully")
+    print(f"   Found {missing_city} POIs with missing city (will be enriched during merge)")
     
     print("\n" + "=" * 60)
     print(f"[SUCCESS] SUCCESS!")
