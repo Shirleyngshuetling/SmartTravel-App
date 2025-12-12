@@ -122,3 +122,20 @@ export async function mlGetCurrentWeather({ city }) {
   });
   return res.data;
 }
+
+/**
+ * Get smart recommendations based on saved places in tripbag.
+ * @param {Object} params - The parameters object
+ * @param {string} params.user_id - The id of the user requesting recommendations
+ * @param {string[]} params.saved_places - Array of place IDs (OSM IDs) currently in the tripbag
+ * @param {string} [params.travel_date] - Optional travel date in YYYY-MM-DD format
+ * @returns {Promise<Object>} The result from the ML service with smart recommendations
+ */
+export async function mlGetSmartRecommendations({ user_id, saved_places, travel_date }) {
+  const res = await mlClient.post("/api/tripbag/smart_recommend", {
+    user_id,
+    saved_places,
+    travel_date,
+  });
+  return res.data;
+}
