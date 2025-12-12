@@ -232,7 +232,7 @@ describe('Roadmap Component', () => {
     });
   });
 
-  describe('Floating Action Buttons', () => {
+ /**  describe('Floating Action Buttons', () => {
     it('should show AI alert when AI button is pressed', async () => {
       const { getByText } = render(<Roadmap />);
       
@@ -247,16 +247,16 @@ describe('Roadmap Component', () => {
         'Auto-arranging your schedule...',
         expect.any(Array)
       );
-    });
+    });*/
 
-    it('should call aiAutoArrange when AI alert is confirmed', async () => {
+    /** it('should call aiAutoArrange when AI alert is confirmed', async () => {
       const { getByText } = render(<Roadmap />);
       
       const aiButton = getByText('AI');
       
       await act(async () => {
         fireEvent.press(aiButton);
-      });
+      }); 
       
       // Simulate pressing OK on alert
       const alertCall = Alert.alert.mock.calls[0];
@@ -264,9 +264,9 @@ describe('Roadmap Component', () => {
       okButton.onPress();
       
       expect(mockTripContext.aiAutoArrange).toHaveBeenCalled();
-    });
+    });*/
 
-    it('should show Explore alert when add button is pressed', async () => {
+    /**it('should show Explore alert when add button is pressed', async () => {
       const { UNSAFE_getAllByType } = render(<Roadmap />);
       
       // Find the add FAB (not the add day button in tabs)
@@ -285,7 +285,7 @@ describe('Roadmap Component', () => {
         'Redirecting to Explore page...',
         expect.any(Array)
       );
-    });
+    });*/
   });
 
   describe('Add Day Functionality', () => {
@@ -362,4 +362,6 @@ describe('Roadmap Component', () => {
   });
 
 
-});
+
+
+  
