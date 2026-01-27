@@ -1,0 +1,108 @@
+services:
+  backend-test:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    working_dir: /app
+    command: npm run test
+    environment:
+      - NODE_ENV=test
+      - MONGO_URI=mongodb://mongo-test:27017/smarttravel_test
+      - PG_URI=postgresql://admin:admin@postgres-test:5432/smarttravel_test
+      - REDIS_HOST=redis-test
+      - REDIS_PORT=6379
+      - ML_SERVICE_URL=http://ml-service-api:8000
+    depends_on:
+      mongo-test:
+        condition: service_started
+      postgres-test:
+        condition: service_started
+      redis-test:
+        condition: service_started
+      ml-service-api:
+        condition: service_started
+    volumes:
+      - ./backend/src:/app/src
+      - ./backend/tests:/app/tests
+      - ./backend/package.json:/app/package.json
+      - /app/node_modules
+    networks:
+      - test-network
+
+  ml-service-api:
+    build:
+      context: ./ml_service2
+      dockerfile: Dockerfile
+    working_dir: /app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    env_file:
+      - .env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - MONGO_URI=mongodb://mongo-test:27017/smarttravel_test
+      - PG_URI=postgresql://admin:admin@postgres-test:5432/smarttravel_test
+    depends_on:
+      mongo-test:
+        condition: service_started
+      postgres-test:
+        condition: service_started
+    networks:
+      - test-network
+
+  ml-service-test:
+    build:
+      context: ./ml_service2
+      dockerfile: Dockerfile.test
+    working_dir: /app
+    env_file:
+      - .env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - MONGO_URI=mongodb://mongo-test:27017/smarttravel_test
+      - PG_URI=postgresql://admin:admin@postgres-test:5432/smarttravel_test
+      - PYTEST_RUNNING=1
+    depends_on:
+      mongo-test:
+        condition: service_started
+      postgres-test:
+        condition: service_started
+    volumes:
+      - ./ml_service2:/app
+    networks:
+      - test-network
+
+  mongo-test:
+    image: mongo:latest
+    environment:
+      - MONGO_INITDB_DATABASE=smarttravel_test
+    volumes:
+      - ./database/init_mongo.js:/docker-entrypoint-initdb.d/init_mongo.js
+    networks:
+      - test-network
+    logging:
+      driver: "none"
+
+  postgres-test:
+    image: postgis/postgis:15-3.4
+    environment:
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=admin
+      - POSTGRES_DB=smarttravel_test
+    volumes:
+      - ./database/init_postgres.sql:/docker-entrypoint-initdb.d/init_postgres.sql
+    networks:
+      - test-network
+    logging:
+      driver: "none"
+
+  redis-test:
+    image: redis:alpine
+    command: ["redis-server", "--bind", "0.0.0.0"]
+    networks:
+      - test-network
+    logging:
+      driver: "none"
+
+networks:
+  test-network:
+    driver: bridge

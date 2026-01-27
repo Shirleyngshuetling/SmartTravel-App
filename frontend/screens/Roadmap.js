@@ -1,0 +1,391 @@
+/**
+ * Roadmap screen component for trip planning and scheduling
+ * @file Roadmap.js
+ * @module screens/Roadmap
+ * @description Main trip planning screen with calendar, day management, and itinerary view
+ */
+
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  SafeAreaView,
+  Modal,
+  Image,
+  Dimensions,
+  Alert,
+  StatusBar
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useNavigation } from '@react-navigation/native';
+
+import BottomBar from "../components/BottomBar";
+import RoadmapOverview from "../components/RoadmapOverview";
+import RoadmapDay from "../components/RoadmapDay";
+import { useTripContext } from '../contexts/TripContext';
+import { FontFamily, Color } from "../GlobalStyles";
+
+const { width, height } = Dimensions.get('window');
+
+/**
+ * Roadmap component - Main trip planning interface
+ * @component
+ * @description Provides trip planning functionality with calendar, day tabs, and itinerary management
+ * @param {Object} props - Component props
+ * @returns {JSX.Element} Roadmap screen UI
+ * @example
+ * // Basic usage
+ * <Roadmap />
+ */
+const Roadmap = () => {
+  const navigation = useNavigation();
+  const { startDate, endDate, initializeTrip, addDay, aiAutoArrange, dayAssignments } = useTripContext();
+  
+  const [activeTab, setActiveTab] = useState("Overview");
+  const [showCalendar, setShowCalendar] = useState(false);
+
+  // --- Calendar Logic (Fixed 6 Rows) ---
+  const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [selectedStartDate, setSelectedStartDate] = useState(new Date());
+  const [selectedEndDate, setSelectedEndDate] = useState(new Date(new Date().setDate(new Date().getDate() + 2)));
+
+  /**
+   * Changes the currently displayed month in calendar
+   * @param {number} offset - Number of months to offset (positive for future, negative for past)
+   */
+  const handleMonthChange = (offset) => {
+    const newDate = new Date(currentMonth);
+    newDate.setMonth(newDate.getMonth() + offset);
+    setCurrentMonth(newDate);
+  };
+
+  /**
+   * Generates a 6x7 calendar grid for the current month
+   * @returns {Array<(Date|null)>} 42-element array of dates (null for empty cells)
+   */
+  const generateCalendarGrid = () => {
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const firstDayObj = new Date(year, month, 1);
+    const startDayOfWeek = firstDayObj.getDay(); // 0 = Sunday
+
+    // Ensure fixed 6 rows * 7 cols = 42 slots
+    const totalSlots = 42;
+    const grid = [];
+
+    // Fill previous month empty slots
+    for (let i = 0; i < startDayOfWeek; i++) {
+        grid.push(null);
+    }
+    // Fill current month days
+    for (let i = 1; i <= daysInMonth; i++) {
+        grid.push(new Date(year, month, i));
+    }
+    // Fill remaining slots
+    const remaining = totalSlots - grid.length;
+    for (let i = 0; i < remaining; i++) {
+        grid.push(null);
+    }
+    return grid;
+  };
+
+  /**
+   * Handles date selection in calendar
+   * @param {Date} date - Selected date
+   */
+  const handleDatePress = (date) => {
+    if (!date) return;
+    if (!selectedStartDate || (selectedStartDate && selectedEndDate)) {
+      setSelectedStartDate(date);
+      setSelectedEndDate(null);
+    } else if (selectedStartDate && !selectedEndDate) {
+      if (date < selectedStartDate) {
+        setSelectedStartDate(date);
+        setSelectedEndDate(null);
+      } else {
+        setSelectedEndDate(date);
+      }
+    }
+  };
+
+  /**
+   * Determines the selection status of a date
+   * @param {Date} date - Date to check
+   * @returns {string|null} Selection status: "start", "end", "middle", or null
+   */
+  const isSelected = (date) => {
+    if (!date) return null;
+    const dTime = date.getTime();
+    const sTime = selectedStartDate?.setHours(0,0,0,0);
+    const eTime = selectedEndDate?.setHours(0,0,0,0);
+
+    if (sTime === dTime) return "start";
+    if (eTime === dTime) return "end";
+    if (selectedStartDate && selectedEndDate && dTime > sTime && dTime < eTime) return "middle";
+    return null;
+  };
+
+  /**
+   * Confirms selected dates and initializes the trip
+   */
+  const handleConfirmDate = () => {
+    if (selectedStartDate && selectedEndDate) {
+      initializeTrip(selectedStartDate, selectedEndDate);
+      setShowCalendar(false);
+    } else {
+        Alert.alert("Select Dates", "Please select both start and end dates.");
+    }
+  };
+
+  /**
+   * Formats date for display
+   * @param {Date} date - Date to format
+   * @returns {string} Formatted date string (e.g., "15 Dec")
+   */
+  const formatDate = (date) => {
+    if (!date) return "";
+    return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+  };
+  // -----------------------------
+
+  // Generate tabs: Overview + Day 1, Day 2, etc.
+  const tabs = ["Overview", ...dayAssignments.days.map((_, i) => `Day ${i + 1}`)];
+
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" />
+      
+      {/* 1. Map Placeholder (Immersive Top) */}
+      <View style={styles.mapContainer}>
+        <Image 
+            source={require('../assets/map.jpg')} 
+            style={styles.mapImage}
+            resizeMode="cover"
+        />
+        {/* Gradient overlay for text visibility */}
+        <View style={styles.mapOverlayGradient} />
+        
+        <SafeAreaView style={styles.headerSafeArea}>
+            <Text style={styles.headerTitle}>Trip Plan</Text>
+        </SafeAreaView>
+
+        <View style={styles.tripInfoOverlay}>
+            <Text style={styles.cityText}>Nottingham</Text>
+            <TouchableOpacity onPress={() => setShowCalendar(true)} style={styles.dateButtonGlass}>
+                <Ionicons name="calendar" size={14} color="white" />
+                <Text style={styles.dateTextWhite}>
+                    {startDate ? `${formatDate(startDate)} - ${formatDate(endDate)}` : "Select Dates"}
+                </Text>
+                <Ionicons name="chevron-down" size={12} color="rgba(255,255,255,0.8)" />
+            </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* 2. Tabs Navigation */}
+      <View style={styles.tabsContainer}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContent}>
+          {tabs.map((tab) => (
+            <TouchableOpacity
+              key={tab}
+              style={[styles.tabPill, activeTab === tab && styles.activeTabPill]}
+              onPress={() => setActiveTab(tab)}
+            >
+              <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>
+                {tab}
+              </Text>
+            </TouchableOpacity>
+          ))}
+          <TouchableOpacity style={styles.addDayButton} onPress={addDay}>
+            <Ionicons name="add" size={18} color="#666" />
+          </TouchableOpacity>
+        </ScrollView>
+      </View>
+
+      {/* 3. Main Content Area */}
+      <View style={styles.contentArea}>
+        {activeTab === "Overview" ? (
+          <RoadmapOverview onChangeTab={setActiveTab} />
+        ) : (
+          <RoadmapDay 
+            dayIndex={parseInt(activeTab.split(" ")[1]) - 1} 
+          />
+        )}
+      </View>
+
+      {/* 4. GLOBAL FLOATING BUTTONS (Fixed & Working) */}
+      <View style={styles.fabContainer}>
+        <TouchableOpacity 
+            style={styles.fabAI} 
+            onPress={() => {
+                Alert.alert("AI Magic", "Auto-arranging your schedule...", [
+                    {text: "OK", onPress: aiAutoArrange}
+                ]);
+            }}
+        >
+           <Text style={styles.aiText}>AI</Text>
+        </TouchableOpacity>
+        
+        <TouchableOpacity 
+            style={styles.fabAdd} 
+            onPress={() => {
+                Alert.alert("Explore", "Redirecting to Explore page...", [
+                    { text: "OK", onPress: () => navigation.navigate('Explore') }
+                ]);
+            }}
+        >
+           <Ionicons name="add" size={26} color="white" />
+        </TouchableOpacity>
+      </View>
+
+      <BottomBar activeTab="Roadmap" />
+
+      {/* Modern Calendar Modal */}
+      <Modal visible={showCalendar} transparent animationType="slide">
+        <TouchableOpacity 
+            style={styles.modalOverlay} 
+            activeOpacity={1} 
+            onPress={() => setShowCalendar(false)}
+        >
+          <TouchableOpacity 
+            activeOpacity={1} 
+            style={styles.calendarCard}
+            onPress={e => e.stopPropagation()}
+          >
+            <View style={styles.modalDragHandle} />
+            
+            <View style={styles.monthNav}>
+                <TouchableOpacity onPress={() => handleMonthChange(-1)} style={styles.navArrow}>
+                    <Ionicons name="chevron-back" size={24} color="#333" />
+                </TouchableOpacity>
+                <Text style={styles.monthTitle}>
+                    {currentMonth.toLocaleString('en-US', { month: 'long', year: 'numeric' })}
+                </Text>
+                <TouchableOpacity onPress={() => handleMonthChange(1)} style={styles.navArrow}>
+                    <Ionicons name="chevron-forward" size={24} color="#333" />
+                </TouchableOpacity>
+            </View>
+            
+            <View style={styles.weekHeaderRow}>
+              {["Su","Mo","Tu","We","Th","Fr","Sa"].map((d,i) => (
+                  <Text key={i} style={styles.weekHeader}>{d}</Text>
+              ))}
+            </View>
+
+            <View style={styles.calendarGrid}>
+              {generateCalendarGrid().map((date, index) => {
+                const status = isSelected(date);
+                if (!date) return <View key={index} style={styles.dayCell} />;
+                
+                return (
+                  <TouchableOpacity 
+                    key={index} 
+                    style={[
+                      styles.dayCell,
+                      status === "start" && styles.startDay,
+                      status === "end" && styles.endDay,
+                      status === "middle" && styles.middleDay
+                    ]}
+                    onPress={() => handleDatePress(date)}
+                  >
+                    <Text style={[
+                      styles.dayText, 
+                      (status === "start" || status === "end") && styles.selectedDayText,
+                      status === "middle" && styles.middleDayText
+                    ]}>{date.getDate()}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            
+            <View style={styles.modalFooter}>
+                <TouchableOpacity onPress={handleConfirmDate} style={styles.confirmButtonFull}>
+                    <Text style={styles.confirmButtonText}>Confirm Schedule</Text>
+                </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+    </View>
+  );
+};
+
+/**
+ * Stylesheet for Roadmap component
+ * @type {Object}
+ */
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#F8F9FA" },
+  
+  // Header / Map
+  mapContainer: { height: 240, width: '100%', backgroundColor: '#ddd', position: 'relative' },
+  mapImage: { width: '100%', height: '100%', opacity: 0.8 },
+  mapOverlayGradient: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.2)' },
+  
+  headerSafeArea: { 
+    position: 'absolute', 
+    top: 0, 
+    width: '100%', 
+    alignItems: 'center',     
+    justifyContent: 'center', 
+    paddingHorizontal: 16, 
+    paddingTop: 10 
+  },
+  headerTitle: { color: 'white', fontSize: 18, fontWeight: '600', marginTop: 8 },
+  
+  tripInfoOverlay: { position: 'absolute', bottom: 20, left: 20, right: 20 },
+  cityText: { fontSize: 32, fontFamily: FontFamily.interSemiBold, fontWeight: "800", color: "white", textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: {width: 0, height: 2}, textShadowRadius: 4 },
+  dateButtonGlass: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.25)', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 20, alignSelf: 'flex-start', marginTop: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)' },
+  dateTextWhite: { fontSize: 13, color: "white", fontWeight: "600", marginHorizontal: 6 },
+
+  // Tabs
+  tabsContainer: { backgroundColor: 'white', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f0f0f0', shadowColor: "#000", shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.03, elevation: 2, zIndex: 5 },
+  tabsContent: { paddingHorizontal: 16 },
+  tabPill: { paddingVertical: 8, paddingHorizontal: 18, borderRadius: 20, backgroundColor: "#F5F5F5", marginRight: 10 },
+  activeTabPill: { backgroundColor: "#333" },
+  tabText: { color: "#666", fontSize: 13, fontWeight: '500' },
+  activeTabText: { color: "white", fontWeight: "600" },
+  addDayButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#F5F5F5", alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#eee' },
+
+  contentArea: { flex: 1 },
+
+  // FABs (Global)
+  fabContainer: { position: 'absolute', bottom: 100, right: 20, alignItems: 'center', gap: 16, zIndex: 999 },
+  // AI Button (Standard Small Size)
+  fabAI: { width: 48, height: 48, borderRadius: 24, backgroundColor: "white", alignItems: 'center', justifyContent: 'center', shadowColor: "#ae3cff", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6 },
+  aiText: { color: "#ae3cff", fontWeight: "900", fontSize: 16, fontFamily: FontFamily.interSemiBold },
+  // Add Button (Modified to match AI button size)
+  fabAdd: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#ae3cff", alignItems: 'center', justifyContent: 'center', shadowColor: "#ae3cff", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6 },
+
+  // Calendar Modal
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: 'flex-end' },
+  calendarCard: { backgroundColor: 'white', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 40, paddingTop: 12 },
+  modalDragHandle: { width: 40, height: 4, backgroundColor: '#e0e0e0', borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
+  
+  monthNav: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 20 },
+  monthTitle: { fontSize: 18, fontWeight: '700', color: '#333' },
+  navArrow: { padding: 8 },
+  
+  weekHeaderRow: { flexDirection: 'row', paddingHorizontal: 10, marginBottom: 10 },
+  weekHeader: { width: (width - 20) / 7, textAlign: 'center', color: '#999', fontSize: 12, fontWeight: '600' },
+  
+  calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10 },
+  dayCell: { width: (width - 20) / 7, height: 44, alignItems: 'center', justifyContent: 'center', marginVertical: 2 },
+  
+  startDay: { backgroundColor: '#ae3cff', borderTopLeftRadius: 22, borderBottomLeftRadius: 22 },
+  endDay: { backgroundColor: '#ae3cff', borderTopRightRadius: 22, borderBottomRightRadius: 22 },
+  middleDay: { backgroundColor: '#F3E5FF' },
+  
+  dayText: { fontSize: 15, color: '#333', fontWeight: '500' },
+  selectedDayText: { color: 'white', fontWeight: 'bold' },
+  middleDayText: { color: '#ae3cff' },
+
+  modalFooter: { marginTop: 20, paddingHorizontal: 20 },
+  confirmButtonFull: { backgroundColor: '#ae3cff', paddingVertical: 16, borderRadius: 30, alignItems: 'center', shadowColor: "#ae3cff", shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.3, elevation: 5 },
+  confirmButtonText: { color: 'white', fontWeight: 'bold', fontSize: 16 }
+});
+
+export default Roadmap;

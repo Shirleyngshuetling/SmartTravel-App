@@ -1,0 +1,169 @@
+import pool from "../utils/pgClient.js";
+import { getPlaceDetails, getPhotoUrl } from "../utils/googleClient.js";
+import { normalizeImageUrl, parseImageUrls, normalizePriceRange, parseCategoryTypes } from "../utils/placeHelpers.js";
+import logger from "../utils/logger.js";
+
+/**
+ * Get the details of a destination from PostgreSQL, enriched with Google data.
+ * @param {number|string} destinationId - Destination identifier
+ * @returns {Promise<Object>} Destination details with all available fields
+ * @throws - will throw if the destination is not found in the database
+ * @author - Ethan Williamson (logic) and Elizabeth Hickmott (docs)
+ */
+export const getDestinationDetails = async (destinationId) => {
+    const client = await pool.connect();
+    let place;
+
+    try {
+        const res = await client.query( //fetches the destination info from postgreSQL
+            `SELECT place_id, place_name as name, description, category, category_type, 
+                    city_id, image_urls, cuisine, lat, lon, tags, 
+                    popularity_score, typical_duration_minutes, google_id
+             FROM places_of_interest
+             WHERE place_id = $1`,
+            [destinationId]
+        );
+
+        if (res.rows.length === 0) {
+            throw new Error("Destination not found");
+        }
+
+        place = res.rows[0];
+
+        // get city name from cities table using city_id
+        const cityRes = await client.query(
+            `SELECT city_name
+             FROM cities
+             WHERE city_id = $1`,
+            [place.city_id]
+        );
+
+        place.city = cityRes.rows[0]?.city_name || null;
+
+    } finally {
+        client.release();
+    }
+
+    // Parse and normalize images
+    const images = parseImageUrls(place.image_urls);
+    place.images = images;
+    place.image = images[0] || null;
+
+    // Parse category types
+    place.category_type = parseCategoryTypes(place.category_type);
+
+    // Initialize Google-only fields
+    place.rating = null;
+    place.price = null;
+    place.opening_hours = null;
+
+    // Enrich with Google Places data if google_id exists
+    if (place.google_id) {
+        try {
+            const googleDetails = await getPlaceDetails(place.google_id);
+            
+            if (googleDetails) {
+                // Update image if not available from database
+                if ((!place.images || place.images.length === 0) && googleDetails.photos && googleDetails.photos.length > 0) {
+                    const photoUrl = getPhotoUrl(googleDetails.photos[0].name);
+                    if (photoUrl) {
+                        place.image = normalizeImageUrl(photoUrl);
+                        place.images = [place.image];
+                    }
+                }
+
+                // Add opening hours
+                if (googleDetails.currentOpeningHours) {
+                    place.opening_hours = googleDetails.currentOpeningHours;
+                }
+
+                // Add price range
+                if (googleDetails.priceRange) {
+                    place.price = normalizePriceRange(googleDetails.priceRange);
+                }
+
+                // Add rating
+                if (googleDetails.rating) {
+                    place.rating = googleDetails.rating;
+                }
+            }
+        } catch (gErr) {
+            logger.warn(`Failed to fetch Google details for place ${destinationId}`, { 
+                error: gErr && gErr.message 
+            });
+        }
+    }
+
+    return place;
+}
+
+/**
+ * Get destinations within ~5km of a given destination using PostGIS.
+ * @param {number|string} destinationId - Source destination identifier
+ * @returns {Promise<Array>} Array of nearby destination rows
+ * @throws - will throw an error if the source destination does not exist
+ * @author - Ethan Williamson (logic) and Elizabeth Hickmott (docs)
+ */
+export const getNearbyDestinations = async (destinationId) => {
+
+    // make use of PostGIS to find nearby destinations within 5km radius
+    const client = await pool.connect();
+    let res;
+    try {
+        // get the geom column of the source  destination
+        const destRes = await client.query(
+            `SELECT geom
+             FROM places_of_interest
+             WHERE id = $1`,
+            [destinationId]
+        );
+
+        if (destRes.rows.length === 0) {
+            throw new Error("Destination not found");
+        }
+
+        const geom = destRes.rows[0].geom;
+
+        //Query nearby destinations within 5km radius, excluding the source.
+        res = await client.query(
+            `SELECT id, place_name, city_id, description, category, address, place_rating
+             FROM places_of_interest
+             WHERE ST_DWithin(geom, $1, 5000) AND id != $2
+             LIMIT 10`,
+            [geom, destinationId]
+        );
+
+    } finally {
+        client.release();
+    }
+
+    return res.rows ||  []; // return empty array if no nearby destinations
+}
+
+/**
+ * Search for destinations by name.
+ * @param {string} query - Search text
+ * @returns {Promise<Array>} Array of matching destination rows (up to 20)
+ * @author - Ethan Williamson (logic) and Elizabeth Hickmott (docs)
+ */
+export const searchDestinations = async (query) => {
+    // Implementation to search destinations in database
+    
+    const client = await pool.connect();
+    let res;
+    try {
+        res = await client.query(
+            `SELECT id, place_name, city_id, description, category, address, place_rating
+             FROM places_of_interest
+             WHERE LOWER(place_name) LIKE LOWER($1)
+             LIMIT 20`,
+            [`%${query}%`]
+        );
+
+    } finally {
+        client.release();
+    }
+
+    return res.rows;
+}
+

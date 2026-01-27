@@ -1,0 +1,187 @@
+import * as React from 'react';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useFonts } from 'expo-font';
+import { View, Text, StyleSheet } from 'react-native';
+
+// Contexts
+import { FavoritesProvider } from './contexts/FavoritesContext';
+import { TripProvider } from './contexts/TripContext';
+
+// Settings Screens
+import CurrencySettings from './settings/CurrencySettings';
+import DistanceSettings from './settings/DistanceSettings';
+import TemperatureSettings from './settings/TemperatureSettings';
+
+// Main Screens
+import ExploreScreen from './screens/Explore';
+import Tripbag from './screens/Tripbag';
+import Roadmap from './screens/Roadmap.js';
+import ProfileScreen from './screens/Profile';
+
+// New Onboarding Screens
+import LoginPage from './screens/LoginPage';
+import StartPage from './screens/StartPage';
+import WherePage from './screens/WherePage.js';
+import NamePage from './screens/NamePage';
+import TindercardPage from './screens/TindercardPage';
+
+const Stack = createNativeStackNavigator();
+
+const App = () => {
+  const [hideSplashScreen, setHideSplashScreen] = React.useState(false);
+
+  // Load fonts including the new ones required for the UI design
+  const [fontsLoaded, error] = useFonts({
+    'Inter-Regular': require('./assets/fonts/Inter-Regular.ttf'),
+    'Inter-Medium': require('./assets/fonts/Inter-Medium.ttf'),
+    'Inter-SemiBold': require('./assets/fonts/Inter-SemiBold.ttf'),
+    'OceanTrace': require('./assets/fonts/OceanTrace.ttf'),
+    // Added for the new Login Page design
+    'Poppins-Bold': require('./assets/fonts/Poppins-Bold.ttf'),
+    'Poppins-SemiBold': require('./assets/fonts/Poppins-SemiBold.ttf'),
+    'Poppins-Regular': require('./assets/fonts/Poppins-Regular.ttf'),
+    'PlayfairDisplay-Bold': require('./assets/fonts/PlayfairDisplay.ttf'),
+  });
+
+  React.useEffect(() => {
+    // Simulate splash screen delay
+    setTimeout(() => {
+      setHideSplashScreen(true);
+    }, 1000);
+  }, []);
+
+  if (!fontsLoaded && !error) {
+    return null;
+  }
+
+  return (
+    <FavoritesProvider>
+      <TripProvider>
+        <NavigationContainer>
+          {hideSplashScreen ? (
+            <Stack.Navigator
+              initialRouteName="Login" // Set Login as the entry point
+              screenOptions={{
+                headerShown: false,
+                animation: 'none',
+                animationDuration: 0,
+              }}
+            >
+              {/* --- New Onboarding Flow --- */}
+              <Stack.Screen
+                name="Login"
+                component={LoginPage}
+                options={{ animation: 'fade' }} 
+              />
+              <Stack.Screen
+                name="StartPage"
+                component={StartPage}
+                options={{ animation: 'fade' }}
+              />
+              <Stack.Screen
+                name="WherePage" 
+                component={WherePage} 
+                options={{ animation: 'slide_from_right' }} 
+              />
+              <Stack.Screen
+                name="NamePage"
+                component={NamePage}
+                options={{ animation: 'slide_from_right' }}
+              />
+              <Stack.Screen 
+                name="TindercardPage" 
+                component={TindercardPage} 
+                options={{ animation: 'slide_from_right' }} 
+              />
+
+              {/* --- Main App Screens --- */}
+              <Stack.Screen
+                name="Explore"
+                component={ExploreScreen}
+                options={{
+                  headerShown: false,
+                  animation: 'none',
+                }}
+              />
+              <Stack.Screen
+                name="Tripbag"
+                component={Tripbag}
+                options={{
+                  headerShown: false,
+                  animation: 'none',
+                }}
+              />
+              <Stack.Screen
+                name="Roadmap"
+                component={Roadmap}
+                options={{
+                  headerShown: false,
+                  animation: 'none',
+                }}
+              />
+              <Stack.Screen
+                name="Profile"
+                component={ProfileScreen}
+                options={{
+                  headerShown: false,
+                  animation: 'none',
+                }}
+              />
+
+              {/* --- Settings Screens --- */}
+              <Stack.Screen
+                name="CurrencySettings"
+                component={CurrencySettings}
+                options={{
+                  animation: 'slide_from_right',
+                  animationDuration: 350,
+                }}
+              />
+              <Stack.Screen
+                name="DistanceSettings"
+                component={DistanceSettings}
+                options={{
+                  animation: 'slide_from_right',
+                  animationDuration: 350,
+                }}
+              />
+              <Stack.Screen
+                name="TemperatureSettings"
+                component={TemperatureSettings}
+                options={{
+                  animation: 'slide_from_right',
+                  animationDuration: 350,
+                }}
+              />
+            </Stack.Navigator>
+          ) : (
+            // Display LoginPage as the fallback during the initial delay
+            <LoginPage />
+          )}
+        </NavigationContainer>
+      </TripProvider>
+    </FavoritesProvider>
+  );
+};
+
+const styles = StyleSheet.create({
+  placeholderScreen: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+  },
+  placeholderText: {
+    fontSize: 24,
+    fontWeight: '600',
+    color: '#000',
+    marginBottom: 8,
+  },
+  placeholderSubtext: {
+    fontSize: 16,
+    color: '#666',
+  },
+});
+
+export default App;
