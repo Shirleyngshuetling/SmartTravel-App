@@ -194,6 +194,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       });
 
       setRecommendedPlaces(transformedData);
+    } catch (err) {
       console.error('Error fetching recommendations:', err);
       setError(err.message);
       setRecommendedPlaces([]);
@@ -629,9 +630,17 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         </TouchableWithoutFeedback>
       </Modal>
 
-      {/* Animated Map Section */}
+      {/* Animated Map Section - Shows ALL POIs regardless of filter */}
       <Animated.View style={[styles.mapWrapper, { height: mapHeight }]}>
-        <MapSection city={currentCity} />
+        <MapSection 
+          city={currentCity} 
+          recommendations={recommendedPlaces.filter(place => 
+            place.lat != null && 
+            place.lon != null && 
+            !isNaN(place.lat) && 
+            !isNaN(place.lon)
+          )}
+        /> 
       </Animated.View>
 
       {/* Map Toggle Handle */}
@@ -758,16 +767,16 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                         style={{
                           width: gridCardWidth,
                           marginBottom: 20,
-                          marginRight: 0
-                        }}
-                        isFavorite={isFavorite(item.id)}
-                        onToggleFavorite={() => handleToggleFavorite(item.id, item)}
-                      />
-                    ))}
-                  </View>
-                )}
+                          marginRight: 0 
+                      }} 
+                      isFavorite={isFavorite(item.id)}
+                      onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                    />
+                  ))}
+                </View>
+              )}
 
-              </View>
+            </View>
             ))}
           </>
         )}
