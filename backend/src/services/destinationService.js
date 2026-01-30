@@ -7,13 +7,15 @@ import logger from "../utils/logger.js";
  * Get the details of a destination from PostgreSQL, enriched with Google data.
  * @param {number|string} destinationId - Destination identifier
  * @returns {Promise<Object>} Destination details with all available fields
+ * @throws - will throw if the destination is not found in the database
+ * @author - Ethan Williamson (logic) and Elizabeth Hickmott (docs)
  */
 export const getDestinationDetails = async (destinationId) => {
     const client = await pool.connect();
     let place;
 
     try {
-        const res = await client.query(
+        const res = await client.query( //fetches the destination info from postgreSQL
             `SELECT place_id, place_name as name, description, category, category_type, 
                     city_id, image_urls, cuisine, lat, lon, tags, 
                     popularity_score, typical_duration_minutes, google_id
@@ -28,7 +30,7 @@ export const getDestinationDetails = async (destinationId) => {
 
         place = res.rows[0];
 
-        // get city name from cities table using id
+        // get city name from cities table using city_id
         const cityRes = await client.query(
             `SELECT city_name
              FROM cities
@@ -99,6 +101,8 @@ export const getDestinationDetails = async (destinationId) => {
  * Get destinations within ~5km of a given destination using PostGIS.
  * @param {number|string} destinationId - Source destination identifier
  * @returns {Promise<Array>} Array of nearby destination rows
+ * @throws - will throw an error if the source destination does not exist
+ * @author - Ethan Williamson (logic) and Elizabeth Hickmott (docs)
  */
 export const getNearbyDestinations = async (destinationId) => {
 
@@ -106,7 +110,7 @@ export const getNearbyDestinations = async (destinationId) => {
     const client = await pool.connect();
     let res;
     try {
-        // get the geom of the destination
+        // get the geom column of the source  destination
         const destRes = await client.query(
             `SELECT geom
              FROM places_of_interest
@@ -120,6 +124,7 @@ export const getNearbyDestinations = async (destinationId) => {
 
         const geom = destRes.rows[0].geom;
 
+        //Query nearby destinations within 5km radius, excluding the source.
         res = await client.query(
             `SELECT id, place_name, city_id, description, category, address, place_rating
              FROM places_of_interest
@@ -132,13 +137,14 @@ export const getNearbyDestinations = async (destinationId) => {
         client.release();
     }
 
-    return res.rows ||  []; // return empty array if none found
+    return res.rows ||  []; // return empty array if no nearby destinations
 }
 
 /**
  * Search for destinations by name.
  * @param {string} query - Search text
  * @returns {Promise<Array>} Array of matching destination rows (up to 20)
+ * @author - Ethan Williamson (logic) and Elizabeth Hickmott (docs)
  */
 export const searchDestinations = async (query) => {
     // Implementation to search destinations in database

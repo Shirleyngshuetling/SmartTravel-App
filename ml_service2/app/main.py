@@ -3,14 +3,15 @@ SmartTravel ML API Service
 --------------------------
 Provides AI-driven recommendations and place info to the main backend.
 
-✅ Currently uses CSVs (no DB required)
-✅ Compatible with planned API endpoints
-✅ Integrates with trained DeepFM model
+[SUCCESS] Currently uses CSVs (no DB required)
+[SUCCESS] Compatible with planned API endpoints
+[SUCCESS] Integrates with trained DeepFM model
 """
 
 import sys
 from pathlib import Path
 from datetime import datetime
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query, Body
 import pandas as pd
 from geopy.distance import geodesic
@@ -39,12 +40,25 @@ from data.data_fetch.runtime.fetch_events import fetch_events_with_fallback
 #  Paths & Globals
 # ==========================================================
 DATA_DIR = PROJECT_ROOT / "data" / "processed"
-app = FastAPI(title="SmartTravel ML Service", version="3.0")
 
-# ✅ OPTIMIZATION: Global singleton predictor (loaded once at startup)
+# [OPTIMIZATION] Global singleton predictor (loaded once at startup)
 predictor = None
 
-# ✅ OPTIMIZATION: Cache loaded data to avoid repeated file I/O
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """FastAPI lifespan handler - loads DeepFM model singleton on startup."""
+    global predictor
+    predictor = DeepFMPredictor()
+    print("[SUCCESS] SmartTravel DeepFM model loaded and ready.")
+    yield
+    # Cleanup on shutdown (if needed)
+    print("[INFO] Shutting down ML service...")
+
+
+app = FastAPI(title="SmartTravel ML Service", version="3.0", lifespan=lifespan)
+
+# [OPTIMIZATION] Cache loaded data to avoid repeated file I/O
 _cached_users = None
 _cached_places = None
 _cached_feedback = None
@@ -53,25 +67,51 @@ _cached_feedback = None
 # ==========================================================
 #  UTILITY: Loaders with Caching
 # ==========================================================
-def load_users():
+def load_users() -> pd.DataFrame:
+    """Load user metadata CSV with in-memory caching.
+    
+    Returns
+    -------
+    pd.DataFrame
+        User records containing user_id, home_city, age, travel_style, etc.
+    
+    Raises
+    ------
+    FileNotFoundError
+        If users.csv cannot be loaded.
+    """
     global _cached_users
     if _cached_users is None:
         path = DATA_DIR / "users.csv"
-        if not path.exists():
-            raise FileNotFoundError("Missing users.csv")
-        _cached_users = pd.read_csv(path)
+        try:
+            _cached_users = pd.read_csv(path)
+        except FileNotFoundError:
+            raise FileNotFoundError(f"Missing users.csv at {path}")
     return _cached_users
 
 
-def load_places():
+def load_places() -> pd.DataFrame:
+    """Load POI dataset with in-memory caching and OSM ID normalization.
+    
+    Returns
+    -------
+    pd.DataFrame
+        POI records with features for DeepFM inference.
+    
+    Raises
+    ------
+    FileNotFoundError
+        If deepfm_training_dataset.csv cannot be loaded.
+    """
     global _cached_places
     if _cached_places is None:
         path = DATA_DIR / "deepfm_training_dataset.csv"
-        if not path.exists():
-            raise FileNotFoundError("Missing deepfm_training_dataset.csv")
-        df = pd.read_csv(path)
+        try:
+            df = pd.read_csv(path)
+        except FileNotFoundError:
+            raise FileNotFoundError(f"Missing deepfm_training_dataset.csv at {path}")
 
-        # FIX OSM ID FORMAT HERE
+        # Normalize OSM ID format: float -> int -> str
         df["osm_id"] = df["osm_id"].apply(
             lambda x: str(int(float(x))) if pd.notna(x) else None
         )
@@ -80,7 +120,14 @@ def load_places():
 
     return _cached_places
 
-def load_feedback():
+def load_feedback() -> pd.DataFrame:
+    """Load user feedback CSV with in-memory caching.
+    
+    Returns
+    -------
+    pd.DataFrame
+        User feedback records; empty DataFrame if file is missing.
+    """
     global _cached_feedback
     if _cached_feedback is None:
         path = DATA_DIR / "feedback.csv"
@@ -90,7 +137,19 @@ def load_feedback():
 # ==========================================================
 #  UTILITY HELPERS
 # ==========================================================
-def determine_season(date_obj: datetime):
+def determine_season(date_obj: datetime) -> str:
+    """Map a datetime to meteorological season (Northern Hemisphere).
+    
+    Parameters
+    ----------
+    date_obj : datetime
+        Date for which to determine the season.
+    
+    Returns
+    -------
+    str
+        One of 'winter', 'spring', 'summer', 'autumn'.
+    """
     m = date_obj.month
     if m in [12, 1, 2]:
         return "winter"
@@ -101,22 +160,24 @@ def determine_season(date_obj: datetime):
     return "autumn"
 
 
-def determine_time_of_day(hour: int):
+def determine_time_of_day(hour: int) -> str:
+    """Map hour of day to time-of-day category.
+    
+    Parameters
+    ----------
+    hour : int
+        Hour in 24-hour format (0-23).
+    
+    Returns
+    -------
+    str
+        One of 'morning', 'afternoon', 'evening'.
+    """
     if hour < 12:
         return "morning"
     if hour < 17:
         return "afternoon"
     return "evening"
-
-
-# ==========================================================
-#  STARTUP
-# ==========================================================
-@app.on_event("startup")
-def startup_event():
-    global predictor
-    predictor = DeepFMPredictor()
-    print("✅ SmartTravel DeepFM model loaded and ready.")
 
 
 # ==========================================================
@@ -564,9 +625,6 @@ def smart_recommend(data: dict = Body(...)):
         "recommendations": ranked
     }
 
-# ==========================================================
-#  Weather Endpoints
-# ==========================================================
 
 # ==========================================================
 #  Onboarding
@@ -580,7 +638,7 @@ def user_onboarding(data: dict = Body(...)):
     """
     user_id = data.get("user_id", "new_user")
     preferences = data.get("preferences", [])
-    print(f"🧭 Onboarding received for {user_id}: {preferences}")
+    print(f"[INFO] Onboarding received for {user_id}: {preferences}")
     return {"status": "success", "user_id": user_id, "preferences": preferences}
 
 

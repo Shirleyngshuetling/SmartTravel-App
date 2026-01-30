@@ -5,15 +5,48 @@ from pathlib import Path
 from typing import Dict, List, Any, Optional
 import json
 
+"""fetch_overpass
+=================
+
+Utilities to fetch Points-Of-Interest (POIs) from OpenStreetMap using
+the Overpass API.
+
+This module provides small helpers to:
+- resolve city bounding boxes via Nominatim (`get_city_info`)
+- build Overpass QL queries (`build_overpass_query`)
+- execute queries and flatten the returned elements (`fetch_overpass_data`,
+  `extract_poi_data`)
+- save results incrementally (`save_progress`) and a `main()` runner
+
+Note: Address enrichment via Nominatim is now handled in the merge script
+to improve fetch performance.
+
+All top-level functions use NumPy-style docstrings. Print statements use
+bracketed status tags such as `[SUCCESS]`, `[INFO]`, `[WARNING]`, and
+`[ERROR]` to keep logs machine- and
+human-readable.
+
+Example
+-------
+Run as a script to fetch POIs for cities configured in `CITIES`::
+
+    python fetch_overpass.py
+
+"""
+
 # ==========================================================
-# 0️⃣ Configuration
+# 0. Configuration
 # ==========================================================
 BASE_DIR = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = BASE_DIR / "processed"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # API endpoints
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+OVERPASS_URLS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.openstreetmap.ru/api/interpreter"
+]
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 
 # Cities to fetch data for
@@ -56,9 +89,12 @@ POI_CATEGORIES = {
 # Rate limiting
 REQUEST_DELAY = 1.1  # seconds between requests
 
+# Current Overpass server index (for failover)
+CURRENT_OVERPASS_INDEX = 0
+
 
 # ==========================================================
-# 1️⃣ Nominatim API - Get city boundaries and coordinates
+# 1. Nominatim API - Get city boundaries and coordinates
 # ==========================================================
 def get_city_info(city_name: str, country: str = "UK") -> Optional[Dict[str, Any]]:
     """
@@ -88,7 +124,7 @@ def get_city_info(city_name: str, country: str = "UK") -> Optional[Dict[str, Any
         data = response.json()
         
         if not data:
-            print(f"⚠️  City not found: {city_name}")
+            print(f"[WARNING] City not found: {city_name}")
             return None
         
         result = data[0]
@@ -102,16 +138,16 @@ def get_city_info(city_name: str, country: str = "UK") -> Optional[Dict[str, Any
             "osm_type": result.get("osm_type")
         }
         
-        print(f"✅ Found {city_name}: {city_info['display_name']}")
+        print(f"[SUCCESS] Found {city_name}: {city_info['display_name']}")
         return city_info
         
     except Exception as e:
-        print(f"❌ Error fetching city info for {city_name}: {e}")
+        print(f"[ERROR] Error fetching city info for {city_name}: {e}")
         return None
 
 
 # ==========================================================
-# 2️⃣ Overpass API - Fetch POI data
+# 2. Overpass API - Fetch POI data
 # ==========================================================
 def build_overpass_query(bbox: List[float], category: str, values: List[str]) -> str:
     """
@@ -134,7 +170,7 @@ def build_overpass_query(bbox: List[float], category: str, values: List[str]) ->
     value_filters = "|".join(values)
     
     query = f"""
-    [out:json][timeout:180];
+    [out:json][timeout:90][maxsize:536870912];
     (
       node["{category}"~"({value_filters})"]({overpass_bbox});
       way["{category}"~"({value_filters})"]({overpass_bbox});
@@ -146,30 +182,75 @@ def build_overpass_query(bbox: List[float], category: str, values: List[str]) ->
     return query
 
 
-def fetch_overpass_data(query: str) -> Optional[List[Dict[str, Any]]]:
+def fetch_overpass_data(query: str, max_retries: int = 5, retry_delay: int = 10) -> Optional[List[Dict[str, Any]]]:
     """
-    Execute Overpass API query and return results.
+    Execute Overpass API query and return results with retry logic.
     
     Args:
         query: Overpass QL query string
+        max_retries: Maximum number of retry attempts
+        retry_delay: Delay in seconds between retries
         
     Returns:
         List of POI elements or None on error
     """
-    try:
-        response = requests.post(
-            OVERPASS_URL,
-            data={"data": query},
-            timeout=200
-        )
-        response.raise_for_status()
-        data = response.json()
-        
-        return data.get("elements", [])
-        
-    except Exception as e:
-        print(f"❌ Overpass API error: {e}")
-        return None
+    global CURRENT_OVERPASS_INDEX
+    
+    for attempt in range(max_retries):
+        try:
+            # Try current server
+            overpass_url = OVERPASS_URLS[CURRENT_OVERPASS_INDEX]
+            print(f"    Attempt {attempt + 1}/{max_retries} using {overpass_url.split('/')[2]}...")
+            
+            response = requests.post(
+                overpass_url,
+                data={"data": query},
+                timeout=120  # Reduced from 200 to 120 seconds
+            )
+            response.raise_for_status()
+            data = response.json()
+            
+            return data.get("elements", [])
+            
+        except requests.exceptions.Timeout as e:
+            print(f"    Request timeout after 120 seconds")
+            if attempt < max_retries - 1:
+                # Try next server on timeout
+                CURRENT_OVERPASS_INDEX = (CURRENT_OVERPASS_INDEX + 1) % len(OVERPASS_URLS)
+                print(f"    Switching to alternative server and retrying in {retry_delay} seconds...")
+                time.sleep(retry_delay)
+            else:
+                print(f"    Failed after {max_retries} attempts")
+                return None
+                
+        except requests.exceptions.HTTPError as e:
+            if e.response.status_code in [429, 504, 502, 503]:
+                # Rate limit, gateway timeout, bad gateway, service unavailable
+                print(f"    Server error {e.response.status_code}: {e.response.reason}")
+                if attempt < max_retries - 1:
+                    # Try next server for server errors
+                    CURRENT_OVERPASS_INDEX = (CURRENT_OVERPASS_INDEX + 1) % len(OVERPASS_URLS)
+                    wait_time = retry_delay * (2 ** attempt)
+                    print(f"    Switching to alternative server and retrying in {wait_time} seconds...")
+                    time.sleep(wait_time)
+                else:
+                    print(f"    Failed after {max_retries} attempts")
+                    return None
+            else:
+                # Other HTTP errors, don't retry
+                print(f"    HTTP error: {e}")
+                return None
+                
+        except Exception as e:
+            print(f"    Overpass API error: {e}")
+            if attempt < max_retries - 1:
+                print(f"    Retrying in {retry_delay} seconds...")
+                time.sleep(retry_delay)
+            else:
+                print(f"    Failed after {max_retries} attempts")
+                return None
+    
+    return None
 
 
 def extract_poi_data(element: Dict[str, Any], city_name: str, category: str) -> Dict[str, Any]:
@@ -329,52 +410,7 @@ def extract_poi_data(element: Dict[str, Any], city_name: str, category: str) -> 
 
 
 # ==========================================================
-# 3️⃣ Fill missing data with Nominatim
-# ==========================================================
-def enrich_poi_with_nominatim(poi: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Use Nominatim reverse geocoding to fill missing city names or coordinates.
-    
-    Args:
-        poi: POI dictionary
-        
-    Returns:
-        Enriched POI dictionary
-    """
-    # If we have coordinates but missing city, do reverse geocoding
-    if poi["latitude"] and poi["longitude"] and not poi["addr_city"]:
-        try:
-            reverse_url = "https://nominatim.openstreetmap.org/reverse"
-            params = {
-                "lat": poi["latitude"],
-                "lon": poi["longitude"],
-                "format": "json",
-                "addressdetails": 1
-            }
-            headers = {"User-Agent": "Tourism POI Fetcher/1.0"}
-            
-            response = requests.get(reverse_url, params=params, headers=headers, timeout=10)
-            response.raise_for_status()
-            data = response.json()
-            
-            address = data.get("address", {})
-            if not poi["addr_city"]:
-                poi["addr_city"] = address.get("city") or address.get("town") or address.get("village")
-            if not poi["addr_postcode"]:
-                poi["addr_postcode"] = address.get("postcode")
-            if not poi["addr_country"]:
-                poi["addr_country"] = address.get("country")
-                
-            time.sleep(1)  # Respect rate limits
-            
-        except Exception as e:
-            print(f"⚠️  Nominatim enrichment failed for POI {poi.get('name', 'unknown')}: {e}")
-    
-    return poi
-
-
-# ==========================================================
-# 4️⃣ Main execution
+# 3. Main execution
 # ==========================================================
 def save_progress(new_pois: List[Dict[str, Any]], output_file: Path, is_first: bool = False):
     """
@@ -403,17 +439,17 @@ def save_progress(new_pois: List[Dict[str, Any]], output_file: Path, is_first: b
     else:
         df_new.to_csv(output_file, index=False, encoding="utf-8", mode="a", header=False)
     
-    print(f"      💾 Saved {len(df_new)} new POIs to {output_file.name}")
+    print(f"      [SUCCESS] Saved {len(df_new)} new POIs to {output_file.name}")
 
 
 def main():
     """Main execution function."""
-    output_file = OUTPUT_DIR / "overpass_pois_raw2.csv"
+    output_file = OUTPUT_DIR / "overpass_pois_raw.csv"
     is_first_save = True
     total_pois_saved = 0
     
     print("=" * 60)
-    print("🌍 Fetching Points of Interest from OpenStreetMap")
+    print("[INFO] Fetching Points of Interest from OpenStreetMap")
     print("=" * 60)
     
     # Process each city
@@ -421,13 +457,13 @@ def main():
         city_name = city_config["name"]
         country = city_config["country"]
         
-        print(f"\n📍 Processing: {city_name}")
+        print(f"\n[INFO] Processing: {city_name}")
         print("-" * 60)
         
         # Get city boundaries from Nominatim
         city_info = get_city_info(city_name, country)
         if not city_info or not city_info.get("boundingbox"):
-            print(f"⚠️  Skipping {city_name} - no bounding box found")
+            print(f"[WARNING] Skipping {city_name} - no bounding box found")
             continue
         
         bbox = [float(x) for x in city_info["boundingbox"]]
@@ -436,16 +472,16 @@ def main():
         for category, values in POI_CATEGORIES.items():
             category_pois = []  # Buffer for this category only
             
-            print(f"\n  🔍 Fetching {category}...")
+            print(f"\n  Fetching {category}...")
             
             query = build_overpass_query(bbox, category, values)
             elements = fetch_overpass_data(query)
             
             if elements is None:
-                print(f"    ⚠️  Failed to fetch {category} data")
+                print(f"    [WARNING] Failed to fetch {category} data")
                 continue
             
-            print(f"    ✅ Found {len(elements)} {category} POIs")
+            print(f"    [SUCCESS] Found {len(elements)} {category} POIs")
             
             # Process each element into the category buffer
             for element in elements:
@@ -463,10 +499,10 @@ def main():
     
     # Final processing and summary
     print("\n" + "=" * 60)
-    print(f"📊 Final Processing...")
+    print(f"[INFO] Final Processing...")
     
     if total_pois_saved == 0:
-        print("❌ No POIs found!")
+        print("[ERROR] No POIs found!")
         return
     
     # Read the saved CSV for final cleanup
@@ -481,38 +517,27 @@ def main():
         # Re-save without duplicates
         df.to_csv(output_file, index=False, encoding="utf-8")
     
-    # Enrich missing data (optional - can be slow)
-    print("\n🔄 Enriching POIs with missing city data...")
-    missing_city = df["addr_city"].isna().sum()
-    print(f"   Found {missing_city} POIs with missing city information")
+    # Note: Address enrichment now handled in merge_overpass_wikidata.py
+    print("\n[INFO] Data fetching complete. Address enrichment will be done during merge.")
     
-    # Only enrich a subset to avoid rate limiting
-    if missing_city > 0:
-        print("   Enriching first 50 missing entries (to respect rate limits)...")
-        missing_mask = df["addr_city"].isna()
-        missing_indices = df[missing_mask].head(50).index
-        
-        for idx in missing_indices:
-            df.loc[idx] = enrich_poi_with_nominatim(df.loc[idx].to_dict())
-        
-        # Save enriched data
-        df.to_csv(output_file, index=False, encoding="utf-8")
+    missing_city = df["addr_city"].isna().sum()
+    print(f"   Found {missing_city} POIs with missing city (will be enriched during merge)")
     
     print("\n" + "=" * 60)
-    print(f"✅ SUCCESS!")
+    print(f"[SUCCESS] SUCCESS!")
     print(f"   Total POIs: {len(df)}")
     print(f"   Output file: {output_file}")
     print(f"   Columns: {len(df.columns)}")
     print("=" * 60)
     
     # Summary statistics
-    print("\n📈 Summary by Category:")
+    print("\nSummary by Category:")
     print(df["category"].value_counts().to_string())
     
-    print("\n📈 Summary by City:")
+    print("\nSummary by City:")
     print(df["city"].value_counts().to_string())
     
-    print("\n📈 Top POI Types:")
+    print("\nTop POI Types:")
     poi_types = []
     for col in ["tourism", "leisure", "amenity", "shop", "historic"]:
         if col in df.columns:

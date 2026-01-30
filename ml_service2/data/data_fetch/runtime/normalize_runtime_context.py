@@ -1,23 +1,42 @@
-"""
-SmartTravel - Runtime Context Normalizer
-----------------------------------------
-Used in the runtime data pipeline to clean and standardize live context data.
+"""Runtime context normalizer for SmartTravel.
+-----------------------------------------------
 
-FIX: The helper functions (e.g., normalize_predicthq) now receive only 
-the columns they need, preventing the concat operation from failing due to 
-misaligned, duplicate columns from the original mixed DataFrame.
+Provide helpers that normalize event and weather DataFrames produced by
+different upstream sources (PredictHQ, Ticketmaster, weather). The goal
+is to produce a consistent schema used by downstream pipelines and the
+ML model:
 
-Expected unified columns:
-    city, source, title, category, start, end, rank, weather, temp
+Columns produced: ``city``, ``source``, ``title``, ``category``,
+``start``, ``end``, ``rank``, ``temp`` (where applicable).
+
+This module intentionally slices incoming mixed DataFrames to only the
+columns each normalizer needs; that prevents failures caused by
+duplicated or misaligned columns when concatenating heterogeneous
+inputs.
 """
 
 import pandas as pd
+from typing import List
 
 # ==========================================================
-# 1️⃣ Normalization Helpers
+# 1 - Normalization Helpers
 # ==========================================================
 def normalize_predicthq(df: pd.DataFrame) -> pd.DataFrame:
-    """Normalize PredictHQ event data."""
+    """Normalize PredictHQ event data into the unified schema.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Input DataFrame with PredictHQ-style columns. The function will
+        slice to required columns and add any missing columns with
+        sensible defaults.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Normalized frame with columns ``city, source, title, category,
+        start, end, rank``.
+    """
     if df.empty:
         return df
     # Ensure all required columns are present before renaming
@@ -87,7 +106,7 @@ def normalize_weather(df: pd.DataFrame) -> pd.DataFrame:
 
 
 # ==========================================================
-# 2️⃣ Combined Normalization Entry Point
+# 2 - Combined Normalization Entry Point
 # ==========================================================
 def normalize_runtime_context(df: pd.DataFrame) -> pd.DataFrame:
     """
@@ -95,7 +114,7 @@ def normalize_runtime_context(df: pd.DataFrame) -> pd.DataFrame:
     clean and merge them into a unified context dataset.
     """
     if df.empty:
-        print("⚠️ No runtime data to normalize.")
+        print("[WARNING] No runtime data to normalize.")
         return df
 
     normalized_frames = []
@@ -122,17 +141,17 @@ def normalize_runtime_context(df: pd.DataFrame) -> pd.DataFrame:
             normalized_frames.append(normalize_weather(df_weather_slice))
 
     if not normalized_frames:
-        print("⚠️ No recognized runtime data sources found.")
+        print("[WARNING] No recognized runtime data sources found.")
         return pd.DataFrame()
 
-    # The issue is resolved because the input to pd.concat now has consistent, cleaned columns.
+    # The inputs to pd.concat now all share the same cleaned schema.
     combined = pd.concat(normalized_frames, ignore_index=True, sort=False).fillna("")
-    print(f"✅ Normalized runtime context — {len(combined)} rows unified.")
+    print(f"[SUCCESS] Normalized runtime context — {len(combined)} rows unified.")
     return combined
 
 
 # ==========================================================
-# 3️⃣ Manual Testing
+# 3 - Manual Testing
 # ==========================================================
 if __name__ == "__main__":
     # Example: Combine dummy PredictHQ + Weather + Ticketmaster CSVs
@@ -141,7 +160,7 @@ if __name__ == "__main__":
         tm = pd.read_csv("data/processed/ticketmaster_events.csv")
         weather = pd.read_csv("data/processed/weather_forecast.csv")
     except FileNotFoundError:
-        print("⚠️ Example CSVs not found, skipping demo.")
+        print("[WARNING] Example CSVs not found, skipping demo.")
         exit(0)
 
     # Note: If running this block, the original combined DataFrame will have 
@@ -175,4 +194,4 @@ if __name__ == "__main__":
     
     # If successful, normalized should contain 3 rows with consistent columns.
     # normalized.to_csv("data/processed/runtime_context.csv", index=False)
-    # print("💾 Saved runtime_context.csv")
+    # print("[SUCCESS] Saved runtime_context.csv")

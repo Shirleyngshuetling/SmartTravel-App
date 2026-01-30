@@ -8,6 +8,7 @@ import logger from '../utils/logger.js';
  * @param {number|string} place_id - Place identifier
  * @param {number|null} user_rating - Optional user rating
  * @returns {Promise<Object>} Result or confirmation message
+ * @author - Ethan Williamson (logic and docs)
  */
 export const addToWishlist = async (user_id, place_id, user_rating) => {
     const client = await pool.connect();
@@ -36,6 +37,7 @@ export const addToWishlist = async (user_id, place_id, user_rating) => {
  * @param {number|string} user_id - User identifier
  * @param {number|string} place_id - Place identifier
  * @returns {Promise<Object>} Result or confirmation message
+ * @author - Ethan Williamson (logic and docs)
  */
 export const removeFromWishlist = async (user_id, place_id) => {
     const client = await pool.connect();
@@ -71,24 +73,6 @@ export const removeFromWishlist = async (user_id, place_id) => {
   }
 }
 
-/*
-local_events
-
-/* mongodb
-
-{
-  "_id": "user:123",
-  "type": "user",
-  "user_id": 123,
-  "updated_at": { "$date": "2025-11-08T10:20:00Z" },
-  "features": {
-    "avg_click_rate": 0.27,
-    "preferred_categories": ["nature", "art"], // on boarding here
-    "time_decay_click_hist": { "museum": 5.2, "beach": 3.1 },
-    "recency_days_since_last_trip": 42
-  }
-}
-
 */
 
 /**
@@ -105,6 +89,7 @@ local_events
  * @param {Object} ab - A/B test metadata
  * @param {string} surface - UI surface where event occurred
  * @returns {Promise<void>} Resolves when recorded (errors are logged)
+ * @author - Ethan Williamson (logic and docs)
  */
 export const recordViewDetails = async (rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface) => {
     try {

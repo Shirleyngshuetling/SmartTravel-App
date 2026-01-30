@@ -1,7 +1,239 @@
+# GitLab CI/CD Pipeline Configuration
+# This pipeline runs unit tests and (future) integration tests for the SmartTravel application
+
+# Global cache configuration for npm packages
+.node_cache: &node_cache
+  cache:
+    key:
+      files:
+        - backend/package-lock.json
+      prefix: npm-${CI_COMMIT_REF_SLUG}
+    paths:
+      - backend/node_modules/
+      - backend/.npm/
+    policy: pull-push
+
 stages:
+  - test
+  - integration
   - check
+  - data-generation
+
+# ==============================================================================
+# UNIT TESTS
+# ==============================================================================
+
+# Backend Unit Tests (npm-based with caching)
+# Runs Jest tests with mocked dependencies (no database required)
+# Generates coverage reports and JUnit XML for GitLab integration
+# backend-unit-tests:
+#   stage: test
+#   image: node:18-alpine
+#   <<: *node_cache
+#   before_script:
+#     - cd backend
+#     # Use npm ci with cache directory for faster installs
+#     - npm ci --cache .npm --prefer-offline
+#     # Verify jest is installed
+#     - npx jest --version
+#   script:
+#     - npm test -- --ci --coverage --maxWorkers=2
+#   coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
+#   artifacts:
+#     when: always
+#     reports:
+#       coverage_report:
+#         coverage_format: cobertura
+#         path: backend/coverage/cobertura-coverage.xml
+#       junit: backend/junit.xml
+#     paths:
+#       - backend/coverage/
+#     expire_in: 30 days
+
+# Alternative: Docker-based backend unit tests (if npm caching has issues)
+# This uses Dockerfile.test to ensure all dependencies are properly installed
+backend-unit-tests:
+  stage: test
+  timeout: 30m
+  image: docker:latest
+  services:
+    - docker:dind
+  before_script:
+    # Clean up Python cache files with root ownership from previous runs
+    - find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+    - find . -type f -name "*.pyc" -exec rm -f {} + 2>/dev/null || true
+    - find . -type f -name "*.pyo" -exec rm -f {} + 2>/dev/null || true
+    - docker system prune -f || true
+    # Ensure dedicated, runner-owned folders so the container doesn't create root-owned files
+    - mkdir -p backend/coverage
+    - chmod 775 backend/coverage || true
+    - chown $(id -u):$(id -g) backend/coverage || true
+  script:
+    - cd backend
+    - docker build -f Dockerfile.test -t backend-test .
+    # Run container as the current CI user and mount coverage directory
+    - docker run --rm --user $(id -u):$(id -g) -v $(pwd)/coverage:/app/coverage backend-test sh -c "npm test -- --ci --coverage --maxWorkers=2"
+    # Move junit.xml from coverage to backend root for GitLab artifacts
+    - mv coverage/junit.xml . || true
+    # Ensure ownership of any files produced by the container is set to the runner user (shell runner can chown)
+    - chown -R $(id -u):$(id -g) .. || true
+  coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
+  artifacts:
+    when: always
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: backend/coverage/cobertura-coverage.xml
+      junit: backend/junit.xml
+    paths:
+      - backend/coverage/
+      - backend/coverage/lcov-report/
+    expire_in: 30 days
+    expose_as: 'Backend Coverage Report'
+    name: 'coverage-report'
+
+# ==============================================================================
+# INTEGRATION TESTS (Future Implementation)
+# ==============================================================================
+
+# Backend Integration Tests
+# Uses docker-compose.test.yml to spin up full test environment
+# Uncomment when integration tests are ready
+# backend-integration-tests:
+#   stage: integration
+#   image: docker:latest
+#   services:
+#     - docker:dind
+#   before_script:
+#     - apk add --no-cache docker-compose
+#   script:
+#     - docker-compose -f docker-compose.test.yml up --abort-on-container-exit --exit-code-from backend-test
+#   after_script:
+#     - docker-compose -f docker-compose.test.yml down -v
+#   only:
+#     - main
+#     - merge_requests
+
+# ==============================================================================
+# CHECK
+# ==============================================================================
 
 check_job:
   stage: check
   script:
     - echo "CI pipeline check passed"
+
+# ==============================================================================
+# DATA GENERATION (Manual Trigger Only)
+# ==============================================================================
+
+# CSV Generation for Git LFS
+# This job generates training data CSVs and should be run manually when needed
+# Click "Run" in GitLab CI/CD pipelines to execute
+# Uses Docker to run in a containerized Python environment
+generate-training-csvs:
+  stage: data-generation
+  timeout: 8h
+  when: manual  # Only runs when manually triggered
+  allow_failure: true
+  before_script:
+    # Verify Docker is available
+    - docker --version
+    # Build a custom Python container with all dependencies
+    - cd ml_service2
+    - |
+      cat > Dockerfile.datagen <<EOF
+      FROM python:3.10-slim
+      WORKDIR /app
+      # Install git and git-lfs for committing
+      RUN apt-get update && apt-get install -y git git-lfs curl && rm -rf /var/lib/apt/lists/*
+      RUN git lfs install
+      # Copy requirements and install dependencies
+      COPY requirements.txt .
+      RUN pip install --no-cache-dir -r requirements.txt
+      # Copy application code
+      COPY . .
+      EOF
+    - docker build -f Dockerfile.datagen -t ml-datagen .
+  script:
+    # Run data generation inside the container (already in ml_service2 from before_script)
+    - |
+      docker run --rm -v $(pwd):/app -w /app ml-datagen sh -c "
+      echo 'Fetching OSM data from Overpass API...'
+      python -m data.data_fetch.training.fetch_overpass || echo 'WARNING - Fetch overpass skipped/failed'
+      
+      echo 'Fetching Wikidata...'
+      python -m data.data_fetch.training.fetch_wikidata || echo 'WARNING - Fetch wikidata skipped/failed'
+      
+      echo 'Merging Overpass and Wikidata...'
+      python -m data.data_fetch.merge_overpass_wikidata
+      
+      echo 'Adding Google Place IDs...'
+      python -m data.data_fetch.add_google_place_id
+      
+      echo 'Calibrating POI statistics...'
+      python -m data.synthetic.calibration.calibrate_poi_statistics
+      
+      echo 'Loading survey data...'
+      python -m data.synthetic.calibration.load_survey
+      
+      echo 'Processing survey data...'
+      python -m data.synthetic.calibration.survey_processor
+      
+      echo 'Generating synthetic users with swipes...'
+      python -m data.synthetic.generate_users_with_swipes
+      
+      echo 'Generating realistic behavior...'
+      python -m data.synthetic.generate_realistic_behavior
+      
+      echo 'Merging user-placeContext...'
+      python -m data.merge_user_place_context
+      
+      echo 'CSV generation complete!'
+      "
+    
+    # Commit and push to Git LFS using git commands on the host (runner has git/git-lfs)
+    - echo "Committing and pushing to Git LFS..."
+    - cd ..  # Go back to project root for git commands
+    - which git-lfs && git lfs install || echo "WARNING - git-lfs not available, files may not be tracked properly"
+    - git config user.email "ci@gitlab.com"
+    - git config user.name "GitLab CI"
+    - git add ml_service2/data/**/*.csv || true
+    - git add ml_service2/data/synthetic/calibration/*.pkl || true
+    - git add ml_service2/model/saved_models/*.pth || true
+    - git add ml_service2/model/saved_models/*.pkl || true
+    - git add .gitattributes || true
+    - git status --short
+    - |
+      if git diff --cached --quiet; then
+        echo "No changes to commit"
+      else
+        git commit -m "chore: update training data and models [skip ci]"
+        git push https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git HEAD:${CI_COMMIT_REF_NAME}
+        echo "Successfully pushed to Git LFS!"
+      fi
+  artifacts:
+    name: "training-data-${CI_COMMIT_SHORT_SHA}"
+    paths:
+      - ml_service2/data/**/*.csv
+      - ml_service2/data/synthetic/calibration/*.pkl
+      - ml_service2/model/saved_models/*.pth
+      - ml_service2/model/saved_models/*.pkl
+    expire_in: 7 days
+  tags:
+    - linux
+  allow_failure: true
+  
+# ML Service Tests
+ml_service2_tests:
+  stage: test
+  timeout: 20m
+  image: docker:latest
+  services:
+    - docker:dind
+  before_script:
+    - cd ml_service2
+    - docker build -f Dockerfile.test -t ml-service-test .
+  script:
+    - docker run --rm ml-service-test
+  allow_failure: false

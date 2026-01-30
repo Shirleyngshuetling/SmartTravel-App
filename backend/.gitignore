@@ -1,1 +1,3 @@
 docs/api/*
+coverage/
+junit.xml

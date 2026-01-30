@@ -1,81 +1,122 @@
+/*
+    This file contains handler functions for user-related routes:
+
+    - getUserProfileHandler,
+    - updateUserProfileHandler,
+    - getUserWishlistHandler,
+    - submitOnboardingPreferencesHandler
+
+*/
+
 import {
     getUserProfile,
     updateUserProfile,
     getUserWishlist,
     submitOnboardingPreferences
 } from "../services/userService.js";
-import logger from '../utils/logger.js';
+
 
 /**
- * Fetch the authenticated user's profile.
- * @param {Object} req - Express request (expects req.user.id)
- * @param {Object} res - Express response
- * @returns {Promise<void>} JSON response with user profile
+ * This function retrieves the user's profile info
+ * @Author Ethan Williamson (logic)  and Elizabeth Hickmott (psyeh8 - documentation)
  */
 export async function getUserProfileHandler(req, res) {
     try {
+        // Extracts the user id from jwt (this was set in the authenticateToken in authMiddleware)
         const userId = req.user.id;
+        //Fetches the user profile from service
         const profile = await getUserProfile(userId);
+        //Returns the profile as a json
         return res.json(profile);
     } catch (err) {
-        const log = (req && req.log) ? req.log : logger;
-        log.error('/api/user/profile error', { error: err && err.message, stack: err && err.stack });
+        //Any errors that are unexpected will be caught and printed to console.
+        console.error("/api/user/profile error:", err);
+        //Additionally, will return a 500 (internal server error) flag.
         return res.status(500).json({ error: "Internal server error" });
     }
 }
 
 /**
- * Update the authenticated user's profile.
- * @param {Object} req - Express request (expects req.user.id and body)
- * @param {Object} res - Express response
- * @returns {Promise<void>} JSON response with updated profile
+ * Updates the user's profile with the data sent in the request body
+ * @Author Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8 - documentation)
  */
 export async function updateUserProfileHandler(req, res) {
     try {
-        const userId = req.user.id;
-        const updates = req.body;
-        const updatedProfile = await updateUserProfile(userId, updates);
-        return res.json(updatedProfile);
-    } catch (err) {
-        const log = (req && req.log) ? req.log : logger;
-        log.error('/api/user/profile PATCH error', { error: err && err.message, stack: err && err.stack });
+        const userId = req.user.id; //Extracts the id from the jwt
+        const updates = req.body; //extracts the updates from the request body
+        const updatedProfile = await updateUserProfile(userId, updates); //call to update the profile
+        return res.json(updatedProfile); //returns profile as a json
+    } catch (err) { //any errors print to console and raise a 500 (internal server error) flag.
+        console.error("/api/user/profile PATCH error:", err);
         return res.status(500).json({ error: "Internal server error" });
     }
 }
 
 /**
- * Get the authenticated user's wishlist (tripbag).
- * @param {Object} req - Express request (expects req.user.id)
- * @param {Object} res - Express response
- * @returns {Promise<void>} JSON response with wishlist items
+ * This gets the user's wishlist (e.g. saved hotels)
+ * @Author Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8 - documentation)
  */
 export async function getUserWishlistHandler(req, res) {
     try {
-        const userId = req.user.id;
-        const wishlist = await getUserWishlist(userId);
-        return res.json(wishlist);
-    } catch (err) {
-        const log = (req && req.log) ? req.log : logger;
-        log.error('/api/user/profile/wishlist error', { error: err && err.message, stack: err && err.stack });
+        const userId = req.user.id; //stores the user's id from jwt
+        const wishlist = await getUserWishlist(userId); //fetches the wishlist
+        return res.json(wishlist); //return wishlist as a json
+    } catch (err) { //any errors print to console and raise a 500 (internal server error) flag.
+        console.error("/api/user/profile/wishlist error:", err);
         return res.status(500).json({ error: "Internal server error" });
     }
 }
 
 /**
- * Submit onboarding preferences for the authenticated user.
- * @param {Object} req - Express request (expects req.user.id and body)
- * @param {Object} res - Express response
- * @returns {Promise<void>} 200 on success
+ * This handles the submission of onboarding preferences for a user.
+ * @param req - the request object that contains the user info
+ * @param res
+ * @returns {Promise<*>}
+ * @author: Ethan Williamson(logic) and Elizabeth Hickmott (psyeh8 - logic and documentation)
  */
 export async function submitOnboardingPreferencesHandler(req, res) {
     try {
-        const userId = req.user.id;
-        const preferences = req.body;
-        await submitOnboardingPreferences(userId, preferences);
-        return res.status(200).json({ message: "Onboarding preferences submitted successfully" });
-    } catch (err) {
-        const log = (req && req.log) ? req.log : logger;
-        log.error('/api/user/onboarding error', { error: err && err.message, stack: err && err.stack });
+        const userId = req.user.user_id; //gets the user ID from the decoded jwt
+        const preferences = req.body; // gets preferences sent from front end
+
+        // Checking that preferences and preferred_categories exists
+        if (
+            !preferences ||
+            !Array.isArray(preferences.preferred_categories)
+        ) {
+            return res.status(400).json({
+                message: "preferred_categories must be an array"
+            });
+        }
+
+        // Checking that every item in the array is a string
+        for (const item of preferences.preferred_categories) {
+            if (typeof item !== "string") {
+                return res.status(400).json({
+                    message: "All categories must be strings"
+                });
+            }
+        }
+
+        // Trying to block basic sql commands
+        const badWords = ["DROP", "DELETE", "INSERT", "UPDATE", "--"];
+        const joined = preferences.preferred_categories.join(" ").toUpperCase(); //joins all the categories into one string and make it uppercase
+
+        for (const word of badWords) { //if the array has the "bad" words in them i.e. sql commands
+            if (joined.includes(word)) {
+                return res.status(400).json({
+                    message: "Invalid input detected." //uh oh
+                });
+            }
+        }
+
+        await submitOnboardingPreferences(userId, preferences); //saves the preferences to the database
+
+        return res.status(200).json({ //return a message of success - so everything worked!
+            message: "Onboarding preferences submitted successfully"
+        });
+    } catch (err) { //any errors print to console and raise a 500 (internal server error) flag. .
+        console.error(" /api/user/onboarding error:", err);
         return res.status(500).json({ error: "Internal server error" });
     }
 }
