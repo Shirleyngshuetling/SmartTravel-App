@@ -19,11 +19,15 @@ const { width } = Dimensions.get('window');
  *   center={{latitude: 52.9548, longitude: -1.1581}}
  * />
  */
-export default function MapSection({ locations = [], recommendations = [], routeCoordinates = null, center = null }) {
-  const [isMapReady, setIsMapReady] = useState(false);
-  const [route, setRoute] = useState(null);
-  const mapRef = React.useRef(null);
-
+export default function MapSection({ 
+  locations = [], 
+  recommendations = [], 
+  routeCoordinates = null, 
+  center = null,
+  showRoute = false,
+  itineraryMode = false,
+  height = '100%'
+}) {
   // Default center (Nottingham)
   const defaultCenter = center || {
     latitude: 52.9548,
@@ -31,6 +35,13 @@ export default function MapSection({ locations = [], recommendations = [], route
     latitudeDelta: 0.05,
     longitudeDelta: 0.05,
   };
+
+  const [isMapReady, setIsMapReady] = useState(false);
+  const [route, setRoute] = useState(null);
+  const [isLoadingRoute, setIsLoadingRoute] = useState(false);
+  const [mapKey, setMapKey] = useState(0);
+  const mapRef = React.useRef(null);
+  const [currentRegion, setCurrentRegion] = useState(defaultCenter);
 
   // Sample route coordinates for demo
   const demoRoute = routeCoordinates || [
@@ -103,14 +114,28 @@ export default function MapSection({ locations = [], recommendations = [], route
 
   // Calculate region when POIs change and map is ready
   useEffect(() => {
-    if (isMapReady && mapRef.current && demoLocations.length > 0) {
+    if (demoLocations.length > 0) {
       const region = calculateRegion(demoLocations);
-      // Use a timeout to ensure markers are rendered before animating
-      setTimeout(() => {
-        mapRef.current.animateToRegion(region, 500);
-      }, 100); 
+      setCurrentRegion(region);
+      console.log('Calculated region for', demoLocations.length, 'locations');
+      
+      if (isMapReady && mapRef.current) {
+        setTimeout(() => {
+          mapRef.current?.animateToRegion(region, 500);
+        }, 100); 
+      }
     }
-  }, [recommendations.length, isMapReady]);
+  }, [demoLocations.length, JSON.stringify(demoLocations.map(l => l.id))]);
+
+  useEffect(() => {
+    if (!mapRef.current || !route || route.length < 2) return;
+
+    console.log('Fitting map to route with', route.length, 'points');
+    mapRef.current.fitToCoordinates(route, {
+      edgePadding: { top: 80, right: 80, bottom: 80, left: 80 },
+      animated: true,
+    });
+  }, [route]);
 
   /**
    * Fetch route from OpenRouteService API
@@ -124,12 +149,19 @@ export default function MapSection({ locations = [], recommendations = [], route
       return;
     }
 
+    if (coordinates.length < 2) {
+      console.warn('Need at least 2 points to fetch route');
+      return;
+    }
+
+    setIsLoadingRoute(true);
+
     try {
       // Convert {lat, lng} to [lng, lat] format for ORS API
       const coords = coordinates.map(c => [c.longitude, c.latitude]);
       
       const response = await fetch(
-        'https://api.openrouteservice.org/v2/directions/driving-car',
+        'https://api.openrouteservice.org/v2/directions/foot-walking/geojson',
         {
           method: 'POST',
           headers: {
@@ -151,29 +183,61 @@ export default function MapSection({ locations = [], recommendations = [], route
           latitude: coord[1],
           longitude: coord[0],
         }));
+        console.log('Route fetched successfully:', routeCoords.length, 'points');
         setRoute(routeCoords);
+      } else {
+        console.warn('No route data in response');
       }
     } catch (error) {
       console.error('Error fetching route:', error);
+    } finally {
+      setIsLoadingRoute(false);
     }
   };
 
-  // Example: Fetch route when locations change (optional)
-  // useEffect(() => {
-  //   if (demoLocations.length >= 2) {
-  //     fetchRoute(demoLocations.map(loc => loc.coordinates));
-  //   }
-  // }, [demoLocations]);
+  // Fetch route automatically when showRoute is true and we have locations
+  useEffect(() => {
+    if (!showRoute) {
+      setRoute(null);
+      return;
+    }
+
+    if (demoLocations.length >= 2) {
+      console.log('Fetching route for', demoLocations.length, 'locations');
+      fetchRoute(demoLocations.map(loc => loc.coordinates));
+    }
+  }, [showRoute, JSON.stringify(demoLocations.map(l => l.id))]);
+
+  // Force map update when route is loaded to trigger Polyline render
+  useEffect(() => {
+    if (route && route.length > 0) {
+      console.log('Route loaded, forcing map refresh');
+      // Force MapView to re-render by incrementing key
+      setMapKey(prev => prev + 1);
+      
+      // Fit to route after remount
+      setTimeout(() => {
+        if (mapRef.current && route.length >= 2) {
+          console.log('Re-fitting to route after refresh');
+          mapRef.current.fitToCoordinates(route, {
+            edgePadding: { top: 80, right: 80, bottom: 80, left: 80 },
+            animated: true,
+          });
+        }
+      }, 500);
+    }
+  }, [route?.length]);
 
   return (
     <View style={styles.container}>
       <View style={styles.mapContainer}>
         {/* React Native Maps with OpenStreetMap Tiles */}
         <MapView
+          key={`map-${mapKey}`}
           ref={mapRef}
           style={styles.map}
           provider={PROVIDER_DEFAULT}
-          initialRegion={calculateRegion(demoLocations)}
+          region={currentRegion}
           onMapReady={() => setIsMapReady(true)}
           loadingEnabled={true}
           moveOnMarkerPress={false}
@@ -187,9 +251,10 @@ export default function MapSection({ locations = [], recommendations = [], route
           />
 
           {/* Route Line */}
-          {(route || routeCoordinates) && (
+          {route && route.length > 0 && (
             <Polyline
-              coordinates={route || demoRoute}
+              key={`route-${route.length}`}
+              coordinates={route}
               strokeColor="#3b82f6"
               strokeWidth={5}
               lineCap="round"
@@ -198,7 +263,7 @@ export default function MapSection({ locations = [], recommendations = [], route
           )}
 
           {/* Location Markers - Using custom views to prevent disappearing on zoom */}
-          {demoLocations.map((location) => {
+          {demoLocations.map((location, index) => {
             const markerColor = location.type === 'poi' ? '#ae3cff' : location.type === 'start' ? '#ef4444' : '#3b82f6';
             return (
               <Marker
@@ -211,7 +276,11 @@ export default function MapSection({ locations = [], recommendations = [], route
               >
                 <View style={styles.customMarker}>
                   <View style={[styles.markerPin, { backgroundColor: markerColor }]}>
-                    <View style={styles.markerDot} />
+                    {itineraryMode ? (
+                      <Text style={styles.markerNumber}>{index + 1}</Text>
+                    ) : (
+                      <View style={styles.markerDot} />
+                    )}
                   </View>
                   <View style={[styles.markerArrow, { borderTopColor: markerColor }]} />
                 </View>
@@ -228,9 +297,17 @@ export default function MapSection({ locations = [], recommendations = [], route
           </View>
         )}
 
+        {/* Route Loading Indicator */}
+        {isLoadingRoute && (
+          <View style={styles.routeLoadingContainer}>
+            <ActivityIndicator size="small" color="#3b82f6" />
+            <Text style={styles.routeLoadingText}>Calculating route...</Text>
+          </View>
+        )}
+
         {/* Info Notice */}
         <View style={styles.infoNotice}>
-          <Text style={styles.infoText}>🗺️ OpenStreetMap</Text>
+          <Text style={styles.infoText}>🗺️ OpenStreetMap{route ? ` • Route: ${route.length} points` : ''}</Text>
         </View>
       </View>
     </View>
@@ -268,6 +345,28 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
   },
+  routeLoadingContainer: {
+    position: 'absolute',
+    top: 20,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  routeLoadingText: {
+    marginLeft: 8,
+    fontSize: 12,
+    color: '#3b82f6',
+    fontWeight: '500',
+  },
   // Custom marker styles to prevent disappearing on zoom
   customMarker: {
     alignItems: 'center',
@@ -292,6 +391,11 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: '#fff',
   },
+  markerNumber: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
   markerArrow: {
     width: 0,
     height: 0,
@@ -302,18 +406,23 @@ const styles = StyleSheet.create({
     borderRightColor: 'transparent',
     marginTop: -2,
   },
-  markerContainer: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
+  infoNotice: {
+    position: 'absolute',
+    bottom: 10,
+    right: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    elevation: 2,
   },
-  startMarker: {
-    backgroundColor: '#ef4444',
-  },
-  endMarker: {
-    backgroundColor: '#3b82f6',
+  infoText: {
+    fontSize: 10,
+    color: '#666',
     fontWeight: '500',
   },
 });
