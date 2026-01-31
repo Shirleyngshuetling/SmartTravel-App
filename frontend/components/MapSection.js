@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, Dimensions, Text, ActivityIndicator, Platform } from 'react-native';
 import MapView, { Marker, Polyline, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import Constants from 'expo-constants';
+import { useTripContext } from '../contexts/TripContext';
 
 const { width } = Dimensions.get('window');
 
@@ -28,6 +29,8 @@ export default function MapSection({
   itineraryMode = false,
   height = '100%'
 }) {
+  const { routeCache, setRouteCache } = useTripContext();
+  
   // Default center (Nottingham)
   const defaultCenter = center || {
     latitude: 52.9548,
@@ -138,19 +141,27 @@ export default function MapSection({
   }, [route]);
 
   /**
-   * Fetch route from OpenRouteService API
+   * Fetch route from OpenRouteService API (with caching)
    * @param {Array} coordinates - Array of [longitude, latitude] pairs
+   * @param {string} cacheKey - Cache key for storing/retrieving route
    */
-  const fetchRoute = async (coordinates) => {
+  const fetchRoute = async (coordinates, cacheKey) => {
     const apiKey = Constants.expoConfig?.extra?.openRouteServiceKey;
     
     if (!apiKey) {
-      console.warn('⚠️ OpenRouteService API key not found. Add OPENROUTESERVICE_API_KEY to .env');
+      console.warn('[WARNING] OpenRouteService API key not found. Add OPENROUTESERVICE_API_KEY to .env');
       return;
     }
 
     if (coordinates.length < 2) {
       console.warn('Need at least 2 points to fetch route');
+      return;
+    }
+
+    // Check cache first
+    if (routeCache[cacheKey]) {
+      console.log('Using cached route for:', cacheKey);
+      setRoute(routeCache[cacheKey]);
       return;
     }
 
@@ -183,8 +194,15 @@ export default function MapSection({
           latitude: coord[1],
           longitude: coord[0],
         }));
-        console.log('Route fetched successfully:', routeCoords.length, 'points');
+        console.log('[SUCCESS] Route fetched successfully:', routeCoords.length, 'points');
         setRoute(routeCoords);
+        
+        // Store in cache
+        setRouteCache(prev => ({
+          ...prev,
+          [cacheKey]: routeCoords
+        }));
+        console.log('Route cached with key:', cacheKey);
       } else {
         console.warn('No route data in response');
       }
@@ -203,8 +221,11 @@ export default function MapSection({
     }
 
     if (demoLocations.length >= 2) {
-      console.log('Fetching route for', demoLocations.length, 'locations');
-      fetchRoute(demoLocations.map(loc => loc.coordinates));
+      // Create cache key from location IDs
+      const cacheKey = demoLocations.map(l => l.id).join('-');
+      
+      console.log('Fetching route for', demoLocations.length, 'locations (key:', cacheKey + ')');
+      fetchRoute(demoLocations.map(loc => loc.coordinates), cacheKey);
     }
   }, [showRoute, JSON.stringify(demoLocations.map(l => l.id))]);
 
