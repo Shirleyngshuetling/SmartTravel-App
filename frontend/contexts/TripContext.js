@@ -40,6 +40,138 @@ export const TripProvider = ({ children }) => {
     return R * c;
   }, []);
 
+  /**
+   * Calculate leg statistics (walk/drive times) between consecutive places
+   * Uses ORS Matrix API with fallback to Haversine estimation
+   * @param {Array} places - Array of places with lat/lon
+   * @returns {Object} Map of leg keys to stats { walkTime, driveTime, distance, bestMode }
+   */
+  const calculateLegStats = useCallback(async (places) => {
+    if (!places || places.length < 2) {
+      return {};
+    }
+
+    const apiKey = Constants.expoConfig?.extra?.openRouteServiceKey;
+    const legStats = {};
+
+    // Helper: Calculate fallback stats using Haversine
+    const calculateFallbackStats = (placeA, placeB) => {
+      const distance = calculateDistance(
+        parseFloat(placeA.lat), parseFloat(placeA.lon),
+        parseFloat(placeB.lat), parseFloat(placeB.lon)
+      );
+      const walkTime = Math.round(distance * 15); // 15 min per km
+      const driveTime = Math.round(distance * 2 + 5); // 2 min per km + 5 min buffer
+      const bestMode = walkTime < 20 ? 'walk' : 'drive';
+      
+      return {
+        walkTime,
+        driveTime,
+        distance: Math.round(distance * 1000), // meters
+        bestMode,
+        source: 'fallback'
+      };
+    };
+
+    // If no API key, use fallback for all legs
+    if (!apiKey) {
+      console.log('[FALLBACK] No ORS API key, using fallback estimates');
+      for (let i = 0; i < places.length - 1; i++) {
+        const placeA = places[i];
+        const placeB = places[i + 1];
+        const legKey = `${placeA.id}-${placeB.id}`;
+        legStats[legKey] = calculateFallbackStats(placeA, placeB);
+      }
+      return legStats;
+    }
+
+    // Build coordinates array for ORS Matrix API
+    const coordinates = places.map(p => [
+      parseFloat(p.lon),
+      parseFloat(p.lat)
+    ]);
+
+    try {
+      console.log('[FETCH] Fetching ORS Matrix for', places.length, 'places...');
+
+      // Fetch walking and driving matrices in parallel
+      const [walkResponse, driveResponse] = await Promise.all([
+        fetch('https://api.openrouteservice.org/v2/matrix/foot-walking', {
+          method: 'POST',
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'Authorization': apiKey,
+          },
+          body: JSON.stringify({
+            locations: coordinates,
+            metrics: ['duration', 'distance'],
+            units: 'm'
+          }),
+        }),
+        fetch('https://api.openrouteservice.org/v2/matrix/driving-car', {
+          method: 'POST',
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'Authorization': apiKey,
+          },
+          body: JSON.stringify({
+            locations: coordinates,
+            metrics: ['duration', 'distance'],
+            units: 'm'
+          }),
+        })
+      ]);
+
+      const walkData = await walkResponse.json();
+      const driveData = await driveResponse.json();
+
+      // Check for valid responses
+      if (walkData.durations && driveData.durations) {
+        console.log('[SUCCESS] ORS Matrix data received');
+
+        for (let i = 0; i < places.length - 1; i++) {
+          const placeA = places[i];
+          const placeB = places[i + 1];
+          const legKey = `${placeA.id}-${placeB.id}`;
+
+          const walkDuration = walkData.durations[i][i + 1]; // seconds
+          const driveDuration = driveData.durations[i][i + 1]; // seconds
+          const distance = walkData.distances?.[i]?.[i + 1] || 0; // meters
+
+          const walkTime = Math.round(walkDuration / 60); // convert to minutes
+          const driveTime = Math.round(driveDuration / 60); // convert to minutes
+          const bestMode = walkTime < 20 ? 'walk' : 'drive';
+
+          legStats[legKey] = {
+            walkTime,
+            driveTime,
+            distance: Math.round(distance),
+            bestMode,
+            source: 'api'
+          };
+        }
+
+        return legStats;
+      } else {
+        throw new Error('Invalid ORS Matrix response');
+      }
+    } catch (error) {
+      console.warn('[WARNING] ORS Matrix API failed, using fallback:', error.message);
+
+      // Fallback: calculate for each leg
+      for (let i = 0; i < places.length - 1; i++) {
+        const placeA = places[i];
+        const placeB = places[i + 1];
+        const legKey = `${placeA.id}-${placeB.id}`;
+        legStats[legKey] = calculateFallbackStats(placeA, placeB);
+      }
+
+      return legStats;
+    }
+  }, [calculateDistance]);
+
   // Sort places by shortest distance (greedy nearest neighbor)
   const sortPlacesByDistance = useCallback((places) => {
     if (places.length <= 1) return places;
@@ -426,7 +558,8 @@ export const TripProvider = ({ children }) => {
     aiAutoArrange,
     aiOptimizeDay,
     addDay,
-    sortDay
+    sortDay,
+    calculateLegStats
   };
 
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
