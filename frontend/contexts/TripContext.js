@@ -13,12 +13,53 @@ export const useTripContext = () => {
 export const TripProvider = ({ children }) => {
   const [startDate, setStartDate] = useState(null);
   const [endDate, setEndDate] = useState(null);
+  const [sortMode, setSortMode] = useState('distance'); // 'distance', 'manual', 'name'
   
   // 存储结构：unscheduled 是数组，days 是数组的数组 (days[0] 是 Day 1 的地点列表)
   const [dayAssignments, setDayAssignments] = useState({
     unscheduled: [],
     days: [] 
   });
+
+  // Calculate distance between two coordinates (Haversine formula)
+  const calculateDistance = useCallback((lat1, lon1, lat2, lon2) => {
+    const R = 6371; // Earth's radius in km
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = 
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  }, []);
+
+  // Sort places by shortest distance (greedy nearest neighbor)
+  const sortPlacesByDistance = useCallback((places) => {
+    if (places.length <= 1) return places;
+    
+    const sorted = [places[0]];
+    const remaining = [...places.slice(1)];
+    
+    while (remaining.length > 0) {
+      const last = sorted[sorted.length - 1];
+      let nearestIndex = 0;
+      let minDistance = Infinity;
+      
+      remaining.forEach((place, index) => {
+        const dist = calculateDistance(last.lat, last.lon, place.lat, place.lon);
+        if (dist < minDistance) {
+          minDistance = dist;
+          nearestIndex = index;
+        }
+      });
+      
+      sorted.push(remaining[nearestIndex]);
+      remaining.splice(nearestIndex, 1);
+    }
+    
+    return sorted;
+  }, [calculateDistance]);
 
   // 初始化日期和天数容器
   const initializeTrip = useCallback((start, end) => {
@@ -82,8 +123,12 @@ export const TripProvider = ({ children }) => {
         newAssignments.unscheduled.push(movedPlace);
       } else {
         const dayIndex = parseInt(toLocation.replace('day', ''));
-        // 简单的添加到末尾，如果需要插入排序可以在这里修改
         newAssignments.days[dayIndex].push(movedPlace);
+        
+        // Auto-sort by distance if sortMode is 'distance'
+        if (sortMode === 'distance' && newAssignments.days[dayIndex].length > 1) {
+          newAssignments.days[dayIndex] = sortPlacesByDistance(newAssignments.days[dayIndex]);
+        }
       }
 
       return newAssignments;
@@ -145,6 +190,24 @@ export const TripProvider = ({ children }) => {
     });
   }, []);
 
+  // Sort a specific day
+  const sortDay = useCallback((dayIndex, mode) => {
+    setDayAssignments(prev => {
+      const newDays = [...prev.days];
+      const places = [...newDays[dayIndex]];
+      
+      if (mode === 'distance') {
+        newDays[dayIndex] = sortPlacesByDistance(places);
+      } else if (mode === 'name') {
+        newDays[dayIndex] = places.sort((a, b) => 
+          (a.name || a.title || '').localeCompare(b.name || b.title || '')
+        );
+      }
+      
+      return { ...prev, days: newDays };
+    });
+  }, [sortPlacesByDistance]);
+
   // 手动增加一天
   const addDay = useCallback(() => {
     setDayAssignments(prev => ({
@@ -158,13 +221,16 @@ export const TripProvider = ({ children }) => {
     startDate,
     endDate,
     dayAssignments,
+    sortMode,
+    setSortMode,
     initializeTrip,
     addPlaceToTrip,
     movePlace,
     reorderPlaces,
     removePlaceFromTrip,
     aiAutoArrange,
-    addDay
+    addDay,
+    sortDay
   };
 
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
