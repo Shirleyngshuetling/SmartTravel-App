@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState, useRef } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, Image, TouchableOpacity
+  View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
@@ -13,23 +13,63 @@ import { useTripContext } from '../contexts/TripContext';
  * @returns {JSX.Element} Daily roadmap UI
  */
 const RoadmapDay = ({ dayIndex }) => {
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip } = useTripContext();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode } = useTripContext();
   const places = dayAssignments.days[dayIndex] || [];
+  const [draggedIndex, setDraggedIndex] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const scrollViewRef = useRef(null);
+  const draggedY = useRef(new Animated.Value(0)).current;
+  const itemHeight = 100; // Approximate height of each item
 
   /**
-   * Moves place up in the itinerary
-   * @param {number} index - Current index of the place
+   * Create PanResponder for drag handle
    */
-  const handleMoveUp = (index) => {
-    if (index > 0) reorderPlaces(dayIndex, index, index - 1);
+  const createPanResponder = (index) => {
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => {
+        setDraggedIndex(index);
+        setIsDragging(true); 
+        draggedY.setValue(0);
+      },
+      onPanResponderMove: (evt, gestureState) => {
+        draggedY.setValue(gestureState.dy);
+      },
+      onPanResponderRelease: (evt, gestureState) => {
+        const dy = gestureState.dy;
+        const movement = Math.round(dy / itemHeight);
+        const newIndex = Math.max(0, Math.min(places.length - 1, index + movement));
+        
+        if (newIndex !== index) {
+          reorderPlaces(dayIndex, index, newIndex);
+        }
+        
+        Animated.spring(draggedY, {
+          toValue: 0,
+          useNativeDriver: true,
+        }).start(() => {
+          setDraggedIndex(null);
+          setIsDragging(false);  
+        });
+      },
+    });
   };
 
   /**
-   * Moves place down in the itinerary
-   * @param {number} index - Current index of the place
+   * Handles sorting options
    */
-  const handleMoveDown = (index) => {
-    if (index < places.length - 1) reorderPlaces(dayIndex, index, index + 1);
+  const handleSort = () => {
+    Alert.alert(
+      'Sort Places',
+      'Choose sorting method:',
+      [
+        { text: 'By Distance (Shortest Route)', onPress: () => sortDay(dayIndex, 'distance') },
+        { text: 'By Name (A-Z)', onPress: () => sortDay(dayIndex, 'name') },
+        { text: 'Cancel', style: 'cancel' }
+      ]
+    );
   };
 
   if (places.length === 0) {
@@ -47,18 +87,42 @@ const RoadmapDay = ({ dayIndex }) => {
         style={styles.container} 
         contentContainerStyle={{paddingBottom: 120, paddingTop: 20}}
         showsVerticalScrollIndicator={false}
+        scrollEnabled={!isDragging}
     >
       <View style={styles.headerRow}>
           <Text style={styles.headerTitle}>Day {dayIndex + 1} Schedule</Text>
-          <Text style={styles.itemCount}>{places.length} stops</Text>
+          <View style={styles.headerActions}>
+            <TouchableOpacity onPress={handleSort} style={styles.sortBtn}>
+              <Ionicons name="swap-vertical" size={16} color="#ae3cff" />
+              <Text style={styles.sortText}>Sort</Text>
+            </TouchableOpacity>
+            <Text style={styles.itemCount}>{places.length} stops</Text>
+          </View>
       </View>
+      
+      {draggedIndex !== null && (
+        <View style={styles.dragHint}>
+          <Ionicons name="hand-left" size={14} color="#ae3cff" />
+          <Text style={styles.dragHintText}>Drag up or down to reorder</Text>
+        </View>
+      )}
       
       <View style={styles.timelineWrapper}>
         {places.map((place, index) => (
            <View key={`${place.id}-${index}`} style={styles.itemWrapper}>
                 
                 {/* Place Row */}
-                <View style={styles.placeCard}>
+                <Animated.View style={[
+                  styles.placeCard,
+                  draggedIndex === index && styles.placeCardDragging,
+                  draggedIndex === index && {
+                    transform: [
+                        { translateY: draggedY },
+                        { scale: draggedIndex === index ? 1.03 : 1 }
+                    ],
+                    zIndex: 1000,
+                  }
+                ]}>
                     
                     {/* 1. Content */}
                     <Image source={place.image} style={styles.placeImage} />
@@ -80,24 +144,14 @@ const RoadmapDay = ({ dayIndex }) => {
                             <Ionicons name="close" size={16} color="#ccc" />
                         </TouchableOpacity>
                         
-                        <View style={styles.sortControls}>
-                            <TouchableOpacity 
-                                onPress={() => handleMoveUp(index)} 
-                                disabled={index === 0}
-                                style={[styles.arrowBtn, index === 0 && styles.arrowDisabled]}
-                            >
-                                <Ionicons name="chevron-up" size={16} color={index === 0 ? "#eee" : "#ae3cff"} />
-                            </TouchableOpacity>
-                            <TouchableOpacity 
-                                onPress={() => handleMoveDown(index)} 
-                                disabled={index === places.length - 1}
-                                style={[styles.arrowBtn, index === places.length - 1 && styles.arrowDisabled]}
-                            >
-                                <Ionicons name="chevron-down" size={16} color={index === places.length - 1 ? "#eee" : "#ae3cff"} />
-                            </TouchableOpacity>
+                        <View 
+                          {...createPanResponder(index).panHandlers}
+                          style={styles.dragHandle}
+                        >
+                            <Ionicons name="reorder-three" size={24} color={draggedIndex === index ? "#ae3cff" : "#999"} />
                         </View>
                     </View>
-                </View>
+                </Animated.View>
 
                 {/* Timeline Decoration (Left Side Absolute) */}
                 <View style={styles.timelineDecor}>
@@ -133,9 +187,15 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 18, fontWeight: 'bold', color: '#333' },
   emptyText: { color: '#999', marginTop: 8, textAlign: 'center', width: '70%' },
   
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 20 },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   headerTitle: { fontSize: 20, fontWeight: '700', color: '#333' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sortBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E5FF', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, gap: 4 },
+  sortText: { fontSize: 12, color: '#ae3cff', fontWeight: '600' },
   itemCount: { fontSize: 12, color: '#999' },
+
+  dragHint: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E5FF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, marginBottom: 16, gap: 6 },
+  dragHintText: { fontSize: 12, color: '#ae3cff', fontWeight: '500', flex: 1 },
 
   timelineWrapper: { paddingLeft: 16 }, // Space for timeline line
   
@@ -149,6 +209,7 @@ const styles = StyleSheet.create({
 
   // Card
   placeCard: { flexDirection: 'row', backgroundColor: 'white', borderRadius: 16, padding: 12, shadowColor: "#000", shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.05, elevation: 2, alignItems: 'center' },
+  placeCardDragging: { opacity: 0.9, borderWidth: 2, borderColor: '#ae3cff', shadowOpacity: 0.3, elevation: 8 },
   placeImage: { width: 64, height: 64, borderRadius: 12, backgroundColor: '#eee' },
   textContainer: { flex: 1, marginLeft: 12, justifyContent: 'center' },
   placeTitle: { fontSize: 15, fontWeight: '600', color: '#333', marginBottom: 4 },
@@ -160,9 +221,7 @@ const styles = StyleSheet.create({
   // Actions
   actionCol: { justifyContent: 'space-between', alignItems: 'flex-end', height: 64 },
   delBtn: { padding: 4 },
-  sortControls: { flexDirection: 'row', backgroundColor: '#F9F9F9', borderRadius: 8, padding: 2 },
-  arrowBtn: { padding: 4 },
-  arrowDisabled: { opacity: 0.3 },
+  dragHandle: { padding: 4, backgroundColor: '#F9F9F9', borderRadius: 8 },
 
   // Transport
   transportInfo: { position: 'absolute', left: 16, bottom: -12, flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: '#f0f0f0', zIndex: 1 },
