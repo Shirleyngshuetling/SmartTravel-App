@@ -64,9 +64,9 @@ const RoadmapDay = ({ dayIndex }) => {
                     <Image source={place.image} style={styles.placeImage} />
                     
                     <View style={styles.textContainer}>
-                        <Text style={styles.placeTitle} numberOfLines={1}>{place.name || place.title}</Text>
+                        <Text style={styles.placeTitle} numberOfLines={1}>{place.name || place.title || 'Place'}</Text>
                         <View style={styles.metaRow}>
-                            <Text style={styles.metaText}>1.5h · $$</Text>
+                            <Text style={styles.metaText}>{place.duration || '1-2h'} · {place.priceLevel || '$$'}</Text>
                         </View>
                         <TouchableOpacity style={styles.remarkBtn}>
                             <Ionicons name="create-outline" size={12} color="#aaa" />
