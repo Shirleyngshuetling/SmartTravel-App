@@ -5,7 +5,7 @@
  * @description Main trip planning screen with calendar, day management, and itinerary view
  */
 
-import React, { useState } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -17,7 +17,8 @@ import {
   Image,
   Dimensions,
   Alert,
-  StatusBar
+  StatusBar,
+  PanResponder
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from '@react-navigation/native';
@@ -25,6 +26,7 @@ import { useNavigation } from '@react-navigation/native';
 import BottomBar from "../components/BottomBar";
 import RoadmapOverview from "../components/RoadmapOverview";
 import RoadmapDay from "../components/RoadmapDay";
+import MapSection from "../components/MapSection";
 import { useTripContext } from '../contexts/TripContext';
 import { FontFamily, Color } from "../GlobalStyles";
 
@@ -46,6 +48,20 @@ const Roadmap = () => {
   
   const [activeTab, setActiveTab] = useState("Overview");
   const [showCalendar, setShowCalendar] = useState(false);
+  const [mapHeight, setMapHeight] = useState(280);
+
+  // PanResponder for draggable map resize
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderMove: (evt, gestureState) => {
+        const newHeight = Math.max(180, Math.min(500, mapHeight + gestureState.dy));
+        setMapHeight(newHeight);
+      },
+      onPanResponderRelease: () => {},
+    })
+  ).current;
 
   // --- Calendar Logic (Fixed 6 Rows) ---
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -155,25 +171,71 @@ const Roadmap = () => {
   // Generate tabs: Overview + Day 1, Day 2, etc.
   const tabs = ["Overview", ...dayAssignments.days.map((_, i) => `Day ${i + 1}`)];
 
+  // Compute locations for the map based on active tab
+  const mapLocations = useMemo(() => {
+    let places = [];
+    
+    if (activeTab === "Overview") {
+      // Show all scheduled places from all days
+      dayAssignments.days.forEach((dayPlaces) => {
+        places = [...places, ...dayPlaces];
+      });
+    } else {
+      // Show places for the selected day
+      const dayIndex = parseInt(activeTab.split(" ")[1]) - 1;
+      if (dayAssignments.days[dayIndex]) {
+        places = dayAssignments.days[dayIndex];
+      }
+    }
+
+    // Convert to location format with valid lat/lon
+    return places
+      .filter(place => place.lat && place.lon)
+      .map((place, index) => ({
+        id: place.id,
+        name: place.title || place.name,
+        coordinates: { latitude: place.lat, longitude: place.lon },
+        type: 'poi',
+        category: place.displayCategory || place.category,
+        rating: place.rating,
+        order: index + 1
+      }));
+  }, [activeTab, dayAssignments]);
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
       
-      {/* 1. Map Placeholder (Immersive Top) */}
-      <View style={styles.mapContainer}>
-        <Image 
-            source={require('../assets/map.jpg')} 
-            style={styles.mapImage}
-            resizeMode="cover"
-        />
+      {/* 1. Interactive Map showing itinerary POIs */}
+      <View style={[styles.mapContainer, { height: mapHeight }]}>
+        {mapLocations.length > 0 ? (
+          <MapSection 
+            key={activeTab}
+            locations={mapLocations}
+            showRoute={activeTab !== "Overview" && mapLocations.length >= 2}
+            itineraryMode={true}
+          />
+        ) : (
+          <>
+            <Image 
+                source={require('../assets/map.jpg')} 
+                style={styles.mapImage}
+                resizeMode="cover"
+            />
+            <View style={styles.emptyMapOverlay}>
+              <Ionicons name="map-outline" size={40} color="rgba(255,255,255,0.8)" />
+              <Text style={styles.emptyMapText}>Add places to see them on the map</Text>
+            </View>
+          </>
+        )}
         {/* Gradient overlay for text visibility */}
-        <View style={styles.mapOverlayGradient} />
+        <View style={styles.mapOverlayGradient} pointerEvents="none" />
         
-        <SafeAreaView style={styles.headerSafeArea}>
+        <SafeAreaView style={styles.headerSafeArea} pointerEvents="box-none">
             <Text style={styles.headerTitle}>Trip Plan</Text>
         </SafeAreaView>
 
-        <View style={styles.tripInfoOverlay}>
+        <View style={styles.tripInfoOverlay} pointerEvents="box-none">
             <Text style={styles.cityText}>Nottingham</Text>
             <TouchableOpacity onPress={() => setShowCalendar(true)} style={styles.dateButtonGlass}>
                 <Ionicons name="calendar" size={14} color="white" />
@@ -182,6 +244,14 @@ const Roadmap = () => {
                 </Text>
                 <Ionicons name="chevron-down" size={12} color="rgba(255,255,255,0.8)" />
             </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Map Resize Handle - Draggable */}
+      <View style={styles.resizeHandleContainer} {...panResponder.panHandlers}>
+        <View style={styles.resizeHandle}>
+          <View style={styles.handleBar} />
+          <Text style={styles.handleHint}>Drag to resize</Text>
         </View>
       </View>
 
@@ -321,9 +391,11 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F8F9FA" },
   
   // Header / Map
-  mapContainer: { height: 240, width: '100%', backgroundColor: '#ddd', position: 'relative' },
+  mapContainer: { width: '100%', backgroundColor: '#ddd', position: 'relative' },
   mapImage: { width: '100%', height: '100%', opacity: 0.8 },
-  mapOverlayGradient: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.2)' },
+  mapOverlayGradient: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 120, backgroundColor: 'transparent', backgroundImage: 'linear-gradient(transparent, rgba(0,0,0,0.4))' },
+  emptyMapOverlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.3)' },
+  emptyMapText: { color: 'rgba(255,255,255,0.9)', fontSize: 14, marginTop: 8, fontWeight: '500' },
   
   headerSafeArea: { 
     position: 'absolute', 
@@ -338,6 +410,12 @@ const styles = StyleSheet.create({
   
   tripInfoOverlay: { position: 'absolute', bottom: 20, left: 20, right: 20 },
   cityText: { fontSize: 32, fontFamily: FontFamily.interSemiBold, fontWeight: "800", color: "white", textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: {width: 0, height: 2}, textShadowRadius: 4 },
+  
+  // Map Resize Handle
+  resizeHandleContainer: { backgroundColor: 'white', borderBottomWidth: 1, borderBottomColor: '#f0f0f0', paddingVertical: 10, cursor: 'ns-resize' },
+  resizeHandle: { alignItems: 'center' },
+  handleBar: { width: 40, height: 5, backgroundColor: '#d0d0d0', borderRadius: 3, marginBottom: 4 },
+  handleHint: { fontSize: 11, color: '#999', fontWeight: '500' },
   dateButtonGlass: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.25)', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 20, alignSelf: 'flex-start', marginTop: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)' },
   dateTextWhite: { fontSize: 13, color: "white", fontWeight: "600", marginHorizontal: 6 },
 
