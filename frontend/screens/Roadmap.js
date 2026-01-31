@@ -44,7 +44,7 @@ const { width, height } = Dimensions.get('window');
  */
 const Roadmap = () => {
   const navigation = useNavigation();
-  const { startDate, endDate, initializeTrip, addDay, aiAutoArrange, dayAssignments } = useTripContext();
+  const { startDate, endDate, initializeTrip, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments } = useTripContext();
   
   const [activeTab, setActiveTab] = useState("Overview");
   const [showCalendar, setShowCalendar] = useState(false);
@@ -217,11 +217,6 @@ const Roadmap = () => {
           />
         ) : (
           <>
-            <Image 
-                source={require('../assets/map.jpg')} 
-                style={styles.mapImage}
-                resizeMode="cover"
-            />
             <View style={styles.emptyMapOverlay}>
               <Ionicons name="map-outline" size={40} color="rgba(255,255,255,0.8)" />
               <Text style={styles.emptyMapText}>Add places to see them on the map</Text>
@@ -290,10 +285,35 @@ const Roadmap = () => {
       <View style={styles.fabContainer}>
         <TouchableOpacity 
             style={styles.fabAI} 
-            onPress={() => {
-                Alert.alert("AI Magic", "Auto-arranging your schedule...", [
-                    {text: "OK", onPress: aiAutoArrange}
-                ]);
+            onPress={async () => {
+                console.log('AI button pressed, activeTab:', activeTab);
+                
+                if (activeTab === "Overview") {
+                  // Overview mode: arrange unscheduled places
+                  if (dayAssignments.unscheduled.length === 0) {
+                    Alert.alert("Nothing to Schedule", "No unscheduled places to arrange. Add places from Explore first.");
+                    return;
+                  }
+                  await aiAutoArrange();
+                  Alert.alert("✨ AI Magic Complete!", "Your places have been organized across your trip days.");
+                } else {
+                  // Day mode: optimize current day
+                  const dayIndex = parseInt(activeTab.split(" ")[1]) - 1;
+                  const dayPlaces = dayAssignments.days[dayIndex] || [];
+                  
+                  if (dayPlaces.length === 0) {
+                    Alert.alert("Nothing to Optimize", `Day ${dayIndex + 1} has no places yet. Add places from Overview first.`);
+                    return;
+                  }
+                  
+                  if (dayPlaces.length === 1) {
+                    Alert.alert("Only One Place", "Need at least 2 places to optimize the route.");
+                    return;
+                  }
+                  
+                  await aiOptimizeDay(dayIndex);
+                  Alert.alert("✨ Day Optimized!", `Day ${dayIndex + 1} has been reordered for the shortest walking route.`);
+                }
             }}
         >
            <Text style={styles.aiText}>AI</Text>

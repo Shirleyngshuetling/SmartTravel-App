@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import Constants from 'expo-constants';
 
 const TripContext = createContext();
 
@@ -14,12 +15,17 @@ export const TripProvider = ({ children }) => {
   const [startDate, setStartDate] = useState(null);
   const [endDate, setEndDate] = useState(null);
   const [sortMode, setSortMode] = useState('distance'); // 'distance', 'manual', 'name'
+  const [routeCache, setRouteCache] = useState({}); // Cache for ORS routes
   
   // 存储结构：unscheduled 是数组，days 是数组的数组 (days[0] 是 Day 1 的地点列表)
   const [dayAssignments, setDayAssignments] = useState({
     unscheduled: [],
     days: [] 
   });
+  
+  // Ref to always have latest dayAssignments (avoids stale closures in async callbacks)
+  const dayAssignmentsRef = useRef(dayAssignments);
+  dayAssignmentsRef.current = dayAssignments;
 
   // Calculate distance between two coordinates (Haversine formula)
   const calculateDistance = useCallback((lat1, lon1, lat2, lon2) => {
@@ -166,29 +172,216 @@ export const TripProvider = ({ children }) => {
     });
   }, []);
 
-  // AI 自动排列 (简单的 Mock 算法：平均分配 Unscheduled 到每一天)
-  const aiAutoArrange = useCallback(() => {
-    setDayAssignments(prev => {
-      const allPlaces = [...prev.unscheduled];
-      const newDays = [...prev.days];
-      
-      if (allPlaces.length === 0) return prev; // 没有东西可以排
+  // AI auto arrange - Uses ORS Optimization API for intelligent routing
+  const aiAutoArrange = useCallback(async () => {
+    const apiKey = Constants.expoConfig?.extra?.openRouteServiceKey;
 
-      let dayIndex = 0;
-      while (allPlaces.length > 0) {
-        const place = allPlaces.shift();
-        newDays[dayIndex].push(place);
-        
-        // 循环分配给每一天
-        dayIndex = (dayIndex + 1) % newDays.length;
+    setDayAssignments(prev => {
+      // Guard: must have days
+      if (prev.days.length === 0) {
+        console.warn('[AI] No days available. Select dates first.');
+        return prev;
       }
 
+      // Guard: must have places
+      if (prev.unscheduled.length === 0) {
+        console.warn('[AI] No unscheduled places to arrange.');
+        return prev;
+      }
+
+      console.log('AI Auto Arrange started with', prev.unscheduled.length, 'places');
+
+      // Distribute unscheduled places evenly
+      const newDays = prev.days.map(() => []);
+      prev.unscheduled.forEach((place, index) => {
+        newDays[index % newDays.length].push(place);
+      });
+
+      // Optimize each day asynchronously
+      const optimizeDays = async () => {
+        for (let i = 0; i < newDays.length; i++) {
+          if (newDays[i].length < 2) continue;
+
+          try {
+            if (apiKey) {
+              console.log(`Optimizing Day ${i + 1} with ORS (${newDays[i].length} places)`);
+              const optimized = await optimizeDayWithORS(newDays[i], apiKey);
+              if (optimized) {
+                newDays[i] = optimized;
+                console.log(`[SUCCESS] Day ${i + 1} optimized successfully`);
+              }
+            } else {
+              console.warn('[AI] ORS key missing, using local sort');
+              newDays[i] = sortPlacesByDistance(newDays[i]);
+            }
+          } catch (err) {
+            console.warn(`[FAIL] ORS failed for Day ${i + 1}, using fallback:`, err.message);
+            newDays[i] = sortPlacesByDistance(newDays[i]);
+          }
+        }
+
+        // Update state after all optimizations
+        setDayAssignments({
+          unscheduled: [],
+          days: newDays
+        });
+
+        console.log('[SUCCESS] AI Auto Arrange completed!');
+      };
+
+      // Start async optimization
+      optimizeDays();
+
+      // Return immediate optimistic update
       return {
         unscheduled: [],
         days: newDays
       };
     });
-  }, []);
+  }, [sortPlacesByDistance]);
+
+  // AI optimize single day - Uses ORS to optimize just one day's places
+  const aiOptimizeDay = useCallback(async (dayIndex) => {
+    const apiKey = Constants.expoConfig?.extra?.openRouteServiceKey;
+
+    // Get CURRENT state from ref (avoids stale closure after drag reorder)
+    const currentState = dayAssignmentsRef.current;
+
+    // Guard: valid day index
+    if (dayIndex < 0 || dayIndex >= currentState.days.length) {
+      console.warn('[AI] Invalid day index');
+      return;
+    }
+
+    // Guard: must have places in this day
+    if (currentState.days[dayIndex].length === 0) {
+      console.warn('[AI] No places in this day to optimize.');
+      return;
+    }
+
+    console.log(`AI Optimizing Day ${dayIndex + 1} with ${currentState.days[dayIndex].length} places`);
+    console.log('Current order:', currentState.days[dayIndex].map(p => p.name || p.title).join(' → '));
+
+    try {
+      const placesToOptimize = [...currentState.days[dayIndex]];
+      let optimizedPlaces;
+
+      if (apiKey && placesToOptimize.length >= 2) {
+        console.log(`Calling ORS for Day ${dayIndex + 1} (${placesToOptimize.length} places)`);
+        const result = await optimizeDayWithORS(placesToOptimize, apiKey);
+        optimizedPlaces = result || sortPlacesByDistance(placesToOptimize);
+      } else if (!apiKey) {
+        console.warn('[AI] ORS key missing, using local sort');
+        optimizedPlaces = sortPlacesByDistance(placesToOptimize);
+      } else {
+        optimizedPlaces = placesToOptimize;
+      }
+
+      // Update state with functional setState to avoid stale closures
+      setDayAssignments(prev => {
+        const newDays = [...prev.days.map(d => [...d])];
+        newDays[dayIndex] = optimizedPlaces;
+        return {
+          ...prev,
+          days: newDays
+        };
+      });
+
+      console.log(`Day ${dayIndex + 1} optimization completed!`);
+      console.log('New order:', optimizedPlaces.map(p => p.name || p.title).join(' → '));
+    } catch (err) {
+      console.warn(`[FAIL] ORS failed for Day ${dayIndex + 1}:`, err.message);
+      
+      // Fallback to distance sort
+      setDayAssignments(prev => {
+        const newDays = [...prev.days.map(d => [...d])];
+        newDays[dayIndex] = sortPlacesByDistance([...prev.days[dayIndex]]);
+        return {
+          ...prev,
+          days: newDays
+        };
+      });
+    }
+  }, [sortPlacesByDistance]); // No dayAssignments dependency - using ref instead
+
+  // Optimize a day's places using ORS Optimization API
+  const optimizeDayWithORS = async (places, apiKey) => {
+    if (places.length < 2) return places;
+
+    try {
+      // Build jobs (all places to visit) - ensure coordinates are numbers
+      const jobs = places.map((place, index) => ({
+        id: index + 1,
+        location: [parseFloat(place.lon), parseFloat(place.lat)],
+        service: 600 // 10 minutes visit time in seconds
+      }));
+
+      // Calculate centroid of all places for vehicle start (neutral starting point)
+      const avgLon = places.reduce((sum, p) => sum + parseFloat(p.lon), 0) / places.length;
+      const avgLat = places.reduce((sum, p) => sum + parseFloat(p.lat), 0) / places.length;
+
+      // Vehicle starts from centroid - allows ORS to determine optimal first stop
+      const vehicle = {
+        id: 1,
+        profile: 'foot-walking',
+        start: [avgLon, avgLat] // Neutral start point (centroid)
+        // No 'end' specified = open tour
+      };
+
+      console.log('Calling ORS Optimization API for', places.length, 'places...');
+      console.log('Input order:', places.map(p => p.name || p.title).join(' → '));
+      console.log('Vehicle start (centroid):', vehicle.start);
+      
+      const response = await fetch(
+        'https://api.openrouteservice.org/optimization',
+        {
+          method: 'POST',
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'Authorization': apiKey,
+          },
+          body: JSON.stringify({
+            jobs,
+            vehicles: [vehicle]
+          }),
+        }
+      );
+
+      const data = await response.json();
+      const routes =
+        data?.solution?.routes ||
+        data?.routes ||
+        [];
+
+      if (!routes.length) {
+        console.warn('[WARNING] ORS Optimization returned no routes:', data);
+        return null;
+      }
+
+      const route = routes[0];
+
+      const optimizedOrder = route.steps
+        .filter(step => step.type === 'job')
+        .map(step => places[step.job - 1]);
+
+      // Log the reordering
+      const inputIds = places.map(p => p.id).join(',');
+      const outputIds = optimizedOrder.map(p => p.id).join(',');
+      const orderChanged = inputIds !== outputIds;
+
+      console.log('[SUCCESS] ORS Optimization successful!');
+      console.log('Distance:', route.distance, 'm | Duration:', Math.round(route.duration / 60), 'min');
+      console.log('ORS optimized order:', optimizedOrder.map(p => p.name || p.title).join(' → '));
+      console.log(orderChanged ? 'ORDER CHANGED!' : '✓ Order unchanged (already optimal)');
+
+      return optimizedOrder;
+
+    } catch (error) {
+      console.error('[FAIL] ORS Optimization API error:', error);
+      return null;
+    }
+  };
 
   // Sort a specific day
   const sortDay = useCallback((dayIndex, mode) => {
@@ -223,12 +416,15 @@ export const TripProvider = ({ children }) => {
     dayAssignments,
     sortMode,
     setSortMode,
+    routeCache,
+    setRouteCache,
     initializeTrip,
     addPlaceToTrip,
     movePlace,
     reorderPlaces,
     removePlaceFromTrip,
     aiAutoArrange,
+    aiOptimizeDay,
     addDay,
     sortDay
   };
