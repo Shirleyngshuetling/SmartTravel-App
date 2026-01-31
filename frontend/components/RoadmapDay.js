@@ -1,6 +1,6 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder
+  View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, ActivityIndicator, Linking, Platform
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
@@ -13,13 +13,77 @@ import { useTripContext } from '../contexts/TripContext';
  * @returns {JSX.Element} Daily roadmap UI
  */
 const RoadmapDay = ({ dayIndex }) => {
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode } = useTripContext();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats } = useTripContext();
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [legStats, setLegStats] = useState({});
+  const [isLoadingStats, setIsLoadingStats] = useState(false);
   const scrollViewRef = useRef(null);
   const draggedY = useRef(new Animated.Value(0)).current;
   const itemHeight = 100; // Approximate height of each item
+
+  // Fetch leg stats when places change
+  useEffect(() => {
+    const fetchLegStats = async () => {
+      if (places.length < 2) {
+        setLegStats({});
+        return;
+      }
+
+      setIsLoadingStats(true);
+      try {
+        const stats = await calculateLegStats(places);
+        setLegStats(stats);
+      } catch (error) {
+        console.error('Failed to calculate leg stats:', error);
+        setLegStats({});
+      } finally {
+        setIsLoadingStats(false);
+      }
+    };
+
+    fetchLegStats();
+  }, [places, calculateLegStats]);
+
+  /**
+   * Open native maps app for directions
+   */
+  const openMapDirections = (lat1, lon1, lat2, lon2) => {
+    const origin = `${lat1},${lon1}`;
+    const destination = `${lat2},${lon2}`;
+
+    let url;
+    if (Platform.OS === 'ios') {
+      // Apple Maps with transit directions
+      url = `http://maps.apple.com/?saddr=${origin}&daddr=${destination}&dirflg=r`;
+    } else {
+      // Google Maps with transit directions
+      url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=transit`;
+    }
+
+    Linking.canOpenURL(url)
+      .then((supported) => {
+        if (supported) {
+          Linking.openURL(url);
+        } else {
+          Alert.alert('Error', 'Cannot open maps application');
+        }
+      })
+      .catch((err) => console.error('Error opening maps:', err));
+  };
+
+  /**
+   * Format time for display
+   */
+  const formatTime = (minutes) => {
+    if (minutes < 60) {
+      return `${minutes} min`;
+    }
+    const hours = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  };
 
   /**
    * Create PanResponder for drag handle
@@ -158,14 +222,108 @@ const RoadmapDay = ({ dayIndex }) => {
                     <View style={styles.dot}>
                         <Text style={styles.dotNum}>{index + 1}</Text>
                     </View>
-                    {index !== places.length - 1 && <View style={styles.line} />}
                 </View>
 
-                {/* Transport (Visual) */}
+                {/* Transport Row (between items) */}
                 {index !== places.length - 1 && (
-                    <View style={styles.transportInfo}>
-                        <Ionicons name="walk" size={12} color="#ae3cff" />
-                        <Text style={styles.transText}>10 min walk</Text>
+                    <View style={styles.transportRow}>
+                        {/* Dashed Line Connector */}
+                        <View style={styles.transportLineConnector}>
+                            <View style={styles.dashedLine} />
+                        </View>
+                        
+                        {/* Transport Content */}
+                        <View style={styles.transportContent}>
+                            {isLoadingStats ? (
+                                <View style={styles.transportLoading}>
+                                    <ActivityIndicator size="small" color="#ae3cff" />
+                                    <Text style={styles.transportLoadingText}>Calculating...</Text>
+                                </View>
+                            ) : (() => {
+                                const nextPlace = places[index + 1];
+                                const legKey = `${place.id}-${nextPlace.id}`;
+                                const stats = legStats[legKey];
+                                
+                                if (!stats) {
+                                    return (
+                                        <View style={styles.transportInfo}>
+                                            <Ionicons name="walk" size={12} color="#dbff3c" />
+                                            <Text style={styles.transText}>--</Text>
+                                        </View>
+                                    );
+                                }
+                                
+                                const isWalkBest = stats.bestMode === 'walk';
+                                
+                                return (
+                                    <View style={styles.transportCard}>
+                                        {/* Transport Modes */}
+                                        <View style={styles.transportModes}>
+                                            {/* Walk Mode */}
+                                            <View style={[
+                                                styles.transportMode,
+                                                isWalkBest && styles.transportModeActive
+                                            ]}>
+                                                <Ionicons 
+                                                    name="walk" 
+                                                    size={14} 
+                                                    color={isWalkBest ? "#ae3cff" : "#999"} 
+                                                />
+                                                <Text style={[
+                                                    styles.transportModeText,
+                                                    isWalkBest && styles.transportModeTextActive
+                                                ]}>
+                                                    {formatTime(stats.walkTime)}
+                                                </Text>
+                                            </View>
+                                            
+                                            {/* Divider */}
+                                            <View style={styles.transportDivider} />
+                                            
+                                            {/* Drive Mode */}
+                                            <View style={[
+                                                styles.transportMode,
+                                                !isWalkBest && styles.transportModeDriveActive
+                                            ]}>
+                                                <Ionicons 
+                                                    name="car" 
+                                                    size={14} 
+                                                    color={!isWalkBest ? "#3b82f6" : "#999"} 
+                                                />
+                                                <Text style={[
+                                                    styles.transportModeText,
+                                                    !isWalkBest && styles.transportModeTextDrive
+                                                ]}>
+                                                    {formatTime(stats.driveTime)}
+                                                </Text>
+                                            </View>
+                                        </View>
+                                        
+                                        {/* Distance Badge */}
+                                        <View style={styles.distanceBadge}>
+                                            <Text style={styles.distanceText}>
+                                                {stats.distance >= 1000 
+                                                    ? `${(stats.distance / 1000).toFixed(1)} km`
+                                                    : `${stats.distance} m`
+                                                }
+                                            </Text>
+                                        </View>
+                                        
+                                        {/* Navigate Button */}
+                                        <TouchableOpacity 
+                                            style={styles.navigateBtn}
+                                            onPress={() => openMapDirections(
+                                                place.lat, place.lon,
+                                                nextPlace.lat, nextPlace.lon
+                                            )}
+                                        >
+                                            <Text style={styles.navigateBtnText}>Navigate</Text>
+                                            <Ionicons name="open-outline" size={12} color="#ae3cff" />
+                                        </TouchableOpacity>
+                                    </View>
+                                );
+                            })()}
+                        </View>
                     </View>
                 )}
            </View>
@@ -197,12 +355,12 @@ const styles = StyleSheet.create({
   dragHint: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E5FF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, marginBottom: 16, gap: 6 },
   dragHintText: { fontSize: 12, color: '#ae3cff', fontWeight: '500', flex: 1 },
 
-  timelineWrapper: { paddingLeft: 16 }, // Space for timeline line
+  timelineWrapper: { paddingLeft: 24 }, // Space for timeline line
   
-  itemWrapper: { marginBottom: 0, position: 'relative', paddingBottom: 24 },
+  itemWrapper: { marginBottom: 0, position: 'relative', paddingBottom: 8 },
   
   // Timeline Styles
-  timelineDecor: { position: 'absolute', left: -24, top: 0, bottom: 0, alignItems: 'center', width: 24 },
+  timelineDecor: { position: 'absolute', left: -24, top: 0, height: 88, alignItems: 'center', width: 24 },
   dot: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#FFB7C5', alignItems: 'center', justifyContent: 'center', zIndex: 2, borderWidth: 2, borderColor: '#F8F9FA' },
   dotNum: { fontSize: 10, fontWeight: 'bold', color: 'white' },
   line: { width: 2, flex: 1, backgroundColor: '#E0E0E0', marginVertical: 4 },
@@ -223,8 +381,119 @@ const styles = StyleSheet.create({
   delBtn: { padding: 4 },
   dragHandle: { padding: 4, backgroundColor: '#F9F9F9', borderRadius: 8 },
 
-  // Transport
-  transportInfo: { position: 'absolute', left: 16, bottom: -12, flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: '#f0f0f0', zIndex: 1 },
+  // Transport Row Styles
+  transportRow: { 
+    flexDirection: 'row', 
+    marginLeft: -24, 
+    marginTop: -8,
+    marginBottom: 8,
+    minHeight: 50,
+  },
+  transportLineConnector: {
+    width: 24,
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  dashedLine: {
+    width: 2,
+    flex: 1,
+    backgroundColor: 'transparent',
+    borderLeftWidth: 2,
+    borderLeftColor: '#E0E0E0',
+    borderStyle: 'dashed',
+  },
+  transportContent: {
+    flex: 1,
+    paddingLeft: 8,
+    justifyContent: 'center',
+  },
+  transportLoading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    gap: 8,
+  },
+  transportLoadingText: {
+    fontSize: 11,
+    color: '#999',
+  },
+  transportCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FAFAFA',
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: '#f0f0f0',
+  },
+  transportModes: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  transportMode: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderRadius: 8,
+  },
+  transportModeActive: {
+    backgroundColor: '#F3E5FF',
+  },
+  transportModeDriveActive: {
+    backgroundColor: '#EBF5FF',
+  },
+  transportModeText: {
+    fontSize: 11,
+    color: '#999',
+    fontWeight: '500',
+  },
+  transportModeTextActive: {
+    color: '#ae3cff',
+    fontWeight: '600',
+  },
+  transportModeTextDrive: {
+    color: '#3b82f6',
+    fontWeight: '600',
+  },
+  transportDivider: {
+    width: 1,
+    height: 16,
+    backgroundColor: '#E0E0E0',
+  },
+  distanceBadge: {
+    backgroundColor: '#f5f5f5',
+    paddingVertical: 3,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+  },
+  distanceText: {
+    fontSize: 10,
+    color: '#666',
+    fontWeight: '500',
+  },
+  navigateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F3E5FF',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    marginLeft: 'auto',
+  },
+  navigateBtnText: {
+    fontSize: 11,
+    color: '#ae3cff',
+    fontWeight: '600',
+  },
+  
+  // Legacy transport info (keep for fallback)
+  transportInfo: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: '#f0f0f0' },
   transText: { fontSize: 10, color: '#666', marginLeft: 4 }
 });
 
