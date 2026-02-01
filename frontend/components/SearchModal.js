@@ -108,7 +108,9 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
   };
 
   const handleSearch = () => {
+    // Show no results screen
     setShowNoResults(true);
+    
     const searchData = {
       category: selectedCategory,
       destination,
@@ -122,11 +124,11 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
       searchData.date = selectedDate;
     }
 
+    // Still pass search data to parent (for future use)
     onSearch(searchData);
-    onClose();
   };
 
-  const handleReset = () =>{
+  const handleReset = () => {
     setDestination('');
     setCheckIn('');
     setCheckOut('');
@@ -160,7 +162,7 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
           <TouchableOpacity onPress={onClose} style={styles.iconButton}>
             <Ionicons name="close" size={28} color="#333" />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Explore The World</Text>
+          <Text style={styles.headerTitle}>Plan your trip</Text>
           <TouchableOpacity onPress={handleReset} style={styles.iconButton}>
             <Text style={styles.resetText}>Reset</Text>
           </TouchableOpacity>
@@ -194,24 +196,25 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
           ))}
         </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {showNoResults ? (
-          /* No Results View */
-          <View style={styles.noResultsContainer}>
-            <Ionicons name="search-outline" size={80} color="#ccc" />
-            <Text style={styles.noResultsTitle}>No results found</Text>
-            <Text style={styles.noResultsSubtitle}>
-              We couldn't find anything for "{destination}" on these dates. Try adjusting your filters.
-            </Text>
-            <TouchableOpacity 
-              style={styles.retryButton} 
-              onPress={() => setShowNoResults(false)}
-            >
-              <Text style={styles.retryButtonText}>Edit Search</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (          
-          <>
+        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+          {showNoResults ? (
+            /* No Results View */
+            <View style={styles.noResultsContainer}>
+              <Ionicons name="search-outline" size={80} color="#ccc" />
+              <Text style={styles.noResultsTitle}>No results found</Text>
+              <Text style={styles.noResultsSubtitle}>
+                We couldn't find any {selectedCategory.toLowerCase()} in "{destination}" for your selected dates.{'\n'}
+                Try adjusting your search criteria.
+              </Text>
+              <TouchableOpacity 
+                style={styles.retryButton} 
+                onPress={() => setShowNoResults(false)}
+              >
+                <Text style={styles.retryButtonText}>Edit Search</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
           {/* Where Section */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
@@ -314,11 +317,55 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
             </View>
           </View>
 
- 
+          {/* Who Section */}
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Ionicons name="people" size={24} color="#ae3cff" />
+              <Text style={styles.sectionTitle}>Who</Text>
+            </View>
+
+            <View style={styles.guestRow}>
+              <Text style={styles.guestLabel}>Adults</Text>
+              <View style={styles.counter}>
+                <TouchableOpacity
+                  style={styles.counterButton}
+                  onPress={() => setAdults(Math.max(1, adults - 1))}
+                >
+                  <Ionicons name="remove" size={24} color="#333" />
+                </TouchableOpacity>
+                <Text style={styles.counterValue}>{adults}</Text>
+                <TouchableOpacity
+                  style={styles.counterButton}
+                  onPress={() => setAdults(adults + 1)}
+                >
+                  <Ionicons name="add" size={24} color="#333" />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <View style={styles.guestRow}>
+              <Text style={styles.guestLabel}>Children</Text>
+              <View style={styles.counter}>
+                <TouchableOpacity
+                  style={styles.counterButton}
+                  onPress={() => setChildren(Math.max(0, children - 1))}
+                >
+                  <Ionicons name="remove" size={24} color="#333" />
+                </TouchableOpacity>
+                <Text style={styles.counterValue}>{children}</Text>
+                <TouchableOpacity
+                  style={styles.counterButton}
+                  onPress={() => setChildren(children + 1)}
+                >
+                  <Ionicons name="add" size={24} color="#333" />
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
 
           <View style={{ height: 100 }} />
           </>
-        )}
+          )}
         </ScrollView>
 
         {/* Search Button */}
@@ -608,36 +655,40 @@ const styles = StyleSheet.create({
     color: '#fff',
   },
   noResultsContainer: {
-  flex: 1,
-  alignItems: 'center',
-  justifyContent: 'center',
-  marginTop: 60,
-  paddingHorizontal: 20,
-},
-noResultsTitle: {
-  fontSize: 22,
-  fontWeight: '700',
-  color: '#333',
-  marginTop: 16,
-},
-noResultsSubtitle: {
-  fontSize: 14,
-  color: '#666',
-  textAlign: 'center',
-  marginTop: 8,
-  lineHeight: 20,
-},
-retryButton: {
-  marginTop: 24,
-  paddingVertical: 12,
-  paddingHorizontal: 24,
-  borderRadius: 8,
-  backgroundColor: '#f0e6ff',
-},
-retryButtonText: {
-  color: '#ae3cff',
-  fontWeight: '600',
-},
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 80,
+    paddingHorizontal: 40,
+  },
+  noResultsTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#333',
+    marginTop: 20,
+    textAlign: 'center',
+  },
+  noResultsSubtitle: {
+    fontSize: 15,
+    color: '#666',
+    textAlign: 'center',
+    marginTop: 12,
+    lineHeight: 22,
+  },
+  retryButton: {
+    marginTop: 32,
+    paddingVertical: 14,
+    paddingHorizontal: 32,
+    borderRadius: 12,
+    backgroundColor: '#f0e6ff',
+    borderWidth: 1,
+    borderColor: '#ae3cff',
+  },
+  retryButtonText: {
+    color: '#ae3cff',
+    fontWeight: '700',
+    fontSize: 16,
+  },
 });
 
 export default SearchModal;
