@@ -48,3 +48,26 @@ export async function deleteTravelPlanHandler(req, res) {
 export async function updateTravelPlanHandler(req, res) {
     // Implementation for updating a travel plan
 }
+
+
+/*
+
+{
+user id
+plan name
+city id
+start date
+end date
+wants... (list of tags decided by photo cards)
+
+(list of entries)
+    [
+        day number
+        tripbag id
+        place id
+        sequence order
+        notes
+    ]
+}
+
+*/
