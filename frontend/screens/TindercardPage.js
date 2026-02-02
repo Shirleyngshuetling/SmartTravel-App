@@ -60,7 +60,7 @@ const CATEGORIES = [
   },
   { 
     id: '8', 
-    key: 'wants_attraction', 
+    key: 'wants_attractions', 
     label: 'Top Attractions', 
     subtitle: 'Must-see spots', 
     image: require('../assets/tindercards/attraction.png') 
