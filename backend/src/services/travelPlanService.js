@@ -13,6 +13,24 @@ export async function createTravelPlan(userId, planDetails) {
     try {
         await client.query("BEGIN");
 
+        // Resolve city_id if not provided or if city name is given
+        let cityId = planDetails.city_id;
+        if (!cityId && planDetails.city) {
+            const cityRes = await client.query(
+                `SELECT city_id FROM cities WHERE LOWER(city_name) = LOWER($1) LIMIT 1`,
+                [planDetails.city]
+            );
+            if (cityRes.rows.length > 0) {
+                cityId = cityRes.rows[0].city_id;
+            } else {
+                throw new Error(`City not found: ${planDetails.city}`);
+            }
+        }
+
+        if (!cityId) {
+            throw new Error("city_id or city name is required");
+        }
+
         // Insert the travel plan
         const planRes = await client.query(
             `INSERT INTO travel_plans (
@@ -26,7 +44,7 @@ export async function createTravelPlan(userId, planDetails) {
             [
                 userId,
                 planDetails.plan_name,
-                planDetails.city_id,
+                cityId,
                 planDetails.start_date,
                 planDetails.end_date,
                 planDetails.wants_chill_cafe || false,

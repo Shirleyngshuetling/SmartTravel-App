@@ -26,7 +26,8 @@ export async function getTravelPlanHandler(req, res) {
  * {
  *   user_id: string,
  *   plan_name: string,
- *   city_id: string,
+ *   city_id: string (optional if city is provided),
+ *   city: string (optional - city name, used to lookup city_id if not provided),
  *   start_date: string,
  *   end_date: string,
  *   wants_chill_cafe: boolean,
@@ -60,14 +61,19 @@ export async function createTravelPlanHandler(req, res) {
             return res.status(400).json({ error: "user_id is required" });
         }
 
-        if (!planDetails.city_id) {
-            return res.status(400).json({ error: "city_id is required" });
+        if (!planDetails.city_id && !planDetails.city) {
+            return res.status(400).json({ error: "city_id or city name is required" });
         }
 
         const plan = await createTravelPlan(user_id, planDetails);
         res.status(201).json(plan);
     } catch (error) {
         console.error("Error creating travel plan:", error);
+        
+        // Handle city not found error
+        if (error.message && error.message.includes("City not found")) {
+            return res.status(400).json({ error: error.message });
+        }
         res.status(500).json({ error: "Failed to create travel plan" });
     }
 }
