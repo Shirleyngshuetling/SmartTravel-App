@@ -28,6 +28,7 @@ import RoadmapOverview from "../components/RoadmapOverview";
 import RoadmapDay from "../components/RoadmapDay";
 import MapSection from "../components/MapSection";
 import { useTripContext } from '../contexts/TripContext';
+import { usePlanContext } from '../contexts/PlanContext';
 import { FontFamily, Color } from "../GlobalStyles";
 
 const { width, height } = Dimensions.get('window');
@@ -45,6 +46,7 @@ const { width, height } = Dimensions.get('window');
 const Roadmap = () => {
   const navigation = useNavigation();
   const { startDate, endDate, initializeTrip, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments } = useTripContext();
+  const { getActivePlanName, currentCity, activePlan } = usePlanContext();
   
   const [activeTab, setActiveTab] = useState("Overview");
   const [showCalendar, setShowCalendar] = useState(false);
@@ -227,11 +229,11 @@ const Roadmap = () => {
         <View style={styles.mapOverlayGradient} pointerEvents="none" />
         
         <SafeAreaView style={styles.headerSafeArea} pointerEvents="box-none">
-            <Text style={styles.headerTitle}>Trip Plan</Text>
+            <Text style={styles.headerTitle}>{getActivePlanName()}</Text>
         </SafeAreaView>
 
         <View style={styles.tripInfoOverlay} pointerEvents="box-none">
-            <Text style={styles.cityText}>Nottingham</Text>
+            <Text style={styles.cityText}>{currentCity}</Text>
             <TouchableOpacity onPress={() => setShowCalendar(true)} style={styles.dateButtonGlass}>
                 <Ionicons name="calendar" size={14} color="white" />
                 <Text style={styles.dateTextWhite}>
