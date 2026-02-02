@@ -40,10 +40,8 @@ INSERT INTO users (
     email,
     password_hash,
     age,
-    preference,
     price_sensitivity,
     home_city,
-    preferred_city_id,
     profile_image_url,
     is_active
 ) VALUES (
@@ -53,10 +51,8 @@ INSERT INTO users (
     %(email)s,
     %(password_hash)s,
     %(age)s,
-    %(preference)s,
     %(price_sensitivity)s,
     %(home_city)s,
-    %(preferred_city_id)s,
     %(profile_image_url)s,
     %(is_active)s
 )
@@ -65,10 +61,8 @@ ON CONFLICT (user_id) DO UPDATE SET
     full_name = EXCLUDED.full_name,
     email = EXCLUDED.email,
     age = EXCLUDED.age,
-    preference = EXCLUDED.preference,
     price_sensitivity = EXCLUDED.price_sensitivity,
     home_city = EXCLUDED.home_city,
-    preferred_city_id = EXCLUDED.preferred_city_id,
     updated_at = CURRENT_TIMESTAMP;
 """
 
@@ -169,7 +163,7 @@ def insert_users_from_csv():
     else:
         csv_path = CSV_PATH
     
-    print(f"📄 Reading users from: {csv_path.absolute()}")
+    print(f"Reading users from: {csv_path.absolute()}")
     
     # Connect to database
     print(f"🔌 Connecting to PostgreSQL at {DB_CONFIG['host']}:{DB_CONFIG['port']}...")
@@ -182,7 +176,7 @@ def insert_users_from_csv():
             reader = csv.DictReader(csvfile)
             users = list(reader)
         
-        print(f"✅ Found {len(users)} users in CSV")
+        print(f"[SUCCESS] Found {len(users)} users in CSV")
         
         # Insert users
         print("👥 Inserting users into database...")
@@ -215,42 +209,42 @@ def insert_users_from_csv():
                 
             except Exception as e:
                 error_count += 1
-                print(f"\n❌ Error processing user {row.get('user_id', 'unknown')}: {e}")
+                print(f"\n[ERROR] Error processing user {row.get('user_id', 'unknown')}: {e}")
                 continue
         
         # Commit all changes
         conn.commit()
         
-        print(f"\n✅ Successfully inserted {inserted_count} new users")
-        print(f"🔄 Successfully updated {updated_count} existing users")
+        print(f"\n[SUCCESS] Successfully inserted {inserted_count} new users")
+        print(f"Successfully updated {updated_count} existing users")
         if error_count > 0:
-            print(f"⚠️  Failed to process {error_count} users")
+            print(f"[ERROR] Failed to process {error_count} users")
         
         # Verify the data
-        print("\n🔍 Verifying inserted data...")
+        print("\n Verifying inserted data...")
         cursor.execute("SELECT COUNT(*) FROM users")
         total_count = cursor.fetchone()[0]
         print(f"   Total users in database: {total_count}")
         
         # Show sample data
         cursor.execute("""
-            SELECT user_id, username, email, age, home_city, preference 
+            SELECT user_id, username, email, age, home_city 
             FROM users 
             LIMIT 5
         """)
-        print("\n📊 Sample users:")
-        print("+-----------+-------------+-------------------------+-----+-------------+------------------+")
-        print("| user_id   | username    | email                   | age | home_city   | preference       |")
-        print("+-----------+-------------+-------------------------+-----+-------------+------------------+")
+        print("\n Sample users:")
+        print("+-----------+-------------+-------------------------+-----+-------------+")
+        print("| user_id   | username    | email                   | age | home_city   |")
+        print("+-----------+-------------+-------------------------+-----+-------------+")
         for row in cursor.fetchall():
-            print(f"| {row[0]:<9} | {row[1]:<11} | {row[2]:<23} | {row[3]:<3} | {row[4]:<11} | {row[5]:<16} |")
-        print("+-----------+-------------+-------------------------+-----+-------------+------------------+")
+            print(f"| {row[0]:<9} | {row[1]:<11} | {row[2]:<23} | {row[3]:<3} | {row[4]:<11} |")
+        print("+-----------+-------------+-------------------------+-----+-------------+")
         
-        print("\n✨ User insertion completed successfully!")
+        print("\n[SUCCESS] User insertion completed successfully!")
         
     except Exception as e:
         conn.rollback()
-        print(f"\n💥 Error during user insertion: {e}")
+        print(f"\[ERROR] Error during user insertion: {e}")
         raise
     
     finally:
@@ -267,5 +261,5 @@ if __name__ == "__main__":
         insert_users_from_csv()
         print("\n🎉 All done!")
     except Exception as e:
-        print(f"\n💥 Fatal error: {e}")
+        print(f"\n[ERROR] Fatal error: {e}")
         exit(1)
