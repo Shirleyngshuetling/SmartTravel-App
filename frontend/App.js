@@ -22,6 +22,8 @@ import ProfileScreen from './screens/Profile';
 
 // New Onboarding Screens
 import LoginPage from './screens/LoginPage';
+import RealLoginPage from './screens/RealLoginPage';
+import RealSignupPage from './screens/RealSignupPage';
 import StartPage from './screens/StartPage';
 import WherePage from './screens/WherePage.js';
 import NamePage from './screens/NamePage';
@@ -75,6 +77,16 @@ const App = () => {
                 name="Login"
                 component={LoginPage}
                 options={{ animation: 'fade' }} 
+              />
+              <Stack.Screen
+                name="RealLogin"
+                component={RealLoginPage}
+                options={{ animation: 'slide_from_right' }} 
+              />
+              <Stack.Screen
+                name="RealSignup"
+                component={RealSignupPage}
+                options={{ animation: 'slide_from_right' }} 
               />
               <Stack.Screen
                 name="StartPage"
