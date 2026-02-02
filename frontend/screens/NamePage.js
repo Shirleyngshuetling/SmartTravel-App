@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform, TouchableWithoutFeedback, Keyboard, ScrollView, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { usePlanContext } from '../contexts/PlanContext';
 
 const { width } = Dimensions.get('window');
 
@@ -72,7 +73,10 @@ const RAINBOW_COLORS = [
 ];
 
 const NamePage = ({ navigation, route }) => {
-  const { selectedCity } = route.params || { selectedCity: 'London', isExistingPlan: false };
+  const { selectedCity } = route.params || { selectedCity: 'London' };
+  
+  // PlanContext for creating the plan
+  const { createPlan } = usePlanContext();
   
   const [journeyName, setJourneyName] = useState('');
   const [selectedIconObj, setSelectedIconObj] = useState(ALL_ICONS[0]); 
@@ -80,6 +84,15 @@ const NamePage = ({ navigation, route }) => {
 
   const handleContinue = () => {
     if (journeyName.trim().length > 0) {
+      // Create the plan in context
+      createPlan({
+        name: journeyName.trim(),
+        city: selectedCity,
+        icon: selectedIconObj.name,
+        iconLib: selectedIconObj.lib,
+        iconColor: iconColor,
+      });
+      
       navigation.navigate('TindercardPage', { 
         journeyName: journeyName,
         city: selectedCity,
@@ -92,6 +105,16 @@ const NamePage = ({ navigation, route }) => {
 
   const handleSkip = () => {
     const autoName = `My ${selectedCity} Journey`;
+    
+    // Create the plan with auto-generated name
+    createPlan({
+      name: autoName,
+      city: selectedCity,
+      icon: selectedIconObj.name,
+      iconLib: selectedIconObj.lib,
+      iconColor: iconColor,
+    });
+    
     navigation.navigate('TindercardPage', { 
       journeyName: autoName,
       city: selectedCity,
