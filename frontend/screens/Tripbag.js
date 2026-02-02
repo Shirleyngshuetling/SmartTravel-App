@@ -19,6 +19,8 @@ import {
   KeyboardAvoidingView,
   TouchableOpacity,
   Alert,
+  Modal,
+  TouchableWithoutFeedback,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts } from 'expo-font'; 
@@ -29,6 +31,7 @@ import PlaceCard from "../components/PlaceCard";
 import SimilarPlacesSection from "../components/SimilarPlacesSection"; 
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
+import { usePlanContext } from '../contexts/PlanContext';
 import {
   FontFamily,
   Color,
@@ -54,6 +57,13 @@ const Tripbag = () => {
   // Context hooks for favorites and trip management
   const { favoritePlaces, toggleFavorite } = useFavorites();
   const { addPlaceToTrip } = useTripContext();
+  const { 
+    currentCity, 
+    activePlan, 
+    getActivePlanName, 
+    getPlansForCity,
+    switchToPlan,
+  } = usePlanContext();
 
   // State management
   const [activeFilter, setActiveFilter] = useState("All");
@@ -61,6 +71,9 @@ const Tripbag = () => {
 
   // Track selected places for arrangement
   const [selectedForArrange, setSelectedForArrange] = useState({});
+  
+  // Plan switcher modal
+  const [isPlanModalVisible, setPlanModalVisible] = useState(false);
 
   // === 1. Data Transformation Logic ===
   
@@ -329,7 +342,9 @@ const Tripbag = () => {
         colors={["#ae3cff", Color.colorPlum]}
       >
         <SafeAreaView edges={['top']} style={styles.safeArea}>
-          <Text style={styles.smarttravel}>SmartTravel</Text>
+          <View style={styles.headerRow}>
+            <Text style={styles.smarttravel}>SmartTravel</Text>
+          </View>
         </SafeAreaView>
 
         {/* Location and Search Bar */}
@@ -338,8 +353,19 @@ const Tripbag = () => {
             <View style={styles.locationRow}>
               <View style={styles.locationWithIcon}>
                 <Ionicons name="location" size={14} color={Color.colorLemonchiffon} />
-                <Text style={styles.locationText}>Nottingham</Text>
+                <Text style={styles.locationText}>{currentCity}</Text>
               </View>
+
+              {/* Active Plan Switcher placed beside the location */}
+              <TouchableOpacity
+                style={styles.planSwitcher}
+                onPress={() => setPlanModalVisible(true)}
+              >
+                <Text style={styles.planSwitcherText} numberOfLines={1}>
+                  {getActivePlanName()}
+                </Text>
+                <Ionicons name="chevron-down" size={14} color="#fff" />
+              </TouchableOpacity>
             </View>
           </View>
           
@@ -353,6 +379,74 @@ const Tripbag = () => {
           </View>
         </View>
       </LinearGradient>
+
+      {/* Plan Switcher Modal */}
+      <Modal
+        visible={isPlanModalVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setPlanModalVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setPlanModalVisible(false)}>
+          <View style={styles.modalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.planModalContent}>
+                <Text style={styles.modalTitle}>Your Plans for {currentCity}</Text>
+                
+                {/* List of plans for current city */}
+                {getPlansForCity(currentCity).map((plan) => (
+                  <TouchableOpacity
+                    key={plan.id}
+                    style={[
+                      styles.planOption,
+                      activePlan?.id === plan.id && styles.planOptionSelected
+                    ]}
+                    onPress={() => {
+                      switchToPlan(plan.id);
+                      setPlanModalVisible(false);
+                    }}
+                  >
+                    <View style={[styles.planOptionIcon, { backgroundColor: (plan.iconColor || '#ae3cff') + '20' }]}>
+                      <Ionicons 
+                        name={plan.icon || 'airplane'} 
+                        size={18} 
+                        color={plan.iconColor || '#ae3cff'} 
+                      />
+                    </View>
+                    <Text style={[
+                      styles.planOptionText,
+                      activePlan?.id === plan.id && styles.planOptionTextSelected
+                    ]}>
+                      {plan.name}
+                    </Text>
+                    {activePlan?.id === plan.id && (
+                      <Ionicons name="checkmark-circle" size={20} color="#ae3cff" />
+                    )}
+                  </TouchableOpacity>
+                ))}
+                
+                {/* Divider */}
+                <View style={styles.planModalDivider} />
+                
+                {/* Create New Plan */}
+                <TouchableOpacity
+                  style={styles.newPlanOption}
+                  onPress={() => {
+                    setPlanModalVisible(false);
+                    navigation.navigate('NamePage', { selectedCity: currentCity });
+                  }}
+                >
+                  <View style={[styles.planOptionIcon, { backgroundColor: '#e8f5e9' }]}>
+                    <Ionicons name="add" size={20} color="#4caf50" />
+                  </View>
+                  <Text style={styles.newPlanText}>Create New Plan</Text>
+                  <Ionicons name="chevron-forward" size={18} color="#999" />
+                </TouchableOpacity>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
 
       {/* Main Content Area */}
       <KeyboardAvoidingView
@@ -492,13 +586,18 @@ const styles = StyleSheet.create({
   upperBar: {
     width: "100%",
     paddingHorizontal: 16,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    justifyContent: 'flex-start',
   },
   locationWeatherContainer: {
-    marginBottom: 12,
+    marginBottom: 8,
   },
   locationRow: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: 'space-between',
+    width: '100%',
   },
   locationWithIcon: {
     flexDirection: "row",
@@ -518,6 +617,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     flexDirection: "row",
     alignItems: "center",
+    width: '100%',
+    marginTop: 8,
   },
   searchInput: {
     fontSize: 13,
@@ -619,6 +720,98 @@ const styles = StyleSheet.create({
   },
   bottomSpacer: {
     height: 20,
+  },
+  // Plan Switcher
+  planSwitcher: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 6,
+    maxWidth: 160,
+    marginLeft: 0,
+  },
+  planSwitcherText: {
+    color: '#fff',
+    fontSize: 12,
+    fontFamily: FontFamily.interMedium,
+    fontWeight: '500',
+  },
+  // Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-start',
+    paddingTop: 100,
+    alignItems: 'flex-end',
+    paddingRight: 20,
+  },
+  planModalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 16,
+    width: 280,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  modalTitle: {
+    fontSize: 14,
+    color: '#999',
+    marginBottom: 12,
+    fontFamily: FontFamily.interMedium,
+  },
+  planOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    marginBottom: 4,
+    gap: 12,
+  },
+  planOptionSelected: {
+    backgroundColor: '#f9f5ff',
+  },
+  planOptionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  planOptionText: {
+    flex: 1,
+    fontSize: 15,
+    color: '#333',
+    fontFamily: FontFamily.interMedium,
+  },
+  planOptionTextSelected: {
+    color: '#ae3cff',
+    fontWeight: '600',
+  },
+  planModalDivider: {
+    height: 1,
+    backgroundColor: '#e0e0e0',
+    marginVertical: 12,
+  },
+  newPlanOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    gap: 12,
+  },
+  newPlanText: {
+    flex: 1,
+    fontSize: 15,
+    color: '#4caf50',
+    fontFamily: FontFamily.interMedium,
+    fontWeight: '500',
   },
 });
 
