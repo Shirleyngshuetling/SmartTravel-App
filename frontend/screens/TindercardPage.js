@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, Dimensions, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { usePlanContext } from '../contexts/PlanContext';
 
 const { width } = Dimensions.get('window');
 
@@ -70,6 +71,9 @@ const TindercardPage = ({ navigation, route }) => {
   const params = route.params || {};
   const { journeyName } = params;
 
+  // PlanContext for saving vibes
+  const { updatePlanVibes } = usePlanContext();
+
   // --- States ---
   const [showIntro, setShowIntro] = useState(true); 
   const [currentIndex, setCurrentIndex] = useState(0); 
@@ -104,6 +108,9 @@ const TindercardPage = ({ navigation, route }) => {
 
   // --- Logic 3: Finish & Navigation ---
   const finishJourney = (finalPreferences) => {
+    // Save vibes to the active plan
+    updatePlanVibes(finalPreferences);
+    
     setIsFinished(true);
     setTimeout(() => {
       navigateToExplore(finalPreferences);
