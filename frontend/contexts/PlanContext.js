@@ -6,8 +6,12 @@
  */
 
 import React, { createContext, useContext, useState, useCallback } from 'react';
+import Constants from 'expo-constants';
 
 const PlanContext = createContext();
+
+// Backend API base URL
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 
 /**
  * Hook to access PlanContext
@@ -52,12 +56,13 @@ export const PlanProvider = ({ children }) => {
   }, [savedPlans]);
 
   /**
-   * Create a new travel plan
-   * @param {Object} planData - { name, city, icon, iconLib, iconColor }
-   * @returns {Object} The created plan
+   * Create a new travel plan (both locally and on the backend)
+   * @param {Object} planData - { name, city, icon, iconLib, iconColor, cityId, startDate, endDate, userId }
+   * @returns {Promise<Object>} The created plan
    */
-  const createPlan = useCallback((planData) => {
-    const newPlan = {
+  const createPlan = useCallback(async (planData) => {
+    // Create local plan first for immediate UI feedback
+    const localPlan = {
       id: `plan_${Date.now()}`,
       name: planData.name,
       city: planData.city,
@@ -69,24 +74,84 @@ export const PlanProvider = ({ children }) => {
       createdAt: new Date().toISOString(),
     };
 
-    setSavedPlans(prev => [...prev, newPlan]);
-    setActivePlan(newPlan);
+    // Update local state immediately
+    setSavedPlans(prev => [...prev, localPlan]);
+    setActivePlan(localPlan);
     setCurrentCity(planData.city);
     
-    console.log('✅ Plan created:', newPlan.name);
-    return newPlan;
+    console.log('[SUCCESS] Plan created locally:', localPlan.name);
+
+    // Sync with backend
+    try {
+      // Prepare backend request body
+      const backendData = {
+        user_id: planData.userId || 'u0001', // Use provided userId or default
+        plan_name: planData.name,
+        ...(planData.cityId ? { city_id: planData.cityId } : { city: planData.city }), // Send either city_id (UUID) or city (name)
+        start_date: planData.startDate || null,
+        end_date: planData.endDate || null,
+        wants_chill_cafe: false,
+        wants_dining_nightlife: false,
+        wants_art_history: false,
+        wants_entertainment: false,
+        wants_nature: false,
+        wants_shopping: false,
+        wants_accommodation: false,
+        wants_attractions: false,
+        entries: planData.entries || [] // Will be populated later from Roadmap
+      };
+
+      console.log('Syncing plan to backend...', backendData);
+
+      const response = await fetch(`${API_BASE_URL}/api/travelplan`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(backendData),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Backend responded with ${response.status}`);
+      }
+
+      const backendPlan = await response.json();
+      console.log('[SUCCESS] Plan synced to backend:', backendPlan);
+
+      // Update local plan with backend ID
+      const updatedPlan = {
+        ...localPlan,
+        backendId: backendPlan.plan_id, // Store the backend plan_id
+        backendData: backendPlan, // Store full backend response for reference
+      };
+
+      setSavedPlans(prev => 
+        prev.map(p => p.id === localPlan.id ? updatedPlan : p)
+      );
+      setActivePlan(updatedPlan);
+
+      return updatedPlan;
+    } catch (error) {
+      console.error('[FAIL] Failed to sync plan to backend:', error);
+      console.warn('[WARNING] Plan exists locally only');
+      // Return local plan even if backend sync fails
+      return localPlan;
+    }
   }, []);
 
   /**
-   * Update vibes/preferences for the active plan
+   * Update vibes/preferences for the active plan (sync to backend)
    * @param {Object} vibes - Swipe card preferences { key: boolean }
    */
-  const updatePlanVibes = useCallback((vibes) => {
+  const updatePlanVibes = useCallback(async (vibes) => {
     if (!activePlan) {
       console.warn('No active plan to update vibes');
       return;
     }
 
+    console.log('Received vibes from TindercardPage:', vibes);
+
+    // Update locally first
     const updatedPlan = { ...activePlan, vibes };
     setActivePlan(updatedPlan);
     
@@ -94,7 +159,46 @@ export const PlanProvider = ({ children }) => {
       prev.map(p => p.id === activePlan.id ? updatedPlan : p)
     );
     
-    console.log('🎯 Vibes updated for plan:', activePlan.name, vibes);
+    console.log('[SUCCESS] Vibes updated locally for plan:', activePlan.name);
+
+    // Sync to backend if plan has backendId
+    if (activePlan.backendId) {
+      try {
+        // Map vibes to backend preference fields (vibes object already has keys like 'wants_chill_cafe')
+        const updates = {
+          wants_chill_cafe: vibes.wants_chill_cafe || false,
+          wants_dining_nightlife: vibes.wants_dining_nightlife || false,
+          wants_art_history: vibes.wants_art_history || false,
+          wants_entertainment: vibes.wants_entertainment || false,
+          wants_nature: vibes.wants_nature || false,
+          wants_shopping: vibes.wants_shopping || false,
+          wants_accommodation: vibes.wants_accommodation || false,
+          wants_attractions: vibes.wants_attractions || false,
+        };
+
+        console.log('Syncing vibes to backend...', updates);
+
+        const response = await fetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(updates),
+        });
+
+        if (!response.ok) {
+          throw new Error(`Backend responded with ${response.status}`);
+        }
+
+        const backendPlan = await response.json();
+        console.log('[SUCCESS] Vibes synced to backend successfully!', backendPlan);
+      } catch (error) {
+        console.error('[FAIL] Failed to sync vibes to backend:', error);
+        console.warn('[WARNING] Vibes updated locally only');
+      }
+    } else {
+      console.warn('[WARNING] No backendId found - vibes not synced to backend');
+    }
   }, [activePlan]);
 
   /**
@@ -151,12 +255,13 @@ export const PlanProvider = ({ children }) => {
   }, [activePlan, currentCity]);
 
   /**
-   * Save schedule to the active plan
+   * Save schedule to the active plan (sync to backend)
    * @param {Object} schedule - Day assignments from TripContext
    */
-  const savePlanSchedule = useCallback((schedule) => {
+  const savePlanSchedule = useCallback(async (schedule) => {
     if (!activePlan) return;
 
+    // Update locally first
     const updatedPlan = { ...activePlan, schedule };
     setActivePlan(updatedPlan);
     
@@ -164,7 +269,48 @@ export const PlanProvider = ({ children }) => {
       prev.map(p => p.id === activePlan.id ? updatedPlan : p)
     );
     
-    console.log('📅 Schedule saved to plan:', activePlan.name);
+    console.log('Schedule saved locally:', activePlan.name);
+
+    // Sync to backend if plan has backendId
+    if (activePlan.backendId) {
+      try {
+        // Transform schedule to backend entries format
+        const entries = [];
+        let sequenceCounter = 1;
+
+        Object.entries(schedule).forEach(([dayNumber, items]) => {
+          items.forEach((item) => {
+            entries.push({
+              day_number: parseInt(dayNumber),
+              place_id: item.place_id || item.id,
+              tripbag_id: item.tripbag_id || null,
+              sequence_order: sequenceCounter++,
+              notes: item.notes || null,
+            });
+          });
+        });
+
+        console.log('Syncing schedule to backend...', entries.length, 'entries');
+
+        const response = await fetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ entries }),
+        });
+
+        if (!response.ok) {
+          throw new Error(`Backend responded with ${response.status}`);
+        }
+
+        const backendPlan = await response.json();
+        console.log('[SUCCESS] Schedule synced to backend:', backendPlan);
+      } catch (error) {
+        console.error('[FAIL] Failed to sync schedule to backend:', error);
+        console.warn('[WARNING] Schedule updated locally only');
+      }
+    }
   }, [activePlan]);
 
   const value = {
