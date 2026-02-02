@@ -1,8 +1,8 @@
 /**
  * ExploreScreen component - Main exploration screen for discovering places
+ * Updated with SearchModal integration
  * @file ExploreScreen.js
  * @module screens/ExploreScreen
- * @description Main screen for exploring recommended places with filtering, search, and map integration
  */
 
 import React, { useState, useRef, useEffect } from 'react';
@@ -15,7 +15,7 @@ import {
   StyleSheet,
   Animated,
   Dimensions,
-  Modal,
+  Modal, 
   TouchableWithoutFeedback,
   ActivityIndicator,
 } from 'react-native';
@@ -27,6 +27,7 @@ import WeatherEveningHot1 from '../assets/Weather-Evening-Hot-1.svg';
 import MapSection from '../components/MapSection';
 import RecommendationCard from '../components/RecommendationCard';
 import BottomBar from '../components/BottomBar';
+import SearchModal from '../components/SearchModal';
 import { useFavorites } from '../contexts/FavoritesContext';
 import {
   FontFamily,
@@ -46,24 +47,17 @@ const USER_ID = 'u0001'; // Fixed user ID
 
 /**
  * Helper function to format category_type strings for display
- * @param {string|Array} categoryType - Raw category type (e.g., "historical_landmarks" or ["attraction", "museum"])
- * @returns {string} Formatted category type (e.g., "Historical Landmarks" or "Attraction")
- * @example
- * formatCategoryType("historical_landmarks"); // Returns "Historical Landmarks"
- * formatCategoryType(["attraction", "museum"]); // Returns "Attraction"
  */
 const formatCategoryType = (categoryType) => {
   if (!categoryType) return 'Other';
-
-  // If it's an array, take the first element
+  
   if (Array.isArray(categoryType)) {
     if (categoryType.length === 0) return 'Other';
     categoryType = categoryType[0];
   }
-
-  // Must be a string at this point
+  
   if (typeof categoryType !== 'string') return 'Other';
-
+  
   return categoryType
     .split('_')
     .map(word => word.charAt(0).toUpperCase() + word.slice(1))
@@ -72,21 +66,13 @@ const formatCategoryType = (categoryType) => {
 
 /**
  * ExploreScreen component - Main exploration interface
- * @component
- * @param {Object} props - Component props
- * @param {Object} props.navigation - React Navigation object for screen transitions
- * @param {Object} props.route - Route object containing parameters
- * @param {Object} props.route.params - Route parameters including targetFilter
- * @returns {JSX.Element} Explore screen UI
- * @example
- * // Basic usage
- * <ExploreScreen navigation={navigation} route={route} />
  */
 const ExploreScreen = ({ navigation, route = {} }) => {
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
-  const [currentCity, setCurrentCity] = useState('London');
+  const [currentCity, setCurrentCity] = useState('London'); 
   const [isCityModalVisible, setCityModalVisible] = useState(false);
+  const [isSearchModalVisible, setSearchModalVisible] = useState(false);
   const [recommendedPlaces, setRecommendedPlaces] = useState([]);
   const [categoryFilters, setCategoryFilters] = useState(['All']);
   const [isLoading, setIsLoading] = useState(false);
@@ -99,7 +85,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   // Favorites context
   const { toggleFavorite, isFavorite, favoritePlaces } = useFavorites();
-
+  
   // Map visibility and animation
   const [isMapVisible, setIsMapVisible] = useState(true);
   const mapHeight = useRef(new Animated.Value(280)).current;
@@ -107,72 +93,46 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   /**
    * Fetches recommended places from backend API or use mock data
-   * @async
-   * @param {string} city - City to fetch recommendations for
-   * @param {string} [userId='u0001'] - User ID for personalized recommendations
-   * @param {string} [travelDate='2025-12-10'] - Travel date for recommendations
-   * @returns {Promise<void>}
-   * @throws {Error} If API request fails
    */
   const fetchRecommendations = async (city, userId = 'u0001', travelDate = '2025-12-10') => {
     setIsLoading(true);
     setError(null);
-
+    
     try {
       let data;
-
-      // Check if test mode is enabled
+      
       if (TEST_MODE) {
         console.log('🧪 Test Mode: Using mock data for recommendations');
-        // Simulate network delay
         await new Promise(resolve => setTimeout(resolve, 500));
-        // Use mock data
         data = mockRecommendationsData;
       } else {
-        // Fetch from real API
         const response = await fetch(
           `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}`
         );
-
+        
         if (!response.ok) {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
-
+        
         data = await response.json();
-
       }
-
       
-      // Extract category filters from category_list
       if (data.category_list && Array.isArray(data.category_list)) {
         const filters = ['All', ...data.category_list.map(cat => formatCategoryType(cat.category))];
         setCategoryFilters(filters);
-      } else {
-        setCategoryFilters(['All']);
       }
-
-
-      // Transform API data to match component format
-      const recs = Array.isArray(data.recommendations) ? data.recommendations : [];
-      if (!Array.isArray(data.recommendations)) {
-        console.warn('No recommendations array returned from API, falling back to empty list');
-      }
-
-      const transformedData = recs.map(item => {
+      
+      const transformedData = data.recommendations.map(item => {
         const imageUrl = item.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
         
-        // Log image URLs for debugging
         if (item.image && item.image !== '') {
           console.log(`Image for ${item.title}:`, item.image);
         }
-
-
-
-        // Get primary category_type for display
-        const primaryCategoryType = item.category_type && item.category_type.length > 0
-          ? formatCategoryType(item.category_type[0])
+        
+        const primaryCategoryType = item.category_type && item.category_type.length > 0 
+          ? formatCategoryType(item.category_type[0]) 
           : 'Other';
-
+        
         return {
           id: item.id,
           title: item.title,
@@ -192,8 +152,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           lon: item.lon,
         };
       });
-
+      
       setRecommendedPlaces(transformedData);
+    } catch (err) {
       console.error('Error fetching recommendations:', err);
       setError(err.message);
       setRecommendedPlaces([]);
@@ -210,20 +171,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   /**
    * Fetches smart recommendations based on places in tripbag
-   * @async
-   * @returns {Promise<void>}
    */
   const fetchSmartRecommendations = async () => {
-    // Only fetch if we have places in the tripbag
     if (!favoritePlaces || favoritePlaces.length === 0) {
       setSmartRecommendations([]);
       setRecommendationContext(null);
       return;
     }
 
-    // Extract place IDs from favorite places
     const savedPlaceIds = favoritePlaces.map(place => place.id);
-
     setIsLoadingSmartRecs(true);
 
     try {
@@ -243,24 +199,22 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       }
 
       const data = await response.json();
-
-      // Store context information
+      
       setRecommendationContext({
         contextUsed: data.context_used,
         tripbagWeights: data.tripbag_weights,
       });
-
-      // Fetch full details for each recommendation
+      
       const recommendationsWithDetails = await Promise.all(
         (data.recommendations || []).map(async (rec) => {
           try {
             const detailsResponse = await fetch(
               `${API_BASE_URL}/api/destination/details?id=${rec.place_id}`
             );
-
+            
             if (detailsResponse.ok) {
               const details = await detailsResponse.json();
-
+              
               return {
                 id: rec.place_id,
                 title: details.name || rec.name,
@@ -277,7 +231,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 price: details.price || null,
               };
             } else {
-              // Fallback if details fetch fails
               return {
                 id: rec.place_id,
                 title: rec.name,
@@ -296,7 +249,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             }
           } catch (error) {
             console.error(`Error fetching details for ${rec.place_id}:`, error);
-            // Return basic info on error
             return {
               id: rec.place_id,
               title: rec.name,
@@ -339,18 +291,26 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     const targetFilter = route?.params?.targetFilter;
     if (targetFilter) {
       setSelectedFilter(targetFilter);
-      // Optional: scroll to top
       if (scrollViewRef.current) {
         scrollViewRef.current.scrollTo({ y: 0, animated: true });
       }
     }
-  }, [route]); // Dependency only needs to watch route changes
+  }, [route]);
 
   /**
-   * Groups data by specified field (tag, category, etc.)
-   * @param {Array} data - Array of place objects to group
-   * @param {string} [groupByField='tag'] - Field to group by
-   * @returns {Array} Array of grouped sections
+   * Handle search from SearchModal
+   */
+  const handleSearch = (searchData) => {
+    console.log('Search data:', searchData);
+    // Update city if destination was selected
+    if (searchData.destination) {
+      setCurrentCity(searchData.destination);
+    }
+    // You can add more logic here to filter by dates, guests, etc.
+  };
+
+  /**
+   * Groups data by specified field
    */
   const groupDataByTag = (data, groupByField = 'tag') => {
     const groups = {};
@@ -367,7 +327,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   /**
    * Gets filtered sections based on selected filter
-   * @returns {Array} Array of section objects for rendering
    */
   const getFilteredSections = () => {
     if (recommendedPlaces.length === 0) {
@@ -375,10 +334,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
 
     if (selectedFilter === 'All') {
-      // Group all places by their display category
       const byCategory = {};
-
-      // Initialize categories based on available filters
+      
       categoryFilters.forEach(filter => {
         if (filter !== 'All') {
           byCategory[filter] = [];
@@ -386,7 +343,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       });
 
       recommendedPlaces.forEach(place => {
-        // Add place to all its applicable category types
         if (place.categoryTypes && Array.isArray(place.categoryTypes)) {
           place.categoryTypes.forEach(catType => {
             const formattedCat = formatCategoryType(catType);
@@ -395,21 +351,19 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             }
           });
         }
-
-        // Also add to display category if not already added
-        if (byCategory[place.displayCategory] &&
-          !byCategory[place.displayCategory].some(p => p.id === place.id)) {
+        
+        if (byCategory[place.displayCategory] && 
+            !byCategory[place.displayCategory].some(p => p.id === place.id)) {
           byCategory[place.displayCategory].push(place);
         }
       });
 
       const sections = [];
-
-      // Add a mixed popular section with first item from each category
+      
       const popularMix = Object.values(byCategory)
         .filter(arr => arr.length > 0)
         .map(arr => arr[0]);
-
+      
       if (popularMix.length > 0) {
         sections.push({
           title: `See what is popular in ${currentCity}!`,
@@ -417,12 +371,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         });
       }
 
-      // Add category sections for categories that have items
       Object.keys(byCategory).forEach(category => {
         if (byCategory[category].length > 0) {
-          sections.push({
-            title: `Explore ${category}`,
-            data: byCategory[category].slice(0, 3),
+          sections.push({ 
+            title: `Explore ${category}`, 
+            data: byCategory[category].slice(0, 3), 
             targetFilter: category
           });
         }
@@ -430,13 +383,12 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       return sections;
     } else {
-      // Filter by selected category - match against category_type array
       const filtered = recommendedPlaces.filter(place => {
-        return place.categoryTypes.some(catType =>
+        return place.categoryTypes.some(catType => 
           formatCategoryType(catType) === selectedFilter
         ) || place.displayCategory === selectedFilter;
       });
-
+      
       if (filtered.length === 0) {
         return [];
       }
@@ -446,45 +398,18 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   /**
    * Handles toggling favorite status for a place
-   * @param {string} placeId - ID of the place
-   * @param {Object} placeData - Full place data object
    */
   const handleToggleFavorite = (placeId, placeData) => {
     toggleFavorite(placeId, placeData);
   };
 
   /**
-   * Helper function to extract matched tags for a specific place
-   * @param {Object} place - Place object
-   * @returns {Array<string>} Array of matching tag names
-   */
-  const getMatchingTagsForPlace = (place) => {
-    if (!recommendationContext || !recommendationContext.tripbagWeights) return [];
-
-    const matchedTags = Object.keys(recommendationContext.tripbagWeights)
-      .filter(key => key.startsWith('tag_'))
-      .map(key => key.replace('tag_', ''));
-
-    const placeCategoryType = place.categoryType?.toLowerCase() || '';
-
-    // Filter tags that match this place's category_type
-    return matchedTags.filter(tag => {
-      const tagLower = tag.toLowerCase();
-      return placeCategoryType === tagLower || placeCategoryType.includes(tagLower);
-    }).map(tag => {
-      // Capitalize for display
-      return tag.charAt(0).toUpperCase() + tag.slice(1);
-    });
-  };
-
-  /**
    * Handles filter change and scrolls to top
-   * @param {string} filter - New filter to apply
    */
   const handleFilterChange = (filter) => {
     setSelectedFilter(filter);
     if (scrollViewRef.current) {
-      scrollViewRef.current.scrollTo({ y: 0, animated: true });
+        scrollViewRef.current.scrollTo({ y: 0, animated: true });
     }
   };
 
@@ -506,12 +431,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   /**
    * Handles city change and resets UI state
-   * @param {string} city - New city to set
    */
   const handleCityChange = (city) => {
     setCurrentCity(city);
     setCityModalVisible(false);
-    setSelectedFilter('All');
+    setSelectedFilter('All'); 
     if (scrollViewRef.current) {
       scrollViewRef.current.scrollTo({ y: 0, animated: false });
     }
@@ -521,6 +445,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   return (
     <View style={styles.container}>
+      {/* Search Modal */}
+      <SearchModal
+        visible={isSearchModalVisible}
+        onClose={() => setSearchModalVisible(false)}
+        onSearch={handleSearch}
+      />
+
       {/* Top Gradient Bar */}
       <LinearGradient
         style={styles.topBar}
@@ -534,8 +465,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         {/* Location, Weather, and Search Bar */}
         <View style={styles.upperBar}>
           <View style={styles.locationWeatherContainer}>
-            <TouchableOpacity
-              style={styles.locationRow}
+            <TouchableOpacity 
+              style={styles.locationRow} 
               onPress={() => setCityModalVisible(true)}
             >
               <Text style={styles.locationText}>{currentCity}</Text>
@@ -552,14 +483,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             </View>
           </View>
 
-          <View style={styles.searchContainer}>
+          {/* Clickable Search Container */}
+          <TouchableOpacity 
+            style={styles.searchContainer}
+            onPress={() => setSearchModalVisible(true)}
+            activeOpacity={0.7}
+          >
             <Ionicons name="search" size={18} color="#ccc" />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Where you want to go?"
-              placeholderTextColor="#ccc"
-            />
-          </View>
+            <Text style={styles.searchPlaceholder}>Where you want to go?</Text>
+          </TouchableOpacity>
         </View>
 
         {/* Filter Scroll Bar */}
@@ -631,12 +563,12 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       {/* Animated Map Section */}
       <Animated.View style={[styles.mapWrapper, { height: mapHeight }]}>
-        <MapSection city={currentCity} />
+        <MapSection city={currentCity} /> 
       </Animated.View>
 
       {/* Map Toggle Handle */}
       <View style={styles.swipeHandleContainer}>
-        <TouchableOpacity
+        <TouchableOpacity 
           onPress={toggleMapVisibility}
           style={styles.swipeHandleTouchable}
         >
@@ -661,7 +593,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             <Ionicons name="alert-circle-outline" size={48} color="#ff6b6b" />
             <Text style={styles.errorText}>Failed to load recommendations</Text>
             <Text style={styles.errorSubtext}>{error}</Text>
-            <TouchableOpacity
+            <TouchableOpacity 
               style={styles.retryButton}
               onPress={() => fetchRecommendations(currentCity)}
             >
@@ -676,7 +608,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           </View>
         ) : (
           <>
-            {/* Smart Recommendations Section - Based on Tripbag */}
+            {/* Smart Recommendations Section */}
             {smartRecommendations.length > 0 && selectedFilter === 'All' && (
               <View style={styles.section}>
                 <View style={styles.tripbagHeader}>
@@ -698,7 +630,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                           onToggleFavorite={() => handleToggleFavorite(item.id, item)}
                         />
                       </View>
-                      {/* AI Match Score - Below the card */}
                       <View style={styles.aiScoreBadge}>
                         <Ionicons name="analytics" size={12} color="#ae3cff" />
                         <Text style={styles.aiScoreText}>AI Match: {item.prediction.toFixed(1)}</Text>
@@ -711,68 +642,65 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
             {/* Regular Filtered Sections */}
             {filteredSections.map((section, sectionIndex) => (
-              <View key={sectionIndex} style={styles.section}>
-
-                {/* Section Header */}
-                <TouchableOpacity
-                  style={styles.sectionHeaderTouchable}
-                  disabled={!section.targetFilter}
-                  onPress={() => handleFilterChange(section.targetFilter)}
-                >
-                  <Text style={styles.sectionTitle}>
-                    {section.title}
-                  </Text>
-                  {section.targetFilter && (
-                    <Ionicons
-                      name="chevron-forward"
-                      size={20}
-                      color="#333"
-                      style={{ marginLeft: 4, marginTop: 2 }}
-                    />
-                  )}
-                </TouchableOpacity>
-
-                {/* Horizontal Scroll for "All" filter, Grid for specific filters */}
-                {selectedFilter === 'All' ? (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.cardsContainerHorizontal}
-                  >
-                    {section.data.map((item, itemIndex) => (
-                      <RecommendationCard
-                        key={`${sectionIndex}-${item.id}-${itemIndex}`}
-                        {...item}
-                        showPrice={true}
-                        isFavorite={isFavorite(item.id)}
-                        onToggleFavorite={() => handleToggleFavorite(item.id, item)}
-                      />
-                    ))}
-                  </ScrollView>
-                ) : (
-                  <View style={styles.gridContainer}>
-                    {section.data.map((item, itemIndex) => (
-                      <RecommendationCard
-                        key={`${sectionIndex}-${item.id}-${itemIndex}`}
-                        {...item}
-                        style={{
-                          width: gridCardWidth,
-                          marginBottom: 20,
-                          marginRight: 0
-                        }}
-                        isFavorite={isFavorite(item.id)}
-                        onToggleFavorite={() => handleToggleFavorite(item.id, item)}
-                      />
-                    ))}
-                  </View>
+            <View key={sectionIndex} style={styles.section}>
+              
+              <TouchableOpacity 
+                style={styles.sectionHeaderTouchable}
+                disabled={!section.targetFilter}
+                onPress={() => handleFilterChange(section.targetFilter)}
+              >
+                <Text style={styles.sectionTitle}>
+                  {section.title}
+                </Text>
+                {section.targetFilter && (
+                  <Ionicons 
+                    name="chevron-forward" 
+                    size={20} 
+                    color="#333" 
+                    style={{ marginLeft: 4, marginTop: 2 }} 
+                  />
                 )}
+              </TouchableOpacity>
 
-              </View>
+              {selectedFilter === 'All' ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.cardsContainerHorizontal}
+                >
+                  {section.data.map((item, itemIndex) => (
+                    <RecommendationCard
+                      key={`${sectionIndex}-${item.id}-${itemIndex}`}
+                      {...item}
+                      showPrice={true} 
+                      isFavorite={isFavorite(item.id)}
+                      onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                    />
+                  ))}
+                </ScrollView>
+              ) : (
+                <View style={styles.gridContainer}>
+                  {section.data.map((item, itemIndex) => (
+                    <RecommendationCard
+                      key={`${sectionIndex}-${item.id}-${itemIndex}`}
+                      {...item}
+                      style={{ 
+                          width: gridCardWidth, 
+                          marginBottom: 20,
+                          marginRight: 0 
+                      }} 
+                      isFavorite={isFavorite(item.id)}
+                      onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                    />
+                  ))}
+                </View>
+              )}
+
+            </View>
             ))}
           </>
         )}
 
-        {/* Bottom spacing for scroll */}
         <View style={styles.bottomSpacer} />
       </ScrollView>
 
@@ -784,7 +712,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
 /**
  * Stylesheet for ExploreScreen component
- * @type {Object}
  */
 const styles = StyleSheet.create({
   container: {
@@ -825,7 +752,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   locationText: {
-    fontSize: 16,
+    fontSize: 16, 
     fontFamily: FontFamily.interSemiBold,
     fontWeight: '700',
     color: Color.colorLemonchiffon,
@@ -854,11 +781,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  searchInput: {
+  searchPlaceholder: {
     fontSize: 13,
     fontFamily: FontFamily.interRegular,
-    color: Color.colorBlack,
-    flex: 1,
+    color: '#ccc',
     marginLeft: 8,
   },
   filterScrollView: {
@@ -944,7 +870,6 @@ const styles = StyleSheet.create({
   bottomSpacer: {
     height: 100,
   },
-  // Smart Recommendations from Tripbag
   tripbagHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -981,7 +906,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontFamily: FontFamily.interSemiBold,
   },
-  // Loading, Error, and Empty States
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -1048,12 +972,11 @@ const styles = StyleSheet.create({
     color: '#bbb',
     fontFamily: FontFamily.interRegular,
   },
-  // Modal Styles
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-start',
-    paddingTop: 100,
+    paddingTop: 100, 
     paddingLeft: 20,
   },
   modalContent: {

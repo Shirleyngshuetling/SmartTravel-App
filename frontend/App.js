@@ -7,6 +7,7 @@ import { View, Text, StyleSheet } from 'react-native';
 // Contexts
 import { FavoritesProvider } from './contexts/FavoritesContext';
 import { TripProvider } from './contexts/TripContext';
+import { PlanProvider } from './contexts/PlanContext';
 
 // Settings Screens
 import CurrencySettings from './settings/CurrencySettings';
@@ -21,6 +22,8 @@ import ProfileScreen from './screens/Profile';
 
 // New Onboarding Screens
 import LoginPage from './screens/LoginPage';
+import RealLoginPage from './screens/RealLoginPage';
+import RealSignupPage from './screens/RealSignupPage';
 import StartPage from './screens/StartPage';
 import WherePage from './screens/WherePage.js';
 import NamePage from './screens/NamePage';
@@ -56,9 +59,10 @@ const App = () => {
   }
 
   return (
-    <FavoritesProvider>
-      <TripProvider>
-        <NavigationContainer>
+    <PlanProvider>
+      <FavoritesProvider>
+        <TripProvider>
+          <NavigationContainer>
           {hideSplashScreen ? (
             <Stack.Navigator
               initialRouteName="Login" // Set Login as the entry point
@@ -73,6 +77,16 @@ const App = () => {
                 name="Login"
                 component={LoginPage}
                 options={{ animation: 'fade' }} 
+              />
+              <Stack.Screen
+                name="RealLogin"
+                component={RealLoginPage}
+                options={{ animation: 'slide_from_right' }} 
+              />
+              <Stack.Screen
+                name="RealSignup"
+                component={RealSignupPage}
+                options={{ animation: 'slide_from_right' }} 
               />
               <Stack.Screen
                 name="StartPage"
@@ -162,6 +176,7 @@ const App = () => {
         </NavigationContainer>
       </TripProvider>
     </FavoritesProvider>
+    </PlanProvider>
   );
 };
 
