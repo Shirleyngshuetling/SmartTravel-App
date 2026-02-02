@@ -197,6 +197,22 @@ export async function updateTravelPlan(planId, updates) {
     try {
         await client.query("BEGIN");
 
+        // Resolve city_id if city name is provided
+        let cityId = updates.city_id;
+        if (!cityId && updates.city) {
+            const cityRes = await client.query(
+                `SELECT city_id FROM cities WHERE LOWER(city_name) = LOWER($1) LIMIT 1`,
+                [updates.city]
+            );
+            if (cityRes.rows.length > 0) {
+                cityId = cityRes.rows[0].city_id;
+                updates.city_id = cityId; // Update the updates object
+                delete updates.city; // Remove the city field
+            } else {
+                throw new Error(`City not found: ${updates.city}`);
+            }
+        }
+
         // Build dynamic update for travel_plans table
         const planFields = [
             "plan_name", "city_id", "start_date", "end_date",
