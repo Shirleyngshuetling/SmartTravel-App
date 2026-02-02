@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, ImageBackground, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons'; // Import icon library
+import { Ionicons } from '@expo/vector-icons'; 
 
 const StartPage = ({ navigation }) => {
 
@@ -13,16 +13,12 @@ const StartPage = ({ navigation }) => {
     navigation.replace('Explore');
   };
 
-  const handleBack = () => {
-    navigation.goBack(); // Go back to previous page (Login)
-  };
+  // [Removed] handleBack function is no longer needed
 
   return (
     <ImageBackground 
-      // Remember to check the path
       source={require('../appPhoto/V1_background.png')} 
       style={styles.background}
-      // [Key Modification] Scale up background image
       imageStyle={{ 
         resizeMode: 'cover', 
         transform: [
@@ -34,12 +30,7 @@ const StartPage = ({ navigation }) => {
     >
       <SafeAreaView style={styles.container}>
         
-        {/* Top bar: Back button */}
-        <View style={styles.topBar}>
-          <TouchableOpacity onPress={handleBack} style={styles.backButton}>
-            <Ionicons name="chevron-back" size={28} color="#000" />
-          </TouchableOpacity>
-        </View>
+        {/* [Removed] Top bar section completely */}
 
         {/* Welcome message section */}
         <View style={styles.promptSection}>
@@ -49,8 +40,6 @@ const StartPage = ({ navigation }) => {
 
         {/* Bottom action section */}
         <View style={styles.actionSection}>
-          
-          {/* [Core Modification] Beautified Start button */}
           <TouchableOpacity 
             style={styles.startButton} 
             onPress={handleStart} 
@@ -62,7 +51,6 @@ const StartPage = ({ navigation }) => {
             </View>
           </TouchableOpacity>
 
-          {/* Skip button */}
           <TouchableOpacity style={styles.skipButton} onPress={handleSkip}>
             <Text style={styles.skipText}>Skip</Text>
           </TouchableOpacity>
@@ -83,22 +71,10 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 24,
   },
-  topBar: {
-    height: 50,
-    justifyContent: 'center',
-    alignItems: 'flex-start', // Align left
-    marginTop: 10,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.5)', // Add a faint background to the back button to ensure visibility
-    borderRadius: 20,
-  },
+  // [Removed] topBar and backButton styles
   promptSection: {
-    marginTop: 20,
+    // [Modified] Increased marginTop to compensate for the removed topBar (50 height + 10 margin + original 20)
+    marginTop: 80, 
   },
   welcomeTitle: {
     fontFamily: 'Poppins-SemiBold',
@@ -138,7 +114,7 @@ const styles = StyleSheet.create({
   },
   startButtonText: {
     fontFamily: 'Poppins-Bold',
-    fontSize: 18, // Increase font size
+    fontSize: 18,
     color: '#fff',
     marginRight: 10,
   },
@@ -153,7 +129,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter-Medium',
     fontSize: 16,
     color: '#1e1e1eff', 
-    textDecorationLine: 'underline', // Add underline to Skip to indicate it is a secondary action
+    textDecorationLine: 'underline', 
   },
 });
 

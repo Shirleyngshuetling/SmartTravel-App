@@ -103,8 +103,9 @@ const RoadmapOverview = ({ onChangeTab }) => {
       >
         {dayAssignments.days.map((places, index) => {
           const placeCount = places.length;
+          const placeName = places[0]?.name || places[0]?.title || 'Place';
           const subtitle = placeCount > 0 
-              ? `${placeCount} stop${placeCount > 1 ? 's' : ''} · ${places[0].name?.substring(0,15)}...` 
+              ? `${placeCount} stop${placeCount > 1 ? 's' : ''} · ${placeName.substring(0,15)}...` 
               : "Tap to plan this day";
 
           return (
