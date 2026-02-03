@@ -118,6 +118,38 @@ export const PlanProvider = ({ children }) => {
   }, [savedPlans]);
 
   /**
+   * Fetch complete plan details including trip_days and schedule_entries
+   * @param {string} planId - The backend plan ID to fetch
+   * @returns {Promise<Object>} Complete plan data
+   */
+  const fetchPlanDetails = useCallback(async (planId) => {
+    try {
+      console.log('[FETCH] Fetching complete plan details for:', planId);
+      
+      const response = await fetch(`${API_BASE_URL}/api/travelplan/${planId}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error(`Backend responded with ${response.status}`);
+      }
+
+      const planData = await response.json();
+      console.log('[SUCCESS] Fetched complete plan data');
+      console.log('Trip days:', planData.trip_days?.length || 0);
+      console.log('Schedule entries:', planData.schedule_entries?.length || 0);
+      
+      return planData;
+    } catch (error) {
+      console.error('[FAIL] Failed to fetch plan details:', error);
+      throw error;
+    }
+  }, []);
+
+  /**
    * Create a new travel plan (both locally and on the backend)
    * @param {Object} planData - { name, city, icon, iconLib, iconColor, cityId, startDate, endDate, userId }
    * @returns {Promise<Object>} The created plan
@@ -264,17 +296,46 @@ export const PlanProvider = ({ children }) => {
   }, [activePlan]);
 
   /**
-   * Switch to an existing plan
+   * Switch to an existing plan and load its complete schedule data
    * @param {string} planId - ID of the plan to switch to
+   * @param {Function} loadScheduleCallback - Optional callback to load schedule into TripContext
    */
-  const switchToPlan = useCallback((planId) => {
+  const switchToPlan = useCallback(async (planId, loadScheduleCallback) => {
     const plan = savedPlans.find(p => p.id === planId);
+    
     if (plan) {
       setActivePlan(plan);
       setCurrentCity(plan.city);
-      console.log('🔄 Switched to plan:', plan.name);
+      console.log('[SWITCH] Switched to plan:', plan.name);
+      
+      // Fetch complete plan data from backend if callback provided
+      if (loadScheduleCallback && plan.backendId) {
+        try {
+          console.log('[PLAN] Fetching complete plan data from backend...');
+          const completePlanData = await fetchPlanDetails(plan.backendId);
+          
+          // Update the saved plan with complete backend data
+          setSavedPlans(prev => 
+            prev.map(p => p.id === planId ? { ...p, backendData: completePlanData } : p)
+          );
+          
+          // Update active plan with complete data
+          setActivePlan(prev => ({ ...prev, backendData: completePlanData }));
+          
+          // Load schedule into TripContext
+          console.log('[PLAN] Loading schedule for plan:', plan.name);
+          loadScheduleCallback(completePlanData);
+        } catch (error) {
+          console.error('[PLAN] Failed to fetch complete plan data:', error);
+          // Fallback to existing backendData if available
+          if (plan.backendData) {
+            console.log('[PLAN] Using cached plan data');
+            loadScheduleCallback(plan.backendData);
+          }
+        }
+      }
     }
-  }, [savedPlans]);
+  }, [savedPlans, fetchPlanDetails]);
 
   /**
    * Set the current city (used when browsing without a plan)
@@ -389,6 +450,7 @@ export const PlanProvider = ({ children }) => {
     selectCity,
     savePlanSchedule,
     fetchUserPlans,
+    fetchPlanDetails,
     
     // Helpers
     getPlansForCity,
