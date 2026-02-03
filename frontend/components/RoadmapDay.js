@@ -14,7 +14,7 @@ import { usePlanContext } from '../contexts/PlanContext';
  * @returns {JSX.Element} Daily roadmap UI
  */
 const RoadmapDay = ({ dayIndex }) => {
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, saveTripToBackend } = useTripContext();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, saveTripToBackend, loadPlanSchedule } = useTripContext();
   const { activePlan, savedPlans, isLoadingPlans, fetchUserPlans, switchToPlan } = usePlanContext();
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
@@ -187,7 +187,7 @@ const RoadmapDay = ({ dayIndex }) => {
    * Handle selecting a plan from the list
    */
   const handleSelectPlan = (plan) => {
-    switchToPlan(plan.id);
+    switchToPlan(plan.id, loadPlanSchedule);
     setShowPlanSelector(false);
     Alert.alert('Plan Selected', `Now using: ${plan.name}`);
   };
