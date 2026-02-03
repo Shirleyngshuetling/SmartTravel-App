@@ -19,19 +19,9 @@ CREATE TABLE users (
     password_hash VARCHAR(255) NOT NULL,
 
     age INTEGER,
-    preference VARCHAR(50) 
-        CHECK (preference IN (
-            'culture_history',
-            'foodie',
-            'nature_outdoor',
-            'entertainment',
-            'shopper',
-            'chill_relax'
-        )),
     price_sensitivity INTEGER,          -- 1–5
     home_city VARCHAR(255),             -- for distance & context
 
-    preferred_city_id TEXT REFERENCES cities(city_id),
     profile_image_url TEXT,
     signup_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     last_login TIMESTAMP WITH TIME ZONE,
@@ -67,9 +57,6 @@ CREATE TABLE travel_plans (
     city_id TEXT REFERENCES cities(city_id),
     start_date DATE,
     end_date DATE,
-    number_of_travelers INTEGER DEFAULT 1,
-    budget_range VARCHAR(50),
-    plan_status VARCHAR(50) DEFAULT 'planning',
 
     wants_chill_cafe BOOLEAN DEFAULT FALSE,
     wants_dining_nightlife BOOLEAN DEFAULT FALSE,
@@ -115,7 +102,6 @@ CREATE TABLE tripbag_items (
     added_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     notes TEXT,
     user_rating INTEGER CHECK (user_rating BETWEEN 1 AND 5),
-    is_removed BOOLEAN DEFAULT FALSE,
     removed_at TIMESTAMP WITH TIME ZONE,
     UNIQUE(user_id, place_id)
 );
@@ -132,12 +118,6 @@ CREATE TABLE schedule_entries (
     place_id TEXT REFERENCES places_of_interest(place_id) ON DELETE SET NULL,
 
     sequence_order INTEGER NOT NULL,
-    scheduled_time TIME,
-    estimated_duration_minutes INTEGER,
-
-    transport_mode VARCHAR(50),
-    transport_duration_minutes INTEGER,
-    distance_km DECIMAL(10,2),
 
     notes TEXT,
     is_completed BOOLEAN DEFAULT FALSE,
@@ -150,11 +130,6 @@ CREATE TABLE schedule_links (
     link_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     from_schedule_id TEXT NOT NULL REFERENCES schedule_entries(schedule_id) ON DELETE CASCADE,
     to_schedule_id TEXT NOT NULL REFERENCES schedule_entries(schedule_id) ON DELETE CASCADE,
-
-    transport_mode VARCHAR(50),               -- walk, drive, bus, rail
-    transport_duration_minutes INTEGER,
-    distance_km DECIMAL(10, 2),
-    route_polyline TEXT,                      -- optional (map path)
 
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
