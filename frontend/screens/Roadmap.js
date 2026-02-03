@@ -5,7 +5,7 @@
  * @description Main trip planning screen with calendar, day management, and itinerary view
  */
 
-import React, { useState, useMemo, useRef } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import {
   View,
   Text,
@@ -45,12 +45,34 @@ const { width, height } = Dimensions.get('window');
  */
 const Roadmap = () => {
   const navigation = useNavigation();
-  const { startDate, endDate, initializeTrip, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments } = useTripContext();
-  const { getActivePlanName, currentCity, activePlan } = usePlanContext();
+  const { startDate, endDate, initializeTrip, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule } = useTripContext();
+  const { getActivePlanName, currentCity, activePlan, fetchPlanDetails } = usePlanContext();
   
   const [activeTab, setActiveTab] = useState("Overview");
   const [showCalendar, setShowCalendar] = useState(false);
   const [mapHeight, setMapHeight] = useState(280);
+
+  // Load plan schedule when active plan changes
+  useEffect(() => {
+    const loadActivePlanSchedule = async () => {
+      if (activePlan && activePlan.backendId) {
+        try {
+          console.log('[ROADMAP] Active plan changed, fetching complete data:', activePlan.name);
+          const completePlanData = await fetchPlanDetails(activePlan.backendId);
+          loadPlanSchedule(completePlanData);
+        } catch (error) {
+          console.error('[ROADMAP] Failed to fetch plan data:', error);
+          // Fallback to cached data if available
+          if (activePlan.backendData) {
+            console.log('[ROADMAP] Using cached plan data');
+            loadPlanSchedule(activePlan.backendData);
+          }
+        }
+      }
+    };
+    
+    loadActivePlanSchedule();
+  }, [activePlan?.id]); // Only trigger when plan ID changes
 
   // PanResponder for draggable map resize
   const panResponder = useRef(
