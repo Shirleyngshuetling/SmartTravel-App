@@ -1,15 +1,16 @@
 import pool from "../utils/pgClient.js";
 
 /**
- * Gets all travel plans for a user with city names.
+ * Gets all travel plans for a user with city names, trip_days, and schedule_entries.
  * @param {string} userId - The user id to get plans for
- * @returns {Promise<Array>} - Array of travel plans
+ * @returns {Promise<Array>} - Array of travel plans with nested trip_days and schedule_entries
  */
 export async function getUserTravelPlans(userId) {
     const client = await pool.connect();
 
     try {
-        const res = await client.query(
+        // Get all travel plans for user
+        const plansRes = await client.query(
             `SELECT tp.*, c.city_name, c.country
              FROM travel_plans tp
              LEFT JOIN cities c ON tp.city_id = c.city_id
@@ -17,7 +18,116 @@ export async function getUserTravelPlans(userId) {
              ORDER BY tp.created_at DESC`,
             [userId]
         );
-        return res.rows;
+
+        const plans = plansRes.rows;
+
+        // For each plan, fetch trip_days and schedule_entries
+        for (const plan of plans) {
+            // Get trip_days
+            const daysRes = await client.query(
+                `SELECT * FROM trip_days
+                 WHERE plan_id = $1
+                 ORDER BY day_number`,
+                [plan.plan_id]
+            );
+            plan.trip_days = daysRes.rows;
+
+            // Get schedule_entries with place details for each day
+            const dayIds = daysRes.rows.map(day => day.day_id);
+            if (dayIds.length > 0) {
+                const entriesRes = await client.query(
+                    `SELECT 
+                        se.*,
+                        poi.place_id,
+                        poi.place_name,
+                        poi.lat,
+                        poi.lon,
+                        poi.image_urls,
+                        poi.category,
+                        poi.typical_duration_minutes,
+                        td.day_number
+                     FROM schedule_entries se
+                     LEFT JOIN places_of_interest poi ON se.place_id = poi.place_id
+                     LEFT JOIN trip_days td ON se.day_id = td.day_id
+                     WHERE se.day_id = ANY($1)
+                     ORDER BY td.day_number, se.sequence_order`,
+                    [dayIds]
+                );
+                plan.schedule_entries = entriesRes.rows;
+            } else {
+                plan.schedule_entries = [];
+            }
+        }
+
+        return plans;
+    } finally {
+        client.release();
+    }
+}
+
+/**
+ * Gets a single travel plan by ID with complete data including trip_days and schedule_entries.
+ * @param {string} planId - The plan id to fetch
+ * @returns {Promise<object|null>} - Travel plan with nested trip_days and schedule_entries, or null if not found
+ */
+export async function getTravelPlan(planId) {
+    const client = await pool.connect();
+
+    try {
+        // Get the travel plan with city information
+        const planRes = await client.query(
+            `SELECT tp.*, c.city_name, c.country
+             FROM travel_plans tp
+             LEFT JOIN cities c ON tp.city_id = c.city_id
+             WHERE tp.plan_id = $1`,
+            [planId]
+        );
+
+        if (planRes.rows.length === 0) {
+            return null;
+        }
+
+        const plan = planRes.rows[0];
+
+        // Get trip_days
+        const daysRes = await client.query(
+            `SELECT * FROM trip_days
+             WHERE plan_id = $1
+             ORDER BY day_number`,
+            [planId]
+        );
+        plan.trip_days = daysRes.rows;
+
+        // Get schedule_entries with complete place details
+        const dayIds = daysRes.rows.map(day => day.day_id);
+        if (dayIds.length > 0) {
+            const entriesRes = await client.query(
+                `SELECT 
+                    se.*,
+                    poi.place_id,
+                    poi.place_name,
+                    poi.lat,
+                    poi.lon,
+                    poi.image_urls,
+                    poi.category,
+                    poi.category_type,
+                    poi.typical_duration_minutes,
+                    poi.tags,
+                    poi.description,
+                    td.day_number
+                 FROM schedule_entries se
+                 LEFT JOIN places_of_interest poi ON se.place_id = poi.place_id
+                 LEFT JOIN trip_days td ON se.day_id = td.day_id
+                 WHERE se.day_id = ANY($1)
+                 ORDER BY td.day_number, se.sequence_order`,
+                [dayIds]
+            );
+            plan.schedule_entries = entriesRes.rows;
+        } else {
+            plan.schedule_entries = [];
+        }
+
+        return plan;
     } finally {
         client.release();
     }

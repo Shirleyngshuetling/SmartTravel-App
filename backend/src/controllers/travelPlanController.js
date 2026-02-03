@@ -6,7 +6,8 @@ import {
     deleteScheduleLink,
     updateScheduleEntry,
     deleteScheduleEntry,
-    getUserTravelPlans
+    getUserTravelPlans,
+    getTravelPlan
 } from "../services/travelPlanService.js";
 
 /**
@@ -32,15 +33,31 @@ export async function getUserPlansHandler(req, res) {
 }
 
 /**
- * This function will retrieve a single travel plan by id using the travel plan service
- * @param req - express request object
+ * This function will retrieve a single travel plan by id with complete trip_days and schedule_entries
+ * @param req - express request object (expects planId in params)
  * @param res - express response object
- * @returns {Promise<void>} - travel plan data or an error response
+ * @returns {Promise<void>} - travel plan data with trip_days, schedule_entries, and place metadata or an error response
  * @author - Ethan Williamson (logic) and ELizabeth Hickmott (psyeh8 - documentation)
  */
 export async function getTravelPlanHandler(req, res) {
-    // Not implemented yet - pending decision on required information
-    res.status(501).json({ error: "Not implemented" });
+    try {
+        const { planId } = req.params;
+
+        if (!planId) {
+            return res.status(400).json({ error: "planId is required" });
+        }
+
+        const plan = await getTravelPlan(planId);
+
+        if (!plan) {
+            return res.status(404).json({ error: "Travel plan not found" });
+        }
+
+        res.status(200).json(plan);
+    } catch (error) {
+        console.error("Error fetching travel plan:", error);
+        res.status(500).json({ error: "Failed to fetch travel plan" });
+    }
 }
 
 /**
