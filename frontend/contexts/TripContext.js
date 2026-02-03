@@ -546,6 +546,66 @@ export const TripProvider = ({ children }) => {
   }, []);
 
   /**
+   * Load schedule data from a backend plan into dayAssignments
+   * @param {Object} plan - Plan object from backend with trip_days and schedule_entries
+   */
+  const loadPlanSchedule = useCallback((plan) => {
+    if (!plan || !plan.trip_days || !plan.schedule_entries) {
+      console.warn('[LOAD] Invalid plan data for loading schedule');
+      return;
+    }
+
+    console.log('[LOAD] Loading schedule for plan:', plan.plan_name);
+    console.log('[LOAD] Trip days:', plan.trip_days.length);
+    console.log('[LOAD] Schedule entries:', plan.schedule_entries.length);
+
+    // Initialize days array based on trip_days
+    const numDays = plan.trip_days.length;
+    const newDays = Array.from({ length: numDays }, () => []);
+
+    // Group schedule entries by day_number and populate days
+    plan.schedule_entries.forEach(entry => {
+      const dayIndex = entry.day_number - 1; // day_number is 1-based
+
+      if (dayIndex >= 0 && dayIndex < numDays && entry.place_id) {
+        // Transform backend entry to frontend place format
+        const place = {
+          id: entry.place_id,
+          place_id: entry.place_id,
+          name: entry.place_name,
+          title: entry.place_name,
+          lat: entry.lat,
+          lon: entry.lon,
+          image: entry.image_urls ? { uri: entry.image_urls.split(',')[0] } : require('../assets/tindercards/placeholder.png'),
+          category: entry.category,
+          duration: entry.typical_duration_minutes,
+          tripbag_id: entry.tripbag_id,
+          schedule_id: entry.schedule_id,
+          notes: entry.notes,
+        };
+
+        newDays[dayIndex].push(place);
+      }
+    });
+
+    // Update state
+    setDayAssignments({
+      unscheduled: [], // Start with empty unscheduled when loading a plan
+      days: newDays
+    });
+
+    // Set trip dates if available
+    if (plan.start_date) {
+      setStartDate(new Date(plan.start_date));
+    }
+    if (plan.end_date) {
+      setEndDate(new Date(plan.end_date));
+    }
+
+    console.log('[SUCCESS] Schedule loaded:', newDays.map((day, i) => `Day ${i + 1}: ${day.length} places`).join(', '));
+  }, []);
+
+  /**
    * Save trip schedule to backend
    * Converts dayAssignments into the format expected by the backend API
    * @param {Object} planInfo - Plan information { planId, userId, planName, city, cityId, startDate, endDate, vibes }
@@ -665,7 +725,8 @@ export const TripProvider = ({ children }) => {
     addDay,
     sortDay,
     calculateLegStats,
-    saveTripToBackend
+    saveTripToBackend,
+    loadPlanSchedule
   };
 
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
