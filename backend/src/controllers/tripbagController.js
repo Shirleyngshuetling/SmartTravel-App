@@ -143,13 +143,14 @@ export async function getSmartRecommendationsHandler(req, res) {
  * @param {express.Request} req - Express request object
  * @param {string} req.params.userId - The user ID
  * @param {string} [req.query.city_id] - Optional city ID to filter by
+ * @param {string} [req.query.city_name] - Optional city name to filter by (will be resolved to city_id)
  * @param {express.Response} res - Express response object
  * @returns {Promise<void>} Sends the tripbag items or an error response
  */
 export async function getTripbagHandler(req, res) {
     try {
         const { userId } = req.params;
-        const { city_id } = req.query;
+        let { city_id, city_name } = req.query;
 
         if (!userId) {
             return res.status(400).json({
@@ -159,6 +160,35 @@ export async function getTripbagHandler(req, res) {
         }
 
         const log = (req && req.log) ? req.log : console;
+
+        // If city_name is provided but not city_id, resolve it
+        if (city_name && !city_id) {
+            try {
+                const cityResult = await pool.query(
+                    `SELECT city_id FROM cities WHERE LOWER(city_name) = LOWER($1) LIMIT 1`,
+                    [city_name]
+                );
+                
+                if (cityResult.rows.length > 0) {
+                    city_id = cityResult.rows[0].city_id;
+                    log.info('Resolved city_name to city_id', { city_name, city_id });
+                } else {
+                    log.warn('City not found', { city_name });
+                    // City not found - return empty results
+                    return res.json({
+                        user_id: userId,
+                        city_name: city_name,
+                        city_id: null,
+                        count: 0,
+                        items: []
+                    });
+                }
+            } catch (dbError) {
+                log.error('Failed to resolve city_name', { error: dbError.message });
+                throw dbError;
+            }
+        }
+
         log.info('Fetching tripbag', { userId, city_id: city_id || 'all cities' });
 
         let items;

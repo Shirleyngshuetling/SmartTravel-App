@@ -11,8 +11,9 @@ const router = express.Router();
 
 /**
  * GET /api/tripbag/:userId
- * Get all tripbag items for a user, optionally filtered by city_id query param
+ * Get all tripbag items for a user, optionally filtered by city
  * @query {string} [city_id] - Optional city ID to filter places by
+ * @query {string} [city_name] - Optional city name to filter places by (will be resolved to city_id)
  */
 router.get("/:userId", getTripbagHandler);
 
