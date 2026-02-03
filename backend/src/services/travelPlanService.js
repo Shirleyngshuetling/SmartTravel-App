@@ -1,6 +1,29 @@
 import pool from "../utils/pgClient.js";
 
 /**
+ * Gets all travel plans for a user with city names.
+ * @param {string} userId - The user id to get plans for
+ * @returns {Promise<Array>} - Array of travel plans
+ */
+export async function getUserTravelPlans(userId) {
+    const client = await pool.connect();
+
+    try {
+        const res = await client.query(
+            `SELECT tp.*, c.city_name, c.country
+             FROM travel_plans tp
+             LEFT JOIN cities c ON tp.city_id = c.city_id
+             WHERE tp.user_id = $1
+             ORDER BY tp.created_at DESC`,
+            [userId]
+        );
+        return res.rows;
+    } finally {
+        client.release();
+    }
+}
+
+/**
  * Creates a new travel plan with associated trip days and schedule entries.
  * @param {string} userId - The user id of the user creating the plan
  * @param {object} planDetails - Details of the travel plan including entries

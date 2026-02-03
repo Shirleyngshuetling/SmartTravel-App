@@ -5,8 +5,31 @@ import {
     createScheduleLink,
     deleteScheduleLink,
     updateScheduleEntry,
-    deleteScheduleEntry
+    deleteScheduleEntry,
+    getUserTravelPlans
 } from "../services/travelPlanService.js";
+
+/**
+ * This function retrieves all travel plans for a user
+ * @param req - express request object (expects userId in query or params)
+ * @param res - express response object
+ * @returns {Promise<void>} - array of travel plans or an error response
+ */
+export async function getUserPlansHandler(req, res) {
+    try {
+        const userId = req.query.user_id || req.params.userId;
+
+        if (!userId) {
+            return res.status(400).json({ error: "user_id is required" });
+        }
+
+        const plans = await getUserTravelPlans(userId);
+        res.status(200).json(plans);
+    } catch (error) {
+        console.error("Error fetching user travel plans:", error);
+        res.status(500).json({ error: "Failed to fetch travel plans" });
+    }
+}
 
 /**
  * This function will retrieve a single travel plan by id using the travel plan service

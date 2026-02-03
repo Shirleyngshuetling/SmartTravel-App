@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, ActivityIndicator, Linking, Platform
+  View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, ActivityIndicator, Linking, Platform, FlatList
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
@@ -15,16 +15,24 @@ import { usePlanContext } from '../contexts/PlanContext';
  */
 const RoadmapDay = ({ dayIndex }) => {
   const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, saveTripToBackend } = useTripContext();
-  const { activePlan } = usePlanContext();
+  const { activePlan, savedPlans, isLoadingPlans, fetchUserPlans, switchToPlan } = usePlanContext();
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [legStats, setLegStats] = useState({});
   const [isLoadingStats, setIsLoadingStats] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [showPlanSelector, setShowPlanSelector] = useState(false);
   const scrollViewRef = useRef(null);
   const draggedY = useRef(new Animated.Value(0)).current;
   const itemHeight = 100; // Approximate height of each item
+
+  // Fetch user plans on mount if none loaded
+  useEffect(() => {
+    if (savedPlans.length === 0 && !isLoadingPlans) {
+      fetchUserPlans();
+    }
+  }, []);
 
   // Fetch leg stats when places change
   useEffect(() => {
@@ -144,7 +152,10 @@ const RoadmapDay = ({ dayIndex }) => {
    */
   const handleSave = async () => {
     if (!activePlan) {
-      Alert.alert('No Plan Selected', 'Please create or select a travel plan first.');
+      // Show plan selector instead of just an alert
+      setShowPlanSelector(true);
+      // Also refresh the plans list
+      fetchUserPlans();
       return;
     }
 
@@ -172,9 +183,86 @@ const RoadmapDay = ({ dayIndex }) => {
     }
   };
 
+  /**
+   * Handle selecting a plan from the list
+   */
+  const handleSelectPlan = (plan) => {
+    switchToPlan(plan.id);
+    setShowPlanSelector(false);
+    Alert.alert('Plan Selected', `Now using: ${plan.name}`);
+  };
+
+  /**
+   * Render plan selector modal/overlay
+   */
+  const renderPlanSelector = () => {
+    if (!showPlanSelector) return null;
+
+    return (
+      <View style={styles.planSelectorOverlay}>
+        <View style={styles.planSelectorContainer}>
+          <View style={styles.planSelectorHeader}>
+            <Text style={styles.planSelectorTitle}>Select a Travel Plan</Text>
+            <TouchableOpacity onPress={() => setShowPlanSelector(false)} style={styles.planSelectorClose}>
+              <Ionicons name="close" size={24} color="#333" />
+            </TouchableOpacity>
+          </View>
+
+          {isLoadingPlans ? (
+            <View style={styles.planSelectorLoading}>
+              <ActivityIndicator size="large" color="#ae3cff" />
+              <Text style={styles.planSelectorLoadingText}>Loading your plans...</Text>
+            </View>
+          ) : savedPlans.length === 0 ? (
+            <View style={styles.planSelectorEmpty}>
+              <Ionicons name="map-outline" size={48} color="#ccc" />
+              <Text style={styles.planSelectorEmptyTitle}>No Plans Found</Text>
+              <Text style={styles.planSelectorEmptyText}>Create a new travel plan to get started</Text>
+              <TouchableOpacity 
+                style={styles.refreshBtn}
+                onPress={() => fetchUserPlans()}
+              >
+                <Ionicons name="refresh" size={16} color="#ae3cff" />
+                <Text style={styles.refreshBtnText}>Refresh</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <FlatList
+              data={savedPlans}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => (
+                <TouchableOpacity 
+                  style={styles.planItem}
+                  onPress={() => handleSelectPlan(item)}
+                >
+                  <View style={[styles.planItemIcon, { backgroundColor: item.iconColor || '#ae3cff' }]}>
+                    <Ionicons name={item.icon || 'airplane'} size={20} color="#fff" />
+                  </View>
+                  <View style={styles.planItemContent}>
+                    <Text style={styles.planItemName}>{item.name}</Text>
+                    <Text style={styles.planItemCity}>{item.city}{item.country ? `, ${item.country}` : ''}</Text>
+                    {item.startDate && (
+                      <Text style={styles.planItemDate}>
+                        {new Date(item.startDate).toLocaleDateString()} - {item.endDate ? new Date(item.endDate).toLocaleDateString() : 'TBD'}
+                      </Text>
+                    )}
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color="#ccc" />
+                </TouchableOpacity>
+              )}
+              style={styles.planList}
+              contentContainerStyle={{ paddingBottom: 20 }}
+            />
+          )}
+        </View>
+      </View>
+    );
+  };
+
   if (places.length === 0) {
     return (
       <View style={styles.emptyContainer}>
+        {renderPlanSelector()}
         <Image source={require('../assets/adaptive-icon.png')} style={styles.emptyIcon} />
         <Text style={styles.emptyTitle}>No plans yet</Text>
         <Text style={styles.emptyText}>Go to Overview to add places to Day {dayIndex + 1}</Text>
@@ -189,6 +277,7 @@ const RoadmapDay = ({ dayIndex }) => {
         showsVerticalScrollIndicator={false}
         scrollEnabled={!isDragging}
     >
+      {renderPlanSelector()}
       <View style={styles.headerRow}>
           <Text style={styles.headerTitle}>Day {dayIndex + 1} Schedule</Text>
           <View style={styles.headerActions}>
@@ -547,7 +636,121 @@ const styles = StyleSheet.create({
   
   // Legacy transport info (keep for fallback)
   transportInfo: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: '#f0f0f0' },
-  transText: { fontSize: 10, color: '#666', marginLeft: 4 }
+  transText: { fontSize: 10, color: '#666', marginLeft: 4 },
+
+  // Plan Selector Styles
+  planSelectorOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    zIndex: 1000,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  planSelectorContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    width: '90%',
+    maxHeight: '70%',
+    overflow: 'hidden',
+  },
+  planSelectorHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  planSelectorTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#333',
+  },
+  planSelectorClose: {
+    padding: 4,
+  },
+  planSelectorLoading: {
+    padding: 40,
+    alignItems: 'center',
+  },
+  planSelectorLoadingText: {
+    marginTop: 12,
+    fontSize: 14,
+    color: '#666',
+  },
+  planSelectorEmpty: {
+    padding: 40,
+    alignItems: 'center',
+  },
+  planSelectorEmptyTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginTop: 12,
+  },
+  planSelectorEmptyText: {
+    fontSize: 13,
+    color: '#999',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  refreshBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#F3E5FF',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12,
+    marginTop: 16,
+  },
+  refreshBtnText: {
+    fontSize: 14,
+    color: '#ae3cff',
+    fontWeight: '600',
+  },
+  planList: {
+    maxHeight: 300,
+  },
+  planItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f5f5f5',
+  },
+  planItemIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  planItemContent: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  planItemName: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#333',
+  },
+  planItemCity: {
+    fontSize: 13,
+    color: '#666',
+    marginTop: 2,
+  },
+  planItemDate: {
+    fontSize: 11,
+    color: '#999',
+    marginTop: 2,
+  },
 });
 
 export default RoadmapDay;

@@ -1,6 +1,7 @@
 import express from "express";
 import {
     getTravelPlanHandler,
+    getUserPlansHandler,
     createTravelPlanHandler,
     deleteTravelPlanHandler,
     updateTravelPlanHandler,
@@ -17,6 +18,12 @@ import {
 const router = express.Router();
 
 // Travel Plan routes
+// GET /api/travelplan/user/:userId - Retrieves all travel plans for a user
+router.get("/user/:userId", getUserPlansHandler);
+
+// GET /api/travelplan?user_id=xxx - Alternative: get plans by query param
+router.get("/", getUserPlansHandler);
+
 // GET /api/travelplan/:planId - Retrieves a travel plan by ID (not implemented yet)
 router.get("/:planId", getTravelPlanHandler);
 

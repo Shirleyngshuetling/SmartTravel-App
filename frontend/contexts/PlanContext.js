@@ -40,11 +40,73 @@ export const PlanProvider = ({ children }) => {
   const [activePlan, setActivePlan] = useState(null);
   
   // All saved plans (would sync with database in production)
-  const [savedPlans, setSavedPlans] = useState([
-    // Mock existing plans for demo
-    // { id: '1', name: "Ocean's Nottingham journey", city: 'Nottingham', icon: 'island', iconLib: 'MaterialCommunityIcons', iconColor: '#007AFF', vibes: {}, createdAt: '2025-01-29' },
-    // { id: '2', name: "Family Trip in London", city: 'London', icon: 'heart', iconLib: 'MaterialCommunityIcons', iconColor: '#FF3B30', vibes: {}, createdAt: '2025-01-24' },
-  ]);
+  const [savedPlans, setSavedPlans] = useState([]);
+  
+  // Loading state for fetching plans
+  const [isLoadingPlans, setIsLoadingPlans] = useState(false);
+
+  /**
+   * Fetch all travel plans for a user from the backend
+   * @param {string} userId - The user ID to fetch plans for
+   * @returns {Promise<Array>} Array of travel plans
+   */
+  const fetchUserPlans = useCallback(async (userId = 'u0001') => {
+    setIsLoadingPlans(true);
+    try {
+      console.log('[FETCH] Fetching travel plans for user:', userId);
+      
+      const response = await fetch(`${API_BASE_URL}/api/travelplan/user/${userId}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error(`Backend responded with ${response.status}`);
+      }
+
+      const backendPlans = await response.json();
+      console.log('[SUCCESS] Fetched', backendPlans.length, 'plans from backend');
+
+      // Transform backend plans to local format
+      const localPlans = backendPlans.map(plan => ({
+        id: `plan_${plan.plan_id}`, // Local ID
+        backendId: plan.plan_id, // Backend ID for updates
+        name: plan.plan_name || 'Unnamed Plan',
+        city: plan.city_name || 'Unknown City',
+        cityId: plan.city_id,
+        country: plan.country,
+        icon: 'airplane',
+        iconLib: 'Ionicons',
+        iconColor: '#ae3cff',
+        startDate: plan.start_date,
+        endDate: plan.end_date,
+        vibes: {
+          wants_chill_cafe: plan.wants_chill_cafe || false,
+          wants_dining_nightlife: plan.wants_dining_nightlife || false,
+          wants_art_history: plan.wants_art_history || false,
+          wants_entertainment: plan.wants_entertainment || false,
+          wants_nature: plan.wants_nature || false,
+          wants_shopping: plan.wants_shopping || false,
+          wants_accommodation: plan.wants_accommodation || false,
+          wants_attractions: plan.wants_attractions || false,
+        },
+        schedule: {},
+        createdAt: plan.created_at,
+        updatedAt: plan.updated_at,
+        backendData: plan, // Store full backend data for reference
+      }));
+
+      setSavedPlans(localPlans);
+      return localPlans;
+    } catch (error) {
+      console.error('[FAIL] Failed to fetch travel plans:', error);
+      return [];
+    } finally {
+      setIsLoadingPlans(false);
+    }
+  }, []);
 
   /**
    * Get plans for a specific city
@@ -318,6 +380,7 @@ export const PlanProvider = ({ children }) => {
     currentCity,
     activePlan,
     savedPlans,
+    isLoadingPlans,
     
     // Actions
     createPlan,
@@ -325,6 +388,7 @@ export const PlanProvider = ({ children }) => {
     switchToPlan,
     selectCity,
     savePlanSchedule,
+    fetchUserPlans,
     
     // Helpers
     getPlansForCity,
