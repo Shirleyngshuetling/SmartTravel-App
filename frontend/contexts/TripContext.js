@@ -547,6 +547,7 @@ export const TripProvider = ({ children }) => {
 
   /**
    * Load schedule data from a backend plan into dayAssignments
+   * Preserves existing unscheduled places (e.g., from Tripbag)
    * @param {Object} plan - Plan object from backend with trip_days and schedule_entries
    */
   const loadPlanSchedule = useCallback((plan) => {
@@ -558,6 +559,7 @@ export const TripProvider = ({ children }) => {
     console.log('[LOAD] Loading schedule for plan:', plan.plan_name);
     console.log('[LOAD] Trip days:', plan.trip_days.length);
     console.log('[LOAD] Schedule entries:', plan.schedule_entries.length);
+    console.log('[LOAD] Current unscheduled places:', dayAssignmentsRef.current.unscheduled.length);
 
     // Initialize days array based on trip_days
     const numDays = plan.trip_days.length;
@@ -588,9 +590,9 @@ export const TripProvider = ({ children }) => {
       }
     });
 
-    // Update state
+    // Update state - PRESERVE existing unscheduled places
     setDayAssignments({
-      unscheduled: [], // Start with empty unscheduled when loading a plan
+      unscheduled: dayAssignmentsRef.current.unscheduled, // Keep unscheduled places from Tripbag
       days: newDays
     });
 
@@ -603,6 +605,7 @@ export const TripProvider = ({ children }) => {
     }
 
     console.log('[SUCCESS] Schedule loaded:', newDays.map((day, i) => `Day ${i + 1}: ${day.length} places`).join(', '));
+    console.log('[SUCCESS] Preserved', dayAssignmentsRef.current.unscheduled.length, 'unscheduled places');
   }, []);
 
   /**
