@@ -21,6 +21,7 @@ import {
   Alert,
   Modal,
   TouchableWithoutFeedback,
+  ActivityIndicator,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts } from 'expo-font'; 
@@ -60,9 +61,12 @@ const Tripbag = () => {
   const { 
     currentCity, 
     activePlan, 
+    savedPlans,
+    isLoadingPlans,
     getActivePlanName, 
     getPlansForCity,
     switchToPlan,
+    fetchUserPlans,
   } = usePlanContext();
 
   // State management
@@ -74,6 +78,13 @@ const Tripbag = () => {
   
   // Plan switcher modal
   const [isPlanModalVisible, setPlanModalVisible] = useState(false);
+
+  // Fetch plans when modal opens
+  useEffect(() => {
+    if (isPlanModalVisible) {
+      fetchUserPlans();
+    }
+  }, [isPlanModalVisible]);
 
   // === 1. Data Transformation Logic ===
   
@@ -391,39 +402,63 @@ const Tripbag = () => {
           <View style={styles.modalOverlay}>
             <TouchableWithoutFeedback>
               <View style={styles.planModalContent}>
-                <Text style={styles.modalTitle}>Your Plans for {currentCity}</Text>
-                
-                {/* List of plans for current city */}
-                {getPlansForCity(currentCity).map((plan) => (
-                  <TouchableOpacity
-                    key={plan.id}
-                    style={[
-                      styles.planOption,
-                      activePlan?.id === plan.id && styles.planOptionSelected
-                    ]}
-                    onPress={() => {
-                      switchToPlan(plan.id);
-                      setPlanModalVisible(false);
-                    }}
-                  >
-                    <View style={[styles.planOptionIcon, { backgroundColor: (plan.iconColor || '#ae3cff') + '20' }]}>
-                      <Ionicons 
-                        name={plan.icon || 'airplane'} 
-                        size={18} 
-                        color={plan.iconColor || '#ae3cff'} 
-                      />
-                    </View>
-                    <Text style={[
-                      styles.planOptionText,
-                      activePlan?.id === plan.id && styles.planOptionTextSelected
-                    ]}>
-                      {plan.name}
-                    </Text>
-                    {activePlan?.id === plan.id && (
-                      <Ionicons name="checkmark-circle" size={20} color="#ae3cff" />
-                    )}
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Your Travel Plans</Text>
+                  <TouchableOpacity onPress={() => fetchUserPlans()} style={styles.refreshButton}>
+                    <Ionicons name="refresh" size={18} color="#ae3cff" />
                   </TouchableOpacity>
-                ))}
+                </View>
+                
+                {/* Loading State */}
+                {isLoadingPlans ? (
+                  <View style={styles.loadingContainer}>
+                    <ActivityIndicator size="small" color="#ae3cff" />
+                    <Text style={styles.loadingText}>Loading plans...</Text>
+                  </View>
+                ) : savedPlans.length === 0 ? (
+                  <View style={styles.emptyPlansContainer}>
+                    <Ionicons name="map-outline" size={40} color="#ccc" />
+                    <Text style={styles.emptyPlansText}>No plans found</Text>
+                    <Text style={styles.emptyPlansSubtext}>Create your first travel plan!</Text>
+                  </View>
+                ) : (
+                  /* List of all plans */
+                  <ScrollView style={styles.plansList} showsVerticalScrollIndicator={false}>
+                    {savedPlans.map((plan) => (
+                      <TouchableOpacity
+                        key={plan.id}
+                        style={[
+                          styles.planOption,
+                          activePlan?.id === plan.id && styles.planOptionSelected
+                        ]}
+                        onPress={() => {
+                          switchToPlan(plan.id);
+                          setPlanModalVisible(false);
+                        }}
+                      >
+                        <View style={[styles.planOptionIcon, { backgroundColor: (plan.iconColor || '#ae3cff') + '20' }]}>
+                          <Ionicons 
+                            name={plan.icon || 'airplane'} 
+                            size={18} 
+                            color={plan.iconColor || '#ae3cff'} 
+                          />
+                        </View>
+                        <View style={styles.planOptionContent}>
+                          <Text style={[
+                            styles.planOptionText,
+                            activePlan?.id === plan.id && styles.planOptionTextSelected
+                          ]} numberOfLines={1}>
+                            {plan.name}
+                          </Text>
+                          <Text style={styles.planOptionCity}>{plan.city}{plan.country ? `, ${plan.country}` : ''}</Text>
+                        </View>
+                        {activePlan?.id === plan.id && (
+                          <Ionicons name="checkmark-circle" size={20} color="#ae3cff" />
+                        )}
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                )}
                 
                 {/* Divider */}
                 <View style={styles.planModalDivider} />
@@ -784,11 +819,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  planOptionText: {
+  planOptionContent: {
     flex: 1,
+  },
+  planOptionText: {
     fontSize: 15,
     color: '#333',
     fontFamily: FontFamily.interMedium,
+  },
+  planOptionCity: {
+    fontSize: 12,
+    color: '#999',
+    marginTop: 2,
   },
   planOptionTextSelected: {
     color: '#ae3cff',
@@ -812,6 +854,43 @@ const styles = StyleSheet.create({
     color: '#4caf50',
     fontFamily: FontFamily.interMedium,
     fontWeight: '500',
+  },
+  // New styles for loading and empty states
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  refreshButton: {
+    padding: 4,
+  },
+  loadingContainer: {
+    paddingVertical: 30,
+    alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 8,
+    fontSize: 13,
+    color: '#999',
+  },
+  emptyPlansContainer: {
+    paddingVertical: 30,
+    alignItems: 'center',
+  },
+  emptyPlansText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#333',
+    marginTop: 12,
+  },
+  emptyPlansSubtext: {
+    fontSize: 13,
+    color: '#999',
+    marginTop: 4,
+  },
+  plansList: {
+    maxHeight: 250,
   },
 });
 
