@@ -3,6 +3,9 @@ import Constants from 'expo-constants';
 
 const TripContext = createContext();
 
+// Backend API base URL
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
+
 export const useTripContext = () => {
   const context = useContext(TripContext);
   if (!context) {
@@ -542,6 +545,108 @@ export const TripProvider = ({ children }) => {
     // 这里应该也更新 endDate，为简单起见暂略
   }, []);
 
+  /**
+   * Save trip schedule to backend
+   * Converts dayAssignments into the format expected by the backend API
+   * @param {Object} planInfo - Plan information { planId, userId, planName, city, cityId, startDate, endDate, vibes }
+   * @returns {Promise<Object>} - The saved/updated travel plan from backend
+   */
+  const saveTripToBackend = useCallback(async (planInfo) => {
+    const currentAssignments = dayAssignmentsRef.current;
+    
+    // Build entries array from dayAssignments
+    const entries = [];
+    currentAssignments.days.forEach((dayPlaces, dayIndex) => {
+      dayPlaces.forEach((place, sequenceIndex) => {
+        entries.push({
+          day_number: dayIndex + 1, // 1-based day number
+          place_id: place.place_id || place.id, // Use place_id if available, fallback to id
+          tripbag_id: place.tripbag_id || null, // Optional tripbag reference
+          sequence_order: sequenceIndex + 1, // 1-based sequence order
+          notes: place.notes || null
+        });
+      });
+    });
+
+    // Format dates as YYYY-MM-DD strings
+    const formatDate = (date) => {
+      if (!date) return null;
+      if (typeof date === 'string') return date;
+      return date.toISOString().split('T')[0];
+    };
+
+    try {
+      let response;
+      
+      if (planInfo.planId) {
+        // Update existing plan
+        const updateData = {
+          plan_name: planInfo.planName,
+          ...(planInfo.cityId ? { city_id: planInfo.cityId } : { city: planInfo.city }),
+          start_date: formatDate(planInfo.startDate || startDate),
+          end_date: formatDate(planInfo.endDate || endDate),
+          wants_chill_cafe: planInfo.vibes?.wants_chill_cafe || false,
+          wants_dining_nightlife: planInfo.vibes?.wants_dining_nightlife || false,
+          wants_art_history: planInfo.vibes?.wants_art_history || false,
+          wants_entertainment: planInfo.vibes?.wants_entertainment || false,
+          wants_nature: planInfo.vibes?.wants_nature || false,
+          wants_shopping: planInfo.vibes?.wants_shopping || false,
+          wants_accommodation: planInfo.vibes?.wants_accommodation || false,
+          wants_attractions: planInfo.vibes?.wants_attractions || false,
+          entries
+        };
+
+        console.log('[SAVE] Updating travel plan:', planInfo.planId);
+        console.log('[SAVE] Entries:', entries.length, 'places across', currentAssignments.days.length, 'days');
+
+        response = await fetch(`${API_BASE_URL}/api/travelplan/${planInfo.planId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updateData)
+        });
+      } else {
+        // Create new plan
+        const createData = {
+          user_id: planInfo.userId || 'u0001',
+          plan_name: planInfo.planName,
+          ...(planInfo.cityId ? { city_id: planInfo.cityId } : { city: planInfo.city }),
+          start_date: formatDate(planInfo.startDate || startDate),
+          end_date: formatDate(planInfo.endDate || endDate),
+          wants_chill_cafe: planInfo.vibes?.wants_chill_cafe || false,
+          wants_dining_nightlife: planInfo.vibes?.wants_dining_nightlife || false,
+          wants_art_history: planInfo.vibes?.wants_art_history || false,
+          wants_entertainment: planInfo.vibes?.wants_entertainment || false,
+          wants_nature: planInfo.vibes?.wants_nature || false,
+          wants_shopping: planInfo.vibes?.wants_shopping || false,
+          wants_accommodation: planInfo.vibes?.wants_accommodation || false,
+          wants_attractions: planInfo.vibes?.wants_attractions || false,
+          entries
+        };
+
+        console.log('[SAVE] Creating new travel plan');
+        console.log('[SAVE] Entries:', entries.length, 'places across', currentAssignments.days.length, 'days');
+
+        response = await fetch(`${API_BASE_URL}/api/travelplan`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(createData)
+        });
+      }
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Backend responded with ${response.status}`);
+      }
+
+      const savedPlan = await response.json();
+      console.log('[SUCCESS] Trip saved to backend:', savedPlan.plan_id);
+      return savedPlan;
+    } catch (error) {
+      console.error('[FAIL] Failed to save trip to backend:', error);
+      throw error;
+    }
+  }, [startDate, endDate]);
+
   const value = {
     startDate,
     endDate,
@@ -559,7 +664,8 @@ export const TripProvider = ({ children }) => {
     aiOptimizeDay,
     addDay,
     sortDay,
-    calculateLegStats
+    calculateLegStats,
+    saveTripToBackend
   };
 
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;

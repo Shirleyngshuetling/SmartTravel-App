@@ -4,6 +4,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
+import { usePlanContext } from '../contexts/PlanContext';
 
 /**
  * RoadmapDay component for displaying daily itinerary
@@ -13,12 +14,14 @@ import { useTripContext } from '../contexts/TripContext';
  * @returns {JSX.Element} Daily roadmap UI
  */
 const RoadmapDay = ({ dayIndex }) => {
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats } = useTripContext();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, saveTripToBackend } = useTripContext();
+  const { activePlan } = usePlanContext();
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [legStats, setLegStats] = useState({});
   const [isLoadingStats, setIsLoadingStats] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const scrollViewRef = useRef(null);
   const draggedY = useRef(new Animated.Value(0)).current;
   const itemHeight = 100; // Approximate height of each item
@@ -136,6 +139,39 @@ const RoadmapDay = ({ dayIndex }) => {
     );
   };
 
+  /**
+   * Handles saving the trip schedule to the backend
+   */
+  const handleSave = async () => {
+    if (!activePlan) {
+      Alert.alert('No Plan Selected', 'Please create or select a travel plan first.');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const planInfo = {
+        planId: activePlan.backendId || null, // Use backendId if plan was already synced
+        userId: activePlan.userId || 'u0001',
+        planName: activePlan.name,
+        city: activePlan.city,
+        cityId: activePlan.cityId || null,
+        startDate: activePlan.startDate || null,
+        endDate: activePlan.endDate || null,
+        vibes: activePlan.vibes || {}
+      };
+
+      const savedPlan = await saveTripToBackend(planInfo);
+      Alert.alert('Success', 'Your trip schedule has been saved!', [{ text: 'OK' }]);
+      console.log('[SUCCESS] Trip saved:', savedPlan);
+    } catch (error) {
+      Alert.alert('Save Failed', error.message || 'Could not save trip. Please try again.');
+      console.error('[FAIL] Save error:', error);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   if (places.length === 0) {
     return (
       <View style={styles.emptyContainer}>
@@ -159,6 +195,20 @@ const RoadmapDay = ({ dayIndex }) => {
             <TouchableOpacity onPress={handleSort} style={styles.sortBtn}>
               <Ionicons name="swap-vertical" size={16} color="#ae3cff" />
               <Text style={styles.sortText}>Sort</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              onPress={handleSave} 
+              style={[styles.saveBtn, isSaving && styles.saveBtnDisabled]}
+              disabled={isSaving}
+            >
+              {isSaving ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <>
+                  <Ionicons name="cloud-upload" size={16} color="#fff" />
+                  <Text style={styles.saveText}>Save</Text>
+                </>
+              )}
             </TouchableOpacity>
             <Text style={styles.itemCount}>{places.length} stops</Text>
           </View>
@@ -350,6 +400,9 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   sortBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E5FF', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, gap: 4 },
   sortText: { fontSize: 12, color: '#ae3cff', fontWeight: '600' },
+  saveBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ae3cff', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, gap: 4, minWidth: 70, justifyContent: 'center' },
+  saveBtnDisabled: { backgroundColor: '#cba6f7', opacity: 0.7 },
+  saveText: { fontSize: 12, color: '#fff', fontWeight: '600' },
   itemCount: { fontSize: 12, color: '#999' },
 
   dragHint: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E5FF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, marginBottom: 16, gap: 6 },
