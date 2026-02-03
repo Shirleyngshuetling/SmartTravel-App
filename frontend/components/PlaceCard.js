@@ -100,10 +100,12 @@ const PlaceCard = ({
 
             <View style={styles.locationRateRow}>
               <Text style={styles.location} numberOfLines={1}>{location}</Text>
-              <View style={styles.ratingBox}>
-                <Ionicons name="star" size={10} color="#000" />
-                <Text style={styles.ratingText}>{rating.toFixed(2)}</Text>
-              </View>
+              {rating && !isNaN(rating) && rating > 0 && (
+                <View style={styles.ratingBox}>
+                  <Ionicons name="star" size={10} color="#000" />
+                  <Text style={styles.ratingText}>{rating}</Text>
+                </View>
+              )}
             </View>
             
             {renderMetaRow()}
