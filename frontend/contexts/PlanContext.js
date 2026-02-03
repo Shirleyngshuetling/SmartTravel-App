@@ -33,8 +33,9 @@ export const usePlanContext = () => {
  * @returns {JSX.Element} Provider component
  */
 export const PlanProvider = ({ children }) => {
-  // Current active city
+  // Current active city (name and ID)
   const [currentCity, setCurrentCity] = useState('London');
+  const [currentCityId, setCurrentCityId] = useState(null); // Track city ID separately
   
   // Active plan for the current city
   const [activePlan, setActivePlan] = useState(null);
@@ -172,6 +173,7 @@ export const PlanProvider = ({ children }) => {
     setSavedPlans(prev => [...prev, localPlan]);
     setActivePlan(localPlan);
     setCurrentCity(planData.city);
+    setCurrentCityId(planData.cityId || null); // Track city ID
     
     console.log('[SUCCESS] Plan created locally:', localPlan.name);
 
@@ -306,7 +308,8 @@ export const PlanProvider = ({ children }) => {
     if (plan) {
       setActivePlan(plan);
       setCurrentCity(plan.city);
-      console.log('[SWITCH] Switched to plan:', plan.name);
+      setCurrentCityId(plan.cityId || null); // Update city ID when switching plans
+      console.log('[SWITCH] Switched to plan:', plan.name, 'City:', plan.city, 'CityId:', plan.cityId);
       
       // Fetch complete plan data from backend if callback provided
       if (loadScheduleCallback && plan.backendId) {
@@ -340,14 +343,18 @@ export const PlanProvider = ({ children }) => {
   /**
    * Set the current city (used when browsing without a plan)
    * @param {string} city - City name
+   * @param {string} cityId - Optional city ID (UUID)
    */
-  const selectCity = useCallback((city) => {
+  const selectCity = useCallback((city, cityId = null) => {
     setCurrentCity(city);
+    setCurrentCityId(cityId);
     // Check if there's an active plan for this city
     const cityPlans = savedPlans.filter(p => p.city === city);
     if (cityPlans.length > 0 && (!activePlan || activePlan.city !== city)) {
       // Auto-select the most recent plan for this city
-      setActivePlan(cityPlans[cityPlans.length - 1]);
+      const selectedPlan = cityPlans[cityPlans.length - 1];
+      setActivePlan(selectedPlan);
+      setCurrentCityId(selectedPlan.cityId || cityId); // Use plan's cityId if available
     } else if (!activePlan || activePlan.city !== city) {
       setActivePlan(null);
     }
@@ -439,6 +446,7 @@ export const PlanProvider = ({ children }) => {
   const value = {
     // State
     currentCity,
+    currentCityId, // Expose city ID
     activePlan,
     savedPlans,
     isLoadingPlans,
