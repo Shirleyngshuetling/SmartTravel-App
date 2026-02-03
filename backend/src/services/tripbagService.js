@@ -1,14 +1,52 @@
 import pool from "../utils/pgClient.js";
 
 /**
+ * Checks if a string looks like a numeric ID (digits only, possibly with leading zeros).
+ * @param {string} str - The string to check
+ * @returns {boolean} True if the string is numeric
+ */
+function isNumericId(str) {
+    return /^\d+$/.test(str);
+}
+
+/**
+ * Resolves a city identifier to a city_id.
+ * If the input is numeric (looks like an ID), returns it as-is.
+ * Otherwise, looks up the city by name (case-insensitive).
+ * 
+ * @param {string} cityIdentifier - Either a city_id (numeric) or city name
+ * @returns {Promise<string|null>} The resolved city_id or null if not found
+ */
+async function resolveCityId(cityIdentifier) {
+    if (isNumericId(cityIdentifier)) {
+        return cityIdentifier;
+    }
+
+    // Look up city by name
+    const result = await pool.query(
+        `SELECT city_id FROM cities WHERE LOWER(city_name) = LOWER($1) LIMIT 1`,
+        [cityIdentifier]
+    );
+
+    return result.rows.length > 0 ? result.rows[0].city_id : null;
+}
+
+/**
  * Gets all tripbag items for a user filtered by city.
  * Only returns items that have not been removed (removed_at IS NULL).
  * 
  * @param {string} userId - The user ID
- * @param {string} cityId - The city ID to filter places by
+ * @param {string} cityIdOrName - The city ID (UUID) or city name to filter places by
  * @returns {Promise<Array>} Array of tripbag items with place details
  */
-export async function getTripbagByUserAndCity(userId, cityId) {
+export async function getTripbagByUserAndCity(userId, cityIdOrName) {
+    // Resolve city name to city_id if needed
+    const cityId = await resolveCityId(cityIdOrName);
+    
+    if (!cityId) {
+        return []; // City not found
+    }
+
     const result = await pool.query(
         `SELECT 
             ti.tripbag_id,
