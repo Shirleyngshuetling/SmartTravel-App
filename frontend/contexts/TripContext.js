@@ -1,3 +1,10 @@
+/**
+ * TripContext - Combined Travel Plan and Trip Management
+ * @file TripContext.js
+ * @module contexts/TripContext
+ * @description Manages travel plans, trip scheduling, and route optimization
+ */
+
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import Constants from 'expo-constants';
 
@@ -6,6 +13,10 @@ const TripContext = createContext();
 // Backend API base URL
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 
+/**
+ * Hook to access TripContext
+ * @returns {Object} TripContext value
+ */
 export const useTripContext = () => {
   const context = useContext(TripContext);
   if (!context) {
@@ -14,13 +25,41 @@ export const useTripContext = () => {
   return context;
 };
 
+/**
+ * TripProvider - Provides trip and plan state to the app
+ * @component
+ * @param {Object} props - Component props
+ * @param {React.ReactNode} props.children - Child components
+ * @returns {JSX.Element} Provider component
+ */
 export const TripProvider = ({ children }) => {
+  // ============================================
+  // PLAN STATE (formerly from PlanContext)
+  // ============================================
+  
+  // Current active city (name and ID)
+  const [currentCity, setCurrentCity] = useState('London');
+  const [currentCityId, setCurrentCityId] = useState(null);
+  
+  // Active plan for the current city
+  const [activePlan, setActivePlan] = useState(null);
+  
+  // All saved plans
+  const [savedPlans, setSavedPlans] = useState([]);
+  
+  // Loading state for fetching plans
+  const [isLoadingPlans, setIsLoadingPlans] = useState(false);
+
+  // ============================================
+  // TRIP STATE (original TripContext)
+  // ============================================
+  
   const [startDate, setStartDate] = useState(null);
   const [endDate, setEndDate] = useState(null);
   const [sortMode, setSortMode] = useState('distance'); // 'distance', 'manual', 'name'
   const [routeCache, setRouteCache] = useState({}); // Cache for ORS routes
   
-  // 存储结构：unscheduled 是数组，days 是数组的数组 (days[0] 是 Day 1 的地点列表)
+  // Storage structure: unscheduled is array, days is array of arrays (days[0] is Day 1's places)
   const [dayAssignments, setDayAssignments] = useState({
     unscheduled: [],
     days: [] 
@@ -29,6 +68,411 @@ export const TripProvider = ({ children }) => {
   // Ref to always have latest dayAssignments (avoids stale closures in async callbacks)
   const dayAssignmentsRef = useRef(dayAssignments);
   dayAssignmentsRef.current = dayAssignments;
+
+  // ============================================
+  // PLAN FUNCTIONS (formerly from PlanContext)
+  // ============================================
+
+  /**
+   * Fetch all travel plans for a user from the backend
+   * @param {string} userId - The user ID to fetch plans for
+   * @returns {Promise<Array>} Array of travel plans
+   */
+  const fetchUserPlans = useCallback(async (userId = 'u0001') => {
+    setIsLoadingPlans(true);
+    try {
+      console.log('[FETCH] Fetching travel plans for user:', userId);
+      
+      const response = await fetch(`${API_BASE_URL}/api/travelplan/user/${userId}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error(`Backend responded with ${response.status}`);
+      }
+
+      const backendPlans = await response.json();
+      console.log('[SUCCESS] Fetched', backendPlans.length, 'plans from backend');
+
+      // Transform backend plans to local format
+      const localPlans = backendPlans.map(plan => ({
+        id: `plan_${plan.plan_id}`,
+        backendId: plan.plan_id,
+        name: plan.plan_name || 'Unnamed Plan',
+        city: plan.city_name || 'Unknown City',
+        cityId: plan.city_id,
+        country: plan.country,
+        icon: 'airplane',
+        iconLib: 'Ionicons',
+        iconColor: '#ae3cff',
+        startDate: plan.start_date,
+        endDate: plan.end_date,
+        vibes: {
+          wants_chill_cafe: plan.wants_chill_cafe || false,
+          wants_dining_nightlife: plan.wants_dining_nightlife || false,
+          wants_art_history: plan.wants_art_history || false,
+          wants_entertainment: plan.wants_entertainment || false,
+          wants_nature: plan.wants_nature || false,
+          wants_shopping: plan.wants_shopping || false,
+          wants_accommodation: plan.wants_accommodation || false,
+          wants_attractions: plan.wants_attractions || false,
+        },
+        schedule: {},
+        createdAt: plan.created_at,
+        updatedAt: plan.updated_at,
+        backendData: plan,
+      }));
+
+      setSavedPlans(localPlans);
+      return localPlans;
+    } catch (error) {
+      console.error('[FAIL] Failed to fetch travel plans:', error);
+      return [];
+    } finally {
+      setIsLoadingPlans(false);
+    }
+  }, []);
+
+  /**
+   * Get plans for a specific city
+   * @param {string} city - City name
+   * @returns {Array} Plans for that city
+   */
+  const getPlansForCity = useCallback((city) => {
+    return savedPlans.filter(plan => plan.city === city);
+  }, [savedPlans]);
+
+  /**
+   * Fetch complete plan details including trip_days and schedule_entries
+   * @param {string} planId - The backend plan ID to fetch
+   * @returns {Promise<Object>} Complete plan data
+   */
+  const fetchPlanDetails = useCallback(async (planId) => {
+    try {
+      console.log('[FETCH] Fetching complete plan details for:', planId);
+      
+      const response = await fetch(`${API_BASE_URL}/api/travelplan/${planId}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error(`Backend responded with ${response.status}`);
+      }
+
+      const planData = await response.json();
+      console.log('[SUCCESS] Fetched complete plan data');
+      console.log('Trip days:', planData.trip_days?.length || 0);
+      console.log('Schedule entries:', planData.schedule_entries?.length || 0);
+      
+      return planData;
+    } catch (error) {
+      console.error('[FAIL] Failed to fetch plan details:', error);
+      throw error;
+    }
+  }, []);
+
+  /**
+   * Create a new travel plan (both locally and on the backend)
+   * @param {Object} planData - { name, city, icon, iconLib, iconColor, cityId, startDate, endDate, userId }
+   * @returns {Promise<Object>} The created plan
+   */
+  const createPlan = useCallback(async (planData) => {
+    // Create local plan first for immediate UI feedback
+    const localPlan = {
+      id: `plan_${Date.now()}`,
+      name: planData.name,
+      city: planData.city,
+      icon: planData.icon || 'airplane',
+      iconLib: planData.iconLib || 'Ionicons',
+      iconColor: planData.iconColor || '#ae3cff',
+      vibes: {},
+      schedule: {},
+      createdAt: new Date().toISOString(),
+    };
+
+    // Update local state immediately
+    setSavedPlans(prev => [...prev, localPlan]);
+    setActivePlan(localPlan);
+    setCurrentCity(planData.city);
+    setCurrentCityId(planData.cityId || null);
+    
+    console.log('[SUCCESS] Plan created locally:', localPlan.name);
+
+    // Sync with backend
+    try {
+      const backendData = {
+        user_id: planData.userId || 'u0001',
+        plan_name: planData.name,
+        ...(planData.cityId ? { city_id: planData.cityId } : { city: planData.city }),
+        start_date: planData.startDate || null,
+        end_date: planData.endDate || null,
+        wants_chill_cafe: false,
+        wants_dining_nightlife: false,
+        wants_art_history: false,
+        wants_entertainment: false,
+        wants_nature: false,
+        wants_shopping: false,
+        wants_accommodation: false,
+        wants_attractions: false,
+        entries: planData.entries || []
+      };
+
+      console.log('Syncing plan to backend...', backendData);
+
+      const response = await fetch(`${API_BASE_URL}/api/travelplan`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(backendData),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Backend responded with ${response.status}`);
+      }
+
+      const backendPlan = await response.json();
+      console.log('[SUCCESS] Plan synced to backend:', backendPlan);
+
+      // Update local plan with backend ID
+      const updatedPlan = {
+        ...localPlan,
+        backendId: backendPlan.plan_id,
+        backendData: backendPlan,
+      };
+
+      setSavedPlans(prev => 
+        prev.map(p => p.id === localPlan.id ? updatedPlan : p)
+      );
+      setActivePlan(updatedPlan);
+
+      return updatedPlan;
+    } catch (error) {
+      console.error('[FAIL] Failed to sync plan to backend:', error);
+      console.warn('[WARNING] Plan exists locally only');
+      return localPlan;
+    }
+  }, []);
+
+  /**
+   * Update vibes/preferences for the active plan (sync to backend)
+   * @param {Object} vibes - Swipe card preferences { key: boolean }
+   */
+  const updatePlanVibes = useCallback(async (vibes) => {
+    if (!activePlan) {
+      console.warn('No active plan to update vibes');
+      return;
+    }
+
+    console.log('Received vibes from TindercardPage:', vibes);
+
+    // Update locally first
+    const updatedPlan = { ...activePlan, vibes };
+    setActivePlan(updatedPlan);
+    
+    setSavedPlans(prev => 
+      prev.map(p => p.id === activePlan.id ? updatedPlan : p)
+    );
+    
+    console.log('[SUCCESS] Vibes updated locally for plan:', activePlan.name);
+
+    // Sync to backend if plan has backendId
+    if (activePlan.backendId) {
+      try {
+        const updates = {
+          wants_chill_cafe: vibes.wants_chill_cafe || false,
+          wants_dining_nightlife: vibes.wants_dining_nightlife || false,
+          wants_art_history: vibes.wants_art_history || false,
+          wants_entertainment: vibes.wants_entertainment || false,
+          wants_nature: vibes.wants_nature || false,
+          wants_shopping: vibes.wants_shopping || false,
+          wants_accommodation: vibes.wants_accommodation || false,
+          wants_attractions: vibes.wants_attractions || false,
+        };
+
+        console.log('Syncing vibes to backend...', updates);
+
+        const response = await fetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(updates),
+        });
+
+        if (!response.ok) {
+          throw new Error(`Backend responded with ${response.status}`);
+        }
+
+        const backendPlan = await response.json();
+        console.log('[SUCCESS] Vibes synced to backend successfully!', backendPlan);
+      } catch (error) {
+        console.error('[FAIL] Failed to sync vibes to backend:', error);
+        console.warn('[WARNING] Vibes updated locally only');
+      }
+    } else {
+      console.warn('[WARNING] No backendId found - vibes not synced to backend');
+    }
+  }, [activePlan]);
+
+  /**
+   * Load schedule data from a backend plan into dayAssignments
+   * Preserves existing unscheduled places (e.g., from Tripbag)
+   * @param {Object} plan - Plan object from backend with trip_days and schedule_entries
+   */
+  const loadPlanSchedule = useCallback((plan) => {
+    if (!plan || !plan.trip_days || !plan.schedule_entries) {
+      console.warn('[LOAD] Invalid plan data for loading schedule');
+      return;
+    }
+
+    console.log('[LOAD] Loading schedule for plan:', plan.plan_name);
+    console.log('[LOAD] Trip days:', plan.trip_days.length);
+    console.log('[LOAD] Schedule entries:', plan.schedule_entries.length);
+    console.log('[LOAD] Current unscheduled places:', dayAssignmentsRef.current.unscheduled.length);
+
+    // Initialize days array based on trip_days
+    const numDays = plan.trip_days.length;
+    const newDays = Array.from({ length: numDays }, () => []);
+
+    // Group schedule entries by day_number and populate days
+    plan.schedule_entries.forEach(entry => {
+      const dayIndex = entry.day_number - 1; // day_number is 1-based
+
+      if (dayIndex >= 0 && dayIndex < numDays && entry.place_id) {
+        // Transform backend entry to frontend place format
+        const place = {
+          id: entry.place_id,
+          place_id: entry.place_id,
+          name: entry.place_name,
+          title: entry.place_name,
+          lat: entry.lat,
+          lon: entry.lon,
+          image: entry.image_urls ? { uri: entry.image_urls.split(',')[0] } : require('../assets/tindercards/placeholder.png'),
+          category: entry.category,
+          duration: entry.typical_duration_minutes,
+          tripbag_id: entry.tripbag_id,
+          schedule_id: entry.schedule_id,
+          notes: entry.notes,
+        };
+
+        newDays[dayIndex].push(place);
+      }
+    });
+
+    // Update state - PRESERVE existing unscheduled places
+    setDayAssignments({
+      unscheduled: dayAssignmentsRef.current.unscheduled,
+      days: newDays
+    });
+
+    // Set trip dates if available
+    if (plan.start_date) {
+      setStartDate(new Date(plan.start_date));
+    }
+    if (plan.end_date) {
+      setEndDate(new Date(plan.end_date));
+    }
+
+    console.log('[SUCCESS] Schedule loaded:', newDays.map((day, i) => `Day ${i + 1}: ${day.length} places`).join(', '));
+    console.log('[SUCCESS] Preserved', dayAssignmentsRef.current.unscheduled.length, 'unscheduled places');
+  }, []);
+
+  /**
+   * Switch to an existing plan and load its complete schedule data
+   * @param {string} planId - ID of the plan to switch to
+   */
+  const switchToPlan = useCallback(async (planId) => {
+    const plan = savedPlans.find(p => p.id === planId);
+    
+    if (plan) {
+      setActivePlan(plan);
+      setCurrentCity(plan.city);
+      setCurrentCityId(plan.cityId || null);
+      console.log('[SWITCH] Switched to plan:', plan.name, 'City:', plan.city, 'CityId:', plan.cityId);
+      
+      // Fetch complete plan data from backend and load schedule
+      if (plan.backendId) {
+        try {
+          console.log('[PLAN] Fetching complete plan data from backend...');
+          const completePlanData = await fetchPlanDetails(plan.backendId);
+          
+          // Update the saved plan with complete backend data
+          setSavedPlans(prev => 
+            prev.map(p => p.id === planId ? { ...p, backendData: completePlanData } : p)
+          );
+          
+          // Update active plan with complete data
+          setActivePlan(prev => ({ ...prev, backendData: completePlanData }));
+          
+          // Load schedule into dayAssignments
+          console.log('[PLAN] Loading schedule for plan:', plan.name);
+          loadPlanSchedule(completePlanData);
+        } catch (error) {
+          console.error('[PLAN] Failed to fetch complete plan data:', error);
+          // Fallback to existing backendData if available
+          if (plan.backendData) {
+            console.log('[PLAN] Using cached plan data');
+            loadPlanSchedule(plan.backendData);
+          }
+        }
+      }
+    }
+  }, [savedPlans, fetchPlanDetails, loadPlanSchedule]);
+
+  /**
+   * Set the current city (used when browsing without a plan)
+   * @param {string} city - City name
+   * @param {string} cityId - Optional city ID
+   */
+  const selectCity = useCallback((city, cityId = null) => {
+    setCurrentCity(city);
+    setCurrentCityId(cityId);
+    // Check if there's an active plan for this city
+    const cityPlans = savedPlans.filter(p => p.city === city);
+    if (cityPlans.length > 0 && (!activePlan || activePlan.city !== city)) {
+      // Auto-select the most recent plan for this city
+      const selectedPlan = cityPlans[cityPlans.length - 1];
+      setActivePlan(selectedPlan);
+      setCurrentCityId(selectedPlan.cityId || cityId);
+    } else if (!activePlan || activePlan.city !== city) {
+      setActivePlan(null);
+    }
+  }, [savedPlans, activePlan]);
+
+  /**
+   * Get the active plan's name for display
+   * @returns {string} Plan name or default text
+   */
+  const getActivePlanName = useCallback(() => {
+    return activePlan?.name || 'No Plan Selected';
+  }, [activePlan]);
+
+  /**
+   * Get the active plan's vibes for recommendations
+   * @returns {Object} Vibes object or empty object
+   */
+  const getActiveVibes = useCallback(() => {
+    return activePlan?.vibes || {};
+  }, [activePlan]);
+
+  /**
+   * Check if a plan exists for the current city
+   * @returns {boolean}
+   */
+  const hasActivePlan = useCallback(() => {
+    return activePlan !== null && activePlan.city === currentCity;
+  }, [activePlan, currentCity]);
+
+  // ============================================
+  // TRIP FUNCTIONS (original TripContext)
+  // ============================================
 
   // Calculate distance between two coordinates (Haversine formula)
   const calculateDistance = useCallback((lat1, lon1, lat2, lon2) => {
@@ -202,7 +646,7 @@ export const TripProvider = ({ children }) => {
     return sorted;
   }, [calculateDistance]);
 
-  // 初始化日期和天数容器
+  // Initialize dates and day containers
   const initializeTrip = useCallback((start, end) => {
     setStartDate(start);
     setEndDate(end);
@@ -210,21 +654,20 @@ export const TripProvider = ({ children }) => {
     const diffTime = Math.abs(end - start);
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
     
-    // 保留现有的 unscheduled，重置 days
+    // Preserve existing unscheduled, reset days
     setDayAssignments(prev => ({
       ...prev,
       days: Array.from({ length: diffDays }, () => [])
     }));
   }, []);
 
-  // 从 Explore/Tripbag 添加地点 (进入 Unscheduled)
+  // Add place from Explore/Tripbag (goes to Unscheduled)
   const addPlaceToTrip = useCallback((place) => {
     setDayAssignments(prev => {
-      // 避免重复添加
+      // Avoid duplicate adds
       const existsInUnscheduled = prev.unscheduled.find(p => p.id === place.id);
-      const existsInDays = prev.days.some(day => day.find(p => p.id === place.id));
       
-      if (existsInUnscheduled || existsInDays) return prev;
+      if (existsInUnscheduled) return prev;
 
       return {
         ...prev,
@@ -233,22 +676,22 @@ export const TripProvider = ({ children }) => {
     });
   }, []);
 
-  // 核心移动逻辑 (用于 Overview 界面)
+  // Core move logic (for Overview interface)
   const movePlace = useCallback((placeId, fromLocation, toLocation) => {
     setDayAssignments(prev => {
       const newAssignments = { ...prev, days: [...prev.days.map(d => [...d])] };
       let movedPlace = null;
 
-      // 1. 移除
+      // 1. Remove
       if (fromLocation === 'unscheduled') {
         const idx = newAssignments.unscheduled.findIndex(p => p.id === placeId);
         if (idx !== -1) {
           movedPlace = newAssignments.unscheduled[idx];
-          newAssignments.unscheduled.splice(idx, 1); // 注意：这里直接修改了拷贝的数组
-          newAssignments.unscheduled = [...newAssignments.unscheduled]; // 重新赋值以触发更新
+          newAssignments.unscheduled.splice(idx, 1);
+          newAssignments.unscheduled = [...newAssignments.unscheduled];
         }
       } else {
-        // fromLocation 格式为 "day0", "day1"
+        // fromLocation format is "day0", "day1"
         const dayIndex = parseInt(fromLocation.replace('day', ''));
         const idx = newAssignments.days[dayIndex].findIndex(p => p.id === placeId);
         if (idx !== -1) {
@@ -259,7 +702,7 @@ export const TripProvider = ({ children }) => {
 
       if (!movedPlace) return prev;
 
-      // 2. 添加
+      // 2. Add
       if (toLocation === 'unscheduled') {
         newAssignments.unscheduled.push(movedPlace);
       } else {
@@ -274,9 +717,9 @@ export const TripProvider = ({ children }) => {
 
       return newAssignments;
     });
-  }, []);
+  }, [sortMode, sortPlacesByDistance]);
 
-  // 重新排序 (用于 RoadmapDay 内部上下移动)
+  // Reorder (for RoadmapDay internal up/down movement)
   const reorderPlaces = useCallback((dayIndex, fromIndex, toIndex) => {
     setDayAssignments(prev => {
       const newDays = [...prev.days];
@@ -290,7 +733,7 @@ export const TripProvider = ({ children }) => {
     });
   }, []);
 
-  // 删除地点 (根据需求：直接消失，不回 Unscheduled)
+  // Delete place (as per requirement: disappears completely, doesn't go back to Unscheduled)
   const removePlaceFromTrip = useCallback((placeId, location) => {
     setDayAssignments(prev => {
       if (location === 'unscheduled') {
@@ -437,7 +880,7 @@ export const TripProvider = ({ children }) => {
         };
       });
     }
-  }, [sortPlacesByDistance]); // No dayAssignments dependency - using ref instead
+  }, [sortPlacesByDistance]);
 
   // Optimize a day's places using ORS Optimization API
   const optimizeDayWithORS = async (places, apiKey) => {
@@ -459,8 +902,7 @@ export const TripProvider = ({ children }) => {
       const vehicle = {
         id: 1,
         profile: 'foot-walking',
-        start: [avgLon, avgLat] // Neutral start point (centroid)
-        // No 'end' specified = open tour
+        start: [avgLon, avgLat]
       };
 
       console.log('Calling ORS Optimization API for', places.length, 'places...');
@@ -536,73 +978,12 @@ export const TripProvider = ({ children }) => {
     });
   }, [sortPlacesByDistance]);
 
-  // 手动增加一天
+  // Manually add a day
   const addDay = useCallback(() => {
     setDayAssignments(prev => ({
       ...prev,
       days: [...prev.days, []]
     }));
-    // 这里应该也更新 endDate，为简单起见暂略
-  }, []);
-
-  /**
-   * Load schedule data from a backend plan into dayAssignments
-   * @param {Object} plan - Plan object from backend with trip_days and schedule_entries
-   */
-  const loadPlanSchedule = useCallback((plan) => {
-    if (!plan || !plan.trip_days || !plan.schedule_entries) {
-      console.warn('[LOAD] Invalid plan data for loading schedule');
-      return;
-    }
-
-    console.log('[LOAD] Loading schedule for plan:', plan.plan_name);
-    console.log('[LOAD] Trip days:', plan.trip_days.length);
-    console.log('[LOAD] Schedule entries:', plan.schedule_entries.length);
-
-    // Initialize days array based on trip_days
-    const numDays = plan.trip_days.length;
-    const newDays = Array.from({ length: numDays }, () => []);
-
-    // Group schedule entries by day_number and populate days
-    plan.schedule_entries.forEach(entry => {
-      const dayIndex = entry.day_number - 1; // day_number is 1-based
-
-      if (dayIndex >= 0 && dayIndex < numDays && entry.place_id) {
-        // Transform backend entry to frontend place format
-        const place = {
-          id: entry.place_id,
-          place_id: entry.place_id,
-          name: entry.place_name,
-          title: entry.place_name,
-          lat: entry.lat,
-          lon: entry.lon,
-          image: entry.image_urls ? { uri: entry.image_urls.split(',')[0] } : require('../assets/tindercards/placeholder.png'),
-          category: entry.category,
-          duration: entry.typical_duration_minutes,
-          tripbag_id: entry.tripbag_id,
-          schedule_id: entry.schedule_id,
-          notes: entry.notes,
-        };
-
-        newDays[dayIndex].push(place);
-      }
-    });
-
-    // Update state
-    setDayAssignments({
-      unscheduled: [], // Start with empty unscheduled when loading a plan
-      days: newDays
-    });
-
-    // Set trip dates if available
-    if (plan.start_date) {
-      setStartDate(new Date(plan.start_date));
-    }
-    if (plan.end_date) {
-      setEndDate(new Date(plan.end_date));
-    }
-
-    console.log('[SUCCESS] Schedule loaded:', newDays.map((day, i) => `Day ${i + 1}: ${day.length} places`).join(', '));
   }, []);
 
   /**
@@ -619,10 +1000,10 @@ export const TripProvider = ({ children }) => {
     currentAssignments.days.forEach((dayPlaces, dayIndex) => {
       dayPlaces.forEach((place, sequenceIndex) => {
         entries.push({
-          day_number: dayIndex + 1, // 1-based day number
-          place_id: place.place_id || place.id, // Use place_id if available, fallback to id
-          tripbag_id: place.tripbag_id || null, // Optional tripbag reference
-          sequence_order: sequenceIndex + 1, // 1-based sequence order
+          day_number: dayIndex + 1,
+          place_id: place.place_id || place.id,
+          tripbag_id: place.tripbag_id || null,
+          sequence_order: sequenceIndex + 1,
           notes: place.notes || null
         });
       });
@@ -700,14 +1081,54 @@ export const TripProvider = ({ children }) => {
 
       const savedPlan = await response.json();
       console.log('[SUCCESS] Trip saved to backend:', savedPlan.plan_id);
+      
+      // Update activePlan with new backend data
+      if (activePlan) {
+        const updatedPlan = {
+          ...activePlan,
+          backendId: savedPlan.plan_id,
+          backendData: savedPlan,
+        };
+        setActivePlan(updatedPlan);
+        setSavedPlans(prev => 
+          prev.map(p => p.id === activePlan.id ? updatedPlan : p)
+        );
+      }
+      
       return savedPlan;
     } catch (error) {
       console.error('[FAIL] Failed to save trip to backend:', error);
       throw error;
     }
-  }, [startDate, endDate]);
+  }, [startDate, endDate, activePlan]);
+
+  // ============================================
+  // CONTEXT VALUE
+  // ============================================
 
   const value = {
+    // Plan State (formerly PlanContext)
+    currentCity,
+    currentCityId,
+    activePlan,
+    savedPlans,
+    isLoadingPlans,
+    
+    // Plan Actions (formerly PlanContext)
+    createPlan,
+    updatePlanVibes,
+    switchToPlan,
+    selectCity,
+    fetchUserPlans,
+    fetchPlanDetails,
+    
+    // Plan Helpers (formerly PlanContext)
+    getPlansForCity,
+    getActivePlanName,
+    getActiveVibes,
+    hasActivePlan,
+    
+    // Trip State
     startDate,
     endDate,
     dayAssignments,
@@ -715,6 +1136,8 @@ export const TripProvider = ({ children }) => {
     setSortMode,
     routeCache,
     setRouteCache,
+    
+    // Trip Actions
     initializeTrip,
     addPlaceToTrip,
     movePlace,
@@ -731,3 +1154,5 @@ export const TripProvider = ({ children }) => {
 
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
 };
+
+export default TripContext;

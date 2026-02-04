@@ -32,7 +32,6 @@ import PlaceCard from "../components/PlaceCard";
 import SimilarPlacesSection from "../components/SimilarPlacesSection"; 
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
-import { usePlanContext } from '../contexts/PlanContext';
 import {
   FontFamily,
   Color,
@@ -56,10 +55,11 @@ const Tripbag = () => {
   });
 
   // Context hooks for favorites and trip management
-  const { favoritePlaces, toggleFavorite } = useFavorites();
-  const { addPlaceToTrip } = useTripContext();
+  const { favoritePlaces, toggleFavorite, fetchTripbagByCity, isLoading: isTripbagLoading, removeFromTripbag } = useFavorites();
   const { 
-    currentCity, 
+    addPlaceToTrip,
+    currentCity,
+    currentCityId,
     activePlan, 
     savedPlans,
     isLoadingPlans,
@@ -67,7 +67,7 @@ const Tripbag = () => {
     getPlansForCity,
     switchToPlan,
     fetchUserPlans,
-  } = usePlanContext();
+  } = useTripContext();
 
   // State management
   const [activeFilter, setActiveFilter] = useState("All");
@@ -85,6 +85,32 @@ const Tripbag = () => {
       fetchUserPlans();
     }
   }, [isPlanModalVisible]);
+
+  // Fetch tripbag items when city or plan changes
+  // Priority 1: Use currentCityId from Explore if available (synced via TripContext)
+  // Priority 2: Use activePlan's cityId if no currentCityId but plan exists
+  // Priority 3: Use currentCity name if no city ID available (backend will resolve)
+  // Priority 4: Fetch all items if nothing is available
+  useEffect(() => {
+    const loadTripbag = async () => {
+      const cityIdToUse = currentCityId || activePlan?.cityId;
+      
+      if (cityIdToUse) {
+        console.log('[TRIPBAG] Loading items for city ID:', cityIdToUse);
+        await fetchTripbagByCity('u0001', cityIdToUse);
+      } else if (currentCity) {
+        // Use city name - backend will resolve to city_id
+        console.log('[TRIPBAG] Loading items for city name:', currentCity);
+        await fetchTripbagByCity('u0001', currentCity);
+      } else {
+        // No city info available - fetch all items
+        console.log('[TRIPBAG] No city info - loading all tripbag items');
+        await fetchTripbagByCity('u0001', null);
+      }
+    };
+    
+    loadTripbag();
+  }, [currentCityId, activePlan?.cityId, currentCity, fetchTripbagByCity]);
 
   // === 1. Data Transformation Logic ===
   
@@ -284,11 +310,20 @@ const Tripbag = () => {
    * Handles deletion/removal of a place from favorites
    * @param {string} placeId - ID of the place to delete
    */
-  const handleDelete = (placeId) => {
-    const placeData = favoritePlaces.find(p => p.id === placeId);
-    if (placeData) {
-      toggleFavorite(placeId, placeData);
-    }
+  const handleDelete = async (placeId) => {
+    Alert.alert('Remove from Tripbag', 'Are you sure?', [
+      { text: 'Cancel', style: 'cancel' },
+      { 
+        text: 'Remove', 
+        style: 'destructive', 
+        onPress: async () => {
+          const success = await removeFromTripbag('u0001', placeId);
+          if (!success) {
+            Alert.alert('Error', 'Failed to remove place from tripbag');
+          }
+        } 
+      },
+    ]);
   };
 
   /**
@@ -321,10 +356,21 @@ const Tripbag = () => {
       Alert.alert('No Places Selected', 'Please select places to arrange.');
       return;
     }
+    
+    // Get selected places from favoritePlaces (which has all data from backend)
     const selectedPlaces = favoritePlaces.filter(place => 
       selectedPlaceIds.includes(place.id)
     );
-    selectedPlaces.forEach(place => addPlaceToTrip(place));
+    
+    console.log('[TRIPBAG] Arranging', selectedPlaces.length, 'places for roadmap');
+    
+    // Add each place to unscheduled section
+    selectedPlaces.forEach(place => {
+      console.log('[TRIPBAG] Adding place:', place.name || place.title, 'lat:', place.lat, 'lon:', place.lon);
+      addPlaceToTrip(place);
+    });
+    
+    console.log('[TRIPBAG] Navigating to Roadmap...');
     navigation.navigate('Roadmap');
   };
 
