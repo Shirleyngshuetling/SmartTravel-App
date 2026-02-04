@@ -221,7 +221,7 @@ const Roadmap = () => {
       };
 
       const savedPlan = await saveTripToBackend(planInfo);
-      Alert.alert('✅ Trip Saved!', 'All your days and changes have been saved successfully.', [{ text: 'OK' }]);
+      Alert.alert('Trip Saved!', 'All your days\' plan have been saved successfully.', [{ text: 'OK' }]);
       console.log('[SUCCESS] Full trip saved:', savedPlan);
     } catch (error) {
       Alert.alert('Save Failed', error.message || 'Could not save trip. Please try again.');
@@ -353,9 +353,9 @@ const Roadmap = () => {
             disabled={isSaving}
         >
            {isSaving ? (
-             <ActivityIndicator size="small" color="#4CAF50" />
+             <ActivityIndicator size="small" color="#5aa8bc" />
            ) : (
-             <Ionicons name="save" size={22} color="#4CAF50" />
+             <Ionicons name="save" size={22} color="#4cadaf" />
            )}
         </TouchableOpacity>
         
