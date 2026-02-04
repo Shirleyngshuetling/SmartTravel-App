@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, TextInput, ScrollView, Dimensions, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { usePlanContext } from '../contexts/PlanContext';
+import { useTripContext } from '../contexts/TripContext';
 
 const { width } = Dimensions.get('window');
 
@@ -12,7 +12,7 @@ const WherePage = ({ navigation }) => {
   const [searchText, setSearchText] = useState('');
 
   // Get existing plans from context
-  const { savedPlans, switchToPlan, selectCity } = usePlanContext();
+  const { savedPlans, switchToPlan, selectCity } = useTripContext();
 
   // Mock Data for cities
   const recentSearches = ['London', 'Nottingham', 'York'];

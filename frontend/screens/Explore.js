@@ -18,6 +18,7 @@ import {
   Modal, 
   TouchableWithoutFeedback,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,6 +30,7 @@ import RecommendationCard from '../components/RecommendationCard';
 import BottomBar from '../components/BottomBar';
 import SearchModal from '../components/SearchModal';
 import { useFavorites } from '../contexts/FavoritesContext';
+import { useTripContext } from '../contexts/TripContext';
 import {
   FontFamily,
   Color,
@@ -68,9 +70,12 @@ const formatCategoryType = (categoryType) => {
  * ExploreScreen component - Main exploration interface
  */
 const ExploreScreen = ({ navigation, route = {} }) => {
+  // Context hooks
+  const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag } = useFavorites();
+  const { currentCity, selectCity } = useTripContext();
+  
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
-  const [currentCity, setCurrentCity] = useState('London'); 
   const [isCityModalVisible, setCityModalVisible] = useState(false);
   const [isSearchModalVisible, setSearchModalVisible] = useState(false);
   const [recommendedPlaces, setRecommendedPlaces] = useState([]);
@@ -82,9 +87,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [smartRecommendations, setSmartRecommendations] = useState([]);
   const [recommendationContext, setRecommendationContext] = useState(null);
   const [isLoadingSmartRecs, setIsLoadingSmartRecs] = useState(false);
-
-  // Favorites context
-  const { toggleFavorite, isFavorite, favoritePlaces } = useFavorites();
   
   // Map visibility and animation
   const [isMapVisible, setIsMapVisible] = useState(true);
@@ -399,8 +401,22 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   /**
    * Handles toggling favorite status for a place
    */
-  const handleToggleFavorite = (placeId, placeData) => {
-    toggleFavorite(placeId, placeData);
+  const handleToggleFavorite = async (placeId, placeData) => {
+    const isCurrentlyFavorite = isFavorite(placeId);
+    
+    if (isCurrentlyFavorite) {
+      // Remove from backend tripbag
+      const success = await removeFromTripbag('u0001', placeId);
+      if (!success) {
+        Alert.alert('Error', 'Failed to remove from tripbag');
+      }
+    } else {
+      // Add to backend tripbag
+      const success = await addToTripbag('u0001', placeId, placeData);
+      if (!success) {
+        Alert.alert('Error', 'Failed to add to tripbag');
+      }
+    }
   };
 
   /**
@@ -433,7 +449,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Handles city change and resets UI state
    */
   const handleCityChange = (city) => {
-    setCurrentCity(city);
+    selectCity(city); // Use TripContext to sync city across app
     setCityModalVisible(false);
     setSelectedFilter('All'); 
     if (scrollViewRef.current) {
@@ -563,7 +579,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       {/* Animated Map Section */}
       <Animated.View style={[styles.mapWrapper, { height: mapHeight }]}>
-        <MapSection city={currentCity} /> 
+        <MapSection city={currentCity} recommendations={recommendedPlaces} /> 
       </Animated.View>
 
       {/* Map Toggle Handle */}

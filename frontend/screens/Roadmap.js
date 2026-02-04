@@ -18,7 +18,8 @@ import {
   Dimensions,
   Alert,
   StatusBar,
-  PanResponder
+  PanResponder,
+  ActivityIndicator
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from '@react-navigation/native';
@@ -28,7 +29,6 @@ import RoadmapOverview from "../components/RoadmapOverview";
 import RoadmapDay from "../components/RoadmapDay";
 import MapSection from "../components/MapSection";
 import { useTripContext } from '../contexts/TripContext';
-import { usePlanContext } from '../contexts/PlanContext';
 import { FontFamily, Color } from "../GlobalStyles";
 
 const { width, height } = Dimensions.get('window');
@@ -45,12 +45,12 @@ const { width, height } = Dimensions.get('window');
  */
 const Roadmap = () => {
   const navigation = useNavigation();
-  const { startDate, endDate, initializeTrip, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule } = useTripContext();
-  const { getActivePlanName, currentCity, activePlan, fetchPlanDetails } = usePlanContext();
+  const { startDate, endDate, initializeTrip, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule, getActivePlanName, currentCity, activePlan, fetchPlanDetails, saveTripToBackend } = useTripContext();
   
   const [activeTab, setActiveTab] = useState("Overview");
   const [showCalendar, setShowCalendar] = useState(false);
   const [mapHeight, setMapHeight] = useState(280);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Load plan schedule when active plan changes
   useEffect(() => {
@@ -190,6 +190,46 @@ const Roadmap = () => {
     if (!date) return "";
     return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
   };
+
+  /**
+   * Handles saving the entire trip schedule to the backend
+   */
+  const handleSaveAll = async () => {
+    if (!activePlan) {
+      Alert.alert("No Active Plan", "Please create or select a plan first.");
+      return;
+    }
+
+    // Check if there's anything to save
+    const totalPlaces = dayAssignments.days.reduce((sum, day) => sum + day.length, 0) + dayAssignments.unscheduled.length;
+    if (totalPlaces === 0) {
+      Alert.alert("Nothing to Save", "Add some places to your trip first.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const planInfo = {
+        planId: activePlan.backendId || null,
+        userId: activePlan.userId || 'u0001',
+        planName: activePlan.name,
+        city: activePlan.city || currentCity,
+        cityId: activePlan.cityId || null,
+        startDate: activePlan.startDate || startDate,
+        endDate: activePlan.endDate || endDate,
+        vibes: activePlan.vibes || {}
+      };
+
+      const savedPlan = await saveTripToBackend(planInfo);
+      Alert.alert('Trip Saved!', 'All your days\' plan have been saved successfully.', [{ text: 'OK' }]);
+      console.log('[SUCCESS] Full trip saved:', savedPlan);
+    } catch (error) {
+      Alert.alert('Save Failed', error.message || 'Could not save trip. Please try again.');
+      console.error('[FAIL] Save error:', error);
+    } finally {
+      setIsSaving(false);
+    }
+  };
   // -----------------------------
 
   // Generate tabs: Overview + Day 1, Day 2, etc.
@@ -307,6 +347,18 @@ const Roadmap = () => {
 
       {/* 4. GLOBAL FLOATING BUTTONS (Fixed & Working) */}
       <View style={styles.fabContainer}>
+        <TouchableOpacity 
+            style={styles.fabSave} 
+            onPress={handleSaveAll}
+            disabled={isSaving}
+        >
+           {isSaving ? (
+             <ActivityIndicator size="small" color="#5aa8bc" />
+           ) : (
+             <Ionicons name="save" size={22} color="#4cadaf" />
+           )}
+        </TouchableOpacity>
+        
         <TouchableOpacity 
             style={styles.fabAI} 
             onPress={async () => {
@@ -476,6 +528,8 @@ const styles = StyleSheet.create({
 
   // FABs (Global)
   fabContainer: { position: 'absolute', bottom: 100, right: 20, alignItems: 'center', gap: 16, zIndex: 999 },
+  // Save Button
+  fabSave: { width: 48, height: 48, borderRadius: 24, backgroundColor: "white", alignItems: 'center', justifyContent: 'center', shadowColor: "#4CAF50", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6 },
   // AI Button (Standard Small Size)
   fabAI: { width: 48, height: 48, borderRadius: 24, backgroundColor: "white", alignItems: 'center', justifyContent: 'center', shadowColor: "#ae3cff", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6 },
   aiText: { color: "#ae3cff", fontWeight: "900", fontSize: 16, fontFamily: FontFamily.interSemiBold },
