@@ -222,9 +222,8 @@ export const TripProvider = ({ children }) => {
     setDayAssignments(prev => {
       // 避免重复添加
       const existsInUnscheduled = prev.unscheduled.find(p => p.id === place.id);
-      const existsInDays = prev.days.some(day => day.find(p => p.id === place.id));
       
-      if (existsInUnscheduled || existsInDays) return prev;
+      if (existsInUnscheduled) return prev;
 
       return {
         ...prev,
