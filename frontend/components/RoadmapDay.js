@@ -4,7 +4,6 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
-import { usePlanContext } from '../contexts/PlanContext';
 
 /**
  * RoadmapDay component for displaying daily itinerary
@@ -14,8 +13,7 @@ import { usePlanContext } from '../contexts/PlanContext';
  * @returns {JSX.Element} Daily roadmap UI
  */
 const RoadmapDay = ({ dayIndex }) => {
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, saveTripToBackend, loadPlanSchedule } = useTripContext();
-  const { activePlan, savedPlans, isLoadingPlans, fetchUserPlans, switchToPlan } = usePlanContext();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, saveTripToBackend, loadPlanSchedule, activePlan, savedPlans, isLoadingPlans, fetchUserPlans, switchToPlan } = useTripContext();
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
   const [isDragging, setIsDragging] = useState(false);

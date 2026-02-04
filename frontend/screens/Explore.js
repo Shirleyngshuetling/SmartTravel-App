@@ -30,7 +30,7 @@ import RecommendationCard from '../components/RecommendationCard';
 import BottomBar from '../components/BottomBar';
 import SearchModal from '../components/SearchModal';
 import { useFavorites } from '../contexts/FavoritesContext';
-import { usePlanContext } from '../contexts/PlanContext';
+import { useTripContext } from '../contexts/TripContext';
 import {
   FontFamily,
   Color,
@@ -72,7 +72,7 @@ const formatCategoryType = (categoryType) => {
 const ExploreScreen = ({ navigation, route = {} }) => {
   // Context hooks
   const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag } = useFavorites();
-  const { currentCity, selectCity } = usePlanContext();
+  const { currentCity, selectCity } = useTripContext();
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
@@ -449,7 +449,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Handles city change and resets UI state
    */
   const handleCityChange = (city) => {
-    selectCity(city); // Use PlanContext to sync city across app
+    selectCity(city); // Use TripContext to sync city across app
     setCityModalVisible(false);
     setSelectedFilter('All'); 
     if (scrollViewRef.current) {

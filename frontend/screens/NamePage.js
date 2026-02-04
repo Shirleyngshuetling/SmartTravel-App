@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform, TouchableWithoutFeedback, Keyboard, ScrollView, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { usePlanContext } from '../contexts/PlanContext';
+import { useTripContext } from '../contexts/TripContext';
 
 const { width } = Dimensions.get('window');
 
@@ -75,8 +75,8 @@ const RAINBOW_COLORS = [
 const NamePage = ({ navigation, route }) => {
   const { selectedCity } = route.params || { selectedCity: 'London' };
   
-  // PlanContext for creating the plan
-  const { createPlan } = usePlanContext();
+  // TripContext for creating the plan
+  const { createPlan } = useTripContext();
   
   const [journeyName, setJourneyName] = useState('');
   const [selectedIconObj, setSelectedIconObj] = useState(ALL_ICONS[0]); 

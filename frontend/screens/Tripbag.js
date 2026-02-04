@@ -32,7 +32,6 @@ import PlaceCard from "../components/PlaceCard";
 import SimilarPlacesSection from "../components/SimilarPlacesSection"; 
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
-import { usePlanContext } from '../contexts/PlanContext';
 import {
   FontFamily,
   Color,
@@ -57,10 +56,10 @@ const Tripbag = () => {
 
   // Context hooks for favorites and trip management
   const { favoritePlaces, toggleFavorite, fetchTripbagByCity, isLoading: isTripbagLoading, removeFromTripbag } = useFavorites();
-  const { addPlaceToTrip } = useTripContext();
   const { 
+    addPlaceToTrip,
     currentCity,
-    currentCityId, // Get city ID from shared context
+    currentCityId,
     activePlan, 
     savedPlans,
     isLoadingPlans,
@@ -68,7 +67,7 @@ const Tripbag = () => {
     getPlansForCity,
     switchToPlan,
     fetchUserPlans,
-  } = usePlanContext();
+  } = useTripContext();
 
   // State management
   const [activeFilter, setActiveFilter] = useState("All");
@@ -88,7 +87,7 @@ const Tripbag = () => {
   }, [isPlanModalVisible]);
 
   // Fetch tripbag items when city or plan changes
-  // Priority 1: Use currentCityId from Explore if available (synced via PlanContext)
+  // Priority 1: Use currentCityId from Explore if available (synced via TripContext)
   // Priority 2: Use activePlan's cityId if no currentCityId but plan exists
   // Priority 3: Use currentCity name if no city ID available (backend will resolve)
   // Priority 4: Fetch all items if nothing is available

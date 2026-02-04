@@ -28,7 +28,6 @@ import RoadmapOverview from "../components/RoadmapOverview";
 import RoadmapDay from "../components/RoadmapDay";
 import MapSection from "../components/MapSection";
 import { useTripContext } from '../contexts/TripContext';
-import { usePlanContext } from '../contexts/PlanContext';
 import { FontFamily, Color } from "../GlobalStyles";
 
 const { width, height } = Dimensions.get('window');
@@ -45,8 +44,7 @@ const { width, height } = Dimensions.get('window');
  */
 const Roadmap = () => {
   const navigation = useNavigation();
-  const { startDate, endDate, initializeTrip, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule } = useTripContext();
-  const { getActivePlanName, currentCity, activePlan, fetchPlanDetails } = usePlanContext();
+  const { startDate, endDate, initializeTrip, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule, getActivePlanName, currentCity, activePlan, fetchPlanDetails } = useTripContext();
   
   const [activeTab, setActiveTab] = useState("Overview");
   const [showCalendar, setShowCalendar] = useState(false);
