@@ -288,7 +288,7 @@ export default function MapSection({
             const markerColor = location.type === 'poi' ? '#ae3cff' : location.type === 'start' ? '#ef4444' : '#3b82f6';
             return (
               <Marker
-                key={`marker-${location.id}`}
+                key={`marker-${location.id}-${index}`}
                 coordinate={location.coordinates}
                 title={location.name}
                 description={location.category ? `${location.category}${location.rating ? ` • ⭐ ${location.rating}` : ''}` : undefined}
