@@ -5,7 +5,7 @@
  * @module screens/ExploreScreen
  */
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -15,7 +15,7 @@ import {
   StyleSheet,
   Animated,
   Dimensions,
-  Modal, 
+  Modal,
   TouchableWithoutFeedback,
   ActivityIndicator,
   Alert,
@@ -26,7 +26,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import WeatherEveningHot1 from '../assets/Weather-Evening-Hot-1.svg';
 import MapSection from '../components/MapSection';
-import RecommendationCard from '../components/RecommendationCard';
+import TrackableCard from '../components/TrackableCard';
+import AnalyticsDebugPanel from '../components/AnalyticsDebugPanel';
 import BottomBar from '../components/BottomBar';
 import SearchModal from '../components/SearchModal';
 import { useFavorites } from '../contexts/FavoritesContext';
@@ -36,6 +37,7 @@ import {
   Color,
 } from '../GlobalStyles';
 import mockRecommendationsData from '../mockData/recommendationsResponse.json';
+import analyticsService from '../utils/AnalyticsService';
 
 // Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -92,6 +94,94 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [isMapVisible, setIsMapVisible] = useState(true);
   const mapHeight = useRef(new Animated.Value(280)).current;
   const scrollViewRef = useRef(null);
+
+  // Analytics tracking
+  const [showDebugPanel, setShowDebugPanel] = useState(true); // Set to true for testing
+  const visibilityCheckers = useRef(new Map());
+  const lastVisibilityCheck = useRef(0);
+
+  /**
+   * Initialize analytics service
+   */
+  useEffect(() => {
+    analyticsService.initialize(USER_ID);
+
+    return () => {
+      // Cleanup on unmount
+      analyticsService.shutdown();
+    };
+  }, []);
+
+  /**
+   * Trigger visibility checks for all registered cards (throttled to 250ms)
+   */
+  const triggerVisibilityChecks = useCallback(() => {
+    const now = Date.now();
+    if (now - lastVisibilityCheck.current < 250) return;
+    lastVisibilityCheck.current = now;
+
+    visibilityCheckers.current.forEach((checker) => {
+      if (checker) checker();
+    });
+  }, []);
+
+  /**
+   * Handle ScrollView layout - sets the actual visible viewport bounds
+   * so visibility checks exclude areas behind the top bar, map, and bottom bar.
+   * The 80px bottom inset accounts for the absolute-positioned BottomBar (~70px)
+   * and the collapsed AnalyticsDebugPanel (~60px) which overlap the ScrollView.
+   */
+  const handleScrollViewLayout = useCallback((event) => {
+    const { y, height } = event.nativeEvent.layout;
+    const BOTTOM_OVERLAY = 80;
+    analyticsService.setViewportBounds(y, y + height - BOTTOM_OVERLAY);
+
+    // After layout update (e.g. map toggle), re-check all cards
+    lastVisibilityCheck.current = 0;
+    setTimeout(() => {
+      triggerVisibilityChecks();
+    }, 300);
+  }, [triggerVisibilityChecks]);
+
+  /**
+   * Handle vertical scroll events for analytics
+   */
+  const handleScroll = useCallback((event) => {
+    const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
+    const scrollY = contentOffset.y;
+    const viewportHeight = layoutMeasurement.height;
+    const contentHeight = contentSize.height;
+
+    // Calculate and track scroll depth (0 to 1)
+    const scrollDepth = Math.min(
+      (scrollY + viewportHeight) / contentHeight,
+      1
+    );
+    analyticsService.trackScroll(scrollDepth);
+
+    // Check visibility of all cards
+    triggerVisibilityChecks();
+  }, [triggerVisibilityChecks]);
+
+  /**
+   * Handle horizontal scroll events - triggers visibility checks for
+   * cards that scroll into/out of view within horizontal ScrollViews
+   */
+  const handleHorizontalScroll = useCallback(() => {
+    triggerVisibilityChecks();
+  }, [triggerVisibilityChecks]);
+
+  /**
+   * Register or unregister a visibility checker for a card.
+   * Pass null as checker to unregister (used on unmount).
+   */
+  const registerVisibilityChecker = useCallback((cardId, checker) => {
+    if (checker) {
+      visibilityCheckers.current.set(cardId, checker);
+    } else {
+      visibilityCheckers.current.delete(cardId);
+    }
+  }, []);
 
   /**
    * Fetches recommended places from backend API or use mock data
@@ -306,7 +396,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     console.log('Search data:', searchData);
     // Update city if destination was selected
     if (searchData.destination) {
-      setCurrentCity(searchData.destination);
+      selectCity(searchData.destination);
     }
     // You can add more logic here to filter by dates, guests, etc.
   };
@@ -598,6 +688,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        onScroll={handleScroll}
+        onLayout={handleScrollViewLayout}
+        scrollEventThrottle={16}
       >
         {isLoading ? (
           <View style={styles.loadingContainer}>
@@ -635,15 +728,19 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.cardsContainerHorizontal}
+                  onScroll={handleHorizontalScroll}
+                  scrollEventThrottle={250}
                 >
                   {smartRecommendations.map((item, itemIndex) => (
                     <View key={`smart-${item.id}-${itemIndex}`} style={styles.smartCardContainer}>
                       <View style={styles.smartCardWrapper}>
-                        <RecommendationCard
-                          {...item}
-                          showPrice={true}
+                        <TrackableCard
+                          cardData={item}
+                          surface="smart_recommendations"
+                          rank={itemIndex}
                           isFavorite={isFavorite(item.id)}
                           onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                          onVisibilityCheck={registerVisibilityChecker}
                         />
                       </View>
                       <View style={styles.aiScoreBadge}>
@@ -683,30 +780,37 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.cardsContainerHorizontal}
+                  onScroll={handleHorizontalScroll}
+                  scrollEventThrottle={250}
                 >
                   {section.data.map((item, itemIndex) => (
-                    <RecommendationCard
+                    <TrackableCard
                       key={`${sectionIndex}-${item.id}-${itemIndex}`}
-                      {...item}
-                      showPrice={true} 
+                      cardData={item}
+                      surface={section.targetFilter || 'explore'}
+                      rank={itemIndex}
                       isFavorite={isFavorite(item.id)}
                       onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                      onVisibilityCheck={registerVisibilityChecker}
                     />
                   ))}
                 </ScrollView>
               ) : (
                 <View style={styles.gridContainer}>
                   {section.data.map((item, itemIndex) => (
-                    <RecommendationCard
+                    <TrackableCard
                       key={`${sectionIndex}-${item.id}-${itemIndex}`}
-                      {...item}
-                      style={{ 
-                          width: gridCardWidth, 
-                          marginBottom: 20,
-                          marginRight: 0 
-                      }} 
+                      cardData={item}
+                      surface={selectedFilter}
+                      rank={itemIndex}
                       isFavorite={isFavorite(item.id)}
                       onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                      onVisibilityCheck={registerVisibilityChecker}
+                      style={{
+                          width: gridCardWidth,
+                          marginBottom: 20,
+                          marginRight: 0
+                      }}
                     />
                   ))}
                 </View>
@@ -722,6 +826,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       {/* Bottom Navigation Bar */}
       <BottomBar activeTab="Explore" />
+
+      {/* Analytics Debug Panel */}
+      <AnalyticsDebugPanel visible={showDebugPanel} />
     </View>
   );
 };
