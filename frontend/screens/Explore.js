@@ -30,6 +30,7 @@ import TrackableCard from '../components/TrackableCard';
 import AnalyticsDebugPanel from '../components/AnalyticsDebugPanel';
 import BottomBar from '../components/BottomBar';
 import SearchModal from '../components/SearchModal';
+import DatePickerModal from '../components/DatePickerModal';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
 import {
@@ -74,12 +75,13 @@ const formatCategoryType = (categoryType) => {
 const ExploreScreen = ({ navigation, route = {} }) => {
   // Context hooks
   const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag } = useFavorites();
-  const { currentCity, selectCity } = useTripContext();
+  const { currentCity, selectCity, startDate, endDate, updatePlanDates } = useTripContext();
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
   const [isCityModalVisible, setCityModalVisible] = useState(false);
   const [isSearchModalVisible, setSearchModalVisible] = useState(false);
+  const [isDatePickerVisible, setDatePickerVisible] = useState(false);
   const [recommendedPlaces, setRecommendedPlaces] = useState([]);
   const [categoryFilters, setCategoryFilters] = useState(['All']);
   const [isLoading, setIsLoading] = useState(false);
@@ -390,6 +392,21 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   }, [route]);
 
   /**
+   * Handle date range selection from DatePickerModal
+   */
+  const handleDateChange = useCallback(async (start, end) => {
+    if (start && end && updatePlanDates) {
+      try {
+        await updatePlanDates(start, end);
+        setDatePickerVisible(false);
+      } catch (error) {
+        console.error('Failed to update dates:', error);
+        Alert.alert('Date Update Failed', 'Could not update the travel dates. Please try again.');
+      }
+    }
+  }, [updatePlanDates]);
+
+  /**
    * Handle search from SearchModal
    */
   const handleSearch = (searchData) => {
@@ -570,15 +587,33 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
         {/* Location, Weather, and Search Bar */}
         <View style={styles.upperBar}>
+          {/* Outer container: location/date row + weather row */}
           <View style={styles.locationWeatherContainer}>
-            <TouchableOpacity 
-              style={styles.locationRow} 
-              onPress={() => setCityModalVisible(true)}
-            >
-              <Text style={styles.locationText}>{currentCity}</Text>
-              <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
-            </TouchableOpacity>
+            {/* Row 1: Location + Date selector */}
+            <View style={styles.locationDateRow}>
+              <TouchableOpacity 
+                style={styles.locationRow} 
+                onPress={() => setCityModalVisible(true)}
+              >
+                <Text style={styles.locationText}>{currentCity}</Text>
+                <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
+              </TouchableOpacity>
 
+              <TouchableOpacity
+                onPress={() => setDatePickerVisible(true)}
+                style={styles.dateRangeButtonTop}
+              >
+                <Ionicons name="calendar-outline" size={14} color="#fbfbfb" />
+                <Text style={styles.dateRangeTextTop} numberOfLines={1}>
+                  {startDate && endDate 
+                    ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                    : 'Dates'
+                  }
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Row 2: Weather */}
             <View style={styles.weatherRow}>
               <WeatherEveningHot1 width={12} height={12} />
               <Text style={styles.weatherText}>25c</Text>
@@ -596,7 +631,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             activeOpacity={0.7}
           >
             <Ionicons name="search" size={18} color="#ccc" />
-            <Text style={styles.searchPlaceholder}>Where you want to go?</Text>
+            <Text style={styles.searchPlaceholder}>Search...</Text>
           </TouchableOpacity>
         </View>
 
@@ -829,6 +864,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       {/* Analytics Debug Panel */}
       <AnalyticsDebugPanel visible={showDebugPanel} />
+
+      {/* Date Picker Modal */}
+      <DatePickerModal
+        visible={isDatePickerVisible}
+        onClose={() => setDatePickerVisible(false)}
+        onSelect={handleDateChange}
+        initialStartDate={startDate}
+        initialEndDate={endDate}
+      />
     </View>
   );
 };
@@ -866,13 +910,18 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   locationWeatherContainer: {
-    flex: 0.8,
+    flex: 1,
     marginRight: 12,
+  },
+  locationDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 6,
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 6,
   },
   locationText: {
     fontSize: 16, 
@@ -895,14 +944,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
+  dateRangeButtonTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    gap: 5,
+    minWidth: 85,
+    maxWidth: 120,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 14,
+  },
+  dateRangeTextTop: {
+    fontSize: 10,
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '700',
+    color: Color.colorLemonchiffon,
+    flexShrink: 1,
+  },
   searchContainer: {
-    flex: 1.4,
+    flex: 1,
     backgroundColor: Color.colorWhite,
     borderRadius: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'center'
   },
   searchPlaceholder: {
     fontSize: 13,
@@ -917,6 +984,21 @@ const styles = StyleSheet.create({
   filterScrollContent: {
     gap: 8,
     paddingRight: 16,
+  },
+  dateRangeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    marginRight: 8,
+  },
+  dateRangeText: {
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '600',
+    fontSize: 12,
   },
   filterButton: {
     backgroundColor: 'rgba(255, 255, 255, 0.3)',
