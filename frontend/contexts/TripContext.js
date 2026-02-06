@@ -6,6 +6,7 @@
  */
 
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import { Alert } from 'react-native';
 import Constants from 'expo-constants';
 
 const TripContext = createContext();
@@ -319,6 +320,193 @@ export const TripProvider = ({ children }) => {
     } else {
       console.warn('[WARNING] No backendId found - vibes not synced to backend');
     }
+  }, [activePlan]);
+
+  /**
+   * Update plan dates both locally and in the backend
+   * @param {Date} newStartDate - New start date
+   * @param {Date} newEndDate - New end date
+   */
+  const updatePlanDates = useCallback(async (newStartDate, newEndDate) => {
+    if (!newStartDate || !newEndDate) {
+      console.warn('[UPDATE] Invalid dates provided');
+      return;
+    }
+
+    // Calculate new number of days based on dates
+    const diffTime = Math.abs(newEndDate - newStartDate);
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+
+    // Get current state to check if we're reducing days
+    const currentState = dayAssignmentsRef.current;
+    const currentDayCount = currentState.days.length;
+    
+    // If reducing days, show confirmation dialog
+    if (diffDays < currentDayCount) {
+      const daysToRemove = currentState.days.slice(diffDays);
+      const numDaysToRemove = currentDayCount - diffDays;
+      
+      Alert.alert(
+        "Reduce Travel Days?",
+        `Reducing from ${currentDayCount} to ${diffDays} days will remove Day ${diffDays + 1}${numDaysToRemove > 1 ? ` - Day ${currentDayCount}` : ''} and move all planned places back to unscheduled. Are you sure?`,
+        [
+          {
+            text: "Cancel",
+            style: "cancel",
+            onPress: () => {
+              console.log('[UPDATE] User cancelled date reduction');
+            }
+          },
+          {
+            text: "Sure",
+            style: "destructive",
+            onPress: async () => {
+              console.log('[UPDATE] User confirmed date reduction');
+              await performDateUpdate(newStartDate, newEndDate, diffDays, true);
+            }
+          }
+        ]
+      );
+    } else {
+      // No confirmation needed for adding days or same day count
+      await performDateUpdate(newStartDate, newEndDate, diffDays, false);
+    }
+  }, [activePlan]);
+
+  // Helper function to perform the actual date update
+  const performDateUpdate = useCallback(async (newStartDate, newEndDate, diffDays, isReducing) => {
+    // Update local state
+    setStartDate(newStartDate);
+    setEndDate(newEndDate);
+
+    // Get current state to collect schedule IDs BEFORE state update
+    const currentState = dayAssignmentsRef.current;
+    const currentDayCount = currentState.days.length;
+    
+    // Collect schedule IDs that need to be deleted (if reducing days)
+    const removedScheduleIds = [];
+    if (isReducing && diffDays < currentDayCount) {
+      const daysToRemove = currentState.days.slice(diffDays);
+      const movedPlaces = daysToRemove.flat();
+      
+      movedPlaces.forEach(place => {
+        if (place.schedule_id) {
+          removedScheduleIds.push(place.schedule_id);
+        }
+      });
+      
+      console.log(`[UPDATE] Removing ${currentDayCount - diffDays} day tabs (Day ${diffDays + 1} - Day ${currentDayCount})`);
+      console.log(`[UPDATE] Moving ${movedPlaces.length} places to unscheduled`);
+      console.log(`[UPDATE] Will delete ${removedScheduleIds.length} schedule entries from backend`);
+    }
+    
+    // Adjust days array based on new date range
+    setDayAssignments(prev => {
+      if (diffDays === prev.days.length) {
+        // No change in day count
+        return prev;
+      } else if (diffDays > prev.days.length) {
+        // Add more days
+        const additionalDays = diffDays - prev.days.length;
+        console.log(`[UPDATE] Adding ${additionalDays} new day tabs`);
+        return {
+          ...prev,
+          days: [...prev.days, ...Array.from({ length: additionalDays }, () => [])]
+        };
+      } else {
+        // Remove excess days - move places to unscheduled
+        const daysToKeep = prev.days.slice(0, diffDays);
+        const daysToRemove = prev.days.slice(diffDays);
+        const movedPlaces = daysToRemove.flat();
+        
+        // Filter out places that already exist in unscheduled (avoid duplicates)
+        const newPlacesToAdd = movedPlaces.filter(
+          place => !prev.unscheduled.find(p => p.id === place.id)
+        );
+        
+        return {
+          unscheduled: [...prev.unscheduled, ...newPlacesToAdd],
+          days: daysToKeep  // This removes the day tabs
+        };
+      }
+    });
+
+    // Update activePlan dates
+    if (activePlan) {
+      const updatedPlan = {
+        ...activePlan,
+        startDate: newStartDate,
+        endDate: newEndDate
+      };
+      setActivePlan(updatedPlan);
+
+      // Sync to backend if plan has backendId
+      if (activePlan.backendId) {
+        try {
+          const formatDate = (date) => {
+            if (!date) return null;
+            if (typeof date === 'string') return date;
+            return date.toISOString().split('T')[0];
+          };
+
+          console.log('[UPDATE] Syncing dates to backend:', activePlan.backendId);
+          
+          // Update plan dates
+          const response = await fetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              start_date: formatDate(newStartDate),
+              end_date: formatDate(newEndDate)
+            })
+          });
+
+          if (!response.ok) {
+            throw new Error(`Backend responded with ${response.status}`);
+          }
+
+          const updatedBackendPlan = await response.json();
+          console.log('[SUCCESS] Dates synced to backend');
+
+          // Delete removed schedule entries from backend
+          if (removedScheduleIds.length > 0) {
+            console.log('[DELETE] Removing', removedScheduleIds.length, 'schedule entries from backend');
+            
+            for (const scheduleId of removedScheduleIds) {
+              try {
+                const deleteResponse = await fetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
+                  method: 'DELETE',
+                  headers: { 'Content-Type': 'application/json' }
+                });
+                
+                if (deleteResponse.ok) {
+                  console.log('[SUCCESS] Deleted schedule entry:', scheduleId);
+                } else {
+                  console.warn('[WARNING] Failed to delete schedule entry:', scheduleId);
+                }
+              } catch (deleteError) {
+                console.warn('[WARNING] Error deleting schedule entry:', scheduleId, deleteError);
+              }
+            }
+          }
+
+          // Update local plan with backend response
+          setActivePlan(prev => ({
+            ...prev,
+            backendData: updatedBackendPlan
+          }));
+
+          setSavedPlans(prev =>
+            prev.map(p => p.id === activePlan.id ? { ...p, startDate: newStartDate, endDate: newEndDate, backendData: updatedBackendPlan } : p)
+          );
+        } catch (error) {
+          console.error('[FAIL] Failed to sync dates to backend:', error);
+          console.warn('[WARNING] Dates updated locally only');
+        }
+      }
+    }
+
+    console.log('[SUCCESS] Dates updated:', newStartDate.toDateString(), '-', newEndDate.toDateString());
   }, [activePlan]);
 
   /**
@@ -978,13 +1166,24 @@ export const TripProvider = ({ children }) => {
     });
   }, [sortPlacesByDistance]);
 
-  // Manually add a day
-  const addDay = useCallback(() => {
-    setDayAssignments(prev => ({
-      ...prev,
-      days: [...prev.days, []]
-    }));
-  }, []);
+  // Manually add a day - extends end date by 1 day and syncs to backend
+  const addDay = useCallback(async () => {
+    // Check if dates are set
+    if (!startDate || !endDate) {
+      console.warn('[ADD_DAY] No dates set - cannot add day');
+      return { needsDateSelection: true };
+    }
+
+    // Extend end date by 1 day
+    const newEndDate = new Date(endDate);
+    newEndDate.setDate(newEndDate.getDate() + 1);
+
+    // Update dates (this will also add the day)
+    await updatePlanDates(startDate, newEndDate);
+    
+    console.log('[ADD_DAY] Added new day, extended end date to:', newEndDate.toDateString());
+    return { needsDateSelection: false };
+  }, [startDate, endDate, updatePlanDates]);
 
   /**
    * Save trip schedule to backend
@@ -1139,6 +1338,7 @@ export const TripProvider = ({ children }) => {
     
     // Trip Actions
     initializeTrip,
+    updatePlanDates,
     addPlaceToTrip,
     movePlace,
     reorderPlaces,
