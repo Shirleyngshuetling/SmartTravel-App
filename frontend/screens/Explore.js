@@ -30,6 +30,7 @@ import TrackableCard from '../components/TrackableCard';
 import AnalyticsDebugPanel from '../components/AnalyticsDebugPanel';
 import BottomBar from '../components/BottomBar';
 import SearchModal from '../components/SearchModal';
+import DatePickerModal from '../components/DatePickerModal';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
 import {
@@ -74,12 +75,13 @@ const formatCategoryType = (categoryType) => {
 const ExploreScreen = ({ navigation, route = {} }) => {
   // Context hooks
   const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag } = useFavorites();
-  const { currentCity, selectCity } = useTripContext();
+  const { currentCity, selectCity, startDate, endDate, updatePlanDates } = useTripContext();
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
   const [isCityModalVisible, setCityModalVisible] = useState(false);
   const [isSearchModalVisible, setSearchModalVisible] = useState(false);
+  const [isDatePickerVisible, setDatePickerVisible] = useState(false);
   const [recommendedPlaces, setRecommendedPlaces] = useState([]);
   const [categoryFilters, setCategoryFilters] = useState(['All']);
   const [isLoading, setIsLoading] = useState(false);
@@ -390,6 +392,21 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   }, [route]);
 
   /**
+   * Handle date range selection from DatePickerModal
+   */
+  const handleDateChange = useCallback(async (start, end) => {
+    if (start && end && updatePlanDates) {
+      try {
+        await updatePlanDates(start, end);
+        setDatePickerVisible(false);
+      } catch (error) {
+        console.error('Failed to update dates:', error);
+        Alert.alert('Date Update Failed', 'Could not update the travel dates. Please try again.');
+      }
+    }
+  }, [updatePlanDates]);
+
+  /**
    * Handle search from SearchModal
    */
   const handleSearch = (searchData) => {
@@ -607,6 +624,20 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           style={styles.filterScrollView}
           contentContainerStyle={styles.filterScrollContent}
         >
+          {/* Date Range Selector Button */}
+          <TouchableOpacity
+            onPress={() => setDatePickerVisible(true)}
+            style={styles.dateRangeButton}
+          >
+            <Ionicons name="calendar-outline" size={16} color="#ae3cff" style={{ marginRight: 6 }} />
+            <Text style={styles.dateRangeText}>
+              {startDate && endDate 
+                ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                : 'Select Dates'
+              }
+            </Text>
+          </TouchableOpacity>
+          
           {categoryFilters.map((filter) => (
             <TouchableOpacity
               key={filter}
@@ -829,6 +860,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       {/* Analytics Debug Panel */}
       <AnalyticsDebugPanel visible={showDebugPanel} />
+
+      {/* Date Picker Modal */}
+      <DatePickerModal
+        visible={isDatePickerVisible}
+        onClose={() => setDatePickerVisible(false)}
+        onSelect={handleDateChange}
+        initialStartDate={startDate}
+        initialEndDate={endDate}
+      />
     </View>
   );
 };
@@ -917,6 +957,23 @@ const styles = StyleSheet.create({
   filterScrollContent: {
     gap: 8,
     paddingRight: 16,
+  },
+  dateRangeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: '#ae3cff',
+    marginRight: 8,
+  },
+  dateRangeText: {
+    color: '#ae3cff',
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '600',
+    fontSize: 12,
   },
   filterButton: {
     backgroundColor: 'rgba(255, 255, 255, 0.3)',
