@@ -390,6 +390,82 @@ export async function updateTravelPlan(planId, updates) {
             return null;
         }
 
+        // Handle trip_days adjustments when start_date or end_date changes
+        if ((updates.start_date || updates.end_date) && !updates.entries) {
+            const startDate = updates.start_date || plan.start_date;
+            const endDate = updates.end_date || plan.end_date;
+
+            if (startDate && endDate) {
+                // Calculate number of days
+                const start = new Date(startDate);
+                const end = new Date(endDate);
+                const diffTime = Math.abs(end - start);
+                const newDayCount = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+
+                // Get current trip_days
+                const currentDaysRes = await client.query(
+                    `SELECT * FROM trip_days WHERE plan_id = $1 ORDER BY day_number`,
+                    [planId]
+                );
+                const currentDayCount = currentDaysRes.rows.length;
+
+                if (newDayCount !== currentDayCount) {
+                    if (newDayCount > currentDayCount) {
+                        // Add more days
+                        for (let i = currentDayCount + 1; i <= newDayCount; i++) {
+                            const dayDate = new Date(startDate);
+                            dayDate.setDate(dayDate.getDate() + (i - 1));
+                            const dayDateStr = dayDate.toISOString().split("T")[0];
+
+                            await client.query(
+                                `INSERT INTO trip_days (plan_id, day_number, date)
+                                 VALUES ($1, $2, $3)`,
+                                [planId, i, dayDateStr]
+                            );
+                        }
+                        console.log(`[TRIP_DAYS] Added ${newDayCount - currentDayCount} new days`);
+                    } else {
+                        // Remove excess days and their schedule entries
+                        const daysToRemove = currentDaysRes.rows.slice(newDayCount);
+                        const dayIdsToRemove = daysToRemove.map(d => d.day_id);
+
+                        if (dayIdsToRemove.length > 0) {
+                            // Delete schedule_entries for removed days
+                            await client.query(
+                                `DELETE FROM schedule_entries WHERE day_id = ANY($1)`,
+                                [dayIdsToRemove]
+                            );
+
+                            // Delete the trip_days
+                            await client.query(
+                                `DELETE FROM trip_days WHERE day_id = ANY($1)`,
+                                [dayIdsToRemove]
+                            );
+
+                            console.log(`[TRIP_DAYS] Removed ${currentDayCount - newDayCount} days and their entries`);
+                        }
+                    }
+
+                    // Update dates for remaining days
+                    const remainingDaysRes = await client.query(
+                        `SELECT * FROM trip_days WHERE plan_id = $1 ORDER BY day_number`,
+                        [planId]
+                    );
+
+                    for (const day of remainingDaysRes.rows) {
+                        const dayDate = new Date(startDate);
+                        dayDate.setDate(dayDate.getDate() + (day.day_number - 1));
+                        const dayDateStr = dayDate.toISOString().split("T")[0];
+
+                        await client.query(
+                            `UPDATE trip_days SET date = $1 WHERE day_id = $2`,
+                            [dayDateStr, day.day_id]
+                        );
+                    }
+                }
+            }
+        }
+
         // If entries are provided, replace all existing entries
         if (updates.entries && Array.isArray(updates.entries)) {
             // Get existing day_ids
