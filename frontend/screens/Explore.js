@@ -587,15 +587,33 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
         {/* Location, Weather, and Search Bar */}
         <View style={styles.upperBar}>
+          {/* Outer container: location/date row + weather row */}
           <View style={styles.locationWeatherContainer}>
-            <TouchableOpacity 
-              style={styles.locationRow} 
-              onPress={() => setCityModalVisible(true)}
-            >
-              <Text style={styles.locationText}>{currentCity}</Text>
-              <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
-            </TouchableOpacity>
+            {/* Row 1: Location + Date selector */}
+            <View style={styles.locationDateRow}>
+              <TouchableOpacity 
+                style={styles.locationRow} 
+                onPress={() => setCityModalVisible(true)}
+              >
+                <Text style={styles.locationText}>{currentCity}</Text>
+                <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
+              </TouchableOpacity>
 
+              <TouchableOpacity
+                onPress={() => setDatePickerVisible(true)}
+                style={styles.dateRangeButtonTop}
+              >
+                <Ionicons name="calendar-outline" size={14} color="#fbfbfb" />
+                <Text style={styles.dateRangeTextTop} numberOfLines={1}>
+                  {startDate && endDate 
+                    ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                    : 'Dates'
+                  }
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Row 2: Weather */}
             <View style={styles.weatherRow}>
               <WeatherEveningHot1 width={12} height={12} />
               <Text style={styles.weatherText}>25c</Text>
@@ -613,7 +631,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             activeOpacity={0.7}
           >
             <Ionicons name="search" size={18} color="#ccc" />
-            <Text style={styles.searchPlaceholder}>Where you want to go?</Text>
+            <Text style={styles.searchPlaceholder}>Search...</Text>
           </TouchableOpacity>
         </View>
 
@@ -624,20 +642,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           style={styles.filterScrollView}
           contentContainerStyle={styles.filterScrollContent}
         >
-          {/* Date Range Selector Button */}
-          <TouchableOpacity
-            onPress={() => setDatePickerVisible(true)}
-            style={styles.dateRangeButton}
-          >
-            <Ionicons name="calendar-outline" size={16} color="#ae3cff" style={{ marginRight: 6 }} />
-            <Text style={styles.dateRangeText}>
-              {startDate && endDate 
-                ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
-                : 'Select Dates'
-              }
-            </Text>
-          </TouchableOpacity>
-          
           {categoryFilters.map((filter) => (
             <TouchableOpacity
               key={filter}
@@ -906,13 +910,18 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   locationWeatherContainer: {
-    flex: 0.8,
+    flex: 1,
     marginRight: 12,
+  },
+  locationDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 6,
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 6,
   },
   locationText: {
     fontSize: 16, 
@@ -935,14 +944,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
+  dateRangeButtonTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    gap: 5,
+    minWidth: 85,
+    maxWidth: 120,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 14,
+  },
+  dateRangeTextTop: {
+    fontSize: 10,
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '700',
+    color: Color.colorLemonchiffon,
+    flexShrink: 1,
+  },
   searchContainer: {
-    flex: 1.4,
+    flex: 1,
     backgroundColor: Color.colorWhite,
     borderRadius: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'center'
   },
   searchPlaceholder: {
     fontSize: 13,
@@ -966,11 +993,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1.5,
-    borderColor: '#ae3cff',
     marginRight: 8,
   },
   dateRangeText: {
-    color: '#ae3cff',
     fontFamily: FontFamily.interSemiBold,
     fontWeight: '600',
     fontSize: 12,
