@@ -1,0 +1,121 @@
+/**
+ * @fileoverview AI Insights API Routes
+ * Endpoints for getting AI-powered place insights and user feedback
+ */
+
+import express from 'express';
+import {
+  getPlaceInsights,
+  recordUserFeedback,
+  getUserFeedback
+} from '../services/aiInsightsService.js';
+
+const router = express.Router();
+
+/**
+ * @route GET /api/insights/:placeId
+ * @description Get AI-generated insights for a place
+ * @param {number} placeId - The place ID
+ * @query {number} planId - Optional plan ID for context
+ * @returns {Object} AI insights object
+ */
+router.get('/:placeId', async (req, res) => {
+  try {
+    const { placeId } = req.params;
+    const { planId } = req.query;
+    // Hardcoded user ID since auth is not yet done
+    // TODO: Update after adding authentication
+    const userId = 'u0001';
+    
+    if (!placeId || isNaN(parseInt(placeId))) {
+      return res.status(400).json({ error: 'Valid place ID is required' });
+    }
+    
+    const insights = await getPlaceInsights(
+      parseInt(placeId),
+      userId,
+      planId || null
+    );
+    
+    res.json(insights);
+  } catch (error) {
+    console.error('Error getting place insights:', error);
+    
+    if (error.message === 'Place not found') {
+      return res.status(404).json({ error: 'Place not found' });
+    }
+    
+    res.status(500).json({ error: 'Failed to get place insights' });
+  }
+});
+
+/**
+ * @route POST /api/insights/:placeId/feedback
+ * @description Record user feedback for a place
+ * @param {number} placeId - The place ID
+ * @body {number} preVisitInterest - Pre-visit interest rating (1-5)
+ * @body {number} postVisitRating - Post-visit rating (1-5)
+ * @body {string[]} feedbackTags - Quick feedback tags
+ * @body {string} feedbackNotes - Optional notes
+ */
+router.post('/:placeId/feedback', async (req, res) => {
+  try {
+    const { placeId } = req.params;
+    // Hardcoded user ID since auth is removed
+    const userId = 'u0001';
+    
+    if (!placeId || isNaN(parseInt(placeId))) {
+      return res.status(400).json({ error: 'Valid place ID is required' });
+    }
+    
+    const { preVisitInterest, postVisitRating, feedbackTags, feedbackNotes } = req.body;
+    
+    // Validate ratings are in range
+    if (preVisitInterest && (preVisitInterest < 1 || preVisitInterest > 5)) {
+      return res.status(400).json({ error: 'Pre-visit interest must be between 1 and 5' });
+    }
+    
+    if (postVisitRating && (postVisitRating < 1 || postVisitRating > 5)) {
+      return res.status(400).json({ error: 'Post-visit rating must be between 1 and 5' });
+    }
+    
+    await recordUserFeedback(userId, parseInt(placeId), {
+      pre_visit_interest: preVisitInterest,
+      post_visit_rating: postVisitRating,
+      feedback_tags: feedbackTags,
+      feedback_notes: feedbackNotes
+    });
+    
+    res.json({ success: true, message: 'Feedback recorded successfully' });
+  } catch (error) {
+    console.error('Error recording feedback:', error);
+    res.status(500).json({ error: 'Failed to record feedback' });
+  }
+});
+
+/**
+ * @route GET /api/insights/:placeId/feedback
+ * @description Get user's existing feedback for a place
+ * @param {number} placeId - The place ID
+ * @returns {Object} User feedback or null
+ */
+router.get('/:placeId/feedback', async (req, res) => {
+  try {
+    const { placeId } = req.params;
+    // Hardcoded user ID since auth is removed
+    const userId = 'u0001';
+    
+    if (!placeId || isNaN(parseInt(placeId))) {
+      return res.status(400).json({ error: 'Valid place ID is required' });
+    }
+    
+    const feedback = await getUserFeedback(userId, parseInt(placeId));
+    
+    res.json(feedback || { message: 'No feedback found' });
+  } catch (error) {
+    console.error('Error getting feedback:', error);
+    res.status(500).json({ error: 'Failed to get feedback' });
+  }
+});
+
+export default router;
