@@ -31,6 +31,7 @@ import AnalyticsDebugPanel from '../components/AnalyticsDebugPanel';
 import BottomBar from '../components/BottomBar';
 import SearchModal from '../components/SearchModal';
 import DatePickerModal from '../components/DatePickerModal';
+import PlaceInsightsModal from '../components/PlaceInsightsModal';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
 import {
@@ -75,7 +76,7 @@ const formatCategoryType = (categoryType) => {
 const ExploreScreen = ({ navigation, route = {} }) => {
   // Context hooks
   const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag } = useFavorites();
-  const { currentCity, selectCity, startDate, endDate, updatePlanDates } = useTripContext();
+  const { currentCity, selectCity, startDate, endDate, updatePlanDates, activePlan } = useTripContext();
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
@@ -96,6 +97,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [isMapVisible, setIsMapVisible] = useState(true);
   const mapHeight = useRef(new Animated.Value(280)).current;
   const scrollViewRef = useRef(null);
+
+  // AI Insights modal state
+  const [insightsModalVisible, setInsightsModalVisible] = useState(false);
+  const [selectedPlaceForInsights, setSelectedPlaceForInsights] = useState(null);
 
   // Analytics tracking
   const [showDebugPanel, setShowDebugPanel] = useState(true); // Set to true for testing
@@ -417,6 +422,17 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
     // You can add more logic here to filter by dates, guests, etc.
   };
+
+  /**
+   * Handle card press - opens AI Insights modal
+   */
+  const handleCardPress = useCallback((cardData) => {
+    setSelectedPlaceForInsights({
+      id: cardData.id || cardData.place_id,
+      name: cardData.title || cardData.name,
+    });
+    setInsightsModalVisible(true);
+  }, []);
 
   /**
    * Groups data by specified field
@@ -776,6 +792,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                           isFavorite={isFavorite(item.id)}
                           onToggleFavorite={() => handleToggleFavorite(item.id, item)}
                           onVisibilityCheck={registerVisibilityChecker}
+                          onPress={handleCardPress}
                         />
                       </View>
                       <View style={styles.aiScoreBadge}>
@@ -827,6 +844,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                       isFavorite={isFavorite(item.id)}
                       onToggleFavorite={() => handleToggleFavorite(item.id, item)}
                       onVisibilityCheck={registerVisibilityChecker}
+                      onPress={handleCardPress}
                     />
                   ))}
                 </ScrollView>
@@ -841,6 +859,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                       isFavorite={isFavorite(item.id)}
                       onToggleFavorite={() => handleToggleFavorite(item.id, item)}
                       onVisibilityCheck={registerVisibilityChecker}
+                      onPress={handleCardPress}
                       style={{
                           width: gridCardWidth,
                           marginBottom: 20,
@@ -872,6 +891,34 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         onSelect={handleDateChange}
         initialStartDate={startDate}
         initialEndDate={endDate}
+      />
+
+      {/* AI Insights Modal */}
+      <PlaceInsightsModal
+        visible={insightsModalVisible}
+        onClose={() => {
+          setInsightsModalVisible(false);
+          setSelectedPlaceForInsights(null);
+        }}
+        placeId={selectedPlaceForInsights?.id}
+        placeName={selectedPlaceForInsights?.name}
+        planId={activePlan?.backendId}
+        onNavigateToPlace={(placeId) => {
+          // Navigate to another place's insights
+          setInsightsModalVisible(false);
+          // Find the place from recommendations
+          const allPlaces = [...recommendedPlaces, ...smartRecommendations];
+          const place = allPlaces.find(p => p.id === placeId || p.place_id === placeId);
+          if (place) {
+            setTimeout(() => {
+              setSelectedPlaceForInsights({ 
+                id: placeId, 
+                name: place.title || place.name 
+              });
+              setInsightsModalVisible(true);
+            }, 300);
+          }
+        }}
       />
     </View>
   );
