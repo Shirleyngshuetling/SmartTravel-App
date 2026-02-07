@@ -127,6 +127,7 @@ const DetailView = ({ type }) => {
  * @param {Function} props.onToggleCheckbox - Checkbox toggle handler
  * @param {Function} props.onDelete - Delete place handler
  * @param {Function} props.onSeeMore - See more places handler
+ * @param {Function} props.onPlacePress - Place press handler for AI Insights
  * @returns {JSX.Element} Similar places section UI
  */
 const SimilarPlacesSection = ({
@@ -136,6 +137,7 @@ const SimilarPlacesSection = ({
   onToggleCheckbox,
   onDelete,
   onSeeMore,
+  onPlacePress,
 }) => {
   const [isExpanded, setIsExpanded] = useState(true); 
   const [selectedDetail, setSelectedDetail] = useState(null); 
@@ -188,6 +190,7 @@ const SimilarPlacesSection = ({
                     onToggleCheckbox={() => onToggleCheckbox(recommendedPlace.id)}
                     onDelete={() => onDelete && onDelete(recommendedPlace.id)}
                     onSeeMore={onSeeMore}
+                    onPress={onPlacePress}
                  />
               </View>
               
@@ -236,6 +239,7 @@ const SimilarPlacesSection = ({
                       onToggleCheckbox={() => onToggleCheckbox(place.id)}
                       onDelete={() => onDelete && onDelete(place.id)}
                       onSeeMore={onSeeMore}
+                      onPress={onPlacePress}
                     />
                 </View>
               ))}
