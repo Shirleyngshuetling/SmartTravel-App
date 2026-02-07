@@ -53,7 +53,6 @@ async function resetAndPopulateDatabase() {
       DROP TABLE IF EXISTS schedule_entries CASCADE;
       DROP TABLE IF EXISTS trip_days CASCADE;
       DROP TABLE IF EXISTS tripbag_items CASCADE;
-      DROP TABLE IF EXISTS user_place_feedback CASCADE;
       DROP TABLE IF EXISTS travel_plans CASCADE;
       DROP TABLE IF EXISTS places_of_interest CASCADE;
       DROP TABLE IF EXISTS local_events CASCADE;

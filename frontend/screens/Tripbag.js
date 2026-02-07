@@ -30,6 +30,7 @@ import { useNavigation } from '@react-navigation/native';
 import BottomBar from "../components/BottomBar";
 import PlaceCard from "../components/PlaceCard";
 import SimilarPlacesSection from "../components/SimilarPlacesSection"; 
+import PlaceInsightsModal from "../components/PlaceInsightsModal";
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
 import {
@@ -78,6 +79,10 @@ const Tripbag = () => {
   
   // Plan switcher modal
   const [isPlanModalVisible, setPlanModalVisible] = useState(false);
+
+  // AI Insights modal state
+  const [insightsModalVisible, setInsightsModalVisible] = useState(false);
+  const [selectedPlaceForInsights, setSelectedPlaceForInsights] = useState(null);
 
   // Fetch plans when modal opens
   useEffect(() => {
@@ -347,6 +352,16 @@ const Tripbag = () => {
   };
 
   /**
+   * Opens AI Insights modal for a place
+   * @param {number} placeId - Place ID
+   * @param {string} placeName - Place name for display
+   */
+  const handlePlacePress = (placeId, placeName) => {
+    setSelectedPlaceForInsights({ id: placeId, name: placeName });
+    setInsightsModalVisible(true);
+  };
+
+  /**
    * Handles arrangement of selected places and navigates to Roadmap
    */
   const handleArrangeMap = () => {
@@ -593,6 +608,7 @@ const Tripbag = () => {
                     onToggleCheckbox={toggleCheckbox}
                     onDelete={handleDelete}
                     onSeeMore={handleSeeMore}
+                    onPlacePress={handlePlacePress}
                  />
               ))}
 
@@ -606,6 +622,7 @@ const Tripbag = () => {
                         onToggleCheckbox={() => toggleCheckbox(place.id)}
                         onDelete={() => handleDelete(place.id)}
                         onSeeMore={handleSeeMore}
+                        onPress={handlePlacePress}
                       />
                     ))}
                  </View>
@@ -621,6 +638,7 @@ const Tripbag = () => {
                       onToggleCheckbox={() => toggleCheckbox(place.id)}
                       onDelete={() => handleDelete(place.id)}
                       onSeeMore={handleSeeMore}
+                      onPress={handlePlacePress}
                     />
                   ))}
                 </>
@@ -634,6 +652,30 @@ const Tripbag = () => {
 
         {/* Bottom Navigation Bar */}
         <BottomBar activeTab="Tripbag" />
+
+        {/* AI Insights Modal */}
+        <PlaceInsightsModal
+          visible={insightsModalVisible}
+          onClose={() => {
+            setInsightsModalVisible(false);
+            setSelectedPlaceForInsights(null);
+          }}
+          placeId={selectedPlaceForInsights?.id}
+          placeName={selectedPlaceForInsights?.name}
+          planId={activePlan?.backendId}
+          onNavigateToPlace={(placeId) => {
+            // Navigate to another place's insights
+            setInsightsModalVisible(false);
+            // Find the place name from our data
+            const place = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
+            if (place) {
+              setTimeout(() => {
+                setSelectedPlaceForInsights({ id: placeId, name: place.name });
+                setInsightsModalVisible(true);
+              }, 300);
+            }
+          }}
+        />
       </KeyboardAvoidingView>
     </View>
   );
