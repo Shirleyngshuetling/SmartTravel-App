@@ -25,28 +25,31 @@ frontend/
 
 ## Core Features
 
-### 1. Automatically Tracked User Behaviors
+### 1. Tracked User Behaviors (7 Event Types)
 
-| Event Type | Description | Trigger Condition |
-|------------|-------------|-------------------|
-| **Impression** | Card enters viewport | Card becomes visible on screen |
-| **Click** | User taps on card | Card is pressed |
-| **Dwell** | Time spent viewing card | Card leaves viewport after >500ms |
-| **Scroll Depth** | How far user scrolled | Reaching 25%, 50%, 75%, 90% milestones |
+| Event Type | Description | Trigger Condition | Signal |
+|------------|-------------|-------------------|--------|
+| **card_impression** | Card enters viewport | Card >= 50% visible in both dimensions | Weak positive |
+| **card_dwell** | Time spent viewing card | Card leaves viewport (carries `dwell_ms`) | Medium positive |
+| **marker_click** | User taps a map marker | Map marker pressed | Explicit interest |
+| **tripbag_add** | User adds POI to Tripbag | Heart button tapped (add) | Strong positive |
+| **tripbag_remove** | User removes POI from Tripbag | Heart button tapped (remove) | Negative |
+| **filter_click** | User changes category filter | Filter chip pressed | Preference refinement |
+| **scroll_depth** | How far user scrolled | Reaching 25%, 50%, 75%, 90% milestones | Engagement depth |
 
 ### 2. Smart Features
 
 - **Batch Reporting**: Events sent in batches (10 events or every 5 seconds)
 - **Offline Support**: Automatic caching when network is unavailable, retry on reconnect
 - **Performance Optimized**: Throttled processing (250ms), no UI impact
-- **Visual Debugging**: Real-time statistics display panel
-- **TEST_MODE Support**: Simulates successful sends without actual network requests
+- **Visual Debugging**: Real-time statistics display panel with all 7 event types
+- **Always-on**: Analytics events are sent to the backend regardless of `TEST_MODE_FRONTEND` (test mode only controls mock recommendation data, not analytics)
 
 ## Technical Implementation
 
 ### Visibility Detection
 
-Uses `measureInWindow` API for accurate absolute screen position detection:
+Uses `measureInWindow` API for accurate absolute screen position detection with 50% visibility threshold:
 
 ```javascript
 // useCardTracker.js
@@ -54,11 +57,13 @@ cardRef.current.measureInWindow((x, y, width, height) => {
   const vTop = analyticsService.viewportTop;
   const vBottom = analyticsService.viewportBottom;
 
+  const visibleWidth = Math.min(x + width, SCREEN_WIDTH) - Math.max(x, 0);
+  const visibleHeight = Math.min(y + height, vBottom) - Math.max(y, vTop);
+
+  // >= 50% in both dimensions to count as on-screen
   const isOnScreen =
-    x + width > 0 &&
-    x < SCREEN_WIDTH &&
-    y + height > vTop &&
-    y < vBottom;
+    visibleWidth >= width * 0.5 &&
+    visibleHeight >= height * 0.5;
 });
 ```
 
@@ -67,15 +72,19 @@ cardRef.current.measureInWindow((x, y, width, height) => {
 The visible content area excludes overlapping UI elements:
 - **Top**: LinearGradient header + Map section + swipe handle
 - **Bottom**: BottomBar (~70px) + AnalyticsDebugPanel (~60px)
+- **Default**: `(0, 0)` — prevents premature impressions before layout is measured
 
-Set dynamically via `handleScrollViewLayout`:
+Set dynamically via `handleScrollViewLayout` using `measureInWindow` for absolute coordinates:
 
 ```javascript
 // Explore.js
-const handleScrollViewLayout = useCallback((event) => {
-  const { y, height } = event.nativeEvent.layout;
-  const BOTTOM_OVERLAY = 80;
-  analyticsService.setViewportBounds(y, y + height - BOTTOM_OVERLAY);
+const handleScrollViewLayout = useCallback(() => {
+  if (scrollViewRef.current) {
+    scrollViewRef.current.measureInWindow((x, y, width, height) => {
+      const BOTTOM_OVERLAY = 80;
+      analyticsService.setViewportBounds(y, y + height - BOTTOM_OVERLAY);
+    });
+  }
 }, []);
 ```
 
@@ -92,32 +101,34 @@ const trackingKey = `${cardData.id}_${surface}_${rank}`;
 
 ## Event Data Format
 
-Events sent to backend follow `database_design.md` specification:
+Events sent to `PUT /api/interactions/event` follow the `user_events` MongoDB schema (see `database_design.md` and `init_mongo.js`):
 
 ```json
 {
-  "rec_id": "55671",
-  "ts": "2025-02-05T10:35:11Z",
+  "ts": "2025-11-08T10:35:11Z",
   "user_id": "u0001",
   "session_id": "sess_9c6c...",
-  "event": "impression",
-  "entity_type": "destination",
-  "entity_id": "place_123",
-  "city_id": 1,
-  "context": {
-    "surface": "explore",
-    "rank": 2,
-    "algo": "deepfm"
+  "event": "card_dwell",
+  "page": "explore",
+  "entity": {
+    "type": "destination",
+    "id": "378493707",
+    "name": "London Bridge",
+    "category": "Attraction"
+  },
+  "ui": {
+    "surface": "Attraction",
+    "rank": 0,
+    "scroll_depth": 0.35,
+    "card_visible_pct": 0.92
   },
   "metrics": {
-    "dwell_ms": 3200,
-    "scroll_depth": 0.75
+    "dwell_ms": 3200
   },
   "device": {
-    "ua": "iOS/15.0",
     "platform": "ios",
-    "model": "iPhone 13",
-    "screen": { "w": 390, "h": 844 }
+    "model": "iPhone 15",
+    "screen": { "w": 393, "h": 852 }
   }
 }
 ```
@@ -132,8 +143,9 @@ Explore.js is fully integrated. No additional configuration needed.
 
 In development mode, debug panel at bottom shows:
 - Session Info (Session ID, User ID)
-- Event Statistics (Impressions, Clicks, Dwells, Total)
+- Event Statistics (Impr, Dwell, Marker, Bag+, Bag-, Filter, Scroll, Total)
 - Queue Status (Sent, Pending, Failed)
+- Recent Events (last 8 events with timestamps)
 
 ### Manual Controls
 
@@ -179,9 +191,12 @@ useEffect(() => {
 1. Navigate to Explore page
 2. Check debug panel is visible at bottom
 3. Scroll page and observe:
-   - **Impressions**: Increases when cards enter viewport
-   - **Clicks**: Increases when tapping cards
-   - **Dwells**: Increases when cards leave viewport (after >500ms)
+   - **Impr**: Increases when cards enter viewport (>= 50% visible)
+   - **Dwell**: Increases when cards leave viewport (after >500ms)
+   - **Marker**: Increases when tapping map markers
+   - **Bag+/Bag-**: Increases when adding/removing from Tripbag
+   - **Filter**: Increases when changing category filter
+   - **Scroll**: Increases at 25/50/75/90% scroll milestones
 
 ### 2. Expected Behavior
 
@@ -239,28 +254,31 @@ frontend/
 
 ## 核心功能
 
-### 1. 自动采集的用户行为
+### 1. 采集的用户行为（7 种事件类型）
 
-| 事件类型 | 描述 | 触发条件 |
-|---------|------|---------|
-| **Impression (曝光)** | 卡片进入视野 | 卡片在屏幕上可见 |
-| **Click (点击)** | 用户点击卡片 | 卡片被按下 |
-| **Dwell (停留)** | 查看卡片的时间 | 卡片离开视野且停留>500ms |
-| **Scroll Depth (滚动深度)** | 用户滚动的距离 | 达到 25%, 50%, 75%, 90% 里程碑 |
+| 事件类型 | 描述 | 触发条件 | 信号强度 |
+|---------|------|---------|---------|
+| **card_impression (曝光)** | 卡片进入视野 | 卡片 >= 50% 可见 | 弱正向 |
+| **card_dwell (停留)** | 查看卡片的时间 | 卡片离开视野（携带 `dwell_ms`） | 中等正向 |
+| **marker_click (标记点击)** | 用户点击地图标记 | 地图标记被按下 | 明确兴趣 |
+| **tripbag_add (收藏)** | 用户添加 POI 到 Tripbag | 点击收藏按钮（添加） | 强正向 |
+| **tripbag_remove (取消收藏)** | 用户从 Tripbag 移除 POI | 点击收藏按钮（移除） | 负向 |
+| **filter_click (筛选)** | 用户切换分类筛选 | 筛选标签被按下 | 偏好细化 |
+| **scroll_depth (滚动深度)** | 用户滚动的距离 | 达到 25%, 50%, 75%, 90% 里程碑 | 参与深度 |
 
 ### 2. 智能特性
 
 - **批量上报**: 事件批量发送（10条或每5秒）
 - **离线支持**: 网络断开时自动缓存，恢复后重试
 - **性能优化**: 节流处理（250ms），不影响 UI
-- **可视化调试**: 实时显示追踪统计数据
-- **TEST_MODE 支持**: 测试模式下模拟发送成功，不实际发送网络请求
+- **可视化调试**: 实时显示所有 7 种事件类型的追踪统计数据
+- **始终发送**: Analytics 事件始终发送到后端，不受 `TEST_MODE_FRONTEND` 影响（test mode 仅控制推荐数据加载）
 
 ## 技术实现
 
 ### 可见性检测
 
-使用 `measureInWindow` API 获取准确的绝对屏幕位置：
+使用 `measureInWindow` API 获取绝对屏幕位置，50% 可见阈值判定：
 
 ```javascript
 // useCardTracker.js
@@ -268,11 +286,13 @@ cardRef.current.measureInWindow((x, y, width, height) => {
   const vTop = analyticsService.viewportTop;
   const vBottom = analyticsService.viewportBottom;
 
+  const visibleWidth = Math.min(x + width, SCREEN_WIDTH) - Math.max(x, 0);
+  const visibleHeight = Math.min(y + height, vBottom) - Math.max(y, vTop);
+
+  // 两个维度都 >= 50% 才算可见
   const isOnScreen =
-    x + width > 0 &&
-    x < SCREEN_WIDTH &&
-    y + height > vTop &&
-    y < vBottom;
+    visibleWidth >= width * 0.5 &&
+    visibleHeight >= height * 0.5;
 });
 ```
 
@@ -281,15 +301,19 @@ cardRef.current.measureInWindow((x, y, width, height) => {
 可见内容区域排除了重叠的 UI 元素：
 - **顶部**: 渐变头部 + 地图区域 + 滑动手柄
 - **底部**: BottomBar (~70px) + AnalyticsDebugPanel (~60px)
+- **默认值**: `(0, 0)` — 防止 layout 测量前产生误判
 
-通过 `handleScrollViewLayout` 动态设置：
+通过 `handleScrollViewLayout` 使用 `measureInWindow` 获取绝对坐标：
 
 ```javascript
 // Explore.js
-const handleScrollViewLayout = useCallback((event) => {
-  const { y, height } = event.nativeEvent.layout;
-  const BOTTOM_OVERLAY = 80;
-  analyticsService.setViewportBounds(y, y + height - BOTTOM_OVERLAY);
+const handleScrollViewLayout = useCallback(() => {
+  if (scrollViewRef.current) {
+    scrollViewRef.current.measureInWindow((x, y, width, height) => {
+      const BOTTOM_OVERLAY = 80;
+      analyticsService.setViewportBounds(y, y + height - BOTTOM_OVERLAY);
+    });
+  }
 }, []);
 ```
 
@@ -306,32 +330,34 @@ const trackingKey = `${cardData.id}_${surface}_${rank}`;
 
 ## 事件数据格式
 
-发送到后端的事件符合 `database_design.md` 规范：
+发送到 `PUT /api/interactions/event` 的事件符合 `user_events` MongoDB schema（见 `database_design.md` 和 `init_mongo.js`）：
 
 ```json
 {
-  "rec_id": "55671",
-  "ts": "2025-02-05T10:35:11Z",
+  "ts": "2025-11-08T10:35:11Z",
   "user_id": "u0001",
   "session_id": "sess_9c6c...",
-  "event": "impression",
-  "entity_type": "destination",
-  "entity_id": "place_123",
-  "city_id": 1,
-  "context": {
-    "surface": "explore",
-    "rank": 2,
-    "algo": "deepfm"
+  "event": "card_dwell",
+  "page": "explore",
+  "entity": {
+    "type": "destination",
+    "id": "378493707",
+    "name": "London Bridge",
+    "category": "Attraction"
+  },
+  "ui": {
+    "surface": "Attraction",
+    "rank": 0,
+    "scroll_depth": 0.35,
+    "card_visible_pct": 0.92
   },
   "metrics": {
-    "dwell_ms": 3200,
-    "scroll_depth": 0.75
+    "dwell_ms": 3200
   },
   "device": {
-    "ua": "iOS/15.0",
     "platform": "ios",
-    "model": "iPhone 13",
-    "screen": { "w": 390, "h": 844 }
+    "model": "iPhone 15",
+    "screen": { "w": 393, "h": 852 }
   }
 }
 ```
@@ -346,8 +372,9 @@ Explore.js 已完全集成，无需额外配置即可工作。
 
 开发模式下，底部调试面板显示：
 - 会话信息 (Session ID, User ID)
-- 事件统计 (曝光、点击、停留、总计)
+- 事件统计 (曝光、停留、标记、收藏+、收藏-、筛选、滚动、总计)
 - 队列状态 (已发送、待发送、失败)
+- 最近事件 (最近 8 条事件及时间戳)
 
 ### 手动控制
 
@@ -393,9 +420,12 @@ useEffect(() => {
 1. 导航到 Explore 页面
 2. 检查底部调试面板是否可见
 3. 滚动页面并观察：
-   - **Impressions**: 卡片进入视野时增加
-   - **Clicks**: 点击卡片时增加
-   - **Dwells**: 卡片离开视野时增加（停留>500ms）
+   - **Impr**: 卡片进入视野时增加（>= 50% 可见）
+   - **Dwell**: 卡片离开视野时增加（停留>500ms）
+   - **Marker**: 点击地图标记时增加
+   - **Bag+/Bag-**: 添加/移除 Tripbag 收藏时增加
+   - **Filter**: 切换分类筛选时增加
+   - **Scroll**: 达到 25/50/75/90% 滚动里程碑时增加
 
 ### 2. 预期行为
 
@@ -428,5 +458,5 @@ const [showDebugPanel, setShowDebugPanel] = useState(false);
 
 ---
 
-**Status / 状态**: ✅ Frontend implementation complete / 前端实施完成
-**Last Updated / 最后更新**: 2026-02-05
+**Status / 状态**: Frontend implementation complete / 前端实施完成
+**Last Updated / 最后更新**: 2026-02-08

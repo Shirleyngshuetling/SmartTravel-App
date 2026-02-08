@@ -238,3 +238,88 @@ export const recordViewDetails = async (rec_id, user_id, session_id, event, enti
         logger.error('Feature update error', { error: err && err.message, stack: err && err.stack });
     }
 }
+
+// ---------------------------------------------------------------------------
+// Explore-page user behaviour events → MongoDB `user_events` collection
+// Matches the JSON schema defined in init_mongo.js (7 event types).
+// ---------------------------------------------------------------------------
+
+const VALID_EVENTS = new Set([
+    'card_impression', 'card_dwell', 'marker_click',
+    'tripbag_add', 'tripbag_remove', 'filter_click', 'scroll_depth',
+]);
+
+/**
+ * Insert a single user-behaviour event into the `user_events` collection.
+ * Performs lightweight type coercion so the document satisfies the MongoDB
+ * JSON-schema validator (ts → Date, rank / dwell_ms → int, etc.).
+ *
+ * @param {Object} raw - The event document sent by the frontend AnalyticsService
+ * @returns {Promise<void>}
+ */
+export const recordUserEvent = async (raw) => {
+    // --- Validate required top-level fields ---
+    if (!raw.user_id || !raw.session_id || !raw.event || !raw.page) {
+        throw new Error('Missing required fields: user_id, session_id, event, page');
+    }
+    if (!VALID_EVENTS.has(raw.event)) {
+        throw new Error(`Invalid event type: ${raw.event}`);
+    }
+
+    // --- Type coercion to match bsonType constraints in init_mongo.js ---
+    const doc = {
+        ts: new Date(raw.ts || Date.now()),
+        user_id: String(raw.user_id),
+        session_id: String(raw.session_id),
+        event: raw.event,
+        page: raw.page,
+    };
+
+    // entity (optional)
+    if (raw.entity) {
+        doc.entity = {
+            type:     raw.entity.type     || '',
+            id:       String(raw.entity.id || ''),
+            name:     raw.entity.name     || '',
+            category: raw.entity.category || '',
+        };
+    }
+
+    // ui (optional)
+    if (raw.ui) {
+        doc.ui = {
+            surface:          raw.ui.surface || 'explore',
+            rank:             Number.isFinite(raw.ui.rank) ? Math.floor(raw.ui.rank) : 0,
+            scroll_depth:     Number.isFinite(raw.ui.scroll_depth) ? raw.ui.scroll_depth : 0,
+            card_visible_pct: raw.ui.card_visible_pct != null ? raw.ui.card_visible_pct : null,
+        };
+    }
+
+    // metrics (optional, varies by event type)
+    if (raw.metrics) {
+        doc.metrics = {};
+        if (raw.metrics.dwell_ms != null)    doc.metrics.dwell_ms    = Math.floor(raw.metrics.dwell_ms);
+        if (raw.metrics.milestone != null)   doc.metrics.milestone   = raw.metrics.milestone;
+        if (raw.metrics.filter_from != null) doc.metrics.filter_from = raw.metrics.filter_from;
+        if (raw.metrics.filter_to != null)   doc.metrics.filter_to   = raw.metrics.filter_to;
+    }
+
+    // device (optional)
+    if (raw.device) {
+        doc.device = {
+            platform: raw.device.platform || '',
+            model:    raw.device.model    || '',
+            screen:   raw.device.screen   || {},
+        };
+    }
+
+    // --- Insert into MongoDB ---
+    try {
+        const mongo = await getMongo();
+        const col = mongo.collection('user_events');
+        await col.insertOne(doc);
+    } catch (err) {
+        logger.error('user_events insert error', { error: err && err.message, stack: err && err.stack });
+        throw err;
+    }
+};

@@ -6,6 +6,7 @@ import {
     recordViewDetailsHandler,
     dislikeRecommendationHandler,
     removeFromWishlistHandler,
+    recordUserEventHandler,
 } from "../controllers/interactionController.js";
 
 /**
@@ -22,6 +23,9 @@ router.delete("/wishlist", removeFromWishlistHandler); //Removes a destination/i
 
 // PUT /api/interactions/view
 router.put("/view", recordViewDetailsHandler); //Records that a user has viewed a destination/item
+
+// PUT /api/interactions/event  — Explore-page user behaviour analytics (→ MongoDB user_events)
+router.put("/event", recordUserEventHandler);
 
 // PUT /api/interactions/like
 //router.put("/like", likeRecommendationHandler);
