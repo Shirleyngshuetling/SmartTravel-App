@@ -52,6 +52,28 @@ services:
     networks:
       - smarttravel
 
+  # Ollama LLM Service - Self-hosted Llama for AI Insights
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+      - ./scripts/ollama-init.sh:/usr/local/bin/ollama-init.sh
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    entrypoint: ["/bin/bash", "/usr/local/bin/ollama-init.sh"]
+    networks:
+      - smarttravel
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    # Fallback for non-GPU systems - comment out deploy section above if no GPU
+
   mongo:
     image: mongo:latest
     ports:
@@ -97,3 +119,4 @@ networks:
 volumes:
   mongo_data:
   postgres_data:
+  ollama_data:

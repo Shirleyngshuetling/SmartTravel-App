@@ -8,6 +8,7 @@ import {
 } from "../GlobalStyles";
 
 const PlaceCard = ({
+  id,        // Place ID for AI Insights
   name,
   image,
   category, 
@@ -21,7 +22,8 @@ const PlaceCard = ({
   checked,
   onToggleCheckbox,
   onDelete,
-  onSeeMore, // 新增：接收跳转回调
+  onSeeMore,
+  onPress,   // New: callback for opening AI Insights modal
 }) => {
   
   const isFood = category === 'Food & Drinks';
@@ -77,7 +79,10 @@ const PlaceCard = ({
   return (
     <View style={styles.cardWrapper}>
       <View style={styles.card}>
-        <View style={styles.imageContainer}>
+        <Pressable 
+          style={styles.imageContainer}
+          onPress={() => onPress && onPress(id, name)}
+        >
           <Image
             style={styles.image}
             contentFit="cover"
@@ -92,9 +97,12 @@ const PlaceCard = ({
               />
             </Pressable>
           </View>
-        </View>
+        </Pressable>
 
-        <View style={styles.contentContainer}>
+        <Pressable 
+          style={styles.contentContainer}
+          onPress={() => onPress && onPress(id, name)}
+        >
           <View style={styles.infoSection}>
             <Text style={styles.name} numberOfLines={1}>{name}</Text>
 
@@ -112,13 +120,12 @@ const PlaceCard = ({
             {renderPriceRow()}
           </View>
 
-          {/* Action Buttons: Removed Share Button */}
+          {/* Action Buttons */}
           <View style={styles.buttonContainer}>
             <Pressable style={[styles.button, styles.deleteButton]} onPress={onDelete}>
               <Text style={styles.deleteButtonText}>Delete</Text>
             </Pressable>
             
-            {/* 绑定 onSeeMore 回调，传递当前 category */}
             <Pressable 
               style={[styles.button, styles.seeMoreButton]} 
               onPress={() => onSeeMore && onSeeMore(category)}
@@ -126,7 +133,7 @@ const PlaceCard = ({
               <Text style={styles.seeMoreButtonText}>See more like this</Text>
             </Pressable>
           </View>
-        </View>
+        </Pressable>
       </View>
     </View>
   );

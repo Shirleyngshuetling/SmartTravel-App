@@ -45,7 +45,7 @@ const { width, height } = Dimensions.get('window');
  */
 const Roadmap = () => {
   const navigation = useNavigation();
-  const { startDate, endDate, initializeTrip, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule, getActivePlanName, currentCity, activePlan, fetchPlanDetails, saveTripToBackend } = useTripContext();
+  const { startDate, endDate, initializeTrip, updatePlanDates, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule, getActivePlanName, currentCity, activePlan, fetchPlanDetails, saveTripToBackend } = useTripContext();
   
   const [activeTab, setActiveTab] = useState("Overview");
   const [showCalendar, setShowCalendar] = useState(false);
@@ -89,8 +89,14 @@ const Roadmap = () => {
 
   // --- Calendar Logic (Fixed 6 Rows) ---
   const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [selectedStartDate, setSelectedStartDate] = useState(new Date());
-  const [selectedEndDate, setSelectedEndDate] = useState(new Date(new Date().setDate(new Date().getDate() + 2)));
+  const [selectedStartDate, setSelectedStartDate] = useState(startDate || new Date());
+  const [selectedEndDate, setSelectedEndDate] = useState(endDate || new Date(new Date().setDate(new Date().getDate() + 2)));
+
+  // Sync local calendar state with context dates
+  useEffect(() => {
+    if (startDate) setSelectedStartDate(startDate);
+    if (endDate) setSelectedEndDate(endDate);
+  }, [startDate, endDate]);
 
   /**
    * Changes the currently displayed month in calendar
@@ -170,14 +176,19 @@ const Roadmap = () => {
   };
 
   /**
-   * Confirms selected dates and initializes the trip
+   * Confirms selected dates and updates the trip
    */
-  const handleConfirmDate = () => {
+  const handleConfirmDate = async () => {
     if (selectedStartDate && selectedEndDate) {
-      initializeTrip(selectedStartDate, selectedEndDate);
-      setShowCalendar(false);
+      try {
+        await updatePlanDates(selectedStartDate, selectedEndDate);
+        setShowCalendar(false);
+      } catch (error) {
+        console.error('Failed to update dates:', error);
+        Alert.alert('Date Update Failed', 'Could not update the travel dates. Please try again.');
+      }
     } else {
-        Alert.alert("Select Dates", "Please select both start and end dates.");
+      Alert.alert("Select Dates", "Please select both start and end dates.");
     }
   };
 
@@ -328,7 +339,28 @@ const Roadmap = () => {
               </Text>
             </TouchableOpacity>
           ))}
-          <TouchableOpacity style={styles.addDayButton} onPress={addDay}>
+          <TouchableOpacity 
+            style={styles.addDayButton} 
+            onPress={async () => {
+              const result = await addDay();
+              if (result && result.needsDateSelection) {
+                Alert.alert(
+                  "Select Dates First",
+                  "Please select start and end dates for your trip before adding days.",
+                  [
+                    {
+                      text: "Select Dates",
+                      onPress: () => setShowCalendar(true)
+                    },
+                    {
+                      text: "Cancel",
+                      style: "cancel"
+                    }
+                  ]
+                );
+              }
+            }}
+          >
             <Ionicons name="add" size={18} color="#666" />
           </TouchableOpacity>
         </ScrollView>
