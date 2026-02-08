@@ -32,6 +32,7 @@ Notes: the tables below reflect the current `backend/src/routes` definitions. Wh
 | PUT | /api/interactions/wishlist | Add or update a wishlist (tripbag) item for a user | JSON body: { user_id, place_id, user_rating? } | { message } |
 | DELETE | /api/interactions/wishlist | Remove a wishlist item for a user | JSON body: { user_id, place_id } | { message } |
 | PUT | /api/interactions/view | Record view/click interaction and related context | JSON body: { rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface } | { message } (records interaction) |
+| PUT | /api/interactions/event | Record Explore-page user behaviour event (analytics) | JSON body: { ts, user_id, session_id, event, page, entity?, ui?, metrics?, device? } | { message } (see [ANALYTICS_EVENT_ENDPOINT.md](./ANALYTICS_EVENT_ENDPOINT.md)) |
 | PUT | /api/interactions/like | Like a recommendation (handler currently unimplemented) | JSON body: { ... } | Unimplemented |
 | PUT | /api/interactions/dislike | Dislike a recommendation (handler currently unimplemented) | JSON body: { ... } | Unimplemented |
 

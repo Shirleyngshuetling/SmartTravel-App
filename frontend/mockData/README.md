@@ -60,3 +60,4 @@ You can modify this file to test different scenarios:
 - A simulated 500ms delay is added to mock network latency
 - Mock data is based on real API responses from London
 - Update mock data when API response structure changes
+- **Analytics is NOT affected by test mode** — user behaviour events are always sent to `PUT /api/interactions/event` regardless of `TEST_MODE_FRONTEND`. The backend and MongoDB must be running for analytics data to be recorded.

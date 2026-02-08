@@ -1,6 +1,6 @@
 # Database Integration Overview
 
-## 1️⃣ PostgreSQL — Structured, Relational Data (Core Entities)
+## 1 PostgreSQL — Structured, Relational Data (Core Entities)
 Used for stable, transactional records such as users, destinations, bookings, and feedback.
 
 | Table                     | Key Columns / Fields                                                                                                                                                                                                                                                                                                             | Purpose                                                                                                                |
@@ -24,49 +24,114 @@ Used for stable, transactional records such as users, destinations, bookings, an
 ---
 
 
-## 2️⃣ MongoDB (Flexible Events, Features, Snapshots)
+## 2 MongoDB (Flexible Events, Features, Snapshots)
 Tracks discrete final events.
 Use MongoDB for anything schema-fluid, high-volume, or append-only that we don’t want to constantly reshape in Postgres.
 
-### 1. `user_events` (Clickstream & Behaviour)
+### 1. `user_events` (Explore-Page Clickstream & Behaviour)
 
-Stores every UI action (impressions, views, clicks, dwell times, bookings). This is for downstream analytics & training datasets.
+Tracks every user interaction on the **Explore** page. Each document represents a single atomic event. Downstream consumers include the analytics dashboard, implicit-rating pipeline, and DeepFM retraining jobs.
+
+#### Event Types
+
+| `event` value | Trigger | Signal strength | Entity type |
+|---|---|---|---|
+| `card_impression` | POI card ≥ 50 % visible in viewport | Weak positive (awareness) | `destination` |
+| `card_dwell` | POI card leaves viewport (carries `dwell_ms`) | Medium positive (attention) | `destination` |
+| `marker_click` | User taps a map marker | Explicit interest | `destination` |
+| `tripbag_add` | User adds POI to Tripbag | Strong positive | `destination` |
+| `tripbag_remove` | User removes POI from Tripbag | Negative / abandonment | `destination` |
+| `filter_click` | User switches category filter | Preference refinement | `filter` |
+| `scroll_depth` | User reaches 25 / 50 / 75 / 90 % scroll | Engagement depth | `page` |
+
+#### Document Example
 
 ```json
 {
-  "_id": { "$oid": "..." },         // MongoDB’s automatic document ID, unique identifier in collection
-  "rec_id": "55671",                // Later to be join with Recommendation logs' rec_id to measure click success per recommendation batch or retrain DeepFM properly.
-  "ts": { "$date": "2025-11-08T10:35:11Z" },    // when the action happened
-  "user_id": 123,
-  "session_id": "sess_9c6c...",     // which browsing session
-  "event": "click",                 // "impression" | "view" | "click" | "book" | "share" // what action
-  "entity_type": "destination",     // "destination" | "city" | "collection"  // what kind of thing they clicked
-  "entity_id": 987,                 // dest_id from Postgres (keep numeric FK)
-  "city_id": 5,                     // for easy filtering
-  "context": {
-    "travel_date": "2025-12-22",
-    "weather": { "condition": "Clear", "temp": 21.5 },
-    "events": [{ "event_id": 42, "rank": 4.8 }],
-    "surface": "home_recs",        // UI surface/placement
-    "rank": 2,                     // position in recommendation list shown to user
-    "algo": "deepfm"
+  "_id": { "$oid": "..." },
+  "ts": { "$date": "2025-11-08T10:35:11Z" },
+  "user_id": "u0001",
+  "session_id": "sess_9c6c...",
+  "event": "card_dwell",
+  "page": "explore",
+
+  "entity": {
+    "type": "destination",
+    "id": "378493707",
+    "name": "London Bridge",
+    "category": "Attraction"
   },
-  "metrics": {                      // Captures how strongly the user engaged.
-    "dwell_ms": 3200,                 
-    "scroll_depth": 0.75
-  }, // These can become continuous feedback signals (for weighted training or implicit rating strength).
-  "device": { "ua": "Chrome/141", "platform": "web" },
-  "ab": { "exp": "deepfm-model-comparison", "variant": "B" } // add later for feedback training and comparison of model
+
+  "ui": {
+    "surface": "Attraction",
+    "rank": 0,
+    "scroll_depth": 0.35,
+    "card_visible_pct": 0.92
+  },
+
+  "metrics": {
+    "dwell_ms": 3200
+  },
+
+  "device": {
+    "platform": "ios",
+    "model": "iPhone 15",
+    "screen": { "w": 393, "h": 852 }
+  }
+}
+```
+
+#### Other Event Examples
+
+**`filter_click`** — user switches from "All" to "Attraction":
+```json
+{
+  "event": "filter_click",
+  "page": "explore",
+  "entity": { "type": "filter", "id": "Attraction", "name": "Attraction" },
+  "metrics": { "filter_from": "All", "filter_to": "Attraction" }
+}
+```
+
+**`tripbag_add`** — user likes a POI:
+```json
+{
+  "event": "tripbag_add",
+  "page": "explore",
+  "entity": { "type": "destination", "id": "378493707", "name": "London Bridge", "category": "Attraction" }
+}
+```
+
+**`scroll_depth`** — user reaches 75 % scroll:
+```json
+{
+  "event": "scroll_depth",
+  "page": "explore",
+  "entity": { "type": "page", "id": "explore" },
+  "metrics": { "milestone": 0.75 }
+}
+```
+
+**`marker_click`** — user taps a map marker:
+```json
+{
+  "event": "marker_click",
+  "page": "explore",
+  "entity": { "type": "destination", "id": "378493707", "name": "London Bridge", "category": "Attraction" }
 }
 ```
 
 #### Indexes
 
-- `{ user_id: 1, ts: -1 }`
-- `{ event: 1, ts: -1 }`
-- `{ entity_type: 1, entity_id: 1, ts: -1 }`
+```js
+db.user_events.createIndex({ user_id: 1, ts: -1 });               // user timeline
+db.user_events.createIndex({ session_id: 1, ts: 1 });             // session replay
+db.user_events.createIndex({ event: 1, ts: -1 });                 // aggregate by event type
+db.user_events.createIndex({ "entity.id": 1, event: 1, ts: -1 }); // per-POI analytics
+db.user_events.createIndex({ page: 1, event: 1, ts: -1 });        // per-page breakdown
+```
 
-#### TTL (Optional for Raw Logs)
+#### TTL
 
 Expire after 90 days:
 
@@ -231,9 +296,9 @@ This supports both **ML training (needs history)** and **fast serving (needs cac
 Request path:
 ```scss
     Client → DeepFM service
-        └─→ Redis (instant)  ✅
-            └─→ Mongo (if Redis miss)  ⚡
-                └─→ API (only if Mongo miss) 🐢
+        └─→ Redis (instant)
+            └─→ Mongo (if Redis miss)
+                └─→ API (only if Mongo miss)
 ```
 
 ### 5. `location_interactions` (Fine-Grained UI Behaviour)
@@ -483,13 +548,13 @@ sess:{session_id}
         - Log to Mongo `user_events` (impression)
 
 
-## 🔁 Integration Flow
+## Integration Flow
 ### A. Request → Response (Serving Path)
 ```text
 Client → API Gateway
     ↓
     Redis: check rcache:rec:user:city:date:algo:ctx_hash
-        → HIT → return cached recommendations ✅
+        → HIT → return cached recommendations
         → MISS →
             ↳ Load minimal features from Redis ctx:user:123
                or Mongo feature_store (cold start)
