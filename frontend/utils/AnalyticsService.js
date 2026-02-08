@@ -1,136 +1,116 @@
 /**
- * AnalyticsService - Professional user behavior tracking service
- * Implements batch reporting, session management, and offline support
- * Aligned with database_design.md specifications for MongoDB collections
+ * AnalyticsService - User behaviour tracking for the Explore page
+ *
+ * Tracks seven event types aligned with the MongoDB user_events schema:
+ *   card_impression, card_dwell, marker_click,
+ *   tripbag_add, tripbag_remove, filter_click, scroll_depth
+ *
+ * Features: batch reporting, session management, offline queue.
  * @module utils/AnalyticsService
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import { Platform } from 'react-native';
+import { Platform, Dimensions } from 'react-native';
 
-const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
-const TEST_MODE = Constants.expoConfig?.extra?.testModeFrontend === 'true';
-const BATCH_SIZE = 10; // Send when we have 10 events
-const BATCH_INTERVAL = 5000; // Or every 5 seconds
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.82.158:5000';
+const BATCH_SIZE = 10;
+const BATCH_INTERVAL = 5000; // ms
 const MAX_RETRY_ATTEMPTS = 3;
 const SESSION_STORAGE_KEY = '@analytics_session';
 const PENDING_EVENTS_KEY = '@analytics_pending_events';
 
-/**
- * Analytics Service - Singleton class for tracking user behavior
- */
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
+
 class AnalyticsService {
   constructor() {
     this.sessionId = null;
-    this.userId = 'u0001'; // Default user ID
+    this.userId = 'u0001';
     this.eventQueue = [];
     this.batchTimer = null;
     this.isInitialized = false;
     this.debugListeners = [];
+
+    // Stats aligned with the seven event types
     this.stats = {
       totalEvents: 0,
-      impressions: 0,
-      clicks: 0,
-      dwells: 0,
-      scrolls: 0,
+      card_impression: 0,
+      card_dwell: 0,
+      marker_click: 0,
+      tripbag_add: 0,
+      tripbag_remove: 0,
+      filter_click: 0,
+      scroll_depth: 0,
       sent: 0,
       failed: 0,
-      pending: 0
+      pending: 0,
     };
 
-    // Track visible cards for dwell time calculation
+    // Visible-card tracker for dwell calculation
     this.visibleCards = new Map();
 
-    // Current scroll depth
+    // Current scroll depth (0-1)
     this.currentScrollDepth = 0;
-
-    // Track which scroll milestones have been reached (to avoid duplicates)
     this.scrollMilestonesReached = new Set();
 
-    // Viewport bounds for accurate visibility detection
-    // Set by the parent ScrollView's onLayout handler
+    // Viewport bounds — default (0,0) prevents premature impressions
     this.viewportTop = 0;
-    this.viewportBottom = 9999;
+    this.viewportBottom = 0;
   }
 
-  /**
-   * Set the visible viewport bounds (absolute screen coordinates).
-   * Called by the parent screen when the ScrollView layout changes.
-   */
+  // ---------------------------------------------------------------------------
+  // Viewport
+  // ---------------------------------------------------------------------------
   setViewportBounds(top, bottom) {
     this.viewportTop = top;
     this.viewportBottom = bottom;
   }
 
-  /**
-   * Initialize the analytics service
-   */
+  // ---------------------------------------------------------------------------
+  // Initialisation & Session
+  // ---------------------------------------------------------------------------
   async initialize(userId = 'u0001') {
     if (this.isInitialized) return;
-
     this.userId = userId;
-
-    // Try to restore existing session or create new one
     await this.restoreOrCreateSession();
-
-    // Load pending events from storage
     await this.loadPendingEvents();
-
-    // Start batch timer
     this.startBatchTimer();
-
     this.isInitialized = true;
-    console.log(`📊 Analytics initialized - Session: ${this.sessionId}`);
-
+    console.log(`📊 Analytics initialized – Session: ${this.sessionId}`);
     this.notifyDebugListeners();
   }
 
-  /**
-   * Restore existing session or create a new one
-   */
   async restoreOrCreateSession() {
     try {
       const stored = await AsyncStorage.getItem(SESSION_STORAGE_KEY);
       if (stored) {
         const { sessionId, timestamp } = JSON.parse(stored);
-        const now = Date.now();
-        // Session expires after 30 minutes of inactivity
-        if (now - timestamp < 30 * 60 * 1000) {
+        if (Date.now() - timestamp < 30 * 60 * 1000) {
           this.sessionId = sessionId;
-          console.log('📱 Restored session:', sessionId);
         }
       }
-
       if (!this.sessionId) {
         this.sessionId = `sess_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
         await this.saveSession();
-        console.log('🆕 Created new session:', this.sessionId);
       }
-    } catch (error) {
-      console.error('Failed to restore session:', error);
+    } catch {
       this.sessionId = `sess_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     }
   }
 
-  /**
-   * Save session to storage
-   */
   async saveSession() {
     try {
       await AsyncStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
         sessionId: this.sessionId,
-        timestamp: Date.now()
+        timestamp: Date.now(),
       }));
-    } catch (error) {
-      console.error('Failed to save session:', error);
-    }
+    } catch (e) { /* silent */ }
   }
 
-  /**
-   * Load pending events from storage
-   */
+  // ---------------------------------------------------------------------------
+  // Pending-event persistence (offline support)
+  // ---------------------------------------------------------------------------
   async loadPendingEvents() {
     try {
       const stored = await AsyncStorage.getItem(PENDING_EVENTS_KEY);
@@ -138,390 +118,292 @@ class AnalyticsService {
         const events = JSON.parse(stored);
         this.eventQueue.push(...events);
         this.stats.pending = events.length;
-        console.log(`📦 Loaded ${events.length} pending events`);
       }
-    } catch (error) {
-      console.error('Failed to load pending events:', error);
-    }
+    } catch { /* silent */ }
   }
 
-  /**
-   * Save pending events to storage
-   */
   async savePendingEvents() {
     try {
       await AsyncStorage.setItem(PENDING_EVENTS_KEY, JSON.stringify(this.eventQueue));
-    } catch (error) {
-      console.error('Failed to save pending events:', error);
-    }
+    } catch { /* silent */ }
   }
 
-  /**
-   * Start batch timer for periodic sending
-   */
+  // ---------------------------------------------------------------------------
+  // Batch timer
+  // ---------------------------------------------------------------------------
   startBatchTimer() {
     if (this.batchTimer) return;
-
     this.batchTimer = setInterval(() => {
-      if (this.eventQueue.length > 0) {
-        this.sendBatch();
-      }
+      if (this.eventQueue.length > 0) this.sendBatch();
     }, BATCH_INTERVAL);
   }
 
-  /**
-   * Stop batch timer
-   */
   stopBatchTimer() {
-    if (this.batchTimer) {
-      clearInterval(this.batchTimer);
-      this.batchTimer = null;
-    }
+    if (this.batchTimer) { clearInterval(this.batchTimer); this.batchTimer = null; }
   }
 
-  /**
-   * Get device information
-   */
+  // ---------------------------------------------------------------------------
+  // Device helper
+  // ---------------------------------------------------------------------------
   getDeviceInfo() {
     return {
-      ua: `${Device.osName}/${Device.osVersion}`,
       platform: Platform.OS,
       model: Device.modelName || 'unknown',
-      screen: {
-        w: Device.deviceName ? 390 : 1920, // Simplified
-        h: Device.deviceName ? 844 : 1080
-      }
+      screen: { w: SCREEN_W, h: SCREEN_H },
     };
   }
 
-  /**
-   * Auto-complete dwell tracking for stale cards
-   * This handles cards that scrolled out but didn't trigger exit events
-   */
-  autoCompleteStaleDwells() {
-    const now = Date.now();
-    const MAX_DWELL_TIME = 30000; // 30 seconds max dwell time
-
-    // If we have too many visible cards, complete the oldest ones
-    if (this.visibleCards.size > 10) {
-      const sortedCards = Array.from(this.visibleCards.entries())
-        .sort((a, b) => a[1].startTime - b[1].startTime);
-
-      // Complete the oldest half
-      const toComplete = sortedCards.slice(0, Math.floor(sortedCards.length / 2));
-      toComplete.forEach(([cardId, cardInfo]) => {
-        this.completeDwell(cardId, cardInfo);
-      });
-    }
-
-    // Complete cards that have been visible for too long
-    this.visibleCards.forEach((cardInfo, cardId) => {
-      const dwellTime = now - cardInfo.startTime;
-      if (dwellTime > MAX_DWELL_TIME) {
-        this.completeDwell(cardId, cardInfo);
-      }
-    });
+  // ---------------------------------------------------------------------------
+  // Core: build a document that matches the MongoDB user_events schema
+  // ---------------------------------------------------------------------------
+  buildEvent(eventType, { entity = null, ui = null, metrics = null } = {}) {
+    return {
+      ts: new Date().toISOString(),
+      user_id: this.userId,
+      session_id: this.sessionId,
+      event: eventType,
+      page: 'explore',
+      ...(entity && { entity }),
+      ui: {
+        surface: ui?.surface || 'explore',
+        rank: ui?.rank ?? 0,
+        scroll_depth: this.currentScrollDepth,
+        card_visible_pct: ui?.card_visible_pct ?? null,
+      },
+      ...(metrics && { metrics }),
+      device: this.getDeviceInfo(),
+    };
   }
 
-  /**
-   * Complete dwell tracking for a specific card
-   */
-  completeDwell(cardId, cardInfo) {
-    const dwellMs = Date.now() - cardInfo.startTime;
-
-    // Only track if user spent meaningful time (> 500ms)
-    if (dwellMs > 500) {
-      const cardData = cardInfo.data;
-      const event = {
-        rec_id: cardData.rec_id || 'unknown',
-        ts: new Date().toISOString(),
-        user_id: this.userId,
-        session_id: this.sessionId,
-        event: 'view',
-        entity_type: 'destination',
-        entity_id: cardId,
-        city_id: cardData.city_id || 1,
-        context: {
-          surface: cardData.surface || 'explore',
-          rank: cardData.rank || 0,
-          algo: 'deepfm'
-        },
-        metrics: {
-          dwell_ms: dwellMs,
-          scroll_depth: this.currentScrollDepth
-        },
-        device: this.getDeviceInfo()
-      };
-
-      this.addEvent(event);
-      this.stats.dwells++;
-
-      console.log(`⏱️  Dwell: ${cardData.title || cardId} (${dwellMs}ms)`);
-    }
-
-    // Remove from tracking
-    this.visibleCards.delete(cardId);
-  }
-
-  /**
-   * Track card impression (card entered viewport)
-   */
+  // ---------------------------------------------------------------------------
+  // 1. card_impression
+  // ---------------------------------------------------------------------------
   trackImpression(cardData) {
-    const place_id = cardData.place_id || cardData.id;
-    const { rec_id, city_id, rank, surface = 'explore', trackingKey } = cardData;
-    const key = trackingKey || place_id;
-
-    // Don't track duplicate impressions for the same card instance
+    const key = cardData.trackingKey || cardData.place_id || cardData.id;
     if (this.visibleCards.has(key)) return;
 
-    // Before tracking new impression, auto-complete dwells for old cards
     this.autoCompleteStaleDwells();
 
-    const event = {
-      rec_id: rec_id || 'unknown',
-      ts: new Date().toISOString(),
-      user_id: this.userId,
-      session_id: this.sessionId,
-      event: 'impression',
-      entity_type: 'destination',
-      entity_id: place_id,
-      city_id: city_id || 1,
-      context: {
-        surface: surface,
-        rank: rank || 0,
-        algo: 'deepfm'
+    const event = this.buildEvent('card_impression', {
+      entity: {
+        type: 'destination',
+        id: String(cardData.place_id || cardData.id),
+        name: cardData.title || '',
+        category: cardData.surface || 'explore',
       },
-      metrics: {
-        dwell_ms: 0,
-        scroll_depth: this.currentScrollDepth
+      ui: {
+        surface: cardData.surface || 'explore',
+        rank: cardData.rank ?? 0,
+        card_visible_pct: cardData.card_visible_pct ?? null,
       },
-      device: this.getDeviceInfo()
-    };
-
-    this.addEvent(event);
-    this.stats.impressions++;
-
-    // Start tracking visibility for dwell time (using trackingKey for uniqueness)
-    this.visibleCards.set(key, {
-      startTime: Date.now(),
-      data: cardData
     });
 
-    console.log(`👁️  Impression: ${cardData.title || place_id} [${surface}]`);
+    this.addEvent(event);
+    this.stats.card_impression++;
+
+    this.visibleCards.set(key, { startTime: Date.now(), data: cardData });
+    console.log(`👁️  Impression: ${cardData.title || key} [${cardData.surface}]`);
   }
 
-  /**
-   * Track card click
-   */
-  trackClick(cardData) {
-    const place_id = cardData.place_id || cardData.id;
-    const { rec_id, city_id, rank, surface = 'explore', trackingKey } = cardData;
-    const key = trackingKey || place_id;
+  // ---------------------------------------------------------------------------
+  // 2. card_dwell  (fired when card exits viewport or on unmount)
+  // ---------------------------------------------------------------------------
+  trackCardExit(cardData) {
+    const key = cardData.trackingKey || cardData.place_id || cardData.id;
+    if (!this.visibleCards.has(key)) return;
+    const info = this.visibleCards.get(key);
+    this.completeDwell(key, info);
+  }
 
-    // Calculate dwell time if card was visible
-    let dwellMs = 0;
-    if (this.visibleCards.has(key)) {
-      const cardInfo = this.visibleCards.get(key);
-      dwellMs = Date.now() - cardInfo.startTime;
-    }
+  completeDwell(key, cardInfo) {
+    const dwellMs = Date.now() - cardInfo.startTime;
+    this.visibleCards.delete(key);
 
-    const event = {
-      rec_id: rec_id || 'unknown',
-      ts: new Date().toISOString(),
-      user_id: this.userId,
-      session_id: this.sessionId,
-      event: 'click',
-      entity_type: 'destination',
-      entity_id: place_id,
-      city_id: city_id || 1,
-      context: {
-        surface: surface,
-        rank: rank || 0,
-        algo: 'deepfm'
+    if (dwellMs < 500) return; // ignore sub-500 ms glances
+
+    const d = cardInfo.data;
+    const event = this.buildEvent('card_dwell', {
+      entity: {
+        type: 'destination',
+        id: String(d.place_id || d.id),
+        name: d.title || '',
+        category: d.surface || 'explore',
       },
-      metrics: {
-        dwell_ms: dwellMs,
-        scroll_depth: this.currentScrollDepth
-      },
-      device: this.getDeviceInfo()
-    };
+      ui: { surface: d.surface || 'explore', rank: d.rank ?? 0 },
+      metrics: { dwell_ms: dwellMs },
+    });
 
     this.addEvent(event);
-    this.stats.clicks++;
-
-    console.log(`🖱️  Click: ${cardData.title || place_id} (dwell: ${dwellMs}ms)`);
+    this.stats.card_dwell++;
+    console.log(`⏱️  Dwell: ${d.title || key} (${dwellMs}ms)`);
   }
 
-  /**
-   * Track card becoming invisible (to calculate dwell time)
-   */
-  trackCardExit(cardData) {
-    const place_id = cardData.place_id || cardData.id;
-    const { trackingKey } = cardData;
-    const key = trackingKey || place_id;
-
-    if (!this.visibleCards.has(key)) return;
-
-    const cardInfo = this.visibleCards.get(key);
-    this.completeDwell(key, cardInfo);
+  autoCompleteStaleDwells() {
+    const now = Date.now();
+    const MAX = 30000;
+    if (this.visibleCards.size > 10) {
+      const sorted = [...this.visibleCards.entries()].sort((a, b) => a[1].startTime - b[1].startTime);
+      sorted.slice(0, Math.floor(sorted.length / 2)).forEach(([k, v]) => this.completeDwell(k, v));
+    }
+    this.visibleCards.forEach((v, k) => { if (now - v.startTime > MAX) this.completeDwell(k, v); });
   }
 
-  /**
-   * Track scroll depth
-   */
+  // ---------------------------------------------------------------------------
+  // 3. marker_click
+  // ---------------------------------------------------------------------------
+  trackMarkerClick(poiData) {
+    const event = this.buildEvent('marker_click', {
+      entity: {
+        type: 'destination',
+        id: String(poiData.id),
+        name: poiData.name || poiData.title || '',
+        category: poiData.category || '',
+      },
+    });
+    this.addEvent(event);
+    this.stats.marker_click++;
+    console.log(`📍 Marker click: ${poiData.name || poiData.id}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. tripbag_add
+  // ---------------------------------------------------------------------------
+  trackTripbagAdd(poiData) {
+    const event = this.buildEvent('tripbag_add', {
+      entity: {
+        type: 'destination',
+        id: String(poiData.id),
+        name: poiData.title || poiData.name || '',
+        category: poiData.category || poiData.displayCategory || '',
+      },
+    });
+    this.addEvent(event);
+    this.stats.tripbag_add++;
+    console.log(`❤️  Tripbag add: ${poiData.title || poiData.id}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. tripbag_remove
+  // ---------------------------------------------------------------------------
+  trackTripbagRemove(poiData) {
+    const event = this.buildEvent('tripbag_remove', {
+      entity: {
+        type: 'destination',
+        id: String(poiData.id),
+        name: poiData.title || poiData.name || '',
+        category: poiData.category || poiData.displayCategory || '',
+      },
+    });
+    this.addEvent(event);
+    this.stats.tripbag_remove++;
+    console.log(`💔 Tripbag remove: ${poiData.title || poiData.id}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. filter_click
+  // ---------------------------------------------------------------------------
+  trackFilterClick(filterFrom, filterTo) {
+    const event = this.buildEvent('filter_click', {
+      entity: { type: 'filter', id: filterTo, name: filterTo },
+      metrics: { filter_from: filterFrom, filter_to: filterTo },
+    });
+    this.addEvent(event);
+    this.stats.filter_click++;
+    console.log(`🏷️  Filter: ${filterFrom} → ${filterTo}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. scroll_depth
+  // ---------------------------------------------------------------------------
   trackScroll(scrollDepth) {
     this.currentScrollDepth = scrollDepth;
-
-    // Track significant scroll milestones (only once per milestone)
     const milestones = [0.25, 0.5, 0.75, 0.9];
-
-    milestones.forEach(milestone => {
-      // Check if we've reached this milestone and haven't tracked it yet
-      if (scrollDepth >= milestone && !this.scrollMilestonesReached.has(milestone)) {
-        this.scrollMilestonesReached.add(milestone);
-        this.stats.scrolls++;
-        console.log(`📜 Scroll depth: ${(milestone * 100).toFixed(0)}%`);
+    milestones.forEach((m) => {
+      if (scrollDepth >= m && !this.scrollMilestonesReached.has(m)) {
+        this.scrollMilestonesReached.add(m);
+        const event = this.buildEvent('scroll_depth', {
+          entity: { type: 'page', id: 'explore', name: 'Explore' },
+          metrics: { milestone: m },
+        });
+        this.addEvent(event);
+        this.stats.scroll_depth++;
+        console.log(`📜 Scroll depth: ${(m * 100).toFixed(0)}%`);
       }
     });
   }
 
-  /**
-   * Add event to queue
-   */
+  // ---------------------------------------------------------------------------
+  // Event queue
+  // ---------------------------------------------------------------------------
   addEvent(event) {
     this.eventQueue.push(event);
     this.stats.totalEvents++;
     this.stats.pending = this.eventQueue.length;
-
     this.notifyDebugListeners();
-
-    // Auto-send if batch size reached
-    if (this.eventQueue.length >= BATCH_SIZE) {
-      this.sendBatch();
-    }
-
-    // Save to storage for offline support
+    if (this.eventQueue.length >= BATCH_SIZE) this.sendBatch();
     this.savePendingEvents();
   }
 
-  /**
-   * Send batch of events to backend
-   */
   async sendBatch(retryCount = 0) {
     if (this.eventQueue.length === 0) return;
-
     const batch = [...this.eventQueue];
     this.eventQueue = [];
 
     try {
-      console.log(`📤 Sending batch of ${batch.length} events...`);
-
-      // In test mode, simulate successful send without actual network request
-      if (TEST_MODE) {
-        console.log('🧪 Test Mode: Simulating successful send (data not sent to backend)');
-        await new Promise(resolve => setTimeout(resolve, 200)); // Simulate network delay
-      } else {
-        // Send each event individually (as per current API design)
-        const promises = batch.map(event =>
-          fetch(`${API_BASE_URL}/api/interactions/view`, {
+      console.log(`📤 Sending batch of ${batch.length} events…`);
+      await Promise.all(
+        batch.map((evt) =>
+          fetch(`${API_BASE_URL}/api/interactions/event`, {
             method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(event),
-            timeout: 5000
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(evt),
           })
-        );
-
-        await Promise.all(promises);
-      }
-
+        )
+      );
       this.stats.sent += batch.length;
       this.stats.pending = this.eventQueue.length;
-
-      console.log(`✅ Batch sent successfully (${batch.length} events)`);
-
-      // Clear stored pending events
+      console.log(`✅ Batch sent (${batch.length} events)`);
       await AsyncStorage.removeItem(PENDING_EVENTS_KEY);
-
-      this.notifyDebugListeners();
-
     } catch (error) {
-      console.error('❌ Failed to send batch:', error.message);
-
-      // Retry logic
+      console.error('❌ Batch send failed:', error.message);
       if (retryCount < MAX_RETRY_ATTEMPTS) {
-        console.log(`🔄 Retrying... (${retryCount + 1}/${MAX_RETRY_ATTEMPTS})`);
         this.eventQueue.unshift(...batch);
         setTimeout(() => this.sendBatch(retryCount + 1), 2000 * (retryCount + 1));
       } else {
-        // Give up and put back in queue
         this.eventQueue.unshift(...batch);
         this.stats.failed += batch.length;
         this.stats.pending = this.eventQueue.length;
         await this.savePendingEvents();
       }
-
-      this.notifyDebugListeners();
     }
+    this.notifyDebugListeners();
   }
 
-  /**
-   * Manually flush all pending events
-   */
-  async flush() {
-    console.log('🚀 Flushing all pending events...');
-    await this.sendBatch();
-  }
+  async flush() { await this.sendBatch(); }
 
-  /**
-   * Get current statistics
-   */
+  // ---------------------------------------------------------------------------
+  // Debug / stats
+  // ---------------------------------------------------------------------------
   getStats() {
     return {
       ...this.stats,
       sessionId: this.sessionId,
       userId: this.userId,
       queueSize: this.eventQueue.length,
-      visibleCardsCount: this.visibleCards.size
+      visibleCardsCount: this.visibleCards.size,
     };
   }
 
-  /**
-   * Add debug listener for real-time updates
-   */
-  addDebugListener(listener) {
-    this.debugListeners.push(listener);
-  }
+  addDebugListener(listener) { this.debugListeners.push(listener); }
+  removeDebugListener(listener) { this.debugListeners = this.debugListeners.filter((l) => l !== listener); }
+  notifyDebugListeners() { const s = this.getStats(); this.debugListeners.forEach((l) => l(s)); }
 
-  /**
-   * Remove debug listener
-   */
-  removeDebugListener(listener) {
-    this.debugListeners = this.debugListeners.filter(l => l !== listener);
-  }
-
-  /**
-   * Notify all debug listeners
-   */
-  notifyDebugListeners() {
-    const stats = this.getStats();
-    this.debugListeners.forEach(listener => listener(stats));
-  }
-
-  /**
-   * Reset statistics (for testing)
-   */
   resetStats() {
     this.stats = {
-      totalEvents: 0,
-      impressions: 0,
-      clicks: 0,
-      dwells: 0,
-      scrolls: 0,
-      sent: 0,
-      failed: 0,
-      pending: 0
+      totalEvents: 0, card_impression: 0, card_dwell: 0,
+      marker_click: 0, tripbag_add: 0, tripbag_remove: 0,
+      filter_click: 0, scroll_depth: 0,
+      sent: 0, failed: 0, pending: 0,
     };
     this.eventQueue = [];
     this.visibleCards.clear();
@@ -530,9 +412,6 @@ class AnalyticsService {
     this.notifyDebugListeners();
   }
 
-  /**
-   * Cleanup and shutdown
-   */
   shutdown() {
     this.stopBatchTimer();
     this.flush();
@@ -540,6 +419,5 @@ class AnalyticsService {
   }
 }
 
-// Export singleton instance
 const analyticsService = new AnalyticsService();
 export default analyticsService;
