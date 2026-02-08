@@ -20,14 +20,15 @@ const { width } = Dimensions.get('window');
  *   center={{latitude: 52.9548, longitude: -1.1581}}
  * />
  */
-export default function MapSection({ 
-  locations = [], 
-  recommendations = [], 
-  routeCoordinates = null, 
+export default function MapSection({
+  locations = [],
+  recommendations = [],
+  routeCoordinates = null,
   center = null,
   showRoute = false,
   itineraryMode = false,
-  height = '100%'
+  height = '100%',
+  onMarkerPress = null,
 }) {
   const { routeCache, setRouteCache } = useTripContext();
   
@@ -294,6 +295,7 @@ export default function MapSection({
                 description={location.category ? `${location.category}${location.rating ? ` • ⭐ ${location.rating}` : ''}` : undefined}
                 tracksViewChanges={false}
                 anchor={{ x: 0.5, y: 1 }}
+                onPress={() => onMarkerPress && onMarkerPress(location)}
               >
                 <View style={styles.customMarker}>
                   <View style={[styles.markerPin, { backgroundColor: markerColor }]}>

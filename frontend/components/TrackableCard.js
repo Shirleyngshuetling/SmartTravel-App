@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { View, TouchableOpacity } from 'react-native';
+import { View } from 'react-native';
 import RecommendationCard from './RecommendationCard';
 import useCardTracker from '../hooks/useCardTracker';
 
@@ -26,23 +26,19 @@ const TrackableCard = ({
   cardData,
   surface = 'explore',
   rank = 0,
-  onPress,
   onToggleFavorite,
   isFavorite,
   style,
   onVisibilityCheck,
 }) => {
-  const { cardRef, onLayout, onCardClick, checkVisibility } = useCardTracker(cardData, {
+  const { cardRef, onLayout, checkVisibility } = useCardTracker(cardData, {
     surface,
     rank,
     enabled: true,
   });
 
-  // Unique instance key for visibility registration (avoids collision when
-  // the same place appears in different sections)
   const instanceKey = `${cardData.id}_${surface}_${rank}`;
 
-  // Register visibility checker with parent; clean up on unmount
   React.useEffect(() => {
     if (onVisibilityCheck) {
       onVisibilityCheck(instanceKey, checkVisibility);
@@ -54,18 +50,9 @@ const TrackableCard = ({
     };
   }, [onVisibilityCheck, instanceKey, checkVisibility]);
 
-  const handleCardPress = () => {
-    onCardClick();
-    if (onPress) {
-      onPress(cardData);
-    }
-  };
-
   return (
-    <TouchableOpacity
+    <View
       ref={cardRef}
-      activeOpacity={0.8}
-      onPress={handleCardPress}
       onLayout={onLayout}
     >
       <View>
@@ -76,7 +63,7 @@ const TrackableCard = ({
           style={style}
         />
       </View>
-    </TouchableOpacity>
+    </View>
   );
 };
 
