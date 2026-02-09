@@ -5,6 +5,7 @@ This document provides a short overview of the backend documentation and where t
 Files
 
 - [ENDPOINTS.md](./ENDPOINTS.md) — API reference listing available endpoints, routes, required inputs, and expected outputs. Start here to see what the backend exposes to clients.
+- [ANALYTICS_EVENT_ENDPOINT.md](./ANALYTICS_EVENT_ENDPOINT.md) — Detailed documentation for the `PUT /api/interactions/event` endpoint (Explore-page user behaviour analytics, 7 event types, MongoDB `user_events` collection).
 - [GUIDELINES.md](../GUIDELINES.md) — Development and coding guidelines for the backend (conventions, style, testing, deployment notes).
 
 Quick links

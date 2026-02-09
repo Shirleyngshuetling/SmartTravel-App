@@ -1,10 +1,10 @@
 /**
- * AnalyticsDebugPanel - Visual debugging component for analytics tracking
- * Shows real-time statistics and event tracking in development mode
+ * AnalyticsDebugPanel - Real-time debug overlay for analytics tracking
+ * Displays counts for all 7 user_events types, queue status, and recent events.
  * @module components/AnalyticsDebugPanel
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,221 +12,191 @@ import {
   TouchableOpacity,
   Animated,
   ScrollView,
-  Dimensions
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import analyticsService from '../utils/AnalyticsService';
 import { FontFamily } from '../GlobalStyles';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+// ── Event-type metadata (icon, colour, label) ───────────────────────────────
+const EVENT_META = {
+  card_impression: { icon: 'eye-outline',         color: '#3b82f6', label: 'Impr' },
+  card_dwell:      { icon: 'time-outline',         color: '#f59e0b', label: 'Dwell' },
+  marker_click:    { icon: 'location-outline',     color: '#ef4444', label: 'Marker' },
+  tripbag_add:     { icon: 'heart',                color: '#ec4899', label: 'Bag+' },
+  tripbag_remove:  { icon: 'heart-dislike',        color: '#6b7280', label: 'Bag−' },
+  filter_click:    { icon: 'funnel-outline',       color: '#8b5cf6', label: 'Filter' },
+  scroll_depth:    { icon: 'swap-vertical-outline', color: '#14b8a6', label: 'Scroll' },
+};
 
-/**
- * AnalyticsDebugPanel component
- * Provides real-time visualization of analytics tracking
- */
 const AnalyticsDebugPanel = ({ visible = true }) => {
   const [stats, setStats] = useState(analyticsService.getStats());
   const [isExpanded, setIsExpanded] = useState(false);
   const [recentEvents, setRecentEvents] = useState([]);
-  const expandAnimation = useState(new Animated.Value(0))[0];
+  const expandAnim = useRef(new Animated.Value(0)).current;
+  const prevStatsRef = useRef(stats);
 
+  // Subscribe to analytics updates
   useEffect(() => {
-    // Subscribe to analytics updates
     const listener = (newStats) => {
+      const prev = prevStatsRef.current;
+      const fresh = [];
+      Object.keys(EVENT_META).forEach((key) => {
+        if ((newStats[key] || 0) > (prev[key] || 0)) {
+          fresh.push({ type: key, time: Date.now() });
+        }
+      });
+      if (fresh.length > 0) {
+        setRecentEvents((r) => [...fresh, ...r].slice(0, 8));
+      }
+      prevStatsRef.current = newStats;
       setStats(newStats);
-
-      // Add to recent events (keep last 5)
-      const eventTypes = [];
-      if (newStats.impressions > stats.impressions) {
-        eventTypes.push({ type: 'impression', time: Date.now() });
-      }
-      if (newStats.clicks > stats.clicks) {
-        eventTypes.push({ type: 'click', time: Date.now() });
-      }
-      if (newStats.dwells > stats.dwells) {
-        eventTypes.push({ type: 'dwell', time: Date.now() });
-      }
-
-      if (eventTypes.length > 0) {
-        setRecentEvents(prev => [...eventTypes, ...prev].slice(0, 5));
-      }
     };
-
     analyticsService.addDebugListener(listener);
+    return () => analyticsService.removeDebugListener(listener);
+  }, []);
 
-    return () => {
-      analyticsService.removeDebugListener(listener);
-    };
-  }, [stats]);
-
+  // Expand / collapse animation
   useEffect(() => {
-    Animated.timing(expandAnimation, {
+    Animated.timing(expandAnim, {
       toValue: isExpanded ? 1 : 0,
-      duration: 300,
-      useNativeDriver: false
+      duration: 250,
+      useNativeDriver: false,
     }).start();
   }, [isExpanded]);
 
-  const handleFlush = async () => {
-    await analyticsService.flush();
-  };
-
-  const handleReset = () => {
-    analyticsService.resetStats();
-    setRecentEvents([]);
-  };
-
   if (!visible) return null;
 
-  const panelHeight = expandAnimation.interpolate({
+  const panelHeight = expandAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [60, 320]
+    outputRange: [52, 420],
   });
 
-  const getEventIcon = (type) => {
-    switch (type) {
-      case 'impression': return 'eye-outline';
-      case 'click': return 'hand-left-outline';
-      case 'dwell': return 'time-outline';
-      default: return 'analytics-outline';
-    }
-  };
-
-  const getEventColor = (type) => {
-    switch (type) {
-      case 'impression': return '#3b82f6';
-      case 'click': return '#10b981';
-      case 'dwell': return '#f59e0b';
-      default: return '#6b7280';
-    }
-  };
+  const meta = (type) =>
+    EVENT_META[type] || { icon: 'analytics-outline', color: '#6b7280', label: type };
 
   return (
     <Animated.View style={[styles.container, { height: panelHeight }]}>
-      {/* Header */}
+      {/* ── Collapsed header ─────────────────────────────────────────── */}
       <TouchableOpacity
         style={styles.header}
         onPress={() => setIsExpanded(!isExpanded)}
         activeOpacity={0.8}
       >
         <View style={styles.headerLeft}>
-          <Ionicons name="analytics" size={20} color="#fff" />
-          <Text style={styles.headerTitle}>Analytics Tracking</Text>
+          <Ionicons name="analytics" size={16} color="#fff" />
+          <Text style={styles.headerTitle}>Analytics</Text>
+          {Object.keys(EVENT_META).map((key) => {
+            const m = meta(key);
+            const val = stats[key] || 0;
+            if (val === 0) return null;
+            return (
+              <View key={key} style={[styles.chip, { backgroundColor: m.color + '33' }]}>
+                <Ionicons name={m.icon} size={10} color={m.color} />
+                <Text style={[styles.chipText, { color: m.color }]}>{val}</Text>
+              </View>
+            );
+          })}
+        </View>
+        <View style={styles.headerRight}>
           <View style={styles.badge}>
             <Text style={styles.badgeText}>{stats.pending}</Text>
           </View>
+          <Ionicons name={isExpanded ? 'chevron-down' : 'chevron-up'} size={16} color="#fff" />
         </View>
-        <Ionicons
-          name={isExpanded ? 'chevron-down' : 'chevron-up'}
-          size={20}
-          color="#fff"
-        />
       </TouchableOpacity>
 
-      {/* Expanded Content */}
+      {/* ── Expanded content ─────────────────────────────────────────── */}
       {isExpanded && (
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-          {/* Session Info */}
+          {/* Session info */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Session Info</Text>
+            <Text style={styles.sectionTitle}>Session</Text>
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Session ID:</Text>
+              <Text style={styles.infoLabel}>ID</Text>
               <Text style={styles.infoValue} numberOfLines={1}>
-                {stats.sessionId?.substring(0, 20)}...
+                {stats.sessionId?.substring(0, 24)}…
               </Text>
             </View>
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>User ID:</Text>
+              <Text style={styles.infoLabel}>User</Text>
               <Text style={styles.infoValue}>{stats.userId}</Text>
             </View>
           </View>
 
-          {/* Statistics Grid */}
+          {/* 7 event-type counters + Total */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Event Statistics</Text>
+            <Text style={styles.sectionTitle}>Events</Text>
             <View style={styles.statsGrid}>
+              {Object.keys(EVENT_META).map((key) => {
+                const m = meta(key);
+                return (
+                  <View key={key} style={styles.statCard}>
+                    <Ionicons name={m.icon} size={16} color={m.color} />
+                    <Text style={styles.statValue}>{stats[key] || 0}</Text>
+                    <Text style={styles.statLabel}>{m.label}</Text>
+                  </View>
+                );
+              })}
               <View style={styles.statCard}>
-                <Ionicons name="eye-outline" size={20} color="#3b82f6" />
-                <Text style={styles.statValue}>{stats.impressions}</Text>
-                <Text style={styles.statLabel}>Impressions</Text>
-              </View>
-              <View style={styles.statCard}>
-                <Ionicons name="hand-left-outline" size={20} color="#10b981" />
-                <Text style={styles.statValue}>{stats.clicks}</Text>
-                <Text style={styles.statLabel}>Clicks</Text>
-              </View>
-              <View style={styles.statCard}>
-                <Ionicons name="time-outline" size={20} color="#f59e0b" />
-                <Text style={styles.statValue}>{stats.dwells}</Text>
-                <Text style={styles.statLabel}>Dwells</Text>
-              </View>
-              <View style={styles.statCard}>
-                <Ionicons name="stats-chart-outline" size={20} color="#8b5cf6" />
+                <Ionicons name="stats-chart-outline" size={16} color="#fff" />
                 <Text style={styles.statValue}>{stats.totalEvents}</Text>
                 <Text style={styles.statLabel}>Total</Text>
               </View>
             </View>
           </View>
 
-          {/* Queue Status */}
+          {/* Queue status */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Queue Status</Text>
+            <Text style={styles.sectionTitle}>Queue</Text>
             <View style={styles.queueBar}>
               <View style={styles.queueSegment}>
-                <Text style={[styles.queueText, { color: '#10b981' }]}>
-                  Sent: {stats.sent}
-                </Text>
+                <Text style={[styles.queueText, { color: '#10b981' }]}>Sent: {stats.sent}</Text>
               </View>
               <View style={styles.queueSegment}>
-                <Text style={[styles.queueText, { color: '#f59e0b' }]}>
-                  Pending: {stats.pending}
-                </Text>
+                <Text style={[styles.queueText, { color: '#f59e0b' }]}>Pending: {stats.pending}</Text>
               </View>
               <View style={styles.queueSegment}>
-                <Text style={[styles.queueText, { color: '#ef4444' }]}>
-                  Failed: {stats.failed}
-                </Text>
+                <Text style={[styles.queueText, { color: '#ef4444' }]}>Failed: {stats.failed}</Text>
               </View>
             </View>
           </View>
 
-          {/* Recent Events */}
+          {/* Recent events */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Recent Events</Text>
             {recentEvents.length === 0 ? (
-              <Text style={styles.emptyText}>No recent events</Text>
+              <Text style={styles.emptyText}>No events yet</Text>
             ) : (
-              recentEvents.map((event, index) => (
-                <View key={`${event.type}-${event.time}-${index}`} style={styles.eventItem}>
-                  <Ionicons
-                    name={getEventIcon(event.type)}
-                    size={16}
-                    color={getEventColor(event.type)}
-                  />
-                  <Text style={styles.eventType}>{event.type}</Text>
-                  <Text style={styles.eventTime}>
-                    {new Date(event.time).toLocaleTimeString()}
-                  </Text>
-                </View>
-              ))
+              recentEvents.map((evt, i) => {
+                const m = meta(evt.type);
+                return (
+                  <View key={`${evt.type}-${evt.time}-${i}`} style={styles.eventItem}>
+                    <Ionicons name={m.icon} size={14} color={m.color} />
+                    <Text style={[styles.eventType, { color: m.color }]}>{m.label}</Text>
+                    <Text style={styles.eventTime}>
+                      {new Date(evt.time).toLocaleTimeString()}
+                    </Text>
+                  </View>
+                );
+              })
             )}
           </View>
 
-          {/* Action Buttons */}
+          {/* Action buttons */}
           <View style={styles.actions}>
             <TouchableOpacity
-              style={[styles.actionButton, styles.flushButton]}
-              onPress={handleFlush}
+              style={[styles.actionBtn, { backgroundColor: '#3b82f6' }]}
+              onPress={() => analyticsService.flush()}
             >
-              <Ionicons name="cloud-upload-outline" size={16} color="#fff" />
-              <Text style={styles.actionButtonText}>Flush Queue</Text>
+              <Ionicons name="cloud-upload-outline" size={14} color="#fff" />
+              <Text style={styles.actionText}>Flush</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.actionButton, styles.resetButton]}
-              onPress={handleReset}
+              style={[styles.actionBtn, { backgroundColor: '#6b7280' }]}
+              onPress={() => { analyticsService.resetStats(); setRecentEvents([]); }}
             >
-              <Ionicons name="refresh-outline" size={16} color="#fff" />
-              <Text style={styles.actionButtonText}>Reset Stats</Text>
+              <Ionicons name="refresh-outline" size={14} color="#fff" />
+              <Text style={styles.actionText}>Reset</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -238,12 +208,10 @@ const AnalyticsDebugPanel = ({ visible = true }) => {
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+    bottom: 0, left: 0, right: 0,
     backgroundColor: '#1f2937',
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.3,
@@ -255,165 +223,124 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#374151',
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
+    gap: 4,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   headerTitle: {
     color: '#fff',
-    fontSize: 16,
+    fontSize: 13,
     fontWeight: '600',
     fontFamily: FontFamily.interSemiBold,
-    marginLeft: 8,
+    marginRight: 4,
   },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 8,
+    gap: 2,
+  },
+  chipText: { fontSize: 10, fontWeight: '700' },
   badge: {
     backgroundColor: '#ef4444',
-    borderRadius: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    marginLeft: 8,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
   },
-  badgeText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '700',
-  },
+  badgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
   content: {
     flex: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
-  section: {
-    marginBottom: 16,
-  },
+  section: { marginBottom: 14 },
   sectionTitle: {
     color: '#9ca3af',
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: '600',
     fontFamily: FontFamily.interSemiBold,
     textTransform: 'uppercase',
-    marginBottom: 8,
+    marginBottom: 6,
     letterSpacing: 0.5,
   },
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 3,
   },
-  infoLabel: {
-    color: '#9ca3af',
-    fontSize: 13,
-    fontFamily: FontFamily.interRegular,
-  },
-  infoValue: {
-    color: '#fff',
-    fontSize: 13,
-    fontFamily: FontFamily.interMedium,
-    flex: 1,
-    textAlign: 'right',
-  },
+  infoLabel: { color: '#9ca3af', fontSize: 12, fontFamily: FontFamily.interRegular },
+  infoValue: { color: '#fff', fontSize: 12, fontFamily: FontFamily.interMedium, flex: 1, textAlign: 'right' },
   statsGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
   },
   statCard: {
-    flex: 1,
+    width: '22%',
     backgroundColor: '#374151',
     borderRadius: 8,
-    padding: 12,
-    marginHorizontal: 4,
+    paddingVertical: 8,
     alignItems: 'center',
   },
   statValue: {
     color: '#fff',
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '700',
     fontFamily: FontFamily.interBold,
-    marginTop: 4,
-  },
-  statLabel: {
-    color: '#9ca3af',
-    fontSize: 10,
-    fontFamily: FontFamily.interRegular,
     marginTop: 2,
   },
+  statLabel: { color: '#9ca3af', fontSize: 8, fontFamily: FontFamily.interRegular, marginTop: 1 },
   queueBar: {
     flexDirection: 'row',
     backgroundColor: '#374151',
     borderRadius: 8,
-    padding: 12,
+    padding: 10,
     justifyContent: 'space-between',
   },
-  queueSegment: {
-    flex: 1,
-  },
-  queueText: {
-    fontSize: 12,
-    fontWeight: '600',
-    fontFamily: FontFamily.interSemiBold,
-    textAlign: 'center',
-  },
+  queueSegment: { flex: 1 },
+  queueText: { fontSize: 11, fontWeight: '600', fontFamily: FontFamily.interSemiBold, textAlign: 'center' },
   eventItem: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#374151',
     borderRadius: 6,
-    padding: 8,
-    marginBottom: 6,
+    padding: 6,
+    marginBottom: 4,
   },
-  eventType: {
-    color: '#fff',
-    fontSize: 13,
-    fontFamily: FontFamily.interMedium,
-    marginLeft: 8,
-    flex: 1,
-    textTransform: 'capitalize',
-  },
-  eventTime: {
-    color: '#9ca3af',
-    fontSize: 11,
-    fontFamily: FontFamily.interRegular,
-  },
-  emptyText: {
-    color: '#6b7280',
-    fontSize: 13,
-    fontFamily: FontFamily.interRegular,
-    textAlign: 'center',
-    paddingVertical: 8,
-  },
+  eventType: { fontSize: 12, fontFamily: FontFamily.interMedium, marginLeft: 6, flex: 1 },
+  eventTime: { color: '#9ca3af', fontSize: 10, fontFamily: FontFamily.interRegular },
+  emptyText: { color: '#6b7280', fontSize: 12, fontFamily: FontFamily.interRegular, textAlign: 'center', paddingVertical: 6 },
   actions: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 8,
+    marginTop: 4,
     marginBottom: 8,
   },
-  actionButton: {
+  actionBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
+    paddingVertical: 8,
     borderRadius: 8,
-    marginHorizontal: 4,
+    marginHorizontal: 3,
+    gap: 4,
   },
-  flushButton: {
-    backgroundColor: '#3b82f6',
-  },
-  resetButton: {
-    backgroundColor: '#6b7280',
-  },
-  actionButtonText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '600',
-    fontFamily: FontFamily.interSemiBold,
-    marginLeft: 6,
-  },
+  actionText: { color: '#fff', fontSize: 12, fontWeight: '600', fontFamily: FontFamily.interSemiBold },
 });
 
 export default AnalyticsDebugPanel;

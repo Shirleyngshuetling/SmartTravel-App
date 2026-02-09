@@ -1,14 +1,86 @@
 db = db.getSiblingDB('smarttravel');
 
 // -----------------------------------------------------------------------------
-// 1. user_events
+// 1. user_events  (Explore-page clickstream & behaviour)
+//
+// Event types:
+//   card_impression  – POI card entered viewport (≥50 % visible)
+//   card_dwell       – POI card left viewport   (carries dwell_ms)
+//   marker_click     – user tapped a map marker
+//   tripbag_add      – user added POI to Tripbag  (strong positive)
+//   tripbag_remove   – user removed POI from Tripbag (abandonment)
+//   filter_click     – user changed category filter
+//   scroll_depth     – user reached a scroll milestone (25/50/75/90 %)
 // -----------------------------------------------------------------------------
-db.createCollection("user_events");
-db.user_events.createIndex({ user_id: 1, ts: -1 });
-db.user_events.createIndex({ rec_id: 1 }); 
-db.user_events.createIndex({ event: 1, ts: -1 });
-db.user_events.createIndex({ entity_type: 1, entity_id: 1, ts: -1 });
-db.user_events.createIndex({ ts: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 90 });
+db.createCollection("user_events", {
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["ts", "user_id", "session_id", "event", "page"],
+      properties: {
+        ts:         { bsonType: "date" },
+        user_id:    { bsonType: "string" },
+        session_id: { bsonType: "string" },
+        event: {
+          bsonType: "string",
+          enum: [
+            "card_impression",
+            "card_dwell",
+            "marker_click",
+            "tripbag_add",
+            "tripbag_remove",
+            "filter_click",
+            "scroll_depth"
+          ]
+        },
+        page: { bsonType: "string" },          // e.g. "explore"
+        entity: {
+          bsonType: "object",
+          properties: {
+            type:     { bsonType: "string" },   // "destination" | "filter" | "page"
+            id:       { bsonType: "string" },   // place_id or filter name
+            name:     { bsonType: "string" },   // human-readable label
+            category: { bsonType: "string" }    // POI category
+          }
+        },
+        ui: {
+          bsonType: "object",
+          properties: {
+            surface:          { bsonType: "string" },  // section: "explore", "Attraction", "smart_recommendations"
+            rank:             { bsonType: "int" },      // position in list
+            scroll_depth:     { bsonType: "double" },   // 0-1 page scroll depth at event time
+            card_visible_pct: { bsonType: "double" }    // 0-1 card visibility ratio
+          }
+        },
+        metrics: {
+          bsonType: "object",
+          properties: {
+            dwell_ms:    { bsonType: "int" },    // card_dwell: time visible
+            milestone:   { bsonType: "double" }, // scroll_depth: 0.25/0.5/0.75/0.9
+            filter_from: { bsonType: "string" }, // filter_click: previous filter
+            filter_to:   { bsonType: "string" }  // filter_click: new filter
+          }
+        },
+        device: {
+          bsonType: "object",
+          properties: {
+            platform: { bsonType: "string" },
+            model:    { bsonType: "string" },
+            screen:   { bsonType: "object" }
+          }
+        }
+      }
+    }
+  }
+});
+
+// --- Indexes ---
+db.user_events.createIndex({ user_id: 1, ts: -1 });              // user timeline
+db.user_events.createIndex({ session_id: 1, ts: 1 });            // session replay
+db.user_events.createIndex({ event: 1, ts: -1 });                // aggregate by event type
+db.user_events.createIndex({ "entity.id": 1, event: 1, ts: -1 });// per-POI analytics
+db.user_events.createIndex({ page: 1, event: 1, ts: -1 });       // per-page breakdown
+db.user_events.createIndex({ ts: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 90 }); // TTL 90 days
 
 // -----------------------------------------------------------------------------
 // 2. recommendation_logs
