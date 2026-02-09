@@ -134,20 +134,25 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   /**
    * Handle ScrollView layout - sets the actual visible viewport bounds
-   * so visibility checks exclude areas behind the top bar, map, and bottom bar.
+   * using measureInWindow for absolute screen coordinates (matching the
+   * coordinate system used by useCardTracker's measureInWindow calls).
    * The 80px bottom inset accounts for the absolute-positioned BottomBar (~70px)
    * and the collapsed AnalyticsDebugPanel (~60px) which overlap the ScrollView.
    */
-  const handleScrollViewLayout = useCallback((event) => {
-    const { y, height } = event.nativeEvent.layout;
-    const BOTTOM_OVERLAY = 80;
-    analyticsService.setViewportBounds(y, y + height - BOTTOM_OVERLAY);
+  const handleScrollViewLayout = useCallback(() => {
+    if (!scrollViewRef.current) return;
 
-    // After layout update (e.g. map toggle), re-check all cards
-    lastVisibilityCheck.current = 0;
-    setTimeout(() => {
-      triggerVisibilityChecks();
-    }, 300);
+    scrollViewRef.current.measureInWindow((x, y, width, height) => {
+      if (width === 0 || height === 0) return;
+      const BOTTOM_OVERLAY = 80;
+      analyticsService.setViewportBounds(y, y + height - BOTTOM_OVERLAY);
+
+      // After layout update (e.g. map toggle), re-check all cards
+      lastVisibilityCheck.current = 0;
+      setTimeout(() => {
+        triggerVisibilityChecks();
+      }, 300);
+    });
   }, [triggerVisibilityChecks]);
 
   /**
@@ -526,15 +531,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    */
   const handleToggleFavorite = async (placeId, placeData) => {
     const isCurrentlyFavorite = isFavorite(placeId);
-    
+
     if (isCurrentlyFavorite) {
-      // Remove from backend tripbag
+      analyticsService.trackTripbagRemove(placeData || { id: placeId });
       const success = await removeFromTripbag('u0001', placeId);
       if (!success) {
         Alert.alert('Error', 'Failed to remove from tripbag');
       }
     } else {
-      // Add to backend tripbag
+      analyticsService.trackTripbagAdd(placeData || { id: placeId });
       const success = await addToTripbag('u0001', placeId, placeData);
       if (!success) {
         Alert.alert('Error', 'Failed to add to tripbag');
@@ -546,6 +551,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Handles filter change and scrolls to top
    */
   const handleFilterChange = (filter) => {
+    if (filter !== selectedFilter) {
+      analyticsService.trackFilterClick(selectedFilter, filter);
+    }
     setSelectedFilter(filter);
     if (scrollViewRef.current) {
         scrollViewRef.current.scrollTo({ y: 0, animated: true });
@@ -720,7 +728,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       {/* Animated Map Section */}
       <Animated.View style={[styles.mapWrapper, { height: mapHeight }]}>
-        <MapSection city={currentCity} recommendations={recommendedPlaces} /> 
+        <MapSection
+          city={currentCity}
+          recommendations={recommendedPlaces}
+          onMarkerPress={(location) => analyticsService.trackMarkerClick(location)}
+        />
       </Animated.View>
 
       {/* Map Toggle Handle */}

@@ -11,13 +11,9 @@ import analyticsService from '../utils/AnalyticsService';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 /**
- * Custom hook to track card visibility and user interactions
- * Uses measureInWindow for absolute screen position detection,
- * works correctly for both vertical and horizontal ScrollViews.
- *
- * @param {Object} cardData - Card data including id, title, etc.
- * @param {Object} options - Tracking options
- * @returns {Object} Tracking handlers and ref
+ * Custom hook to track card visibility and user interactions.
+ * Requires ≥ 50 % of the card to be visible in both dimensions to fire
+ * a card_impression event. Also computes card_visible_pct for each check.
  */
 const useCardTracker = (cardData, options = {}) => {
   const {
@@ -31,10 +27,8 @@ const useCardTracker = (cardData, options = {}) => {
   const isVisible = useRef(false);
   const hasTrackedImpression = useRef(false);
 
-  // Unique tracking key for this card instance (handles same place in different sections)
   const trackingKey = `${cardData.id}_${surface}_${rank}`;
 
-  // Keep tracking data in a ref to avoid stale closures in cleanup
   const trackingDataRef = useRef(null);
   trackingDataRef.current = {
     ...cardData,
@@ -42,42 +36,42 @@ const useCardTracker = (cardData, options = {}) => {
     surface,
     rank,
     trackingKey,
-    city_id: cardData.city_id || cardData.location || 1
   };
 
-  /**
-   * Check visibility using measureInWindow (absolute screen position).
-   * Called on initial layout and repeatedly during scroll events.
-   * Uses viewport bounds from analyticsService (set by the parent ScrollView's
-   * onLayout) to accurately detect the visible content area, excluding areas
-   * behind the top bar, map, bottom bar, and debug panel.
-   */
   const checkVisibility = useCallback(() => {
     if (!enabled || !cardRef.current) return;
 
     cardRef.current.measureInWindow((x, y, width, height) => {
       if (x === undefined || y === undefined || width === 0 || height === 0) return;
 
-      // Use viewport bounds set by the parent ScrollView layout
       const vTop = analyticsService.viewportTop;
       const vBottom = analyticsService.viewportBottom;
 
+      // Visible portion in each dimension
+      const visibleWidth = Math.min(x + width, SCREEN_WIDTH) - Math.max(x, 0);
+      const visibleHeight = Math.min(y + height, vBottom) - Math.max(y, vTop);
+
+      // Card visible percentage (area-based, 0-1)
+      const cardArea = width * height;
+      const visibleArea = Math.max(visibleWidth, 0) * Math.max(visibleHeight, 0);
+      const visiblePct = cardArea > 0 ? visibleArea / cardArea : 0;
+
+      // ≥ 50 % in both dimensions to count as on-screen
       const isOnScreen =
-        x + width > 0 &&
-        x < SCREEN_WIDTH &&
-        y + height > vTop &&
-        y < vBottom;
+        visibleWidth >= width * 0.5 &&
+        visibleHeight >= height * 0.5;
 
       if (isOnScreen && !isVisible.current) {
-        // Card entered viewport
         isVisible.current = true;
 
         if (!hasTrackedImpression.current) {
           hasTrackedImpression.current = true;
-          analyticsService.trackImpression(trackingDataRef.current);
+          analyticsService.trackImpression({
+            ...trackingDataRef.current,
+            card_visible_pct: Math.round(visiblePct * 100) / 100,
+          });
         }
       } else if (!isOnScreen && isVisible.current) {
-        // Card left viewport - track dwell
         isVisible.current = false;
         if (hasTrackedImpression.current) {
           analyticsService.trackCardExit(trackingDataRef.current);
@@ -86,28 +80,11 @@ const useCardTracker = (cardData, options = {}) => {
     });
   }, [enabled]);
 
-  /**
-   * Handle card layout - trigger initial visibility check after positioning
-   */
   const onLayout = useCallback(() => {
     if (!enabled) return;
-    // Delay to ensure view is fully positioned on screen
-    setTimeout(() => {
-      checkVisibility();
-    }, 200);
+    setTimeout(() => { checkVisibility(); }, 200);
   }, [enabled, checkVisibility]);
 
-  /**
-   * Handle card click
-   */
-  const onCardClick = useCallback(() => {
-    if (!enabled) return;
-    analyticsService.trackClick(trackingDataRef.current);
-  }, [enabled]);
-
-  /**
-   * Cleanup on unmount - track dwell time for any visible card
-   */
   useEffect(() => {
     return () => {
       if (autoTrackDwell && hasTrackedImpression.current) {
@@ -120,8 +97,7 @@ const useCardTracker = (cardData, options = {}) => {
     cardRef,
     onLayout,
     checkVisibility,
-    onCardClick,
-    isVisible: isVisible.current
+    isVisible: isVisible.current,
   };
 };
 
