@@ -12,6 +12,267 @@ const OLLAMA_URL = process.env.OLLAMA_URL || 'http://ollama:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.2';
 const CACHE_TTL_HOURS = 24;
 
+// =============================================================================
+// Category and Cuisine Classification Maps
+// =============================================================================
+
+/**
+ * Maps category types to user preference categories
+ * Based on actual dataset: attraction;museum, cafe;building, etc.
+ */
+const CATEGORY_TO_PREFERENCE = {
+  // Chill Cafe preferences
+  cafe: 'chill_cafe',
+  coffee: 'chill_cafe',
+  tea: 'chill_cafe',
+  coffee_shop: 'chill_cafe',
+  patisserie: 'chill_cafe',
+  
+  // Culture/Art/History preferences
+  museum: 'culture',
+  gallery: 'culture',
+  art_gallery: 'culture',
+  arts_centre: 'culture',
+  library: 'culture',
+  church: 'culture',
+  castle: 'culture',
+  archaeological_site: 'culture',
+  memorial: 'culture',
+  monument: 'culture',
+  ruins: 'culture',
+  tomb: 'culture',
+  manor: 'culture',
+  stately_home: 'culture',
+  historical: 'culture',
+  temple: 'culture',
+  place_of_worship: 'culture',
+  folly: 'culture',
+  technical_monument: 'culture',
+  
+  // Entertainment preferences
+  attraction: 'entertainment',
+  amusement_arcade: 'entertainment',
+  cinema: 'entertainment',
+  theatre: 'entertainment',
+  theme_park: 'entertainment',
+  casino: 'entertainment',
+  aquarium: 'entertainment',
+  zoo: 'entertainment',
+  playground: 'entertainment',
+  sports_centre: 'entertainment',
+  fitness_centre: 'entertainment',
+  stadium: 'entertainment',
+  swimming_pool: 'entertainment',
+  golf_course: 'entertainment',
+  
+  // Nature preferences
+  park: 'nature',
+  garden: 'nature',
+  viewpoint: 'nature',
+  marina: 'nature',
+  beach: 'nature',
+  
+  // Nightlife/Dining preferences
+  restaurant: 'nightlife',
+  bar: 'nightlife',
+  pub: 'nightlife',
+  nightclub: 'nightlife',
+  fast_food: 'nightlife',
+  ice_cream: 'nightlife',
+  deli: 'nightlife',
+  confectionery: 'nightlife',
+  gastropub: 'nightlife',
+  social_club: 'nightlife',
+  
+  // Shopping preferences
+  mall: 'shopping',
+  marketplace: 'shopping',
+  market: 'shopping',
+  gift: 'shopping',
+  books: 'shopping',
+  florist: 'shopping',
+  cheese: 'shopping',
+  wine: 'shopping',
+  clothes: 'shopping',
+  shoes: 'shopping',
+  department_store: 'shopping',
+  
+  // Attractions preferences
+  landmark: 'attractions',
+  windmill: 'attractions',
+  ship: 'attractions',
+  locomotive: 'attractions',
+  aircraft: 'attractions',
+  building: 'attractions',
+  townhall: 'attractions',
+  courthouse: 'attractions',
+  university: 'attractions',
+  exhibition_centre: 'attractions',
+  conference_centre: 'attractions'
+};
+
+/**
+ * Maps cuisine types to descriptive categories for better matching
+ */
+const CUISINE_CATEGORIES = {
+  // Asian cuisines
+  asian: ['asian', 'asian_fusion', 'chinese', 'japanese', 'korean', 'thai', 'vietnamese', 'cantonese', 'sushi'],
+  // European cuisines
+  european: ['british', 'french', 'italian', 'german', 'hungarian', 'eastern_european', 'english', 'spanish'],
+  // Mediterranean cuisines
+  mediterranean: ['mediterranean', 'greek', 'lebanese', 'moroccan', 'persian', 'turkish'],
+  // American cuisines
+  american: ['burger', 'steak', 'steak_house', 'mexican', 'latin_american', 'peruvian'],
+  // Quick bites
+  quick_bites: ['fast_food', 'pizza', 'kebab', 'fish_and_chips', 'sandwich', 'bagel', 'donut'],
+  // Fine dining
+  fine_dining: ['fine_dining', 'gastropub', 'modern', 'brasserie'],
+  // Cafe style
+  cafe_style: ['coffee_shop', 'tea', 'cake', 'patisserie', 'danish', 'bubble_tea'],
+  // Seafood
+  seafood: ['seafood', 'fish_and_chips'],
+  // Indian subcontinent
+  indian: ['indian', 'curry']
+};
+
+/**
+ * Parse compound category_type string into individual categories
+ * Handles formats like: "attraction;museum", "cafe;building", "museum;archaeological_site"
+ * @param {string} categoryType - The compound category type string
+ * @returns {string[]} Array of individual category types
+ */
+function parseCompoundCategory(categoryType) {
+  if (!categoryType || typeof categoryType !== 'string') return [];
+  return categoryType
+    .toLowerCase()
+    .split(';')
+    .map(c => c.trim())
+    .filter(c => c.length > 0);
+}
+
+/**
+ * Parse compound cuisine string into individual cuisines
+ * Handles formats like: "burger;chicken", "french;fine_dining", "coffee_shop;pizza"
+ * @param {string} cuisine - The compound cuisine string
+ * @returns {string[]} Array of individual cuisines
+ */
+function parseCompoundCuisine(cuisine) {
+  if (!cuisine || typeof cuisine !== 'string') return [];
+  return cuisine
+    .toLowerCase()
+    .split(';')
+    .map(c => c.trim().replace(/\s+/g, '_'))
+    .filter(c => c.length > 0);
+}
+
+/**
+ * Get all preference categories that a place matches based on its category_type
+ * @param {string} categoryType - The compound category type
+ * @returns {Set<string>} Set of preference categories (chill_cafe, culture, entertainment, etc.)
+ */
+function getPreferencesFromCategory(categoryType) {
+  const categories = parseCompoundCategory(categoryType);
+  const preferences = new Set();
+  
+  for (const cat of categories) {
+    if (CATEGORY_TO_PREFERENCE[cat]) {
+      preferences.add(CATEGORY_TO_PREFERENCE[cat]);
+    }
+  }
+  
+  return preferences;
+}
+
+/**
+ * Get the primary (most specific) category from a compound category_type
+ * Priority: specific venue > attraction modifier > building type
+ * @param {string} categoryType - The compound category type
+ * @returns {string} The primary category
+ */
+function getPrimaryCategory(categoryType) {
+  const categories = parseCompoundCategory(categoryType);
+  if (categories.length === 0) return 'place';
+  
+  // Priority order: specific venues first
+  const priorityOrder = [
+    'museum', 'gallery', 'theatre', 'cinema', 'restaurant', 'cafe', 'bar', 'pub',
+    'park', 'garden', 'castle', 'church', 'library', 'mall', 'marketplace',
+    'zoo', 'aquarium', 'stadium', 'nightclub', 'hotel', 'hostel',
+    'attraction', 'building', 'room'
+  ];
+  
+  for (const priority of priorityOrder) {
+    if (categories.includes(priority)) {
+      return priority;
+    }
+  }
+  
+  return categories[0];
+}
+
+/**
+ * Get human-readable category label for display
+ * @param {string} categoryType - The compound category type
+ * @returns {string} Human-readable label
+ */
+function getCategoryLabel(categoryType) {
+  const primary = getPrimaryCategory(categoryType);
+  const labels = {
+    museum: 'Museum',
+    gallery: 'Art Gallery',
+    art_gallery: 'Art Gallery',
+    arts_centre: 'Arts Centre',
+    theatre: 'Theatre',
+    cinema: 'Cinema',
+    restaurant: 'Restaurant',
+    cafe: 'Café',
+    bar: 'Bar',
+    pub: 'Pub',
+    park: 'Park',
+    garden: 'Garden',
+    castle: 'Castle',
+    church: 'Church',
+    library: 'Library',
+    mall: 'Shopping Mall',
+    marketplace: 'Market',
+    zoo: 'Zoo',
+    aquarium: 'Aquarium',
+    stadium: 'Stadium',
+    nightclub: 'Nightclub',
+    hotel: 'Hotel',
+    hostel: 'Hostel',
+    attraction: 'Attraction',
+    viewpoint: 'Viewpoint',
+    memorial: 'Memorial',
+    monument: 'Monument',
+    archaeological_site: 'Archaeological Site',
+    theme_park: 'Theme Park',
+    fast_food: 'Fast Food',
+    ice_cream: 'Ice Cream Shop'
+  };
+  return labels[primary] || primary.charAt(0).toUpperCase() + primary.slice(1).replace(/_/g, ' ');
+}
+
+/**
+ * Determine the cuisine category for display
+ * @param {string} cuisine - The compound cuisine string
+ * @returns {string} Cuisine category label
+ */
+function getCuisineLabel(cuisine) {
+  const cuisines = parseCompoundCuisine(cuisine);
+  if (cuisines.length === 0) return null;
+  
+  // Find the main cuisine (first non-modifier)
+  const modifiers = ['pub', 'roast', 'local', 'regional', 'mixed', 'usual_wetherspoons_selection'];
+  const mainCuisine = cuisines.find(c => !modifiers.includes(c)) || cuisines[0];
+  
+  // Format for display
+  return mainCuisine
+    .split('_')
+    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
 /**
  * Generate a context hash for cache invalidation
  * @param {Object} context - Context object containing user prefs, weather, etc.
@@ -287,53 +548,192 @@ async function callOllama(prompt) {
  * @returns {Promise<Object>} LLM-generated insights
  */
 async function generateLLMContent(place, context, nearbyPOIs) {
+  // Parse compound categories and cuisines for better LLM context
+  const categories = parseCompoundCategory(place.category_type);
+  const primaryCategory = getPrimaryCategory(place.category_type);
+  const categoryLabel = getCategoryLabel(place.category_type);
+  const cuisineLabel = place.cuisine ? getCuisineLabel(place.cuisine) : null;
+  const cuisines = parseCompoundCuisine(place.cuisine);
+  
+  // Build venue type description
+  let venueTypeDesc = categoryLabel;
+  if (categories.length > 1) {
+    venueTypeDesc = `${categoryLabel} (also: ${categories.filter(c => c !== primaryCategory).join(', ')})`;
+  }
+  if (cuisineLabel) {
+    venueTypeDesc += ` serving ${cuisineLabel} cuisine`;
+  }
+  
   const prompt = `You are a travel assistant generating insights for a place. Return ONLY valid JSON.
 
 Place Information:
 - Name: ${place.name}
-- Category: ${place.category} (${place.category_type})
+- Venue Type: ${venueTypeDesc}
+- Primary Category: ${primaryCategory}
+- All Categories: ${categories.join(', ')}
+${cuisines.length > 0 ? `- Cuisine Types: ${cuisines.join(', ')}` : ''}
 - Description: ${place.description || 'No description available'}
 - Tags: ${(place.tags || []).join(', ')}
 - Typical Duration: ${place.typical_duration_minutes || 60} minutes
 
 User Preferences:
-${context?.wants_chill_cafe ? '- Enjoys chill cafes' : ''}
-${context?.wants_culture ? '- Interested in culture/art/history' : ''}
-${context?.wants_entertainment ? '- Likes entertainment' : ''}
-${context?.wants_nature ? '- Loves nature' : ''}
-${context?.wants_nightlife ? '- Enjoys nightlife/dining' : ''}
-${context?.wants_shopping ? '- Interested in shopping' : ''}
-${context?.wants_attractions ? '- Looking for attractions' : ''}
+${context?.wants_chill_cafe ? '- Enjoys chill cafes and coffee spots' : ''}
+${context?.wants_culture ? '- Interested in culture, art, and history' : ''}
+${context?.wants_entertainment ? '- Likes entertainment and fun activities' : ''}
+${context?.wants_nature ? '- Loves nature, parks, and scenic views' : ''}
+${context?.wants_nightlife ? '- Enjoys nightlife, dining, and restaurants' : ''}
+${context?.wants_shopping ? '- Interested in shopping and markets' : ''}
+${context?.wants_attractions ? '- Looking for must-see attractions and landmarks' : ''}
 
 Nearby Places (for pairing suggestions):
-${nearbyPOIs.slice(0, 5).map(p => `- ${p.name} (${p.category}, ${Math.round(p.distance_meters)}m away)`).join('\n')}
+${nearbyPOIs.slice(0, 5).map(p => {
+  const nearbyLabel = getCategoryLabel(p.category_type);
+  return `- ${p.name} (${nearbyLabel}, ${Math.round(p.distance_meters)}m away)`;
+}).join('\n')}
 
-Generate insights in this exact JSON format:
+Based on the venue type and user preferences, generate insights in this exact JSON format:
 {
   "dynamic_tags": ["tag1", "tag2", "tag3"],
   "short_description": "A catchy 1-2 sentence description (max 100 chars)",
   "pro_tips": ["tip1", "tip2"],
   "perfect_for": ["type of traveler 1", "type of traveler 2"],
-  "perfect_pairings": "Suggested food/drink pairing",
+  "perfect_pairings": "Suggested food/drink pairing based on venue type",
   "must_do_move": "One signature thing to do here",
   "crowd_vibe_guess": "Expected crowd type and vibe"
 }
+
+IMPORTANT - Dynamic Tags Guidelines:
+- Create 3 engaging, contextual tags that describe the vibe/experience (NOT just category names)
+- Examples of GOOD tags: "Hidden Gem", "Family Favorite", "Rainy Day Escape", "Instagram Worthy", "Local's Pick", "Historic Charm", "Foodie Heaven", "Budget Friendly", "Date Night Spot", "Weekend Vibes", "Cultural Deep Dive", "Peaceful Retreat"
+- Examples of BAD tags: "pub", "museum", "restaurant", "cafe" (don't just repeat category types!)
+- Consider: popularity, atmosphere, typical visitors, time of day, weather suitability, price point
+- Match tags to user preferences when relevant
+
+${cuisineLabel ? `Since this is a ${cuisineLabel} venue, make the food pairing and tips relevant to that cuisine.` : ''}
+${categories.includes('museum') || categories.includes('gallery') ? 'Focus tips on best times to visit and must-see exhibits. Tags might include "Art Lover\'s Dream" or "Rainy Day Escape".' : ''}
+${categories.includes('pub') || categories.includes('bar') ? 'Include tips about atmosphere and signature drinks. Tags might include "Local\'s Hangout" or "After Work Spot".' : ''}
+${categories.includes('park') || categories.includes('garden') ? 'Tags might include "Peaceful Oasis" or "Perfect Picnic Spot".' : ''}
+${categories.includes('restaurant') ? 'Tags might include "Foodie Favorite" or "Date Night Spot".' : ''}
 
 Return ONLY the JSON object, no other text.`;
 
   try {
     return await callOllama(prompt);
   } catch (error) {
-    // Return fallback content if LLM fails
+    // Return fallback content if LLM fails - now with better category handling
     console.error('LLM generation failed, using fallback:', error);
+    
+    // Generate creative fallback tags based on venue characteristics
+    const fallbackTags = [];
+    
+    // Category-based contextual tags
+    if (categories.includes('museum')) {
+      fallbackTags.push(place.popularity_score > 0.7 ? 'Cultural Highlight' : 'Hidden Gem');
+      fallbackTags.push('Rainy Day Escape');
+    } else if (categories.includes('gallery') || categories.includes('art_gallery')) {
+      fallbackTags.push('Art Lover\'s Dream');
+      fallbackTags.push('Instagram Worthy');
+    } else if (categories.includes('cafe') || categories.includes('coffee_shop')) {
+      fallbackTags.push('Cozy Vibes');
+      fallbackTags.push(categories.includes('patisserie') ? 'Sweet Tooth Heaven' : 'Coffee Culture');
+    } else if (categories.includes('restaurant')) {
+      if (cuisines.includes('fine_dining')) {
+        fallbackTags.push('Fine Dining Experience');
+        fallbackTags.push('Special Occasion');
+      } else {
+        fallbackTags.push('Foodie Favorite');
+        fallbackTags.push(cuisines.length > 0 ? 'Authentic Flavors' : 'Local Eats');
+      }
+    } else if (categories.includes('pub') || categories.includes('bar')) {
+      fallbackTags.push('Local\'s Hangout');
+      fallbackTags.push(categories.includes('gastropub') ? 'Elevated Pub Grub' : 'Classic Pub Vibe');
+    } else if (categories.includes('park') || categories.includes('garden')) {
+      fallbackTags.push('Peaceful Retreat');
+      fallbackTags.push('Perfect Picnic Spot');
+    } else if (categories.includes('viewpoint')) {
+      fallbackTags.push('Photo Opportunity');
+      fallbackTags.push('Scenic Views');
+    } else if (categories.includes('theatre') || categories.includes('cinema')) {
+      fallbackTags.push('Entertainment Hub');
+      fallbackTags.push('Date Night Spot');
+    } else if (categories.includes('castle') || categories.includes('monument')) {
+      fallbackTags.push('Historic Landmark');
+      fallbackTags.push('Must-See Attraction');
+    } else if (categories.includes('church') || categories.includes('temple')) {
+      fallbackTags.push('Architectural Beauty');
+      fallbackTags.push('Historic Charm');
+    } else if (categories.includes('market') || categories.includes('marketplace')) {
+      fallbackTags.push('Local Flavors');
+      fallbackTags.push('Authentic Experience');
+    } else if (categories.includes('mall') || categories.includes('shop')) {
+      fallbackTags.push('Shopping Destination');
+      fallbackTags.push('Retail Therapy');
+    } else if (categories.includes('zoo') || categories.includes('aquarium')) {
+      fallbackTags.push('Family Favorite');
+      fallbackTags.push('Educational Fun');
+    } else if (categories.includes('theme_park') || categories.includes('amusement_arcade')) {
+      fallbackTags.push('Thrill Seeker\'s Pick');
+      fallbackTags.push('Family Fun');
+    } else if (categories.includes('attraction')) {
+      fallbackTags.push(place.popularity_score > 0.7 ? 'Must-See' : 'Hidden Gem');
+      fallbackTags.push('Worth the Visit');
+    }
+    
+    // Add popularity-based tag if high rated and not already 2 tags
+    if (place.popularity_score > 0.8 && fallbackTags.length < 2) {
+      fallbackTags.push('Highly Recommended');
+    }
+    
+    // Add cuisine-specific tags
+    if (cuisines.length > 0 && fallbackTags.length < 3) {
+      if (cuisines.includes('italian') || cuisines.includes('italian_pizza')) {
+        fallbackTags.push('Italian Classic');
+      } else if (cuisines.includes('japanese') || cuisines.includes('sushi')) {
+        fallbackTags.push('Japanese Cuisine');
+      } else if (cuisines.includes('indian')) {
+        fallbackTags.push('Spice & Flavor');
+      } else if (cuisines.includes('french')) {
+        fallbackTags.push('French Elegance');
+      } else if (cuisines.includes('british') || cuisines.includes('pub')) {
+        fallbackTags.push('British Tradition');
+      } else if (cuisines.includes('asian')) {
+        fallbackTags.push('Asian Fusion');
+      }
+    }
+    
+    // Ensure we have at least 3 tags with generic contextual options
+    const genericTags = ['Local Favorite', 'Worth Exploring', 'Great Atmosphere', 'Unique Experience'];
+    while (fallbackTags.length < 3) {
+      const randomTag = genericTags[fallbackTags.length % genericTags.length];
+      if (!fallbackTags.includes(randomTag)) {
+        fallbackTags.push(randomTag);
+      }
+    }
+    
+    // Generate cuisine-aware pairings
+    let pairingsSuggestion = 'Try local specialties nearby';
+    if (cuisines.includes('italian') || cuisines.includes('italian_pizza')) {
+      pairingsSuggestion = 'Pair with a classic Italian wine or espresso';
+    } else if (cuisines.includes('british') || cuisines.includes('pub')) {
+      pairingsSuggestion = 'Enjoy with a pint of local ale';
+    } else if (cuisines.includes('japanese') || cuisines.includes('sushi')) {
+      pairingsSuggestion = 'Try sake or Japanese green tea';
+    } else if (cuisines.includes('indian')) {
+      pairingsSuggestion = 'Complement with mango lassi or masala chai';
+    } else if (cuisines.includes('french')) {
+      pairingsSuggestion = 'Pair with French wine or a café crème';
+    } else if (cuisines.includes('coffee_shop') || cuisines.includes('tea')) {
+      pairingsSuggestion = 'Try their signature specialty drinks';
+    }
+    
     return {
-      dynamic_tags: place.tags || ['Explore', 'Discover'],
-      short_description: place.description?.substring(0, 100) || `A great ${place.category_type} to visit`,
-      pro_tips: ['Visit during off-peak hours for a better experience'],
-      perfect_for: ['Curious travelers', 'Adventure seekers'],
-      perfect_pairings: 'Try local specialties nearby',
-      must_do_move: `Experience the best of ${place.category}`,
-      crowd_vibe_guess: 'Mixed crowd, casual atmosphere'
+      dynamic_tags: fallbackTags.slice(0, 3),
+      short_description: place.description?.substring(0, 100) || `A wonderful ${categoryLabel.toLowerCase()} worth visiting`,
+      pro_tips: ['Visit during off-peak hours for a better experience', `Allow ${place.typical_duration_minutes || 60} minutes to fully enjoy`],
+      perfect_for: ['Curious travelers', categories.includes('museum') ? 'History buffs' : 'Adventure seekers'],
+      perfect_pairings: pairingsSuggestion,
+      must_do_move: `Experience the best of this ${categoryLabel.toLowerCase()}`,
+      crowd_vibe_guess: 'Mixed crowd, welcoming atmosphere'
     };
   }
 }
@@ -362,11 +762,11 @@ function computeHeuristicInsights(place, nearbyPOIs, scheduledItems = []) {
     walkabilityScore = 25;  // limited
   }
   
-  // Determine area vibe based on nearby categories
-  const categories = nearbyPOIs.map(p => p.category_type);
+  // Determine area vibe based on nearby categories (handle compound categories)
   const categoryCount = {};
-  categories.forEach(cat => {
-    categoryCount[cat] = (categoryCount[cat] || 0) + 1;
+  nearbyPOIs.forEach(p => {
+    const primaryCat = getPrimaryCategory(p.category_type);
+    categoryCount[primaryCat] = (categoryCount[primaryCat] || 0) + 1;
   });
   
   const dominantCategory = Object.entries(categoryCount)
@@ -375,20 +775,32 @@ function computeHeuristicInsights(place, nearbyPOIs, scheduledItems = []) {
   let areaVibe = 'diverse neighborhood';
   if (dominantCategory) {
     const vibeMap = {
-      'Restaurant': 'foodie district',
-      'Cafe': 'trendy cafe area',
-      'Museum': 'cultural quarter',
-      'Park': 'green oasis',
-      'Bar': 'nightlife hub',
-      'Shop': 'shopping district',
-      'Temple': 'historic area',
-      'Beach': 'coastal zone',
-      'Market': 'bustling market area'
+      'restaurant': 'foodie district',
+      'cafe': 'trendy cafe area',
+      'museum': 'cultural quarter',
+      'gallery': 'arts district',
+      'park': 'green oasis',
+      'garden': 'green oasis',
+      'bar': 'nightlife hub',
+      'pub': 'classic pub area',
+      'nightclub': 'entertainment district',
+      'shop': 'shopping district',
+      'mall': 'shopping district',
+      'marketplace': 'bustling market area',
+      'market': 'bustling market area',
+      'church': 'historic quarter',
+      'castle': 'historic quarter',
+      'memorial': 'historic quarter',
+      'theatre': 'theatre district',
+      'cinema': 'entertainment zone',
+      'hotel': 'tourist area',
+      'attraction': 'tourist hotspot',
+      'viewpoint': 'scenic area'
     };
     areaVibe = vibeMap[dominantCategory[0]] || 'diverse neighborhood';
   }
   
-  // Generate combine-with suggestions
+  // Generate combine-with suggestions using primary categories
   const combineWith = [];
   const scheduledPlaceIds = new Set(scheduledItems.map(s => s.place_id));
   
@@ -397,31 +809,50 @@ function computeHeuristicInsights(place, nearbyPOIs, scheduledItems = []) {
     .filter(p => !scheduledPlaceIds.has(p.place_id))
     .filter(p => p.distance_meters <= 400);
   
-  // Suggest different category types for variety
-  const usedCategories = new Set();
+  // Suggest different primary category types for variety
+  const usedPrimaryCategories = new Set();
+  const currentPlacePrimary = getPrimaryCategory(place.category_type);
+  
   for (const poi of complementaryPOIs) {
-    if (!usedCategories.has(poi.category_type) && combineWith.length < 3) {
-      const totalTime = (place.typical_duration_minutes || 60) + (poi.typical_duration_minutes || 60);
-      
-      const cleanCategory = poi.category_type
-        ? poi.category_type.replace(/[^a-zA-Z\s]/g, '').trim()
-        : null;
-
-      const reason = cleanCategory
-        ? `Great ${cleanCategory.toLowerCase()}, just ${Math.round(poi.distance_meters)}m away`
-        : `Just ${Math.round(poi.distance_meters)}m away`;
-
-      combineWith.push({
-        place_id: poi.place_id,
-        name: poi.name,
-        category: poi.category_type,
-        distance_meters: Math.round(poi.distance_meters),
-        walk_time_minutes: Math.round(poi.distance_meters / 80), // ~80m/min walking speed
-        combined_duration_minutes: totalTime,
-        reason: reason
-      });
-      usedCategories.add(poi.category_type);
+    const poiPrimaryCategory = getPrimaryCategory(poi.category_type);
+    const poiCategoryLabel = getCategoryLabel(poi.category_type);
+    
+    // Skip if we've already suggested this primary category type
+    // or if it's the same as the current place
+    if (usedPrimaryCategories.has(poiPrimaryCategory) || 
+        poiPrimaryCategory === currentPlacePrimary ||
+        combineWith.length >= 3) {
+      continue;
     }
+    
+    const totalTime = (place.typical_duration_minutes || 60) + (poi.typical_duration_minutes || 60);
+    const walkTime = Math.round(poi.distance_meters / 80); // ~80m/min walking speed
+    
+    // Generate a contextual reason based on category
+    let reason;
+    if (['restaurant', 'cafe', 'pub', 'bar'].includes(poiPrimaryCategory)) {
+      reason = `Perfect for a ${poiCategoryLabel.toLowerCase()} break, just ${walkTime} min walk`;
+    } else if (['museum', 'gallery', 'castle'].includes(poiPrimaryCategory)) {
+      reason = `Continue exploring at this ${poiCategoryLabel.toLowerCase()}, ${walkTime} min away`;
+    } else if (['park', 'garden', 'viewpoint'].includes(poiPrimaryCategory)) {
+      reason = `Unwind at this ${poiCategoryLabel.toLowerCase()}, ${walkTime} min walk`;
+    } else if (['shop', 'mall', 'marketplace'].includes(poiPrimaryCategory)) {
+      reason = `Great ${poiCategoryLabel.toLowerCase()} nearby, ${walkTime} min walk`;
+    } else {
+      reason = `Worth visiting ${poiCategoryLabel.toLowerCase()}, just ${walkTime} min away`;
+    }
+
+    combineWith.push({
+      place_id: poi.place_id,
+      name: poi.name,
+      category: poiCategoryLabel,
+      primary_category: poiPrimaryCategory,
+      distance_meters: Math.round(poi.distance_meters),
+      walk_time_minutes: walkTime,
+      combined_duration_minutes: totalTime,
+      reason: reason
+    });
+    usedPrimaryCategories.add(poiPrimaryCategory);
   }
   
   return {
@@ -433,6 +864,7 @@ function computeHeuristicInsights(place, nearbyPOIs, scheduledItems = []) {
 
 /**
  * Calculate match score and reasons
+ * Handles compound category_types (e.g., "attraction;museum") and cuisines (e.g., "french;fine_dining")
  * @param {Object} place - Place details
  * @param {Object} planContext - User's plan context with preferences
  * @returns {Object} Match percentage and reasons
@@ -445,70 +877,174 @@ function calculateMatchScore(place, planContext) {
   const reasons = [];
   let score = 50; // Base score
   
-  const placeTags = (place.tags || []).map(t => t.toLowerCase());
-  const placeCategory = (place.category_type || '').toLowerCase();
+  // Parse compound tags (tags already come as array from DB, may include cuisine types)
+  const placeTags = (place.tags || []).map(t => String(t).toLowerCase());
   
+  // Parse compound category_type (e.g., "attraction;museum;building")
+  const placeCategories = parseCompoundCategory(place.category_type);
+  const placePreferences = getPreferencesFromCategory(place.category_type);
+  
+  // Parse cuisine if available (e.g., "french;fine_dining")
+  const placeCuisines = parseCompoundCuisine(place.cuisine);
+  
+  // Get primary category for descriptive reasons
+  const primaryCategory = getPrimaryCategory(place.category_type);
+  const categoryLabel = getCategoryLabel(place.category_type);
+  
+  // ==========================================================================
   // Check preference matches based on actual travel_plans columns
+  // ==========================================================================
+  
+  // CHILL CAFE preference
   if (planContext.wants_chill_cafe) {
-    if (placeTags.some(t => ['cafe', 'chill', 'cozy', 'coffee'].includes(t)) ||
-        placeCategory === 'cafe') {
+    const cafeCategories = ['cafe', 'coffee', 'tea', 'patisserie', 'coffee_shop'];
+    const cafeCuisines = ['coffee_shop', 'tea', 'cake', 'danish', 'bubble_tea', 'patisserie'];
+    
+    if (placeCategories.some(c => cafeCategories.includes(c)) ||
+        placeTags.some(t => cafeCategories.includes(t)) ||
+        placeCuisines.some(c => cafeCuisines.includes(c)) ||
+        placePreferences.has('chill_cafe')) {
       score += 15;
-      reasons.push('Perfect for your chill cafe mood');
+      if (placeCuisines.length > 0) {
+        const cuisineLabel = getCuisineLabel(place.cuisine);
+        reasons.push(`Perfect ${cuisineLabel || 'café'} for your chill mood`);
+      } else {
+        reasons.push('Perfect spot for your chill café mood');
+      }
     }
   }
   
-  if (planContext.wants_culture) {  // maps from wants_art_history
-    if (placeTags.some(t => ['culture', 'history', 'art', 'museum', 'temple'].includes(t)) ||
-        ['museum', 'temple', 'historical'].includes(placeCategory)) {
+  // CULTURE/ART/HISTORY preference (maps from wants_art_history)
+  if (planContext.wants_culture) {
+    const cultureCategories = [
+      'museum', 'gallery', 'art_gallery', 'arts_centre', 'library', 'church',
+      'castle', 'archaeological_site', 'memorial', 'monument', 'ruins', 'tomb',
+      'manor', 'stately_home', 'temple', 'place_of_worship', 'folly', 'historical'
+    ];
+    
+    if (placeCategories.some(c => cultureCategories.includes(c)) ||
+        placeTags.some(t => ['culture', 'history', 'art', 'heritage', 'historic'].includes(t)) ||
+        placePreferences.has('culture')) {
       score += 15;
-      reasons.push('Great for cultural exploration');
+      reasons.push(`${categoryLabel} - great for cultural exploration`);
     }
   }
   
+  // ENTERTAINMENT preference
   if (planContext.wants_entertainment) {
-    if (placeTags.some(t => ['entertainment', 'fun', 'activity', 'attraction'].includes(t)) ||
-        ['entertainment', 'attraction'].includes(placeCategory)) {
+    const entertainmentCategories = [
+      'attraction', 'amusement_arcade', 'cinema', 'theatre', 'theme_park',
+      'casino', 'aquarium', 'zoo', 'playground', 'sports_centre', 'fitness_centre',
+      'stadium', 'swimming_pool', 'golf_course'
+    ];
+    
+    if (placeCategories.some(c => entertainmentCategories.includes(c)) ||
+        placeTags.some(t => ['entertainment', 'fun', 'activity', 'attraction', 'family'].includes(t)) ||
+        placePreferences.has('entertainment')) {
       score += 15;
-      reasons.push('Fun entertainment option');
+      reasons.push(`Fun ${categoryLabel.toLowerCase()} for entertainment`);
     }
   }
   
+  // NATURE preference
   if (planContext.wants_nature) {
-    if (placeTags.some(t => ['nature', 'garden', 'green', 'scenic', 'park'].includes(t)) ||
-        ['park', 'garden', 'beach', 'viewpoint'].includes(placeCategory)) {
+    const natureCategories = ['park', 'garden', 'viewpoint', 'marina', 'beach'];
+    
+    if (placeCategories.some(c => natureCategories.includes(c)) ||
+        placeTags.some(t => ['nature', 'green', 'scenic', 'outdoor', 'landscape'].includes(t)) ||
+        placePreferences.has('nature')) {
       score += 15;
       reasons.push('Nature lover\'s pick');
     }
   }
   
-  if (planContext.wants_nightlife) {  // maps from wants_dining_nightlife
-    if (placeTags.some(t => ['nightlife', 'bar', 'club', 'night', 'dining', 'restaurant'].includes(t)) ||
-        ['bar', 'club', 'restaurant'].includes(placeCategory)) {
+  // DINING & NIGHTLIFE preference (maps from wants_dining_nightlife)
+  if (planContext.wants_nightlife) {
+    const nightlifeCategories = [
+      'restaurant', 'bar', 'pub', 'nightclub', 'fast_food', 'ice_cream',
+      'deli', 'confectionery', 'gastropub', 'social_club'
+    ];
+    
+    // Check if it's a dining venue
+    const isDiningVenue = placeCategories.some(c => nightlifeCategories.includes(c)) ||
+        placePreferences.has('nightlife');
+    
+    // Check cuisine matches for better scoring
+    const hasCuisine = placeCuisines.length > 0;
+    
+    if (isDiningVenue || hasCuisine) {
       score += 15;
-      reasons.push('Great for dining & nightlife');
+      if (hasCuisine) {
+        const cuisineLabel = getCuisineLabel(place.cuisine);
+        // Special handling for fine dining
+        if (placeCuisines.includes('fine_dining') || placeCuisines.includes('gastropub')) {
+          reasons.push(`${cuisineLabel} fine dining experience`);
+        } else if (placeCuisines.includes('pub') || placeCategories.includes('pub')) {
+          reasons.push(`Classic ${cuisineLabel || 'British'} pub`);
+        } else {
+          reasons.push(`Great ${cuisineLabel} dining option`);
+        }
+      } else if (placeCategories.includes('bar') || placeCategories.includes('nightclub')) {
+        reasons.push('Great for nightlife');
+      } else {
+        reasons.push('Great dining spot');
+      }
     }
   }
   
+  // SHOPPING preference
   if (planContext.wants_shopping) {
-    if (placeTags.some(t => ['shopping', 'market', 'boutique', 'mall'].includes(t)) ||
-        ['shop', 'market', 'mall'].includes(placeCategory)) {
+    const shoppingCategories = [
+      'mall', 'marketplace', 'market', 'gift', 'books', 'florist', 'cheese',
+      'wine', 'clothes', 'shoes', 'department_store', 'shop'
+    ];
+    
+    if (placeCategories.some(c => shoppingCategories.includes(c)) ||
+        placeTags.some(t => ['shopping', 'boutique', 'retail'].includes(t)) ||
+        placePreferences.has('shopping')) {
       score += 15;
-      reasons.push('Shopping opportunity');
+      reasons.push(`${categoryLabel} - shopping opportunity`);
     }
   }
   
+  // ATTRACTIONS preference
   if (planContext.wants_attractions) {
-    if (placeTags.some(t => ['attraction', 'landmark', 'popular', 'must-see'].includes(t)) ||
-        ['landmark', 'attraction', 'viewpoint'].includes(placeCategory)) {
+    const attractionCategories = [
+      'attraction', 'landmark', 'windmill', 'ship', 'locomotive', 'aircraft',
+      'townhall', 'university', 'exhibition_centre', 'viewpoint'
+    ];
+    
+    if (placeCategories.some(c => attractionCategories.includes(c)) ||
+        placeTags.some(t => ['landmark', 'popular', 'must-see', 'iconic'].includes(t)) ||
+        placePreferences.has('attractions')) {
       score += 15;
-      reasons.push('Must-see attraction');
+      reasons.push(`Must-see ${categoryLabel.toLowerCase()}`);
     }
   }
   
-  // Add popularity bonus
-  if (place.popularity_score > 0.8) {  // popularity_score is DECIMAL(4,3) so 0-1 range
+  // ==========================================================================
+  // Bonus scoring
+  // ==========================================================================
+  
+  // Popularity bonus
+  if (place.popularity_score > 0.8) {
     score += 5;
     reasons.push('Highly rated by visitors');
+  } else if (place.popularity_score > 0.6) {
+    score += 3;
+  }
+  
+  // Cuisine variety bonus - places with interesting cuisine combinations
+  if (placeCuisines.length > 1) {
+    score += 2;
+  }
+  
+  // Multi-purpose venue bonus (e.g., museum;cafe, hotel;restaurant)
+  if (placeCategories.length > 1 && placePreferences.size > 1) {
+    score += 3;
+    if (reasons.length > 0) {
+      reasons.push('Versatile venue with multiple offerings');
+    }
   }
   
   // Cap at 100
@@ -516,7 +1052,7 @@ function calculateMatchScore(place, planContext) {
   
   // Add default reason if none matched
   if (reasons.length === 0) {
-    reasons.push('Popular destination in the area');
+    reasons.push(`${categoryLabel} - popular in the area`);
   }
   
   return {
@@ -651,5 +1187,15 @@ export {
   recordUserFeedback,
   getUserFeedback,
   getNearbyPOIs,
-  generateContextHash
+  generateContextHash,
+  // Category/cuisine parsing utilities
+  parseCompoundCategory,
+  parseCompoundCuisine,
+  getPrimaryCategory,
+  getCategoryLabel,
+  getCuisineLabel,
+  getPreferencesFromCategory,
+  // Classification maps
+  CATEGORY_TO_PREFERENCE,
+  CUISINE_CATEGORIES
 };
