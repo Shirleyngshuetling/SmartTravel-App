@@ -123,9 +123,14 @@ export const FavoritesProvider = ({ children }) => {
    * @returns {Promise<boolean>} Success status
    */
   const addToTripbag = useCallback(async (userId = 'u0001', placeId, placeData = null) => {
+    // Optimistic update: turn heart red immediately
+    if (placeData) {
+      setFavorites(prev => [...prev, { ...placeData, id: placeId, place_id: placeId }]);
+    }
+
     try {
       console.log('[TRIPBAG] Adding place to backend:', placeId);
-      
+
       const response = await fetch(`${API_BASE_URL}/api/tripbag`, {
         method: 'POST',
         headers: {
@@ -142,15 +147,11 @@ export const FavoritesProvider = ({ children }) => {
       }
 
       console.log('[SUCCESS] Place added to backend tripbag');
-      
-      // Update local state
-      if (placeData) {
-        setFavorites(prev => [...prev, { ...placeData, id: placeId, place_id: placeId }]);
-      }
-      
       return true;
     } catch (error) {
       console.error('[FAIL] Failed to add to tripbag:', error);
+      // Revert optimistic update on failure
+      setFavorites(prev => prev.filter(item => item.id !== placeId));
       return false;
     }
   }, []);
@@ -162,9 +163,16 @@ export const FavoritesProvider = ({ children }) => {
    * @returns {Promise<boolean>} Success status
    */
   const removeFromTripbag = useCallback(async (userId = 'u0001', placeId) => {
+    // Capture item for potential revert, then optimistically remove
+    let removedItem = null;
+    setFavorites(prev => {
+      removedItem = prev.find(item => item.id === placeId) || null;
+      return prev.filter(item => item.id !== placeId);
+    });
+
     try {
       console.log('[TRIPBAG] Removing place from backend:', placeId);
-      
+
       const response = await fetch(`${API_BASE_URL}/api/tripbag/${userId}/${placeId}`, {
         method: 'DELETE',
         headers: {
@@ -177,13 +185,13 @@ export const FavoritesProvider = ({ children }) => {
       }
 
       console.log('[SUCCESS] Place removed from backend tripbag');
-      
-      // Update local state
-      setFavorites(prev => prev.filter(item => item.id !== placeId));
-      
       return true;
     } catch (error) {
       console.error('[FAIL] Failed to remove from tripbag:', error);
+      // Revert optimistic update on failure
+      if (removedItem) {
+        setFavorites(prev => [...prev, removedItem]);
+      }
       return false;
     }
   }, []);
