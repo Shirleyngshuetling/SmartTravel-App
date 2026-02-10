@@ -52,7 +52,7 @@ db.createCollection("user_events", {
           properties: {
             surface:          { bsonType: "string" },          // section: "explore", "Attraction", "smart_recommendations"
             rank:             { bsonType: ["int", "double"] }, // position in list
-            scroll_depth:     { bsonType: "double" },          // 0-1 page scroll depth at event time
+            scroll_depth:     { bsonType: ["int", "double"] },   // 0-1 page scroll depth at event time
             card_visible_pct: { bsonType: ["double", "null"] } // 0-1 card visibility ratio (null for non-card events)
           }
         },
