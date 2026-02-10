@@ -1,6 +1,18 @@
 /**
  * useCardTracker - Custom hook for tracking card visibility and interactions
  * Uses measureInWindow for accurate viewport detection in all scroll contexts
+ *
+ * Impression logic (professional):
+ *   - Card must be ≥ 50 % visible in BOTH dimensions
+ *   - Card must remain visible for MIN_VISIBLE_TIME (1 s) before an impression fires
+ *   - After a card scrolls away and returns, a new impression is only recorded
+ *     once IMPRESSION_COOLDOWN (120 s) has elapsed since the last impression
+ *
+ * Dwell logic:
+ *   - Dwell timer starts the instant the card enters the viewport
+ *   - card_dwell event fires when the card exits (if dwell ≥ 500 ms)
+ *   - Each enter/exit cycle produces its own dwell record
+ *
  * @module hooks/useCardTracker
  */
 
@@ -10,10 +22,14 @@ import analyticsService from '../utils/AnalyticsService';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
+/** Minimum time (ms) a card must be continuously visible before an impression counts */
+const MIN_VISIBLE_TIME = 1000;
+
+/** Cooldown (ms) between repeated impressions for the same card instance */
+const IMPRESSION_COOLDOWN = 120000;
+
 /**
  * Custom hook to track card visibility and user interactions.
- * Requires ≥ 50 % of the card to be visible in both dimensions to fire
- * a card_impression event. Also computes card_visible_pct for each check.
  */
 const useCardTracker = (cardData, options = {}) => {
   const {
@@ -25,7 +41,10 @@ const useCardTracker = (cardData, options = {}) => {
 
   const cardRef = useRef(null);
   const isVisible = useRef(false);
-  const hasTrackedImpression = useRef(false);
+
+  // Impression state
+  const lastImpressionTime = useRef(0);   // timestamp of last recorded impression
+  const impressionTimer = useRef(null);    // setTimeout id for delayed impression
 
   const trackingKey = `${cardData.id}_${surface}_${rank}`;
 
@@ -62,20 +81,39 @@ const useCardTracker = (cardData, options = {}) => {
         visibleHeight >= height * 0.5;
 
       if (isOnScreen && !isVisible.current) {
+        // ---- Card enters viewport ----
         isVisible.current = true;
 
-        if (!hasTrackedImpression.current) {
-          hasTrackedImpression.current = true;
-          analyticsService.trackImpression({
-            ...trackingDataRef.current,
-            card_visible_pct: Math.round(visiblePct * 100) / 100,
-          });
+        // Always start dwell tracking immediately
+        analyticsService.trackCardEnter(trackingDataRef.current);
+
+        // Schedule impression if cooldown has passed
+        const cooldownPassed =
+          lastImpressionTime.current === 0 ||
+          (Date.now() - lastImpressionTime.current) >= IMPRESSION_COOLDOWN;
+
+        if (cooldownPassed) {
+          impressionTimer.current = setTimeout(() => {
+            lastImpressionTime.current = Date.now();
+            analyticsService.trackImpression({
+              ...trackingDataRef.current,
+              card_visible_pct: Math.round(visiblePct * 100) / 100,
+            });
+            impressionTimer.current = null;
+          }, MIN_VISIBLE_TIME);
         }
       } else if (!isOnScreen && isVisible.current) {
+        // ---- Card exits viewport ----
         isVisible.current = false;
-        if (hasTrackedImpression.current) {
-          analyticsService.trackCardExit(trackingDataRef.current);
+
+        // Cancel pending impression if card left before MIN_VISIBLE_TIME
+        if (impressionTimer.current) {
+          clearTimeout(impressionTimer.current);
+          impressionTimer.current = null;
         }
+
+        // Fire dwell event (AnalyticsService filters out < 500 ms dwells)
+        analyticsService.trackCardExit(trackingDataRef.current);
       }
     });
   }, [enabled]);
@@ -87,7 +125,12 @@ const useCardTracker = (cardData, options = {}) => {
 
   useEffect(() => {
     return () => {
-      if (autoTrackDwell && hasTrackedImpression.current) {
+      // Cleanup on unmount
+      if (impressionTimer.current) {
+        clearTimeout(impressionTimer.current);
+        impressionTimer.current = null;
+      }
+      if (autoTrackDwell && isVisible.current) {
         analyticsService.trackCardExit(trackingDataRef.current);
       }
     };

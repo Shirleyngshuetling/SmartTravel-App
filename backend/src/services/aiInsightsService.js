@@ -482,19 +482,19 @@ async function cacheInsights(placeId, contextHash, insights) {
   `;
   
   await pgPool.query(query, [
-    placeId, contextHash,
-    insights.dynamic_tags,
+    String(placeId), contextHash,
+    JSON.stringify(insights.dynamic_tags || []),
     insights.short_description,
-    insights.pro_tips,
-    insights.perfect_for,
+    JSON.stringify(insights.pro_tips || []),
+    JSON.stringify(insights.perfect_for || []),
     insights.perfect_pairings,
     insights.must_do_move,
     insights.crowd_vibe_guess,
     insights.walkability_score,
     insights.area_vibe,
-    JSON.stringify(insights.combine_with),
+    JSON.stringify(insights.combine_with || []),
     insights.match_percentage,
-    insights.match_reasons
+    JSON.stringify(insights.match_reasons || [])
   ]);
   
   // Also cache in Redis
@@ -1084,17 +1084,17 @@ async function getPlaceInsights(placeId, userId, planId = null) {
   
   console.log(`[AI PLAN CONTEXT]: ${planContext}`);
   // Generate context hash for caching
+  // Cache context must match the columns returned by getPlanContext()
   const cacheContext = {
     placeId,
     userPrefs: planContext ? {
-      wants_adventure: planContext.wants_adventure,
       wants_chill_cafe: planContext.wants_chill_cafe,
-      wants_culture: planContext.wants_culture,
-      wants_local_scene: planContext.wants_local_scene,
-      wants_nature: planContext.wants_nature,
       wants_nightlife: planContext.wants_nightlife,
-      wants_photo_spots: planContext.wants_photo_spots,
-      wants_shopping: planContext.wants_shopping
+      wants_culture: planContext.wants_culture,
+      wants_entertainment: planContext.wants_entertainment,
+      wants_nature: planContext.wants_nature,
+      wants_shopping: planContext.wants_shopping,
+      wants_attractions: planContext.wants_attractions,
     } : null,
     nearbyCount: nearbyPOIs.length
   };

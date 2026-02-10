@@ -4,8 +4,10 @@ db = db.getSiblingDB('smarttravel');
 // 1. user_events  (Explore-page clickstream & behaviour)
 //
 // Event types:
-//   card_impression  – POI card entered viewport (≥50 % visible)
+//   card_impression  – POI card entered viewport (≥50 % visible, ≥1 s)
 //   card_dwell       – POI card left viewport   (carries dwell_ms)
+//   card_click       – user tapped a POI card   (opens detail modal)
+//   modal_dwell      – time spent in PlaceInsightsModal (carries dwell_ms)
 //   marker_click     – user tapped a map marker
 //   tripbag_add      – user added POI to Tripbag  (strong positive)
 //   tripbag_remove   – user removed POI from Tripbag (abandonment)
@@ -26,6 +28,8 @@ db.createCollection("user_events", {
           enum: [
             "card_impression",
             "card_dwell",
+            "card_click",
+            "modal_dwell",
             "marker_click",
             "tripbag_add",
             "tripbag_remove",
@@ -46,16 +50,16 @@ db.createCollection("user_events", {
         ui: {
           bsonType: "object",
           properties: {
-            surface:          { bsonType: "string" },  // section: "explore", "Attraction", "smart_recommendations"
-            rank:             { bsonType: "int" },      // position in list
-            scroll_depth:     { bsonType: "double" },   // 0-1 page scroll depth at event time
-            card_visible_pct: { bsonType: "double" }    // 0-1 card visibility ratio
+            surface:          { bsonType: "string" },          // section: "explore", "Attraction", "smart_recommendations"
+            rank:             { bsonType: ["int", "double"] }, // position in list
+            scroll_depth:     { bsonType: "double" },          // 0-1 page scroll depth at event time
+            card_visible_pct: { bsonType: ["double", "null"] } // 0-1 card visibility ratio (null for non-card events)
           }
         },
         metrics: {
           bsonType: "object",
           properties: {
-            dwell_ms:    { bsonType: "int" },    // card_dwell: time visible
+            dwell_ms:    { bsonType: ["int", "double"] },  // card_dwell / modal_dwell: time visible
             milestone:   { bsonType: "double" }, // scroll_depth: 0.25/0.5/0.75/0.9
             filter_from: { bsonType: "string" }, // filter_click: previous filter
             filter_to:   { bsonType: "string" }  // filter_click: new filter
