@@ -34,8 +34,10 @@ Tracks every user interaction on the **Explore** page. Each document represents 
 
 | `event` value | Trigger | Signal strength | Entity type |
 |---|---|---|---|
-| `card_impression` | POI card ≥ 50 % visible in viewport | Weak positive (awareness) | `destination` |
+| `card_impression` | POI card ≥ 50 % visible in viewport for ≥ 1 s | Weak positive (awareness) | `destination` |
 | `card_dwell` | POI card leaves viewport (carries `dwell_ms`) | Medium positive (attention) | `destination` |
+| `card_click` | User taps a POI card (opens PlaceInsightsModal) | Explicit interest | `destination` |
+| `modal_dwell` | PlaceInsightsModal closes (carries `dwell_ms`) | Strong engagement (reading AI insights) | `destination` |
 | `marker_click` | User taps a map marker | Explicit interest | `destination` |
 | `tripbag_add` | User adds POI to Tripbag | Strong positive | `destination` |
 | `tripbag_remove` | User removes POI from Tripbag | Negative / abandonment | `destination` |
@@ -107,6 +109,26 @@ Tracks every user interaction on the **Explore** page. Each document represents 
   "page": "explore",
   "entity": { "type": "page", "id": "explore" },
   "metrics": { "milestone": 0.75 }
+}
+```
+
+**`card_click`** — user taps a POI card (opens AI Insights modal):
+```json
+{
+  "event": "card_click",
+  "page": "explore",
+  "entity": { "type": "destination", "id": "378493707", "name": "London Bridge", "category": "Attraction" },
+  "ui": { "surface": "Attraction", "rank": 2, "scroll_depth": 0.35 }
+}
+```
+
+**`modal_dwell`** — user closes PlaceInsightsModal after reading insights:
+```json
+{
+  "event": "modal_dwell",
+  "page": "explore",
+  "entity": { "type": "destination", "id": "378493707", "name": "London Bridge", "category": "Attraction" },
+  "metrics": { "dwell_ms": 8500 }
 }
 ```
 
