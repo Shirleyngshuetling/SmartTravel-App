@@ -287,19 +287,26 @@ export const recordUserEvent = async (raw) => {
 
     // ui (optional)
     if (raw.ui) {
-        doc.ui = {
-            surface:          raw.ui.surface || 'explore',
-            rank:             Number.isFinite(raw.ui.rank) ? Math.floor(raw.ui.rank) : 0,
-            scroll_depth:     Number.isFinite(raw.ui.scroll_depth) ? raw.ui.scroll_depth : 0,
-            card_visible_pct: raw.ui.card_visible_pct != null ? raw.ui.card_visible_pct : null,
-        };
+        doc.ui = {};
+        if (raw.ui.surface) {
+            doc.ui.surface = raw.ui.surface;
+        }
+        if (Number.isFinite(raw.ui.rank)) {
+            doc.ui.rank = Math.floor(raw.ui.rank);
+        }
+        if (Number.isFinite(raw.ui.scroll_depth)) {
+            doc.ui.scroll_depth = Number(raw.ui.scroll_depth); // ensure double
+        }
+        if (raw.ui.card_visible_pct != null) {
+            doc.ui.card_visible_pct = Number(raw.ui.card_visible_pct); // ensure double
+        }
     }
 
     // metrics (optional, varies by event type)
     if (raw.metrics) {
         doc.metrics = {};
         if (raw.metrics.dwell_ms != null)    doc.metrics.dwell_ms    = Math.floor(raw.metrics.dwell_ms);
-        if (raw.metrics.milestone != null)   doc.metrics.milestone   = raw.metrics.milestone;
+        if (raw.metrics.milestone != null)   doc.metrics.milestone   = Number(raw.metrics.milestone); // must be double
         if (raw.metrics.filter_from != null) doc.metrics.filter_from = raw.metrics.filter_from;
         if (raw.metrics.filter_to != null)   doc.metrics.filter_to   = raw.metrics.filter_to;
     }
