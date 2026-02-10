@@ -245,8 +245,8 @@ export const recordViewDetails = async (rec_id, user_id, session_id, event, enti
 // ---------------------------------------------------------------------------
 
 const VALID_EVENTS = new Set([
-    'card_impression', 'card_dwell', 'marker_click',
-    'tripbag_add', 'tripbag_remove', 'filter_click', 'scroll_depth',
+    'card_impression', 'card_dwell', 'card_click', 'modal_dwell',
+    'marker_click', 'tripbag_add', 'tripbag_remove', 'filter_click', 'scroll_depth',
 ]);
 
 /**
