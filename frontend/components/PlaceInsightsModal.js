@@ -180,6 +180,7 @@ const PlaceInsightsModal = ({
         headers: {
           'Content-Type': 'application/json',
         },
+        cache: 'no-store', // Disable HTTP caching completely
       });
       
       if (!response.ok) {
