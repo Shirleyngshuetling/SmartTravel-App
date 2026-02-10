@@ -279,8 +279,22 @@ function getCuisineLabel(cuisine) {
  * @returns {string} MD5 hash of the context
  */
 function generateContextHash(context) {
-  const sortedContext = JSON.stringify(context, Object.keys(context).sort());
-  return crypto.createHash('md5').update(sortedContext).digest('hex');
+  // Recursively sort object keys for deterministic hashing
+  const sortObjectKeys = (obj) => {
+    if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) {
+      return obj;
+    }
+    return Object.keys(obj)
+      .sort()
+      .reduce((result, key) => {
+        result[key] = sortObjectKeys(obj[key]);
+        return result;
+      }, {});
+  };
+
+  const sortedContext = JSON.stringify(sortObjectKeys(context));
+  const hash = crypto.createHash('md5').update(sortedContext).digest('hex');
+  return hash;
 }
 
 /**
@@ -1098,10 +1112,27 @@ async function getPlaceInsights(placeId, userId, planId = null) {
     } : null,
     nearbyCount: nearbyPOIs.length
   };
+
+  // DEBUG: Log the full context before hashing
+  console.log('[CACHE CONTEXT BEFORE HASH]', JSON.stringify(cacheContext, null, 2));
+
   const contextHash = generateContextHash(cacheContext);
-  
+
+  console.log('[CACHE KEY GENERATED]', {
+    placeId,
+    fullContextHash: contextHash, // Show FULL hash
+    contextHashFirst12: contextHash.substring(0, 12),
+    preferences: cacheContext.userPrefs
+  });
+
   // Check cache first
   const cached = await getCachedInsights(placeId, contextHash);
+  console.log('[CACHE LOOKUP RESULT]', {
+    placeId,
+    cacheHit: !!cached,
+    willGenerateNew: !cached
+  });
+
   if (cached) {
     return {
       place_id: placeId,
