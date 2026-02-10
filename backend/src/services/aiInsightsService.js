@@ -482,19 +482,19 @@ async function cacheInsights(placeId, contextHash, insights) {
   `;
   
   await pgPool.query(query, [
-    String(placeId), contextHash,
-    JSON.stringify(insights.dynamic_tags || []),
+    placeId, contextHash,
+    insights.dynamic_tags,
     insights.short_description,
-    JSON.stringify(insights.pro_tips || []),
-    JSON.stringify(insights.perfect_for || []),
+    insights.pro_tips,
+    insights.perfect_for,
     insights.perfect_pairings,
     insights.must_do_move,
     insights.crowd_vibe_guess,
     insights.walkability_score,
     insights.area_vibe,
-    JSON.stringify(insights.combine_with || []),
+    JSON.stringify(insights.combine_with),
     insights.match_percentage,
-    JSON.stringify(insights.match_reasons || [])
+    insights.match_reasons
   ]);
   
   // Also cache in Redis
