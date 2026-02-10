@@ -56,13 +56,35 @@ The body is a JSON document produced by the frontend `AnalyticsService.buildEven
 
 | `event` | Trigger | Metrics |
 |---------|---------|---------|
-| `card_impression` | POI card >= 50% visible in viewport | — |
-| `card_dwell` | POI card leaves viewport | `metrics.dwell_ms` (int, ms) |
+| `card_impression` | POI card >= 50% visible **for at least 1 second** (re-impression after 2 min cooldown) | — |
+| `card_dwell` | POI card leaves viewport (each enter/exit = separate dwell record) | `metrics.dwell_ms` (int, ms) |
+| `card_click` | User taps a POI card (opens PlaceInsightsModal) | — |
+| `modal_dwell` | PlaceInsightsModal closes (time spent viewing AI insights) | `metrics.dwell_ms` (int, ms) |
 | `marker_click` | User taps a map marker | — |
 | `tripbag_add` | User adds POI to Tripbag | — |
 | `tripbag_remove` | User removes POI from Tripbag | — |
 | `filter_click` | User changes category filter | `metrics.filter_from`, `metrics.filter_to` |
 | `scroll_depth` | User reaches 25/50/75/90% scroll | `metrics.milestone` (double, 0-1) |
+
+### Impression Quality Rules (v2)
+
+- **Minimum Visibility**: Card must stay in viewport >= 1 second before counting as impression (sub-1s glances are ignored)
+- **Re-impression Cooldown**: Same card instance must wait 120 seconds after its last impression before a new impression can fire
+- **Dwell Independence**: Dwell tracking starts the instant the card enters the viewport, regardless of whether an impression fires
+
+### Category Values
+
+`entity.category` now always resolves to the real place category (matching filter names):
+
+| Valid Category | Notes |
+|---------------|-------|
+| `Attraction` | Tourist attractions, landmarks |
+| `Pub` | Pubs, bars |
+| `Library` | Libraries |
+| `Hotel` | Hotels, accommodation |
+| `Arts Centre` | Arts centres, galleries |
+
+Previously incorrect values like `"explore"`, `"tourism"`, `"amenity"` are no longer produced.
 
 ### Responses
 
@@ -70,7 +92,7 @@ The body is a JSON document produced by the frontend `AnalyticsService.buildEven
 |--------|------|-----------|
 | 200 | `{ "message": "Event recorded" }` | Success |
 | 400 | `{ "error": "Missing required fields: ..." }` | Missing `user_id`, `session_id`, `event`, or `page` |
-| 400 | `{ "error": "Invalid event type: ..." }` | `event` value not in the 7 valid types |
+| 400 | `{ "error": "Invalid event type: ..." }` | `event` value not in the 9 valid types |
 | 500 | `{ "error": "Internal server error" }` | MongoDB insert failure |
 
 ---
@@ -101,7 +123,7 @@ The import of `recordUserEventHandler` was added to the existing import block. A
 **What changed:** Added `recordUserEvent` function (appended after existing code).
 
 - Validates 4 required fields (`user_id`, `session_id`, `event`, `page`)
-- Validates `event` against a whitelist of 7 valid types
+- Validates `event` against a whitelist of 9 valid types
 - Performs type coercion to match MongoDB `$jsonSchema` validators:
   - `ts` (ISO string) -> `new Date()` (BSON date)
   - `ui.rank` -> `Math.floor()` (BSON int)
@@ -150,6 +172,6 @@ MongoDB collection: user_events
 | Endpoint | Collection | Purpose | Author |
 |----------|-----------|---------|--------|
 | `PUT /api/interactions/view` | `user_interactions` | Recommendation click/view tracking with PG context enrichment | Ethan W. |
-| `PUT /api/interactions/event` | `user_events` | Explore-page behaviour analytics (7 event types) | **Hanze JIN** |
+| `PUT /api/interactions/event` | `user_events` | Explore-page behaviour analytics (9 event types) | **Hanze JIN** |
 
 The two endpoints write to **different MongoDB collections** and serve different analytical purposes. No existing code was modified.
