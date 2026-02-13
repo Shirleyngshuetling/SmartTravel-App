@@ -33,6 +33,7 @@ import SimilarPlacesSection from "../components/SimilarPlacesSection";
 import PlaceInsightsModal from "../components/PlaceInsightsModal";
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
+import analyticsService from '../utils/AnalyticsService';
 import {
   FontFamily,
   Color,
@@ -378,13 +379,16 @@ const Tripbag = () => {
     );
     
     console.log('[TRIPBAG] Arranging', selectedPlaces.length, 'places for roadmap');
-    
+
+    // Track arrange_click event
+    analyticsService.trackArrangeClick(selectedPlaceIds);
+
     // Add each place to unscheduled section
     selectedPlaces.forEach(place => {
       console.log('[TRIPBAG] Adding place:', place.name || place.title, 'lat:', place.lat, 'lon:', place.lon);
       addPlaceToTrip(place);
     });
-    
+
     console.log('[TRIPBAG] Navigating to Roadmap...');
     navigation.navigate('Roadmap');
   };
