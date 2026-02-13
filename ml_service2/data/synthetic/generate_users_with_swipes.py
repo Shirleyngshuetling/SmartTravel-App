@@ -10,6 +10,7 @@ import random
 import pandas as pd
 import numpy as np
 import json
+import sys
 from pathlib import Path
 from typing import Dict, List
 from collections import Counter
@@ -18,59 +19,11 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 PROCESSED_DIR = BASE_DIR / "data" / "processed"
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True) # Ensure directory exists
 
-# ==========================================================
-# Swipe Card Definitions (ALIGNED with actual POI tags)
-# ==========================================================
-SWIPE_CARDS = {
-    "chill_cafe": {
-        "name": "Chill & Cafe",
-        "tags": [
-            "cafe", "bakery", "library", "books", "casual_dining", "sweet",
-        ],
-    },
-    "dining_nightlife": {
-        "name": "Dining & Nightlife",
-        "tags": [
-            "restaurant", "bar", "nightlife", "social", "food", "dining",
-            "pub", "quick_service", "fast_food", "takeaway",
-        ],
-    },
-    "art_history": {
-        "name": "Art & History",
-        "tags": [
-            "museum", "art", "church", "historic", "cultural", "gallery",
-            "place_of_worship", "monument", "memorial", "archaeological_site",
-            "stately_home", "ruins", "manor", "townhall", "courthouse",
-            "windmill", "dovecote", "folly", "locomotive", "ship", "aircraft",
-            "tomb", "optical_telegraph", "technical_monument",
-        ],
-    },
-    "entertainment": {
-        "name": "Entertainment",
-        "tags": [
-            "entertainment", "cinema", "theatre", "nightclub", "social",
-            "amusement_arcade", "aquarium", "casino", "theme_park",
-        ],
-    },
-    "nature": {
-        "name": "Nature & Parks",
-        "tags": ["park", "outdoor", "nature", "recreation", "family", "garden", "scenic", "viewpoint"],
-    },
-    "shopping": {
-        "name": "Shopping & Indoor",
-        "tags": ["shopping", "market", "mall", "marketplace"],
-    },
-    "accommodation": {
-        "name": "Accommodation",
-        "tags": ["hotel", "accommodation", "wellness", "guest_house", "apartment", "room", "house"],
-    },
-    "attractions": {
-        "name": "Tourist Attractions",
-        "tags": ["attraction", "tourist_attraction", "point_of_interest", "zoo"],
-    },
-}
-# Consolidate all possible wants_* tags
-ALL_WANTS_TAGS = list(set(tag for card in SWIPE_CARDS.values() for tag in card["tags"]))
+# Ensure project root is importable
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from app.taxonomy import SWIPE_CARDS, ALL_WANTS_TAGS
 
 
 # ==========================================================
