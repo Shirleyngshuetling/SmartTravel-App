@@ -1,9 +1,11 @@
 /**
- * AnalyticsService - User behaviour tracking for the Explore page
+ * AnalyticsService - User behaviour tracking across all screens
  *
- * Tracks nine event types aligned with the MongoDB user_events schema:
+ * Tracks 17 event types aligned with the MongoDB user_events schema:
  *   card_impression, card_dwell, card_click, modal_dwell,
- *   marker_click, tripbag_add, tripbag_remove, filter_click, scroll_depth
+ *   marker_click, tripbag_add, tripbag_remove, filter_click, scroll_depth,
+ *   navigate_click, arrange_click, itinerary_add, itinerary_remove,
+ *   ai_sort_used, manual_reorder, roadmap_dwell, feedback_submitted
  *
  * Features: batch reporting, session management, offline queue.
  * @module utils/AnalyticsService
@@ -32,7 +34,7 @@ class AnalyticsService {
     this.isInitialized = false;
     this.debugListeners = [];
 
-    // Stats aligned with the nine event types
+    // Stats aligned with the 17 event types
     this.stats = {
       totalEvents: 0,
       card_impression: 0,
@@ -44,10 +46,21 @@ class AnalyticsService {
       tripbag_remove: 0,
       filter_click: 0,
       scroll_depth: 0,
+      navigate_click: 0,
+      arrange_click: 0,
+      itinerary_add: 0,
+      itinerary_remove: 0,
+      ai_sort_used: 0,
+      manual_reorder: 0,
+      roadmap_dwell: 0,
+      feedback_submitted: 0,
       sent: 0,
       failed: 0,
       pending: 0,
     };
+
+    // Roadmap screen dwell tracking
+    this.roadmapOpenedAt = null;
 
     // Active modal tracking (for modal_dwell)
     this.activeModal = null; // { placeId, placeName, category, openedAt }
@@ -161,16 +174,16 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // Core: build a document that matches the MongoDB user_events schema
   // ---------------------------------------------------------------------------
-  buildEvent(eventType, { entity = null, ui = null, metrics = null } = {}) {
+  buildEvent(eventType, { entity = null, ui = null, metrics = null, page = null } = {}) {
     return {
       ts: new Date().toISOString(),
       user_id: this.userId,
       session_id: this.sessionId,
       event: eventType,
-      page: 'explore',
+      page: page || 'explore',
       ...(entity && { entity }),
       ui: {
-        surface: ui?.surface || 'explore',
+        surface: ui?.surface || page || 'explore',
         rank: ui?.rank ?? 0,
         scroll_depth: this.currentScrollDepth,
         card_visible_pct: ui?.card_visible_pct ?? null,
@@ -411,6 +424,171 @@ class AnalyticsService {
   }
 
   // ---------------------------------------------------------------------------
+  // 8. navigate_click  (user taps "Navigate" between two places on Roadmap)
+  // ---------------------------------------------------------------------------
+  trackNavigateClick(originPlace, destinationPlace, dayIndex) {
+    const event = this.buildEvent('navigate_click', {
+      entity: {
+        type: 'destination',
+        id: String(destinationPlace.id),
+        name: destinationPlace.name || destinationPlace.title || '',
+        category: this._resolveCategory(destinationPlace),
+      },
+      metrics: {
+        origin_id: String(originPlace.id),
+        destination_id: String(destinationPlace.id),
+        day_index: dayIndex,
+      },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.navigate_click++;
+    console.log(`Navigate: ${originPlace.name || originPlace.id} → ${destinationPlace.name || destinationPlace.id}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. arrange_click  (user taps "Arrange your map" in Tripbag)
+  // ---------------------------------------------------------------------------
+  trackArrangeClick(selectedPlaceIds) {
+    const event = this.buildEvent('arrange_click', {
+      entity: { type: 'page', id: 'tripbag', name: 'Tripbag' },
+      metrics: { place_ids: selectedPlaceIds },
+      page: 'tripbag',
+    });
+    this.addEvent(event);
+    this.stats.arrange_click++;
+    console.log(`Arrange click: ${selectedPlaceIds.length} places`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 10. itinerary_add  (user assigns a place to a day in Roadmap Overview)
+  // ---------------------------------------------------------------------------
+  trackItineraryAdd(placeData, dayIndex) {
+    const event = this.buildEvent('itinerary_add', {
+      entity: {
+        type: 'destination',
+        id: String(placeData.id),
+        name: placeData.name || placeData.title || '',
+        category: this._resolveCategory(placeData),
+      },
+      metrics: { day_index: dayIndex },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.itinerary_add++;
+    console.log(`Itinerary add: ${placeData.name || placeData.id} → Day ${dayIndex + 1}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 11. itinerary_remove  (user removes a place from a day in Roadmap)
+  // ---------------------------------------------------------------------------
+  trackItineraryRemove(placeData, dayIndex) {
+    const event = this.buildEvent('itinerary_remove', {
+      entity: {
+        type: 'destination',
+        id: String(placeData.id),
+        name: placeData.name || placeData.title || '',
+        category: this._resolveCategory(placeData),
+      },
+      metrics: { day_index: dayIndex },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.itinerary_remove++;
+    console.log(`Itinerary remove: ${placeData.name || placeData.id} from Day ${dayIndex + 1}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 12. ai_sort_used  (user triggers AI auto-arrange or day optimize)
+  // ---------------------------------------------------------------------------
+  trackAiSortUsed(sortMode, dayIndex = null) {
+    const event = this.buildEvent('ai_sort_used', {
+      entity: { type: 'page', id: 'roadmap', name: 'Roadmap' },
+      metrics: {
+        sort_mode: sortMode,
+        ...(dayIndex != null && { day_index: dayIndex }),
+      },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.ai_sort_used++;
+    console.log(`AI sort: ${sortMode}${dayIndex != null ? ` (Day ${dayIndex + 1})` : ''}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 13. manual_reorder  (user drags a place to reorder within a day)
+  // ---------------------------------------------------------------------------
+  trackManualReorder(placeData, dayIndex, fromIndex, toIndex) {
+    const event = this.buildEvent('manual_reorder', {
+      entity: {
+        type: 'destination',
+        id: String(placeData.id),
+        name: placeData.name || placeData.title || '',
+        category: this._resolveCategory(placeData),
+      },
+      metrics: {
+        day_index: dayIndex,
+        from_index: fromIndex,
+        to_index: toIndex,
+      },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.manual_reorder++;
+    console.log(`Reorder: ${placeData.name || placeData.id} ${fromIndex} → ${toIndex} (Day ${dayIndex + 1})`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 14. roadmap_dwell  (tracks time spent on the Roadmap screen)
+  //     Call trackRoadmapOpen() on mount, trackRoadmapClose() on unmount.
+  // ---------------------------------------------------------------------------
+  trackRoadmapOpen() {
+    this.roadmapOpenedAt = Date.now();
+    console.log('Roadmap opened');
+  }
+
+  trackRoadmapClose() {
+    if (!this.roadmapOpenedAt) return;
+
+    const dwellMs = Date.now() - this.roadmapOpenedAt;
+    this.roadmapOpenedAt = null;
+
+    if (dwellMs < 1000) return; // ignore sub-1s visits
+
+    const event = this.buildEvent('roadmap_dwell', {
+      entity: { type: 'page', id: 'roadmap', name: 'Roadmap' },
+      metrics: { dwell_ms: dwellMs },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.roadmap_dwell++;
+    console.log(`Roadmap dwell: ${dwellMs}ms`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 15. feedback_submitted  (user submits a rating in PlaceInsightsModal)
+  // ---------------------------------------------------------------------------
+  trackFeedbackSubmitted(placeData, rating, ratingType, feedbackTags = []) {
+    const event = this.buildEvent('feedback_submitted', {
+      entity: {
+        type: 'destination',
+        id: String(placeData.id || placeData.place_id || ''),
+        name: placeData.name || placeData.title || '',
+        category: this._resolveCategory(placeData),
+      },
+      metrics: {
+        rating: rating,
+        rating_type: ratingType,
+        ...(feedbackTags.length > 0 && { feedback_tags: feedbackTags }),
+      },
+      page: 'explore',
+    });
+    this.addEvent(event);
+    this.stats.feedback_submitted++;
+    console.log(`Feedback: ${placeData.name || placeData.id} ${ratingType}=${rating}`);
+  }
+
+  // ---------------------------------------------------------------------------
   // Event queue
   // ---------------------------------------------------------------------------
   addEvent(event) {
@@ -482,10 +660,15 @@ class AnalyticsService {
       card_click: 0, modal_dwell: 0,
       marker_click: 0, tripbag_add: 0, tripbag_remove: 0,
       filter_click: 0, scroll_depth: 0,
+      navigate_click: 0, arrange_click: 0,
+      itinerary_add: 0, itinerary_remove: 0,
+      ai_sort_used: 0, manual_reorder: 0,
+      roadmap_dwell: 0, feedback_submitted: 0,
       sent: 0, failed: 0, pending: 0,
     };
     this.eventQueue = [];
     this.activeModal = null;
+    this.roadmapOpenedAt = null;
     this.visibleCards.clear();
     this.scrollMilestonesReached.clear();
     this.currentScrollDepth = 0;
