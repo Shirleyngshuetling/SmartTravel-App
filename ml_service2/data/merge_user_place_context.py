@@ -26,6 +26,13 @@ import sys
 # Path Setup
 # ==========================================================
 BASE_DIR = Path(__file__).resolve().parents[1]
+
+# Ensure project root is importable
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from app.taxonomy import SEMANTIC_MAP, CUISINE_KEYWORDS, CATEGORY_KEYWORDS
+
 DATA_DIR = BASE_DIR / "data"
 PROCESSED_DIR = DATA_DIR / "processed"
 
@@ -200,129 +207,9 @@ def merge_enhanced_data():
     # ==========================================================
     print("\n[INFO] Computing tag matching features...")
     
-    # Always use inline tag matching computation (no external module import needed)
+    # SEMANTIC_MAP, CUISINE_KEYWORDS, CATEGORY_KEYWORDS imported from app.taxonomy
     print("  → Creating semantic match features from wants_* vs tag_*")
-    
-    # Semantic mapping: specific venue types → high-level categories
-    SEMANTIC_MAP = {
-        # -------------------------------------------------------
-        # Cafe / Chill
-        # -------------------------------------------------------
-        "cafe": ["cafe", "bakery", "casual_dining", "sweet"],
-        "bakery": ["bakery", "cafe", "sweet"],
-        "library": ["library", "books"],
-        "books": ["library", "books"],
-        "casual_dining": ["casual_dining", "cafe", "restaurant"],
-        "sweet": ["sweet", "bakery", "cafe"],
-        
-        # -------------------------------------------------------
-        # Dining / Nightlife / Food
-        # -------------------------------------------------------
-        "restaurant": ["restaurant", "food", "dining", "cafe"],
-        "bar": ["bar", "nightlife", "social"],
-        "nightlife": ["nightclub", "bar", "pub", "social"],
-        "social": ["social", "bar", "cafe", "nightclub"],
-        "food": ["restaurant", "cafe", "bakery"],
-        "dining": ["restaurant", "casual_dining"],
-        "pub": ["pub", "bar", "nightlife"],
-        "quick_service": ["quick_service", "fast_food", "takeaway"],
-        "fast_food": ["fast_food", "quick_service"],
-        "takeaway": ["takeaway", "fast_food", "quick_service"],
-        
-        # -------------------------------------------------------
-        # Art / Culture / History
-        # -------------------------------------------------------
-        "museum": ["museum", "art", "cultural", "historic"],
-        "art": ["art", "gallery", "museum"],
-        "church": ["church", "historic", "cultural", "place_of_worship"],
-        "historic": ["historic", "cultural"],
-        "cultural": ["cultural", "museum", "art"],
-        "gallery": ["gallery", "art"],
-        "place_of_worship": ["church", "place_of_worship"],
-        
-        # Landmarks / Heritage structures (group together)
-        "monument": ["historic", "cultural", "monument"],
-        "memorial": ["historic", "memorial", "monument"],
-        "archaeological_site": ["archaeological_site", "historic"],
-        "stately_home": ["historic", "stately_home"],
-        "ruins": ["ruins", "historic"],
-        "manor": ["manor", "historic"],
-        "townhall": ["townhall", "historic"],
-        "courthouse": ["courthouse", "historic"],
-        "windmill": ["windmill", "historic"],
-        "dovecote": ["dovecote", "historic"],
-        "folly": ["folly", "historic"],
-        "locomotive": ["locomotive", "historic"],
-        "ship": ["ship", "historic"],
-        "aircraft": ["aircraft", "historic"],
-        "tomb": ["tomb", "historic"],
-        "optical_telegraph": ["optical_telegraph", "historic"],
-        "technical_monument": ["technical_monument", "historic"],
-        
-        # -------------------------------------------------------
-        # Entertainment
-        # -------------------------------------------------------
-        "entertainment": ["cinema", "theatre", "nightclub", "amusement_arcade"],
-        "cinema": ["cinema", "theatre"],
-        "theatre": ["theatre", "cinema"],
-        "nightclub": ["nightclub", "nightlife"],
-        "amusement_arcade": ["amusement_arcade", "casino"],
-        "aquarium": ["aquarium", "attraction"],
-        "casino": ["casino", "nightlife"],
-        "theme_park": ["theme_park", "family"],
-        
-        # -------------------------------------------------------
-        # Nature / Outdoors
-        # -------------------------------------------------------
-        "park": ["park", "outdoor", "nature"],
-        "outdoor": ["outdoor", "park", "viewpoint", "scenic"],
-        "nature": ["nature", "park", "garden"],
-        "recreation": ["recreation", "park"],
-        "family": ["family", "park", "theme_park"],
-        "garden": ["garden", "nature"],
-        "scenic": ["scenic", "viewpoint"],
-        "viewpoint": ["viewpoint", "scenic"],
-        
-        # -------------------------------------------------------
-        # Shopping
-        # -------------------------------------------------------
-        "shopping": ["shopping", "market", "mall"],
-        "market": ["market", "shopping"],
-        "mall": ["mall", "shopping"],
-        "marketplace": ["marketplace", "market", "shopping"],
-        
-        # -------------------------------------------------------
-        # Accommodation
-        # -------------------------------------------------------
-        "hotel": ["hotel", "accommodation"],
-        "accommodation": ["accommodation", "hotel", "guest_house"],
-        "wellness": ["wellness", "accommodation"],
-        "guest_house": ["guest_house", "accommodation"],
-        "apartment": ["apartment", "accommodation"],
-        "room": ["room", "accommodation"],
-        "house": ["house", "guest_house"],
-        
-        # -------------------------------------------------------
-        # Attractions
-        # -------------------------------------------------------
-        "attraction": ["attraction", "tourist_attraction", "point_of_interest"],
-        "tourist_attraction": ["tourist_attraction", "attraction"],
-        "point_of_interest": ["point_of_interest", "attraction"],
-        "zoo": ["zoo", "attraction"],
-    }
 
-    
-    # Cuisine keywords for quick lookup
-    CUISINE_KEYWORDS = ["italian", "chinese", "indian", "japanese", "mexican", "french", 
-                       "pizza", "burger", "asian", "thai", "greek", "spanish", "turkish",
-                       "vietnamese", "korean", "american", "british", "mediterranean",
-                       "vegan", "vegetarian", "seafood", "steakhouse", "sushi"]
-    
-    # High-level category keywords
-    CATEGORY_KEYWORDS = ["outdoor", "indoor", "cultural", "historic", "social", "entertainment",
-                        "recreation", "nature", "food", "dining", "nightlife", "shopping",
-                        "accommodation", "lodging", "attraction", "sports"]
-    
     # Vectorized matching with semantic mapping
     match_counts = []
     match_ratios = []
