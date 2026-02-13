@@ -4,6 +4,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
+import analyticsService from '../utils/AnalyticsService';
 
 /**
  * RoadmapDay component for displaying daily itinerary
@@ -116,6 +117,7 @@ const RoadmapDay = ({ dayIndex }) => {
         const newIndex = Math.max(0, Math.min(places.length - 1, index + movement));
         
         if (newIndex !== index) {
+          analyticsService.trackManualReorder(places[index], dayIndex, index, newIndex);
           reorderPlaces(dayIndex, index, newIndex);
         }
         
@@ -341,7 +343,7 @@ const RoadmapDay = ({ dayIndex }) => {
 
                     {/* 2. Actions (Right Side) */}
                     <View style={styles.actionCol}>
-                        <TouchableOpacity onPress={() => removePlaceFromTrip(place.id, `day${dayIndex}`)} style={styles.delBtn}>
+                        <TouchableOpacity onPress={() => { analyticsService.trackItineraryRemove(place, dayIndex); removePlaceFromTrip(place.id, `day${dayIndex}`); }} style={styles.delBtn}>
                             <Ionicons name="close" size={16} color="#ccc" />
                         </TouchableOpacity>
                         
@@ -447,12 +449,15 @@ const RoadmapDay = ({ dayIndex }) => {
                                         </View>
                                         
                                         {/* Navigate Button */}
-                                        <TouchableOpacity 
+                                        <TouchableOpacity
                                             style={styles.navigateBtn}
-                                            onPress={() => openMapDirections(
-                                                place.lat, place.lon,
-                                                nextPlace.lat, nextPlace.lon
-                                            )}
+                                            onPress={() => {
+                                                analyticsService.trackNavigateClick(place, nextPlace, dayIndex);
+                                                openMapDirections(
+                                                    place.lat, place.lon,
+                                                    nextPlace.lat, nextPlace.lon
+                                                );
+                                            }}
                                         >
                                             <Text style={styles.navigateBtnText}>Navigate</Text>
                                             <Ionicons name="open-outline" size={12} color="#ae3cff" />

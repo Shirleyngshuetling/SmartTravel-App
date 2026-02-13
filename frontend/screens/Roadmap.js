@@ -30,6 +30,7 @@ import RoadmapDay from "../components/RoadmapDay";
 import MapSection from "../components/MapSection";
 import { useTripContext } from '../contexts/TripContext';
 import { FontFamily, Color } from "../GlobalStyles";
+import analyticsService from '../utils/AnalyticsService';
 
 const { width, height } = Dimensions.get('window');
 
@@ -51,6 +52,14 @@ const Roadmap = () => {
   const [showCalendar, setShowCalendar] = useState(false);
   const [mapHeight, setMapHeight] = useState(280);
   const [isSaving, setIsSaving] = useState(false);
+
+  // Track roadmap dwell time (mount/unmount)
+  useEffect(() => {
+    analyticsService.trackRoadmapOpen();
+    return () => {
+      analyticsService.trackRoadmapClose();
+    };
+  }, []);
 
   // Load plan schedule when active plan changes
   useEffect(() => {
@@ -402,6 +411,7 @@ const Roadmap = () => {
                     Alert.alert("Nothing to Schedule", "No unscheduled places to arrange. Add places from Explore first.");
                     return;
                   }
+                  analyticsService.trackAiSortUsed('auto_arrange');
                   await aiAutoArrange();
                   Alert.alert("✨ AI Magic Complete!", "Your places have been organized across your trip days.");
                 } else {
@@ -419,6 +429,7 @@ const Roadmap = () => {
                     return;
                   }
                   
+                  analyticsService.trackAiSortUsed('optimize_day', dayIndex);
                   await aiOptimizeDay(dayIndex);
                   Alert.alert("✨ Day Optimized!", `Day ${dayIndex + 1} has been reordered for the shortest walking route.`);
                 }
