@@ -59,6 +59,10 @@ class AnalyticsService {
       pending: 0,
     };
 
+    // Dedup guard for rapid double-taps
+    this._lastEventKey = '';
+    this._lastEventTime = 0;
+
     // Roadmap screen dwell tracking
     this.roadmapOpenedAt = null;
 
@@ -199,7 +203,7 @@ class AnalyticsService {
   // OSM category ("tourism", "amenity") or UI surface name.
   // ---------------------------------------------------------------------------
   _resolveCategory(d) {
-    return d.displayCategory || d.tag || d.surface || '';
+    return d.displayCategory || d.category || d.tag || d.surface || '';
   }
 
   // ---------------------------------------------------------------------------
@@ -592,6 +596,17 @@ class AnalyticsService {
   // Event queue
   // ---------------------------------------------------------------------------
   addEvent(event) {
+    // Deduplicate: skip if same event type + entity id within 500ms
+    const now = Date.now();
+    const entityId = event.entity?.id || '';
+    const dedupKey = `${event.event}:${entityId}`;
+    if (this._lastEventKey === dedupKey && now - this._lastEventTime < 500) {
+      console.log(`Dedup: skipped duplicate ${dedupKey}`);
+      return;
+    }
+    this._lastEventKey = dedupKey;
+    this._lastEventTime = now;
+
     this.eventQueue.push(event);
     this.stats.totalEvents++;
     this.stats.pending = this.eventQueue.length;
