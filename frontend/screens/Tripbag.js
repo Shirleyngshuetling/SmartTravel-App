@@ -357,8 +357,8 @@ const Tripbag = () => {
    * @param {number} placeId - Place ID
    * @param {string} placeName - Place name for display
    */
-  const handlePlacePress = (placeId, placeName) => {
-    setSelectedPlaceForInsights({ id: placeId, name: placeName });
+  const handlePlacePress = (placeId, placeName, placeCategory) => {
+    setSelectedPlaceForInsights({ id: placeId, name: placeName, category: placeCategory });
     setInsightsModalVisible(true);
   };
 
@@ -666,6 +666,7 @@ const Tripbag = () => {
           }}
           placeId={selectedPlaceForInsights?.id}
           placeName={selectedPlaceForInsights?.name}
+          placeCategory={selectedPlaceForInsights?.category || ''}
           planId={activePlan?.backendId}
           onNavigateToPlace={(placeId) => {
             // Navigate to another place's insights
@@ -674,7 +675,7 @@ const Tripbag = () => {
             const place = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
             if (place) {
               setTimeout(() => {
-                setSelectedPlaceForInsights({ id: placeId, name: place.name });
+                setSelectedPlaceForInsights({ id: placeId, name: place.name, category: place.category });
                 setInsightsModalVisible(true);
               }, 300);
             }
