@@ -81,7 +81,7 @@ const PlaceCard = ({
       <View style={styles.card}>
         <Pressable 
           style={styles.imageContainer}
-          onPress={() => onPress && onPress(id, name)}
+          onPress={() => onPress && onPress(id, name, category)}
         >
           <Image
             style={styles.image}
@@ -101,7 +101,7 @@ const PlaceCard = ({
 
         <Pressable 
           style={styles.contentContainer}
-          onPress={() => onPress && onPress(id, name)}
+          onPress={() => onPress && onPress(id, name, category)}
         >
           <View style={styles.infoSection}>
             <Text style={styles.name} numberOfLines={1}>{name}</Text>
