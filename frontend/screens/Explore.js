@@ -926,6 +926,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         }}
         placeId={selectedPlaceForInsights?.id}
         placeName={selectedPlaceForInsights?.name}
+        placeCategory={selectedPlaceForInsights?.displayCategory || selectedPlaceForInsights?.tag || ''}
         planId={activePlan?.backendId}
         onNavigateToPlace={(placeId) => {
           // Close current modal (fires modal_dwell for previous place)

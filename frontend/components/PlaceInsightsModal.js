@@ -116,6 +116,7 @@ const PlaceInsightsModal = ({
   onClose,
   placeId,
   placeName,
+  placeCategory,
   planId,
   onNavigateToPlace, // Callback to navigate to a combined place
 }) => {
@@ -260,7 +261,7 @@ const PlaceInsightsModal = ({
   const handlePreVisitRate = (rating) => {
     setPreVisitInterest(rating);
     analyticsService.trackFeedbackSubmitted(
-      { id: placeId, name: placeName },
+      { id: placeId, name: placeName, displayCategory: placeCategory },
       rating,
       'pre_visit'
     );
@@ -271,7 +272,7 @@ const PlaceInsightsModal = ({
   const handlePostVisitRate = (rating) => {
     setPostVisitRating(rating);
     analyticsService.trackFeedbackSubmitted(
-      { id: placeId, name: placeName },
+      { id: placeId, name: placeName, displayCategory: placeCategory },
       rating,
       'post_visit'
     );
@@ -477,7 +478,7 @@ const PlaceInsightsModal = ({
             style={styles.submitButton}
             onPress={() => {
               analyticsService.trackFeedbackSubmitted(
-                { id: placeId, name: placeName },
+                { id: placeId, name: placeName, displayCategory: placeCategory },
                 postVisitRating || preVisitInterest || 0,
                 postVisitRating ? 'post_visit' : 'pre_visit',
                 selectedFeedbackTags
