@@ -11,3 +11,5 @@ google-auth-httplib2
 google-auth-oauthlib
 geopy
 scikit-fuzzy
+psycopg2-binary
+pymongo
