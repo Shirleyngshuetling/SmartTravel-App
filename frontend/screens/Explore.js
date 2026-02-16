@@ -252,8 +252,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           openTime: item.currentOpeningHours && item.currentOpeningHours !== 'None' ? item.currentOpeningHours : null,
           confidence: item.confidence,
           date: item.date,
-          lat: item.lat,
-          lon: item.lon,
+          lat: parseFloat(item.lat) || 0,
+          lon: parseFloat(item.lon) || 0,
         };
       });
       
