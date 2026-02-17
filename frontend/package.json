@@ -50,8 +50,6 @@
   "name": "smart_travel_prototype",
   "private": true,
   "scripts": {
-    "android": "expo start --android",
-    "ios": "expo start --ios",
     "prestart": "node scripts/validate-svgs.js",
     "start": "expo start",
     "web": "expo start --web",
