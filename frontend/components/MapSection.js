@@ -6,6 +6,14 @@ import { useTripContext } from '../contexts/TripContext';
 
 const { width } = Dimensions.get('window');
 
+// Tile server configuration
+// For production, use a commercial tile provider or self-hosted tiles
+// OSM's tiles are only for testing/development
+const TILE_SERVER_URL = Constants.expoConfig?.extra?.tileServerUrl || 
+  'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const APP_NAME = Constants.expoConfig?.name || 'SmartTravel';
+const APP_VERSION = Constants.expoConfig?.version || '1.0.0';
+
 /**
  * MapSection component - Displays interactive map with OpenStreetMap tiles
  * @component
@@ -264,12 +272,25 @@ export default function MapSection({
           loadingEnabled={true}
           moveOnMarkerPress={false}
           pitchEnabled={false}
+          userInterfaceStyle="light"
         >
           {/* OpenStreetMap Tile Layer */}
+          {/* WARNING: OSM's tile server is only for development/testing.
+              For production, use a commercial provider (Mapbox, Maptiler) or self-host.
+              See: https://operations.osmfoundation.org/policies/tiles/ */}
           <UrlTile
-            urlTemplate="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            urlTemplate={TILE_SERVER_URL}
             maximumZ={19}
             flipY={false}
+            shouldReplaceMapContent={true}
+            tileSize={256}
+            zIndex={-1}
+            offlineMode={false}
+            {...(Platform.OS === 'android' && {
+              // Android-specific props for proper tile loading
+              tileCachePath: '/OSM/',
+              tileCacheMaxAge: 86400, // 24 hours in seconds
+            })}
           />
 
           {/* Route Line */}
@@ -330,7 +351,7 @@ export default function MapSection({
 
         {/* Info Notice */}
         <View style={styles.infoNotice}>
-          <Text style={styles.infoText}>🗺️ OpenStreetMap{route ? ` • Route: ${route.length} points` : ''}</Text>
+          <Text style={styles.infoText}>© OpenStreetMap contributors{route ? ` • Route: ${route.length} points` : ''}</Text>
         </View>
       </View>
     </View>
