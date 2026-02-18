@@ -273,6 +273,7 @@ export const recordUserEvent = async (raw) => {
         ts: new Date(raw.ts || Date.now()),
         user_id: String(raw.user_id),
         session_id: String(raw.session_id),
+        plan_id: raw.plan_id ? String(raw.plan_id) : null,  // null when exploring without a plan
         event: raw.event,
         page: raw.page,
     };
