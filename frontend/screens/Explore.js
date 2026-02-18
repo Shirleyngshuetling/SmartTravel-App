@@ -120,6 +120,16 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   }, []);
 
   /**
+   * Sync active plan to analytics service.
+   * When a plan is selected, events are tagged with its backendId.
+   * When no plan is active (user just exploring by city), plan_id is null
+   * and those events contribute to the user's general learned preferences.
+   */
+  useEffect(() => {
+    analyticsService.setPlanId(activePlan?.backendId || null);
+  }, [activePlan]);
+
+  /**
    * Trigger visibility checks for all registered cards (throttled to 250ms)
    */
   const triggerVisibilityChecks = useCallback(() => {
@@ -210,8 +220,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         await new Promise(resolve => setTimeout(resolve, 500));
         data = mockRecommendationsData;
       } else {
+        const planParam = activePlan?.backendId ? `&plan_id=${activePlan.backendId}` : '';
         const response = await fetch(
-          `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}`
+          `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}${planParam}`
         );
         
         if (!response.ok) {
@@ -295,6 +306,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         body: JSON.stringify({
           user_id: USER_ID,
           saved_places: savedPlaceIds,
+          ...(activePlan?.backendId && { plan_id: activePlan.backendId }),
         }),
       });
 
