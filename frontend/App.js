@@ -7,7 +7,6 @@ import { View, Text, StyleSheet } from 'react-native';
 // Contexts
 import { FavoritesProvider } from './contexts/FavoritesContext';
 import { TripProvider } from './contexts/TripContext';
-import { PlanProvider } from './contexts/PlanContext';
 
 // Settings Screens
 import CurrencySettings from './settings/CurrencySettings';
@@ -62,10 +61,9 @@ const App = () => {
   }
 
   return (
-    <PlanProvider>
-      <FavoritesProvider>
-        <TripProvider>
-          <NavigationContainer>
+    <FavoritesProvider>
+      <TripProvider>
+        <NavigationContainer>
           {hideSplashScreen ? (
             <Stack.Navigator
               initialRouteName="Login" // Set Login as the entry point
@@ -194,7 +192,6 @@ const App = () => {
         </NavigationContainer>
       </TripProvider>
     </FavoritesProvider>
-    </PlanProvider>
   );
 };
 
