@@ -11,24 +11,25 @@ import jwt from "jsonwebtoken";       // for generating JWTs for login
  * @author Elizabeth Hickmott (psyeh8 - logic and docs)
  */
 export const registerUserHandler = async (req, res) => {
-  const { username, password, full_name, email } = req.body; //getting input from user in registration form. 
+  const { username, password, full_name, email, age, budget_limit } = req.body; 
 
-  if (!username || !password) //Check both fields have been entered
+  if (!username || !password) 
     return res.status(400).json({ message: "Username and password required" });
 
   try {
-    const hashPassword = await bcrypt.hash(password, process.env.SALT_ROUNDS); //hash the password using 10 salt rounds in bcrypt
+    // FIX: Ensure SALT_ROUNDS is a number so bcrypt doesn't crash
+    const saltRounds = parseInt(process.env.SALT_ROUNDS) || 10;
+    const hashPassword = await bcrypt.hash(password, saltRounds); 
 
-    const client = await pool.connect(); //connecting to the database to store values.
-    try{ 
+    const client = await pool.connect(); 
+    try { 
       const result = await client.query(
-        // inserting user into the users table
         `INSERT INTO users 
-        (username, full_name, password_hash, email, signup_date, is_active, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, NOW(), TRUE, NOW(), NOW()) 
+        (username, full_name, password_hash, email, age, price_sensitivity, signup_date, is_active, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, NOW(), TRUE, NOW(), NOW()) 
         RETURNING user_id, username`,
-        [username, full_name, hashPassword, email]
-      ); //$1 acts as a placeholder for actual values in postgre sql
+        [username, full_name, hashPassword, email.toLowerCase(), age, budget_limit]
+      );
 
       res.status(201).json({ // sends success message to frontend that the user has created an account
         message: "User registered successfully!",
@@ -36,8 +37,8 @@ export const registerUserHandler = async (req, res) => {
       });
     } catch(err) {
       if(err.code == 23505) { //postgre error code for unique violation as usernames need to be unique in column.
-        return res.status(409).json({message: "Username already exists, try another!"});
-    }
+        return res.status(409).json({ message: "Username already exists, try another!" });
+       }
     throw err; //if any other error occurs, return it!
     } finally { //always runs to check if there is an error or not as we need to make sure the database connection is released back to the pool.
       client.release();
@@ -47,6 +48,7 @@ export const registerUserHandler = async (req, res) => {
   }
  
 };
+
 
 /**
  * This function handles user login requests
