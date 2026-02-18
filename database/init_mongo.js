@@ -31,6 +31,7 @@ db.createCollection("user_events", {
         ts:         { bsonType: "date" },
         user_id:    { bsonType: "string" },
         session_id: { bsonType: "string" },
+        plan_id:    { bsonType: ["string", "null"] },  // travel_plans.plan_id — null when exploring without a plan
         event: {
           bsonType: "string",
           enum: [
@@ -106,6 +107,7 @@ db.createCollection("user_events", {
 
 // --- Indexes ---
 db.user_events.createIndex({ user_id: 1, ts: -1 });              // user timeline
+db.user_events.createIndex({ user_id: 1, plan_id: 1, ts: -1 });  // per-plan timeline
 db.user_events.createIndex({ session_id: 1, ts: 1 });            // session replay
 db.user_events.createIndex({ event: 1, ts: -1 });                // aggregate by event type
 db.user_events.createIndex({ "entity.id": 1, event: 1, ts: -1 });// per-POI analytics
@@ -121,7 +123,35 @@ db.recommendation_logs.createIndex({ user_id: 1, ts: -1 });
 db.recommendation_logs.createIndex({ city_id: 1, travel_date: 1, ts: -1 });
 
 // -----------------------------------------------------------------------------
-// 3. feature_store
+// 3. feature_store  (aggregated user features for DeepFM inference)
+//
+// Document types:
+//   "user_features" – per-user behavioural aggregates computed from user_events
+//                     where plan_id is null (general exploration without a plan).
+//                     At inference time, main.py looks up the user's doc and
+//                     overrides the wants_* flags + dwell_time_seconds in the
+//                     user_info dict before calling rank_candidates().
+//
+//   "plan_features" – per-plan behavioural aggregates computed from user_events
+//                     where plan_id matches a specific travel plan.  Each plan
+//                     represents a distinct trip intent (e.g. "Tokyo Adventure"
+//                     vs "Bali Relaxation") with its own learned preferences.
+//                     At inference time, plan-level features take priority over
+//                     user-level features when an active plan is selected.
+//
+// How features map to DeepFM:
+//   preferred_categories  → fine-grained wants_* binary overrides (score > 0.5 → 1)
+//                           Keys match the model's 71 wants_* features (e.g. pub, museum, cafe)
+//                           e.g. preferred_categories.pub = 0.8 → wants_pub = 1
+//   avg_dwell_ms / 1000   → dwell_time_seconds  (replaces default 120 s)
+//   category_interactions → used by aggregation job to compute preferred_categories
+//   feedback scores       → can feed into feedback_rating or retraining
+//
+// Architecture note:
+//   Users.csv (synthetic) already has 71 expanded wants_* from swipe cards.
+//   The 8 swipe cards (chill_cafe, dining_nightlife, etc.) are expanded into
+//   fine-grained tags at user generation time via SWIPE_CARDS mapping.
+//   feature_aggregator then REFINES individual tags based on real behaviour.
 // -----------------------------------------------------------------------------
 db.createCollection("feature_store");
 db.feature_store.createIndex({ type: 1 });
