@@ -13,3 +13,4 @@ geopy
 scikit-fuzzy
 psycopg2-binary
 pymongo
+seaborn
