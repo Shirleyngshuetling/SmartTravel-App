@@ -54,3 +54,16 @@ Here is the current Ml diagram for our backend, created by Elizabeth Hickmott us
 The main components consist of: Controllers, routers, services, clients, middleware, utils to provide authentication, user management and ancillary services such as email and token management. The UML covers the majority of the internal server components, API endpoints and the general overall structure of the backend architecture. This diagram does not include any other components such as the front end, in which the backend supports. 
 
 Note: This is the current backend architecture in the master branch and is subject to future changes. 
+
+For a clearer picture of the indiviual components of the UML diagram, see below:
+
+### Client UML
+The client component does not rely on any other components in the backend but others rely on it. This is because it imports it's logic from axios (external service).
+
+### Controller UML
+This UML highlights what the controller component relies on in the backend architecture, i.e. clients and services.
+![Backend Controller UML diagram](admin_documents/Images/ControllerUML.png)
+
+### Services UML
+This UML highlights what the services component relies on in the backend architecture, i.e. clients and utils. 
+![Backend Services UML diagram](admin_documents/Images/ServicesUML.png)
