@@ -46,7 +46,11 @@ If `npm run docs` fails, the common fixes are:
 - Install `jsdoc` as a dev dependency (see command above) instead of relying on a global install.
 - If you want me to run this for you, I can install `jsdoc` and generate the docs locally.
 
-# UML's:
+## UML's:
 Here is the current Ml diagram for our backend, created by Elizabeth Hickmott using Visual Paradigm.
 
 ![Backend UML diagram](admin_documents/Images/BackendUML.png)
+
+The main components consist of: Controllers, routers, services, clients, middleware, utils to provide authentication, user management and ancillary services such as email and token management. The UML covers the majority of the internal server components, API endpoints and the general overall structure of the backend architecture. This diagram does not include any other components such as the front end, in which the backend supports. 
+
+Note: This is the current backend architecture in the master branch and is subject to future changes. 
