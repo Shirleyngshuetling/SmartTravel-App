@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { View } from 'react-native';
+import { View, TouchableOpacity } from 'react-native';
 import RecommendationCard from './RecommendationCard';
 import useCardTracker from '../hooks/useCardTracker';
 
@@ -15,7 +15,7 @@ import useCardTracker from '../hooks/useCardTracker';
  * @param {Object} props.cardData - Full card data
  * @param {string} props.surface - UI surface name (e.g., 'explore', 'trending')
  * @param {number} props.rank - Position in the recommendation list
- * @param {Function} props.onPress - Click handler
+ * @param {Function} props.onPress - Press handler (opens PlaceInsightsModal)
  * @param {Function} props.onToggleFavorite - Favorite toggle handler
  * @param {boolean} props.isFavorite - Favorite status
  * @param {Object} props.style - Additional styles
@@ -26,6 +26,7 @@ const TrackableCard = ({
   cardData,
   surface = 'explore',
   rank = 0,
+  onPress,
   onToggleFavorite,
   isFavorite,
   style,
@@ -50,19 +51,25 @@ const TrackableCard = ({
     };
   }, [onVisibilityCheck, instanceKey, checkVisibility]);
 
+  const handlePress = () => {
+    if (onPress) {
+      onPress(cardData);
+    }
+  };
+
   return (
     <View
       ref={cardRef}
       onLayout={onLayout}
     >
-      <View>
+      <TouchableOpacity activeOpacity={0.85} onPress={handlePress}>
         <RecommendationCard
           {...cardData}
           isFavorite={isFavorite}
           onToggleFavorite={onToggleFavorite}
           style={style}
         />
-      </View>
+      </TouchableOpacity>
     </View>
   );
 };

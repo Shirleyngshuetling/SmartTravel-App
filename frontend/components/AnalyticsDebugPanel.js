@@ -19,13 +19,15 @@ import { FontFamily } from '../GlobalStyles';
 
 // ── Event-type metadata (icon, colour, label) ───────────────────────────────
 const EVENT_META = {
-  card_impression: { icon: 'eye-outline',         color: '#3b82f6', label: 'Impr' },
-  card_dwell:      { icon: 'time-outline',         color: '#f59e0b', label: 'Dwell' },
-  marker_click:    { icon: 'location-outline',     color: '#ef4444', label: 'Marker' },
-  tripbag_add:     { icon: 'heart',                color: '#ec4899', label: 'Bag+' },
-  tripbag_remove:  { icon: 'heart-dislike',        color: '#6b7280', label: 'Bag−' },
-  filter_click:    { icon: 'funnel-outline',       color: '#8b5cf6', label: 'Filter' },
-  scroll_depth:    { icon: 'swap-vertical-outline', color: '#14b8a6', label: 'Scroll' },
+  card_impression: { icon: 'eye-outline',          color: '#3b82f6', label: 'Impr' },
+  card_dwell:      { icon: 'time-outline',          color: '#f59e0b', label: 'Dwell' },
+  card_click:      { icon: 'hand-left-outline',     color: '#f97316', label: 'Click' },
+  modal_dwell:     { icon: 'reader-outline',        color: '#06b6d4', label: 'Modal' },
+  marker_click:    { icon: 'location-outline',      color: '#ef4444', label: 'Marker' },
+  tripbag_add:     { icon: 'heart',                 color: '#ec4899', label: 'Bag+' },
+  tripbag_remove:  { icon: 'heart-dislike',         color: '#6b7280', label: 'Bag−' },
+  filter_click:    { icon: 'funnel-outline',        color: '#8b5cf6', label: 'Filter' },
+  scroll_depth:    { icon: 'swap-vertical-outline',  color: '#14b8a6', label: 'Scroll' },
 };
 
 const AnalyticsDebugPanel = ({ visible = true }) => {

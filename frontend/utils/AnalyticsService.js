@@ -1,9 +1,11 @@
 /**
- * AnalyticsService - User behaviour tracking for the Explore page
+ * AnalyticsService - User behaviour tracking across all screens
  *
- * Tracks seven event types aligned with the MongoDB user_events schema:
- *   card_impression, card_dwell, marker_click,
- *   tripbag_add, tripbag_remove, filter_click, scroll_depth
+ * Tracks 17 event types aligned with the MongoDB user_events schema:
+ *   card_impression, card_dwell, card_click, modal_dwell,
+ *   marker_click, tripbag_add, tripbag_remove, filter_click, scroll_depth,
+ *   navigate_click, arrange_click, itinerary_add, itinerary_remove,
+ *   ai_sort_used, manual_reorder, roadmap_dwell, feedback_submitted
  *
  * Features: batch reporting, session management, offline queue.
  * @module utils/AnalyticsService
@@ -32,20 +34,40 @@ class AnalyticsService {
     this.isInitialized = false;
     this.debugListeners = [];
 
-    // Stats aligned with the seven event types
+    // Stats aligned with the 17 event types
     this.stats = {
       totalEvents: 0,
       card_impression: 0,
       card_dwell: 0,
+      card_click: 0,
+      modal_dwell: 0,
       marker_click: 0,
       tripbag_add: 0,
       tripbag_remove: 0,
       filter_click: 0,
       scroll_depth: 0,
+      navigate_click: 0,
+      arrange_click: 0,
+      itinerary_add: 0,
+      itinerary_remove: 0,
+      ai_sort_used: 0,
+      manual_reorder: 0,
+      roadmap_dwell: 0,
+      feedback_submitted: 0,
       sent: 0,
       failed: 0,
       pending: 0,
     };
+
+    // Dedup guard for rapid double-taps
+    this._lastEventKey = '';
+    this._lastEventTime = 0;
+
+    // Roadmap screen dwell tracking
+    this.roadmapOpenedAt = null;
+
+    // Active modal tracking (for modal_dwell)
+    this.activeModal = null; // { placeId, placeName, category, openedAt }
 
     // Visible-card tracker for dwell calculation
     this.visibleCards = new Map();
@@ -156,16 +178,16 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // Core: build a document that matches the MongoDB user_events schema
   // ---------------------------------------------------------------------------
-  buildEvent(eventType, { entity = null, ui = null, metrics = null } = {}) {
+  buildEvent(eventType, { entity = null, ui = null, metrics = null, page = null } = {}) {
     return {
       ts: new Date().toISOString(),
       user_id: this.userId,
       session_id: this.sessionId,
       event: eventType,
-      page: 'explore',
+      page: page || 'explore',
       ...(entity && { entity }),
       ui: {
-        surface: ui?.surface || 'explore',
+        surface: ui?.surface || page || 'explore',
         rank: ui?.rank ?? 0,
         scroll_depth: this.currentScrollDepth,
         card_visible_pct: ui?.card_visible_pct ?? null,
@@ -176,20 +198,36 @@ class AnalyticsService {
   }
 
   // ---------------------------------------------------------------------------
-  // 1. card_impression
+  // Helper: resolve the real place category from card data
+  // Prefers displayCategory / tag (e.g. "Attraction", "Pub") over the raw
+  // OSM category ("tourism", "amenity") or UI surface name.
+  // ---------------------------------------------------------------------------
+  _resolveCategory(d) {
+    return d.displayCategory || d.category || d.tag || d.surface || '';
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1a. trackCardEnter  (start dwell tracking only – no impression)
+  //     Called by useCardTracker the instant a card enters the viewport.
+  // ---------------------------------------------------------------------------
+  trackCardEnter(cardData) {
+    const key = cardData.trackingKey || cardData.place_id || cardData.id;
+    this.autoCompleteStaleDwells();
+    // (Re-)start dwell timer for this card
+    this.visibleCards.set(key, { startTime: Date.now(), data: cardData });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1b. card_impression  (fired after card is visible ≥ 1 s)
+  //     useCardTracker handles cooldown / min-visible-time; this just records.
   // ---------------------------------------------------------------------------
   trackImpression(cardData) {
-    const key = cardData.trackingKey || cardData.place_id || cardData.id;
-    if (this.visibleCards.has(key)) return;
-
-    this.autoCompleteStaleDwells();
-
     const event = this.buildEvent('card_impression', {
       entity: {
         type: 'destination',
         id: String(cardData.place_id || cardData.id),
         name: cardData.title || '',
-        category: cardData.surface || 'explore',
+        category: this._resolveCategory(cardData),
       },
       ui: {
         surface: cardData.surface || 'explore',
@@ -200,9 +238,7 @@ class AnalyticsService {
 
     this.addEvent(event);
     this.stats.card_impression++;
-
-    this.visibleCards.set(key, { startTime: Date.now(), data: cardData });
-    console.log(`👁️  Impression: ${cardData.title || key} [${cardData.surface}]`);
+    console.log(`Impression: ${cardData.title || cardData.id} [${this._resolveCategory(cardData)}]`);
   }
 
   // ---------------------------------------------------------------------------
@@ -227,7 +263,7 @@ class AnalyticsService {
         type: 'destination',
         id: String(d.place_id || d.id),
         name: d.title || '',
-        category: d.surface || 'explore',
+        category: this._resolveCategory(d),
       },
       ui: { surface: d.surface || 'explore', rank: d.rank ?? 0 },
       metrics: { dwell_ms: dwellMs },
@@ -235,7 +271,7 @@ class AnalyticsService {
 
     this.addEvent(event);
     this.stats.card_dwell++;
-    console.log(`⏱️  Dwell: ${d.title || key} (${dwellMs}ms)`);
+    console.log(`Dwell: ${d.title || key} (${dwellMs}ms)`);
   }
 
   autoCompleteStaleDwells() {
@@ -249,6 +285,65 @@ class AnalyticsService {
   }
 
   // ---------------------------------------------------------------------------
+  // 2b. card_click  (fired when user taps a card to open details modal)
+  // ---------------------------------------------------------------------------
+  trackCardClick(cardData) {
+    const event = this.buildEvent('card_click', {
+      entity: {
+        type: 'destination',
+        id: String(cardData.place_id || cardData.id),
+        name: cardData.title || cardData.name || '',
+        category: this._resolveCategory(cardData),
+      },
+      ui: {
+        surface: cardData.surface || 'explore',
+        rank: cardData.rank ?? 0,
+      },
+    });
+    this.addEvent(event);
+    this.stats.card_click++;
+    console.log(`Card click: ${cardData.title || cardData.id} [${this._resolveCategory(cardData)}]`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2c. modal_dwell  (tracks time spent in PlaceInsightsModal)
+  //     trackModalOpen() is called when the modal opens.
+  //     trackModalClose() fires the event when the modal closes.
+  // ---------------------------------------------------------------------------
+  trackModalOpen(placeData) {
+    this.activeModal = {
+      placeId: String(placeData.id || placeData.place_id || ''),
+      placeName: placeData.name || placeData.title || '',
+      category: this._resolveCategory(placeData),
+      openedAt: Date.now(),
+    };
+    console.log(`Modal open: ${this.activeModal.placeName}`);
+  }
+
+  trackModalClose() {
+    if (!this.activeModal) return;
+
+    const dwellMs = Date.now() - this.activeModal.openedAt;
+    const m = this.activeModal;
+    this.activeModal = null;
+
+    if (dwellMs < 500) return; // ignore accidental open/close < 500 ms
+
+    const event = this.buildEvent('modal_dwell', {
+      entity: {
+        type: 'destination',
+        id: m.placeId,
+        name: m.placeName,
+        category: m.category,
+      },
+      metrics: { dwell_ms: dwellMs },
+    });
+    this.addEvent(event);
+    this.stats.modal_dwell++;
+    console.log(`Modal dwell: ${m.placeName} (${dwellMs}ms)`);
+  }
+
+  // ---------------------------------------------------------------------------
   // 3. marker_click
   // ---------------------------------------------------------------------------
   trackMarkerClick(poiData) {
@@ -257,12 +352,12 @@ class AnalyticsService {
         type: 'destination',
         id: String(poiData.id),
         name: poiData.name || poiData.title || '',
-        category: poiData.category || '',
+        category: this._resolveCategory(poiData),
       },
     });
     this.addEvent(event);
     this.stats.marker_click++;
-    console.log(`📍 Marker click: ${poiData.name || poiData.id}`);
+    console.log(`Marker click: ${poiData.name || poiData.id}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -274,12 +369,12 @@ class AnalyticsService {
         type: 'destination',
         id: String(poiData.id),
         name: poiData.title || poiData.name || '',
-        category: poiData.category || poiData.displayCategory || '',
+        category: this._resolveCategory(poiData),
       },
     });
     this.addEvent(event);
     this.stats.tripbag_add++;
-    console.log(`❤️  Tripbag add: ${poiData.title || poiData.id}`);
+    console.log(`Tripbag add: ${poiData.title || poiData.id}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -291,12 +386,12 @@ class AnalyticsService {
         type: 'destination',
         id: String(poiData.id),
         name: poiData.title || poiData.name || '',
-        category: poiData.category || poiData.displayCategory || '',
+        category: this._resolveCategory(poiData),
       },
     });
     this.addEvent(event);
     this.stats.tripbag_remove++;
-    console.log(`💔 Tripbag remove: ${poiData.title || poiData.id}`);
+    console.log(`Tripbag remove: ${poiData.title || poiData.id}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -309,7 +404,7 @@ class AnalyticsService {
     });
     this.addEvent(event);
     this.stats.filter_click++;
-    console.log(`🏷️  Filter: ${filterFrom} → ${filterTo}`);
+    console.log(`Filter: ${filterFrom} → ${filterTo}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -327,15 +422,191 @@ class AnalyticsService {
         });
         this.addEvent(event);
         this.stats.scroll_depth++;
-        console.log(`📜 Scroll depth: ${(m * 100).toFixed(0)}%`);
+        console.log(`Scroll depth: ${(m * 100).toFixed(0)}%`);
       }
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. navigate_click  (user taps "Navigate" between two places on Roadmap)
+  // ---------------------------------------------------------------------------
+  trackNavigateClick(originPlace, destinationPlace, dayIndex) {
+    const event = this.buildEvent('navigate_click', {
+      entity: {
+        type: 'destination',
+        id: String(destinationPlace.id),
+        name: destinationPlace.name || destinationPlace.title || '',
+        category: this._resolveCategory(destinationPlace),
+      },
+      metrics: {
+        origin_id: String(originPlace.id),
+        destination_id: String(destinationPlace.id),
+        day_index: dayIndex,
+      },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.navigate_click++;
+    console.log(`Navigate: ${originPlace.name || originPlace.id} → ${destinationPlace.name || destinationPlace.id}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. arrange_click  (user taps "Arrange your map" in Tripbag)
+  // ---------------------------------------------------------------------------
+  trackArrangeClick(selectedPlaceIds) {
+    const event = this.buildEvent('arrange_click', {
+      entity: { type: 'page', id: 'tripbag', name: 'Tripbag' },
+      metrics: { place_ids: selectedPlaceIds },
+      page: 'tripbag',
+    });
+    this.addEvent(event);
+    this.stats.arrange_click++;
+    console.log(`Arrange click: ${selectedPlaceIds.length} places`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 10. itinerary_add  (user assigns a place to a day in Roadmap Overview)
+  // ---------------------------------------------------------------------------
+  trackItineraryAdd(placeData, dayIndex) {
+    const event = this.buildEvent('itinerary_add', {
+      entity: {
+        type: 'destination',
+        id: String(placeData.id),
+        name: placeData.name || placeData.title || '',
+        category: this._resolveCategory(placeData),
+      },
+      metrics: { day_index: dayIndex },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.itinerary_add++;
+    console.log(`Itinerary add: ${placeData.name || placeData.id} → Day ${dayIndex + 1}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 11. itinerary_remove  (user removes a place from a day in Roadmap)
+  // ---------------------------------------------------------------------------
+  trackItineraryRemove(placeData, dayIndex) {
+    const event = this.buildEvent('itinerary_remove', {
+      entity: {
+        type: 'destination',
+        id: String(placeData.id),
+        name: placeData.name || placeData.title || '',
+        category: this._resolveCategory(placeData),
+      },
+      metrics: { day_index: dayIndex },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.itinerary_remove++;
+    console.log(`Itinerary remove: ${placeData.name || placeData.id} from Day ${dayIndex + 1}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 12. ai_sort_used  (user triggers AI auto-arrange or day optimize)
+  // ---------------------------------------------------------------------------
+  trackAiSortUsed(sortMode, dayIndex = null) {
+    const event = this.buildEvent('ai_sort_used', {
+      entity: { type: 'page', id: 'roadmap', name: 'Roadmap' },
+      metrics: {
+        sort_mode: sortMode,
+        ...(dayIndex != null && { day_index: dayIndex }),
+      },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.ai_sort_used++;
+    console.log(`AI sort: ${sortMode}${dayIndex != null ? ` (Day ${dayIndex + 1})` : ''}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 13. manual_reorder  (user drags a place to reorder within a day)
+  // ---------------------------------------------------------------------------
+  trackManualReorder(placeData, dayIndex, fromIndex, toIndex) {
+    const event = this.buildEvent('manual_reorder', {
+      entity: {
+        type: 'destination',
+        id: String(placeData.id),
+        name: placeData.name || placeData.title || '',
+        category: this._resolveCategory(placeData),
+      },
+      metrics: {
+        day_index: dayIndex,
+        from_index: fromIndex,
+        to_index: toIndex,
+      },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.manual_reorder++;
+    console.log(`Reorder: ${placeData.name || placeData.id} ${fromIndex} → ${toIndex} (Day ${dayIndex + 1})`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 14. roadmap_dwell  (tracks time spent on the Roadmap screen)
+  //     Call trackRoadmapOpen() on mount, trackRoadmapClose() on unmount.
+  // ---------------------------------------------------------------------------
+  trackRoadmapOpen() {
+    this.roadmapOpenedAt = Date.now();
+    console.log('Roadmap opened');
+  }
+
+  trackRoadmapClose() {
+    if (!this.roadmapOpenedAt) return;
+
+    const dwellMs = Date.now() - this.roadmapOpenedAt;
+    this.roadmapOpenedAt = null;
+
+    if (dwellMs < 1000) return; // ignore sub-1s visits
+
+    const event = this.buildEvent('roadmap_dwell', {
+      entity: { type: 'page', id: 'roadmap', name: 'Roadmap' },
+      metrics: { dwell_ms: dwellMs },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.roadmap_dwell++;
+    console.log(`Roadmap dwell: ${dwellMs}ms`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 15. feedback_submitted  (user submits a rating in PlaceInsightsModal)
+  // ---------------------------------------------------------------------------
+  trackFeedbackSubmitted(placeData, rating, ratingType, feedbackTags = []) {
+    const event = this.buildEvent('feedback_submitted', {
+      entity: {
+        type: 'destination',
+        id: String(placeData.id || placeData.place_id || ''),
+        name: placeData.name || placeData.title || '',
+        category: this._resolveCategory(placeData),
+      },
+      metrics: {
+        rating: rating,
+        rating_type: ratingType,
+        ...(feedbackTags.length > 0 && { feedback_tags: feedbackTags }),
+      },
+      page: 'explore',
+    });
+    this.addEvent(event);
+    this.stats.feedback_submitted++;
+    console.log(`Feedback: ${placeData.name || placeData.id} ${ratingType}=${rating}`);
   }
 
   // ---------------------------------------------------------------------------
   // Event queue
   // ---------------------------------------------------------------------------
   addEvent(event) {
+    // Deduplicate: skip if same event type + entity id within 500ms
+    const now = Date.now();
+    const entityId = event.entity?.id || '';
+    const dedupKey = `${event.event}:${entityId}`;
+    if (this._lastEventKey === dedupKey && now - this._lastEventTime < 500) {
+      console.log(`Dedup: skipped duplicate ${dedupKey}`);
+      return;
+    }
+    this._lastEventKey = dedupKey;
+    this._lastEventTime = now;
+
     this.eventQueue.push(event);
     this.stats.totalEvents++;
     this.stats.pending = this.eventQueue.length;
@@ -362,10 +633,10 @@ class AnalyticsService {
       );
       this.stats.sent += batch.length;
       this.stats.pending = this.eventQueue.length;
-      console.log(`✅ Batch sent (${batch.length} events)`);
+      console.log(`Batch sent (${batch.length} events)`);
       await AsyncStorage.removeItem(PENDING_EVENTS_KEY);
     } catch (error) {
-      console.error('❌ Batch send failed:', error.message);
+      console.error('Batch send failed:', error.message);
       if (retryCount < MAX_RETRY_ATTEMPTS) {
         this.eventQueue.unshift(...batch);
         setTimeout(() => this.sendBatch(retryCount + 1), 2000 * (retryCount + 1));
@@ -401,11 +672,18 @@ class AnalyticsService {
   resetStats() {
     this.stats = {
       totalEvents: 0, card_impression: 0, card_dwell: 0,
+      card_click: 0, modal_dwell: 0,
       marker_click: 0, tripbag_add: 0, tripbag_remove: 0,
       filter_click: 0, scroll_depth: 0,
+      navigate_click: 0, arrange_click: 0,
+      itinerary_add: 0, itinerary_remove: 0,
+      ai_sort_used: 0, manual_reorder: 0,
+      roadmap_dwell: 0, feedback_submitted: 0,
       sent: 0, failed: 0, pending: 0,
     };
     this.eventQueue = [];
+    this.activeModal = null;
+    this.roadmapOpenedAt = null;
     this.visibleCards.clear();
     this.scrollMilestonesReached.clear();
     this.currentScrollDepth = 0;

@@ -4,13 +4,23 @@ db = db.getSiblingDB('smarttravel');
 // 1. user_events  (Explore-page clickstream & behaviour)
 //
 // Event types:
-//   card_impression  – POI card entered viewport (≥50 % visible)
-//   card_dwell       – POI card left viewport   (carries dwell_ms)
-//   marker_click     – user tapped a map marker
-//   tripbag_add      – user added POI to Tripbag  (strong positive)
-//   tripbag_remove   – user removed POI from Tripbag (abandonment)
-//   filter_click     – user changed category filter
-//   scroll_depth     – user reached a scroll milestone (25/50/75/90 %)
+//   card_impression    – POI card entered viewport (≥50 % visible, ≥1 s)
+//   card_dwell         – POI card left viewport   (carries dwell_ms)
+//   card_click         – user tapped a POI card   (opens detail modal)
+//   modal_dwell        – time spent in PlaceInsightsModal (carries dwell_ms)
+//   marker_click       – user tapped a map marker
+//   tripbag_add        – user added POI to Tripbag  (strong positive)
+//   tripbag_remove     – user removed POI from Tripbag (abandonment)
+//   filter_click       – user changed category filter
+//   scroll_depth       – user reached a scroll milestone (25/50/75/90 %)
+//   navigate_click     – user tapped "Navigate" on Roadmap (strong intent)
+//   arrange_click      – user tapped "Arrange your map" in Tripbag
+//   itinerary_add      – user assigned a place to a day in Roadmap
+//   itinerary_remove   – user removed a place from a day in Roadmap
+//   ai_sort_used       – user triggered AI auto-arrange or day optimize
+//   manual_reorder     – user dragged a place to reorder in Roadmap
+//   roadmap_dwell      – time spent on the Roadmap screen
+//   feedback_submitted – user submitted a rating in PlaceInsightsModal
 // -----------------------------------------------------------------------------
 db.createCollection("user_events", {
   validator: {
@@ -26,14 +36,24 @@ db.createCollection("user_events", {
           enum: [
             "card_impression",
             "card_dwell",
+            "card_click",
+            "modal_dwell",
             "marker_click",
             "tripbag_add",
             "tripbag_remove",
             "filter_click",
-            "scroll_depth"
+            "scroll_depth",
+            "navigate_click",
+            "arrange_click",
+            "itinerary_add",
+            "itinerary_remove",
+            "ai_sort_used",
+            "manual_reorder",
+            "roadmap_dwell",
+            "feedback_submitted"
           ]
         },
-        page: { bsonType: "string" },          // e.g. "explore"
+        page: { bsonType: "string" },          // e.g. "explore", "tripbag", "roadmap"
         entity: {
           bsonType: "object",
           properties: {
@@ -46,19 +66,29 @@ db.createCollection("user_events", {
         ui: {
           bsonType: "object",
           properties: {
-            surface:          { bsonType: "string" },  // section: "explore", "Attraction", "smart_recommendations"
-            rank:             { bsonType: "int" },      // position in list
-            scroll_depth:     { bsonType: "double" },   // 0-1 page scroll depth at event time
-            card_visible_pct: { bsonType: "double" }    // 0-1 card visibility ratio
+            surface:          { bsonType: "string" },          // section: "explore", "Attraction", "smart_recommendations"
+            rank:             { bsonType: ["int", "double"] }, // position in list
+            scroll_depth:     { bsonType: ["int", "double"] },   // 0-1 page scroll depth at event time
+            card_visible_pct: { bsonType: ["double", "null"] } // 0-1 card visibility ratio (null for non-card events)
           }
         },
         metrics: {
           bsonType: "object",
           properties: {
-            dwell_ms:    { bsonType: "int" },    // card_dwell: time visible
-            milestone:   { bsonType: "double" }, // scroll_depth: 0.25/0.5/0.75/0.9
-            filter_from: { bsonType: "string" }, // filter_click: previous filter
-            filter_to:   { bsonType: "string" }  // filter_click: new filter
+            dwell_ms:      { bsonType: ["int", "double"] },  // card_dwell / modal_dwell / roadmap_dwell: time visible
+            milestone:     { bsonType: "double" },            // scroll_depth: 0.25/0.5/0.75/0.9
+            filter_from:   { bsonType: "string" },            // filter_click: previous filter
+            filter_to:     { bsonType: "string" },            // filter_click: new filter
+            rating:        { bsonType: ["int", "double"] },   // feedback_submitted: 1-5 star rating
+            rating_type:   { bsonType: "string" },            // feedback_submitted: "pre_visit" | "post_visit"
+            day_index:     { bsonType: ["int", "double"] },   // itinerary_add/remove/manual_reorder: which day
+            from_index:    { bsonType: ["int", "double"] },   // manual_reorder: original position
+            to_index:      { bsonType: ["int", "double"] },   // manual_reorder: new position
+            place_ids:     { bsonType: "array" },             // arrange_click: selected place IDs
+            sort_mode:     { bsonType: "string" },            // ai_sort_used: "auto_arrange" | "optimize_day"
+            origin_id:     { bsonType: "string" },            // navigate_click: origin place ID
+            destination_id:{ bsonType: "string" },            // navigate_click: destination place ID
+            feedback_tags: { bsonType: "array" }              // feedback_submitted: selected tags
           }
         },
         device: {

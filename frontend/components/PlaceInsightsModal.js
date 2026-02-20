@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
 import { Color, FontFamily } from '../GlobalStyles';
+import analyticsService from '../utils/AnalyticsService';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
@@ -115,6 +116,7 @@ const PlaceInsightsModal = ({
   onClose,
   placeId,
   placeName,
+  placeCategory,
   planId,
   onNavigateToPlace, // Callback to navigate to a combined place
 }) => {
@@ -180,6 +182,7 @@ const PlaceInsightsModal = ({
         headers: {
           'Content-Type': 'application/json',
         },
+        cache: 'no-store', // Disable HTTP caching completely
       });
       
       if (!response.ok) {
@@ -257,12 +260,22 @@ const PlaceInsightsModal = ({
 
   const handlePreVisitRate = (rating) => {
     setPreVisitInterest(rating);
+    analyticsService.trackFeedbackSubmitted(
+      { id: placeId, name: placeName, displayCategory: placeCategory },
+      rating,
+      'pre_visit'
+    );
     // Auto-submit when rating changes
     setTimeout(() => submitFeedback(), 500);
   };
 
   const handlePostVisitRate = (rating) => {
     setPostVisitRating(rating);
+    analyticsService.trackFeedbackSubmitted(
+      { id: placeId, name: placeName, displayCategory: placeCategory },
+      rating,
+      'post_visit'
+    );
     setTimeout(() => submitFeedback(), 500);
   };
 
@@ -463,7 +476,15 @@ const PlaceInsightsModal = ({
         {selectedFeedbackTags.length > 0 && (
           <TouchableOpacity
             style={styles.submitButton}
-            onPress={submitFeedback}
+            onPress={() => {
+              analyticsService.trackFeedbackSubmitted(
+                { id: placeId, name: placeName, displayCategory: placeCategory },
+                postVisitRating || preVisitInterest || 0,
+                postVisitRating ? 'post_visit' : 'pre_visit',
+                selectedFeedbackTags
+              );
+              submitFeedback();
+            }}
             disabled={feedbackSubmitting}
           >
             {feedbackSubmitting ? (

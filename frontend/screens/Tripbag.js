@@ -33,6 +33,7 @@ import SimilarPlacesSection from "../components/SimilarPlacesSection";
 import PlaceInsightsModal from "../components/PlaceInsightsModal";
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
+import analyticsService from '../utils/AnalyticsService';
 import {
   FontFamily,
   Color,
@@ -356,8 +357,8 @@ const Tripbag = () => {
    * @param {number} placeId - Place ID
    * @param {string} placeName - Place name for display
    */
-  const handlePlacePress = (placeId, placeName) => {
-    setSelectedPlaceForInsights({ id: placeId, name: placeName });
+  const handlePlacePress = (placeId, placeName, placeCategory) => {
+    setSelectedPlaceForInsights({ id: placeId, name: placeName, category: placeCategory });
     setInsightsModalVisible(true);
   };
 
@@ -378,13 +379,16 @@ const Tripbag = () => {
     );
     
     console.log('[TRIPBAG] Arranging', selectedPlaces.length, 'places for roadmap');
-    
+
+    // Track arrange_click event
+    analyticsService.trackArrangeClick(selectedPlaceIds);
+
     // Add each place to unscheduled section
     selectedPlaces.forEach(place => {
       console.log('[TRIPBAG] Adding place:', place.name || place.title, 'lat:', place.lat, 'lon:', place.lon);
       addPlaceToTrip(place);
     });
-    
+
     console.log('[TRIPBAG] Navigating to Roadmap...');
     navigation.navigate('Roadmap');
   };
@@ -662,6 +666,7 @@ const Tripbag = () => {
           }}
           placeId={selectedPlaceForInsights?.id}
           placeName={selectedPlaceForInsights?.name}
+          placeCategory={selectedPlaceForInsights?.category || ''}
           planId={activePlan?.backendId}
           onNavigateToPlace={(placeId) => {
             // Navigate to another place's insights
@@ -670,7 +675,7 @@ const Tripbag = () => {
             const place = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
             if (place) {
               setTimeout(() => {
-                setSelectedPlaceForInsights({ id: placeId, name: place.name });
+                setSelectedPlaceForInsights({ id: placeId, name: place.name, category: place.category });
                 setInsightsModalVisible(true);
               }, 300);
             }

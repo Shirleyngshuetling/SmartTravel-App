@@ -240,13 +240,15 @@ export const recordViewDetails = async (rec_id, user_id, session_id, event, enti
 }
 
 // ---------------------------------------------------------------------------
-// Explore-page user behaviour events → MongoDB `user_events` collection
-// Matches the JSON schema defined in init_mongo.js (7 event types).
+// User behaviour events → MongoDB `user_events` collection
+// Matches the JSON schema defined in init_mongo.js (17 event types).
 // ---------------------------------------------------------------------------
 
 const VALID_EVENTS = new Set([
-    'card_impression', 'card_dwell', 'marker_click',
-    'tripbag_add', 'tripbag_remove', 'filter_click', 'scroll_depth',
+    'card_impression', 'card_dwell', 'card_click', 'modal_dwell',
+    'marker_click', 'tripbag_add', 'tripbag_remove', 'filter_click', 'scroll_depth',
+    'navigate_click', 'arrange_click', 'itinerary_add', 'itinerary_remove',
+    'ai_sort_used', 'manual_reorder', 'roadmap_dwell', 'feedback_submitted',
 ]);
 
 /**
@@ -287,21 +289,38 @@ export const recordUserEvent = async (raw) => {
 
     // ui (optional)
     if (raw.ui) {
-        doc.ui = {
-            surface:          raw.ui.surface || 'explore',
-            rank:             Number.isFinite(raw.ui.rank) ? Math.floor(raw.ui.rank) : 0,
-            scroll_depth:     Number.isFinite(raw.ui.scroll_depth) ? raw.ui.scroll_depth : 0,
-            card_visible_pct: raw.ui.card_visible_pct != null ? raw.ui.card_visible_pct : null,
-        };
+        doc.ui = {};
+        if (raw.ui.surface) {
+            doc.ui.surface = raw.ui.surface;
+        }
+        if (Number.isFinite(raw.ui.rank)) {
+            doc.ui.rank = Math.floor(raw.ui.rank);
+        }
+        if (Number.isFinite(raw.ui.scroll_depth)) {
+            doc.ui.scroll_depth = Number(raw.ui.scroll_depth); // ensure double
+        }
+        if (raw.ui.card_visible_pct != null) {
+            doc.ui.card_visible_pct = Number(raw.ui.card_visible_pct); // ensure double
+        }
     }
 
     // metrics (optional, varies by event type)
     if (raw.metrics) {
         doc.metrics = {};
-        if (raw.metrics.dwell_ms != null)    doc.metrics.dwell_ms    = Math.floor(raw.metrics.dwell_ms);
-        if (raw.metrics.milestone != null)   doc.metrics.milestone   = raw.metrics.milestone;
-        if (raw.metrics.filter_from != null) doc.metrics.filter_from = raw.metrics.filter_from;
-        if (raw.metrics.filter_to != null)   doc.metrics.filter_to   = raw.metrics.filter_to;
+        if (raw.metrics.dwell_ms != null)      doc.metrics.dwell_ms      = Math.floor(raw.metrics.dwell_ms);
+        if (raw.metrics.milestone != null)     doc.metrics.milestone     = Number(raw.metrics.milestone);
+        if (raw.metrics.filter_from != null)   doc.metrics.filter_from   = raw.metrics.filter_from;
+        if (raw.metrics.filter_to != null)     doc.metrics.filter_to     = raw.metrics.filter_to;
+        if (raw.metrics.rating != null)        doc.metrics.rating        = Number(raw.metrics.rating);
+        if (raw.metrics.rating_type != null)   doc.metrics.rating_type   = String(raw.metrics.rating_type);
+        if (raw.metrics.day_index != null)     doc.metrics.day_index     = Math.floor(raw.metrics.day_index);
+        if (raw.metrics.from_index != null)    doc.metrics.from_index    = Math.floor(raw.metrics.from_index);
+        if (raw.metrics.to_index != null)      doc.metrics.to_index      = Math.floor(raw.metrics.to_index);
+        if (raw.metrics.place_ids != null)     doc.metrics.place_ids     = raw.metrics.place_ids;
+        if (raw.metrics.sort_mode != null)     doc.metrics.sort_mode     = String(raw.metrics.sort_mode);
+        if (raw.metrics.origin_id != null)     doc.metrics.origin_id     = String(raw.metrics.origin_id);
+        if (raw.metrics.destination_id != null) doc.metrics.destination_id = String(raw.metrics.destination_id);
+        if (raw.metrics.feedback_tags != null) doc.metrics.feedback_tags = raw.metrics.feedback_tags;
     }
 
     // device (optional)

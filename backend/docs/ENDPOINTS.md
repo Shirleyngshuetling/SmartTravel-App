@@ -71,6 +71,16 @@ Notes: the tables below reflect the current `backend/src/routes` definitions. Wh
 | DELETE | /api/travelplan/delete | Delete a travel plan by id | JSON body: plan id | { success: boolean } |
 | PATCH | /api/travelplan/update | Update an existing travel plan | JSON body: updates | Updated travel plan |
 
+### AI Insights
+
+| Method | Path | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- |
+| GET | /api/insights/:placeId | Get AI-generated insights for a place | Params: placeId; Query: planId? | Insights object (match_percentage, dynamic_tags, pro_tips, combine_with, etc.) |
+| POST | /api/insights/:placeId/feedback | Record user feedback for a place | Params: placeId; JSON body: { preVisitInterest?, postVisitRating?, feedbackTags?, feedbackNotes? } | { success: true, message } |
+| GET | /api/insights/:placeId/feedback | Get user's existing feedback for a place | Params: placeId | Feedback object or { message: "No feedback found" } |
+
+**Required PostgreSQL tables**: `ai_insights_cache` (caching), `user_place_interactions` (feedback). These are created automatically if missing — see migration notes below.
+
 ### Notes about ML backend
 
 The backend expects the ML service to expose endpoints such as `/api/feed/recommended` and `/api/feed/trending` that return recommendation objects with context including:

@@ -1,10 +1,59 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, StyleSheet, Dimensions, Text, ActivityIndicator, Platform } from 'react-native';
 import MapView, { Marker, Polyline, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import Constants from 'expo-constants';
 import { useTripContext } from '../contexts/TripContext';
 
 const { width } = Dimensions.get('window');
+
+// Tile server configuration
+// For production, use a commercial tile provider or self-hosted tiles
+// OSM's tiles are only for testing/development
+const TILE_SERVER_URL = Constants.expoConfig?.extra?.tileServerUrl || 
+  'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const APP_NAME = Constants.expoConfig?.name || 'SmartTravel';
+const APP_VERSION = Constants.expoConfig?.version || '1.0.0';
+
+/**
+ * Custom marker that enables tracksViewChanges briefly on Android
+ * so the custom view is rasterized, then disables it for performance.
+ */
+function CustomMarkerView({ location, index, markerColor, itineraryMode, onPress }) {
+  const [tracked, setTracked] = useState(Platform.OS === 'android');
+
+  useEffect(() => {
+    if (Platform.OS === 'android') {
+      const timer = setTimeout(() => setTracked(false), 500);
+      return () => clearTimeout(timer);
+    }
+  }, []);
+
+  return (
+    <Marker
+      coordinate={location.coordinates}
+      title={location.name}
+      description={
+        location.category
+          ? `${location.category}${location.rating ? ` • ⭐ ${location.rating}` : ''}`
+          : undefined
+      }
+      tracksViewChanges={tracked}
+      anchor={{ x: 0.5, y: 1 }}
+      onPress={() => onPress && onPress(location)}
+    >
+      <View style={styles.customMarker}>
+        <View style={[styles.markerPin, { backgroundColor: markerColor }]}>
+          {itineraryMode ? (
+            <Text style={styles.markerNumber}>{index + 1}</Text>
+          ) : (
+            <View style={styles.markerDot} />
+          )}
+        </View>
+        <View style={[styles.markerArrow, { borderTopColor: markerColor }]} />
+      </View>
+    </Marker>
+  );
+}
 
 /**
  * MapSection component - Displays interactive map with OpenStreetMap tiles
@@ -264,12 +313,25 @@ export default function MapSection({
           loadingEnabled={true}
           moveOnMarkerPress={false}
           pitchEnabled={false}
+          userInterfaceStyle="light"
         >
           {/* OpenStreetMap Tile Layer */}
+          {/* WARNING: OSM's tile server is only for development/testing.
+              For production, use a commercial provider (Mapbox, Maptiler) or self-host.
+              See: https://operations.osmfoundation.org/policies/tiles/ */}
           <UrlTile
-            urlTemplate="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            urlTemplate={TILE_SERVER_URL}
             maximumZ={19}
             flipY={false}
+            shouldReplaceMapContent={true}
+            tileSize={256}
+            zIndex={-1}
+            offlineMode={false}
+            {...(Platform.OS === 'android' && {
+              // Android-specific props for proper tile loading
+              tileCachePath: '/OSM/',
+              tileCacheMaxAge: 86400, // 24 hours in seconds
+            })}
           />
 
           {/* Route Line */}
@@ -284,30 +346,18 @@ export default function MapSection({
             />
           )}
 
-          {/* Location Markers - Using custom views to prevent disappearing on zoom */}
+          {/* Location Markers */}
           {demoLocations.map((location, index) => {
             const markerColor = location.type === 'poi' ? '#ae3cff' : location.type === 'start' ? '#ef4444' : '#3b82f6';
             return (
-              <Marker
+              <CustomMarkerView
                 key={`marker-${location.id}-${index}`}
-                coordinate={location.coordinates}
-                title={location.name}
-                description={location.category ? `${location.category}${location.rating ? ` • ⭐ ${location.rating}` : ''}` : undefined}
-                tracksViewChanges={false}
-                anchor={{ x: 0.5, y: 1 }}
-                onPress={() => onMarkerPress && onMarkerPress(location)}
-              >
-                <View style={styles.customMarker}>
-                  <View style={[styles.markerPin, { backgroundColor: markerColor }]}>
-                    {itineraryMode ? (
-                      <Text style={styles.markerNumber}>{index + 1}</Text>
-                    ) : (
-                      <View style={styles.markerDot} />
-                    )}
-                  </View>
-                  <View style={[styles.markerArrow, { borderTopColor: markerColor }]} />
-                </View>
-              </Marker>
+                location={location}
+                index={index}
+                markerColor={markerColor}
+                itineraryMode={itineraryMode}
+                onPress={onMarkerPress}
+              />
             );
           })}
         </MapView>
@@ -330,7 +380,7 @@ export default function MapSection({
 
         {/* Info Notice */}
         <View style={styles.infoNotice}>
-          <Text style={styles.infoText}>🗺️ OpenStreetMap{route ? ` • Route: ${route.length} points` : ''}</Text>
+          <Text style={styles.infoText}>© OpenStreetMap contributors{route ? ` • Route: ${route.length} points` : ''}</Text>
         </View>
       </View>
     </View>
@@ -390,14 +440,14 @@ const styles = StyleSheet.create({
     color: '#3b82f6',
     fontWeight: '500',
   },
-  // Custom marker styles to prevent disappearing on zoom
+  // Custom marker styles
   customMarker: {
     alignItems: 'center',
   },
   markerPin: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
@@ -406,25 +456,25 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.3,
     shadowRadius: 2,
-    elevation: 3,
+    elevation: 5,
   },
   markerDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: '#fff',
   },
   markerNumber: {
     color: '#fff',
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: 'bold',
   },
   markerArrow: {
     width: 0,
     height: 0,
-    borderLeftWidth: 6,
-    borderRightWidth: 6,
-    borderTopWidth: 8,
+    borderLeftWidth: 5,
+    borderRightWidth: 5,
+    borderTopWidth: 7,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
     marginTop: -2,

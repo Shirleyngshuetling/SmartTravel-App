@@ -252,8 +252,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           openTime: item.currentOpeningHours && item.currentOpeningHours !== 'None' ? item.currentOpeningHours : null,
           confidence: item.confidence,
           date: item.date,
-          lat: item.lat,
-          lon: item.lon,
+          lat: parseFloat(item.lat) || 0,
+          lon: parseFloat(item.lon) || 0,
         };
       });
       
@@ -429,13 +429,23 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   };
 
   /**
-   * Handle card press - opens AI Insights modal
+   * Handle card press - fires card_click analytics, opens AI Insights modal
    */
   const handleCardPress = useCallback((cardData) => {
-    setSelectedPlaceForInsights({
+    // Fire card_click event
+    analyticsService.trackCardClick(cardData);
+
+    const placeInfo = {
       id: cardData.id || cardData.place_id,
       name: cardData.title || cardData.name,
-    });
+      displayCategory: cardData.displayCategory,
+      tag: cardData.tag,
+      surface: cardData.surface,
+    };
+    setSelectedPlaceForInsights(placeInfo);
+
+    // Start modal dwell tracking
+    analyticsService.trackModalOpen(placeInfo);
     setInsightsModalVisible(true);
   }, []);
 
@@ -909,24 +919,34 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       <PlaceInsightsModal
         visible={insightsModalVisible}
         onClose={() => {
+          // Fire modal_dwell event before closing
+          analyticsService.trackModalClose();
           setInsightsModalVisible(false);
           setSelectedPlaceForInsights(null);
         }}
         placeId={selectedPlaceForInsights?.id}
         placeName={selectedPlaceForInsights?.name}
+        placeCategory={selectedPlaceForInsights?.displayCategory || selectedPlaceForInsights?.tag || ''}
         planId={activePlan?.backendId}
         onNavigateToPlace={(placeId) => {
-          // Navigate to another place's insights
+          // Close current modal (fires modal_dwell for previous place)
+          analyticsService.trackModalClose();
           setInsightsModalVisible(false);
           // Find the place from recommendations
           const allPlaces = [...recommendedPlaces, ...smartRecommendations];
           const place = allPlaces.find(p => p.id === placeId || p.place_id === placeId);
           if (place) {
             setTimeout(() => {
-              setSelectedPlaceForInsights({ 
-                id: placeId, 
-                name: place.title || place.name 
-              });
+              const newPlaceInfo = {
+                id: placeId,
+                name: place.title || place.name,
+                displayCategory: place.displayCategory,
+                tag: place.tag,
+                surface: place.surface,
+              };
+              setSelectedPlaceForInsights(newPlaceInfo);
+              // Start modal dwell tracking for new place
+              analyticsService.trackModalOpen(newPlaceInfo);
               setInsightsModalVisible(true);
             }, 300);
           }
