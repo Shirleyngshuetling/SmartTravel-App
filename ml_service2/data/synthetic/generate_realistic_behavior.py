@@ -307,7 +307,7 @@ def generate_users_with_personas(n: int = 500) -> pd.DataFrame:
 # ==========================================================
 def get_poi_calibrated_rating(category: str) -> float:
     if not POI_CALIB:
-        return round(random.uniform(3.5, 4.5), 1)
+        return random.uniform(3.5, 4.5)
 
     category_clean = str(category).lower().strip()
     rating_stats = POI_CALIB.get("rating_distributions", {})
@@ -318,7 +318,7 @@ def get_poi_calibrated_rating(category: str) -> float:
         mean, std = rating_stats.get("_global", (4.0, 0.5))
 
     rating = np.random.normal(mean, std)
-    return round(float(np.clip(rating, 1.0, 5.0)), 1)
+    return float(np.clip(rating, 1.0, 5.0))
 
 
 def get_poi_calibrated_review_count(category: str) -> int:
@@ -409,18 +409,18 @@ WEATHER_TEMPS = {
     "autumn": (8, 16),
 }
 # Context effect tunables to avoid any single factor dominating
-WEATHER_OUTDOOR_PENALTY = 0.5  # was 0.8
-WEATHER_INDOOR_BOOST = 0.15   # was 0.2
+WEATHER_OUTDOOR_PENALTY = 1.5  
+WEATHER_INDOOR_BOOST = 0.8   
 
 # ==========================================================
 # Noise + Latent Taste Tunables (reduce determinism)
 # ==========================================================
 # Adds user-specific bias to ratings (hidden from model features)
-USER_TASTE_STD = 0.35
+USER_TASTE_STD = 0.05
 # Adds stochasticity to contextual influence
-CONTEXT_SCORE_NOISE_STD = 0.20
+CONTEXT_SCORE_NOISE_STD = 0.05
 # Adds noise to the final rating (after fuzzy inference)
-RATING_NOISE_STD = 0.30
+RATING_NOISE_STD = 0.05
 # Adds light measurement noise to context features
 CONTEXT_HOUR_JITTER_STD = 1.2
 CONTEXT_TEMP_NOISE_STD = 1.5
@@ -857,7 +857,7 @@ def calculate_realistic_rating(
     # ============================================
     # 4. Apply Fuzzy/Probabilistic Rating System
     # ============================================
-    rating = RATING_SYSTEM.calculate_rating(
+    rating = calculate_rating (
         tag_match_ratio=tag_match_ratio,
         poi_quality_score=poi_quality_score,
         context_score=context_score
@@ -868,11 +868,34 @@ def calculate_realistic_rating(
     if RATING_NOISE_STD > 0:
         rating += np.random.normal(0, RATING_NOISE_STD)
 
-    # Round to nearest 0.5 and clamp
+    # Round to nearest 0.5 and clamp to valid range
     rating = np.round(np.clip(rating, 1.0, 5.0) * 2) / 2
 
     return float(rating)
 
+def calculate_rating(tag_match_ratio=0, poi_quality_score=0, context_score=0):
+    # Base rating comes from POI Quality (scaled to range from ~2.5 to 4.5)
+    base_rating = 2.5 + (poi_quality_score * 2.0)
+    
+    # Tag match is the strongest signal (-1.5 to +1.5 stars)
+    # If match ratio is 1.0, they get +1.5 stars. If 0.0, they get -1.5 stars.
+    match_impact = (tag_match_ratio - 0.5) * 3.0
+    
+    # Context matters, but less than tag matching (-1.0 to +1.0 stars)
+    context_impact = context_score * 1.0
+    
+    # Calculate raw rating
+    raw_rating = base_rating + match_impact + context_impact
+    
+    # Apply user taste bias (keep this very low, e.g., 0.05)
+    raw_rating += float(USER_TASTE_STD)
+    if RATING_NOISE_STD > 0:
+        raw_rating += np.random.normal(0, RATING_NOISE_STD)
+
+    # Round to nearest 0.5 and clamp between 1.0 and 5.0
+    rating = np.round(np.clip(raw_rating, 1.0, 5.0) * 2) / 2
+
+    return float(rating)
 
 # ==========================================================
 # Main Behavior Generation
