@@ -25,7 +25,7 @@ const RealSignupPage = ({ navigation }) => {
   const [loading, setLoading] = useState(false);
 
   const budgetRanges = ['£0-£500', '£500-£1.5k', '£1.5k-£3k', '£3k+'];
-  const SIGNUP_API_URL = 'http://192.168.1.104:5000/api/auth/register';
+  const SIGNUP_API_URL = 'http://192.168.1.104:5000/api/auth/register'; // change ip address
 
   const handleSignupSubmit = async () => {
     // Validation: Budget is NOT in this list, making it optional

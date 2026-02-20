@@ -19,7 +19,7 @@ const ForgotPassword = ({ navigation }) => {
     const generatedOtp = Math.floor(1000 + Math.random() * 9000).toString();
     
     try {
-      const response = await fetch('http://192.168.1.104:5002/send_recovery_email', {
+      const response = await fetch('http://192.168.1.104:5002/send_recovery_email', {  //change ip address
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ recipient_email: email.toLowerCase(), OTP: generatedOtp }),

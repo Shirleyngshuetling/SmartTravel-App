@@ -21,7 +21,7 @@ const RealLoginPage = ({ navigation }) => {
   const [loading, setLoading] = useState(false);
 
   // Updated to point to your Docker Backend
-  const LOGIN_API_URL = 'http://192.168.1.104:5000/api/auth/login';
+  const LOGIN_API_URL = 'http://192.168.1.104:5000/api/auth/login';// change ip address
 
   const handleLoginSubmit = async () => {
     if (!email.trim() || !password.trim()) {

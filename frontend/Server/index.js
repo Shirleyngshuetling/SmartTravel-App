@@ -44,5 +44,5 @@ app.post("/send_recovery_email", (req, res) => {
 
 // IMPORTANT: Listen on your specific IP
 app.listen(port, "0.0.0.0", () => {
-  console.log(`Server running at http://192.168.1.104:${port}`);
+  console.log(`Server running at http://192.168.1.104:${port}`); // change ip address
 });
