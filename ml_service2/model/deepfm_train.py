@@ -25,8 +25,9 @@ import torch
 import pickle
 from pathlib import Path
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import mean_squared_error, mean_absolute_error
+from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
 from sklearn.preprocessing import LabelEncoder, StandardScaler
+from scipy.stats import pearsonr
 import seaborn as sns
 import matplotlib.pyplot as plt
 import sys
@@ -221,10 +222,20 @@ def train_multilabel(args):
         binary_features = wants_features + top_tag_features + cuisine_features
 
     # Dense features for base model (no clickstream — those go to XGBoost)
+    #
+    # The engineered match features below
+    # are re-computations of the SAME heuristic used to generate synthetic
+    # ratings.  Including them lets the model reverse-engineer the label
+    # function instead of learning genuine preference patterns.  They are
+    # dropped by default (--drop_match_features defaults to True).
     engineered_match_features = [
         "tag_match_ratio",
         "weighted_match_score",
         "has_negative_tag",
+        "tag_overlap_count",
+        "preference_alignment",
+        "category_group_match",
+        "is_preferred_category_group",
     ]
     base_dense_features = [
         # User features
@@ -235,10 +246,9 @@ def train_multilabel(args):
         "hour",
         "event_count", "event_rank",
 
-        # POI quality
-        # "poi_popularity_score",
-
         # TAG MATCHING FEATURES (from merge pipeline)
+        # These are dropped by default to avoid heuristic leakage.
+        # Re-enable with --no_drop_match_features once real data dominates.
         "tag_overlap_count", "tag_match_ratio", "has_negative_tag",
         "weighted_match_score", "preference_alignment",
         "category_group_match", "is_preferred_category_group",
@@ -424,7 +434,7 @@ def train_multilabel(args):
                 f"[INFO] Applied match feature weight: {args.match_feature_weight}"
             )
     # Step 7: Define DeepFM feature columns
-    EMBEDDING_DIM = 4 # Reduced from 8 to prevent overfitting
+    EMBEDDING_DIM = 8 
     fixlen_feature_columns = []
     varlen_feature_columns = []
 
@@ -582,7 +592,7 @@ def train_multilabel(args):
 
     # Step 9: Build & compile model with BEST parameters
     model = DeepFM(
-        linear_feature_columns=[f for f in all_feature_columns if isinstance(f, SparseFeat)],
+        linear_feature_columns=all_feature_columns,
         dnn_feature_columns=all_feature_columns,
         task="regression",
         device=device,
@@ -818,10 +828,16 @@ def train_multilabel(args):
     mse = mean_squared_error(true_labels, preds)
     mae = mean_absolute_error(true_labels, preds)
     rmse = np.sqrt(mse)
+    r2 = r2_score(true_labels, preds)
+    
+    # Calculate Pearson correlation coefficient
+    corr_coef, p_value = pearsonr(true_labels, preds)
     
     print(f"   MSE:  {mse:.4f}")
     print(f"   RMSE: {rmse:.4f}")
     print(f"   MAE:  {mae:.4f}")
+    print(f"   R²:   {r2:.4f}")
+    print(f"   Pearson Correlation: {corr_coef:.4f} (p-value: {p_value:.2e})")
     print(f"   Best Epoch: {best_epoch}")
     
     # Step 14: Feature importance analysis
@@ -1001,6 +1017,8 @@ def train_multilabel(args):
     print(f"Config: {CONFIG_PATH}")
     print(f"Best Epoch: {best_epoch} (Val MSE: {best_val_mse:.4f})")
     print(f"Final RMSE: {rmse:.4f}")
+    print(f"Final R²: {r2:.4f}")
+    print(f"Pearson Correlation: {corr_coef:.4f}")
     print("="*70)
 
 
@@ -1021,7 +1039,8 @@ if __name__ == "__main__":
     parser.add_argument(
         '--drop_match_features',
         action='store_true',
-        help='Drop engineered match features (tag_match_ratio, weighted_match_score, has_negative_tag).'
+        default=True,
+        help='Drop engineered match features that leak the synthetic heuristic (default: True).'
     )
     parser.add_argument(
         '--match_feature_weight',
