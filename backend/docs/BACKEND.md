@@ -64,6 +64,10 @@ The client component does not rely on any other components in the backend but ot
 This UML highlights what the controller component relies on in the backend architecture, i.e. clients and services.
 ![Backend Controller UML diagram](admin_documents/Images/ControllerUML.png)
 
+### Routes UML
+This UML highlights what the routes component relies on in the backend architecture, i.e. controllers
+![Backend Routes UML diagram](admin_documents/Images/RoutesUML.png)
+
 ### Services UML
 This UML highlights what the services component relies on in the backend architecture, i.e. clients and utils. 
 ![Backend Services UML diagram](admin_documents/Images/ServicesUML.png)
