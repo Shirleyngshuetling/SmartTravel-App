@@ -49,7 +49,7 @@ If `npm run docs` fails, the common fixes are:
 ## UML's:
 Here is the current Ml diagram for our backend, created by Elizabeth Hickmott using Visual Paradigm.
 
-![Backend UML diagram](admin_documents/Images/BackendUML.png)
+![Backend UML diagram](admin_documents/Images/Backend_images/BackendUML.png)
 
 The main components consist of: Controllers, routers, services, clients, middleware, utils to provide authentication, user management and ancillary services such as email and token management. The UML covers the majority of the internal server components, API endpoints and the general overall structure of the backend architecture. This diagram does not include any other components such as the front end, in which the backend supports. 
 
@@ -62,24 +62,24 @@ The client component does not rely on any other components in the backend but ot
 
 ### Controller UML
 This UML highlights what the controller component relies on in the backend architecture, i.e. clients and services.
-![Backend Controller UML diagram](admin_documents/Images/ControllerUML.png)
+![Backend Controller UML diagram](admin_documents/Images/Backend_images/ControllerUML.png)
 
 ### Middlware UML
 This UML highlights what the middleware component relies on in the backend architecture, i.e. utils and jsonwebtoken
-![Backend Middleware UML diagram](admin_documents/Images/RoutesUML.png)
+![Backend Middleware UML diagram](admin_documents/Images/Backend_images/MiddlewareUML.png)
 
 ### Routes UML
 This UML highlights what the routes component relies on in the backend architecture, i.e. controllers
-![Backend Routes UML diagram](admin_documents/Images/MiddlewareUML.png)
+![Backend Routes UML diagram](admin_documents/Images/Backend_images/RoutesUML.png)
 
 ### Services UML
 This UML highlights what the services component relies on in the backend architecture, i.e. clients and utils. 
-![Backend Services UML diagram](admin_documents/Images/ServicesUML.png)
+![Backend Services UML diagram](admin_documents/Images/Backend_images/ServicesUML.png)
 
 ### Utils UML
 This UML highlights what the services component relies on in the backend architecture, i.e. itself. It acts more as a reliant for other components rather than relying on anything else.
-![Backend Services UML diagram](admin_documents/Images/UtilsUML.png)
+![Backend Services UML diagram](admin_documents/Images/Backend_images/UtilsUML.png)
 
 ### Index.js UML
 This UML highlights what the index component relies on in the backend architecture, i.e. routes, utils and middlware
-![Backend Services UML diagram](admin_documents/Images/IndexUML.png)
+![Backend Services UML diagram](admin_documents/Images/Backend_images/IndexUML.png)
