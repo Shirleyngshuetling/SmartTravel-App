@@ -39,7 +39,7 @@ const RealLoginPage = ({ navigation }) => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          email: email.trim().toLowerCase(),
+          username: email.trim().toLowerCase(),
           password: password,
         }),
       });
@@ -48,7 +48,7 @@ const RealLoginPage = ({ navigation }) => {
 
       if (response.ok) {
         // SUCCESS: The server returned a JWT token and user info
-        Alert.alert('Success', `Welcome back, ${data.user.username}!`, [
+        Alert.alert('Success', `Welcome back, ${data.user?.username || 'User'}!`, [
           {
             text: 'OK',
             onPress: () => {

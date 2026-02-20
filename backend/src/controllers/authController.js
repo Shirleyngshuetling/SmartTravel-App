@@ -63,19 +63,20 @@ export const loginUserHandler = async (req, res) => {
 
     //Checking both fields have been entered
     if (!username || !password)
+      
       return res.status(400).json({ message: "Username and password required" });
 
     let client; 
     try {
       client = await pool.connect(); //Connecting to postgreSQL
       
-      //Query database for the user with the given username. 
+      //Query database for the user with the given email. 
       //Then only set active users (i.e. is_active=TRUE)
       const result = await client.query(
         `SELECT user_id, username, password_hash 
          FROM users 
-         WHERE username = $1 AND is_active = TRUE`,
-         [username] //Paramterised to prevent future SQL injections
+        WHERE username = $1 AND is_active = TRUE`,
+         [username.trim()]//Paramterised to prevent future SQL injections
       );
 
       if (result.rows.length === 0) { //If no user is found, they do not have an account.
@@ -85,10 +86,13 @@ export const loginUserHandler = async (req, res) => {
       const user = result.rows[0];
 
       //If password is inputted, compare this with the hashed password (stored in database) using bcrypt. 
-      const match = await bcrypt.compare(password, user.password_hash);
+// Debug logs are great for checking if hashing is working
+    console.log("--- LOGIN DEBUG ---");
+    const match = await bcrypt.compare(password, user.password_hash);
+    console.log("Bcrypt Match Result:", match);
       if(!match){
         //If it doesn't match, user has not entered correct login details.
-        return res.status(401). json({message: "Incorrect username or password."});
+        return res.status(401). json({message: "Incorrect email or password."});
       }
 
       //Creating a jwt token to contain the user_id and username, signed with a secret key which will expire in one hour.
@@ -99,7 +103,7 @@ export const loginUserHandler = async (req, res) => {
       );
 
       //If login details is succesfully, send a message with the token.
-    res.json({ message: "Login successful", token });
+    res.json({ message: "Login successful", token,user: { username: user.username } });
     } catch (err) {
       // Any unexpected errors will cause an internal server error. 
         res.status(500).json({error: err.message});
@@ -109,6 +113,5 @@ export const loginUserHandler = async (req, res) => {
         client.release();
       }   
     }
-       
-};
 
+  }
