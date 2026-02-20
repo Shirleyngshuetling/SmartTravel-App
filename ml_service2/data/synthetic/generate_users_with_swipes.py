@@ -281,7 +281,7 @@ def generate_users_with_swipe_preferences(n: int = 1500) -> pd.DataFrame:
 # ==========================================================
 if __name__ == "__main__":
     # Generate enhanced users
-    users = generate_users_with_swipe_preferences(n=1500)
+    users = generate_users_with_swipe_preferences(n=5000)
     
     # Save
     out_path = PROCESSED_DIR / "users.csv" # Overwrite base users.csv
