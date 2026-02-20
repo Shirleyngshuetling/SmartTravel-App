@@ -46,4 +46,7 @@ If `npm run docs` fails, the common fixes are:
 - Install `jsdoc` as a dev dependency (see command above) instead of relying on a global install.
 - If you want me to run this for you, I can install `jsdoc` and generate the docs locally.
 
-## Here is the current Ml diagram for our backend, created by Elizabeth Hickmott using Visual Paradigm. 
+# UML's:
+Here is the current Ml diagram for our backend, created by Elizabeth Hickmott using Visual Paradigm.
+
+![Backend UML diagram](admin_documents/Images/BackendUML.png)
