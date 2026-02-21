@@ -1,5 +1,13 @@
 # Database Integration Overview
 
+## Quick Navigation
+- [PostgreSQL Overview](#1-postgresql--structured-relational-data-core-entities)
+- [ER Diagram](#database-er-diagram)
+- [MongoDB](#2-mongodb-flexible-events-features-snapshots)
+- [Redis](#3️⃣-redis--high-speed-cache--real-time-layer)
+- [Integration Flow](#integration-flow)
+- [ML Lifecycle](#c-ml-training--model-lifecycle)
+
 ## 1 PostgreSQL — Structured, Relational Data (Core Entities)
 Used for stable, transactional records such as users, destinations, bookings, and feedback.
 
@@ -21,6 +29,199 @@ Used for stable, transactional records such as users, destinations, bookings, an
 
 ---
 
+## Database ER diagram
+
+![ER diagram for database](admin_documents/Images/database_images/ER_diagram.png)
+
+The ER diagram shows the relational structure of the system’s PostgreSQL database. It highlights the entities, such as users, locations, and bookings, and shows how relationships such as one-to-many associations enforce referential integrity. We have included normalisation to redunce redundancy while ensuring an efficent database. 
+
+This ER diagram was used, using: https://dbdiagram.io/d 
+
+Code created in dbdiagram for the er diagrma:
+```
+Table cities {
+  city_id integer [primary key]
+  city_name varchar
+  country varchar
+  lat float
+  lon float
+  geom geometry
+}
+
+Table users {
+  user_id integer [primary key]
+  username varchar
+  full_name varchar
+  email var
+  password_hash varchar
+  age integer
+  price_sensitivity float
+  home_city integer
+  profile_image_url varchar
+  signup_date timestamp
+  last_login timestamp
+  is_active boolean
+  created_at tiemstamp
+  update_at timestamp
+}
+
+Table places_of_interest {
+  place_id integer [primary key]
+  google_id varchar
+  city_id integer
+  place_name varchar
+  description text
+  category varchar
+  category_type varchar
+  popularity_score float
+  image_urls text
+  typical_duration_minutes integer
+  tags text 
+  cuisine varchar
+  lat float
+  lon float
+  geom geometry 
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table travel_plans {
+  plan_id integer [primary key]
+  user_id integer
+  plan_name varchar
+  city_id integer
+  start_date date
+  end_date date 
+  wants_chill_cafe boolean
+  wants_dining_nightlife boolean
+  wants_art_history boolean
+  wants_entertainment boolean
+  wants_nature boolean 
+  wants_shopping boolean
+  wants_accommodation boolean
+  wants_attractions boolean
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table trip_days {
+  day_id integer [pk]
+  plan_id integer
+  day_number integer
+  date date
+}
+
+Table user_place_feedback {
+  user_id integer
+  place_id integer
+  total_clicks integer
+  total_views integer
+  total_dwell_seconds integer
+  scroll_depth float
+  last_interaction timestamp
+  implicit_rating float
+
+  Indexes {
+    (user_id, place_id) [pk]
+  }
+}
+
+Table tripbag_items {
+  tripbag_id integer [pk]
+  user_id integer
+  place_id integer
+  added_at timestamp
+  notes text
+  user_rating float
+  is_removed boolean
+  removed_at timestamp
+}
+
+Table schedule_entries {
+  schedule_id integer [pk]
+  day_id int
+  tripbag_id integer
+  place_id int
+  sequence_order int
+  notes text
+  is_completed boolean
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table schedule_links {
+  link_id int [pk]
+  from_schedule_id int
+  to_schedule_id int
+  created_at timestamp
+}
+
+Table search_history {
+  search_id int [pk]
+  user_id int
+  search_query varchar
+  search_filters text 
+  result_count int
+  searched_at timestamp
+}
+
+Table ai_insights_cache {
+  cache_id int [pk]
+  place_id int
+  context_hash varchar
+  dynamic_tags text 
+  short_description text 
+  pro_tips text
+  perfect_for text
+  perfect_pairings text
+  must_do_move text
+  crowd_vibe_guess varchar
+  walkability_score float
+  area_vibe varchar
+  combine_with text 
+  match_percentage float
+  match_reasons text
+  model_version varchar
+  created_at timestamp
+  expires_at timestamp
+  updated_at timestamp
+}
+
+Table user_place_interactions {
+  interactions_id int [pk]
+  user_id int
+  place_id int
+  pre_visit_interest float
+  pre_visit_at timestamp
+  post_visit_rating float
+  post_visit_at timestamp
+  feedback_tags text
+  feedback_notes text
+  created_at timestamp
+  updated_at timestamp
+}
+
+/* Relationships */
+
+Ref: users.home_city > cities.city_id
+Ref: places_of_interest.city_id > cities.city_id
+Ref: travel_plans.user_id > users.user_id
+Ref: travel_plans.city_id > cities.city_id
+Ref: trip_days.plan_id > travel_plans.plan_id
+Ref: user_place_feedback.user_id > users.user_id
+Ref: user_place_feedback.place_id > places_of_interest.place_id
+Ref: tripbag_items.user_id > users.user_id
+Ref: tripbag_items.place_id > places_of_interest.place_id
+Ref: schedule_entries.day_id > trip_days.day_id
+Ref: schedule_entries.tripbag_id > tripbag_items.tripbag_id
+Ref: schedule_entries.place_id > places_of_interest.place_id
+Ref: schedule_links.from_schedule_id > schedule_entries.schedule_id
+Ref: schedule_links.to_schedule_id > schedule_entries.schedule_id
+Ref: search_history.user_id > users.user_id
+Ref: ai_insights_cache.place_id > places_of_interest.place_id
+Ref: user_place_interactions.user_id > users.user_id
+Ref: user_place_interactions.place_id > places_of_interest.place_id
+```
 
 ## 2 MongoDB (Flexible Events, Features, Snapshots)
 Tracks discrete final events.
