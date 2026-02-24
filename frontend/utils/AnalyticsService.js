@@ -29,6 +29,7 @@ class AnalyticsService {
   constructor() {
     this.sessionId = null;
     this.userId = 'u0001';
+    this.planId = null; // active travel plan ID — null when exploring without a plan
     this.eventQueue = [];
     this.batchTimer = null;
     this.isInitialized = false;
@@ -79,6 +80,14 @@ class AnalyticsService {
     // Viewport bounds — default (0,0) prevents premature impressions
     this.viewportTop = 0;
     this.viewportBottom = 0;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Active plan context
+  // ---------------------------------------------------------------------------
+  setPlanId(planId) {
+    this.planId = planId || null;
+    console.log(`Analytics plan context: ${this.planId || '(no plan)'}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -183,6 +192,7 @@ class AnalyticsService {
       ts: new Date().toISOString(),
       user_id: this.userId,
       session_id: this.sessionId,
+      plan_id: this.planId,  // null when exploring without a plan
       event: eventType,
       page: page || 'explore',
       ...(entity && { entity }),
@@ -660,6 +670,7 @@ class AnalyticsService {
       ...this.stats,
       sessionId: this.sessionId,
       userId: this.userId,
+      planId: this.planId,
       queueSize: this.eventQueue.length,
       visibleCardsCount: this.visibleCards.size,
     };
