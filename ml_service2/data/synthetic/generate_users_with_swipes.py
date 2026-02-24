@@ -4,8 +4,7 @@ SmartTravel - Enhanced User Generator with Swipe Card Simulation
 Generates users with realistic swipe-based preference profiles.
 
 Output format uses VarLenSparseFeat-compatible columns:
-  - onboarding_wants: pipe-separated tag names  (e.g. "museum|cafe|park")
-  - onboarding_weights: pipe-separated weights   (e.g. "0.85|0.42|0.71")
+  - travel_plan_wants: pipe-separated tag names  (e.g. "museum|cafe|park")
   - negative_wants: pipe-separated rejected tags (e.g. "nightclub|casino")
 
 Individual ``wants_*`` binary columns are NO LONGER generated.
@@ -138,7 +137,6 @@ def simulate_swipe_session(persona_name: str, persona_config: Dict) -> Dict:
         - ``swiped_tags``: list of tags collected from swiped cards
         - ``negative_tags``: list of tags disliked (from left-swiped cards)
         - ``preference_strength``: mapping tag -> aggregated weight
-        - ``preference_confidence``: float in [0,1] reflecting swipe signal
         - ``total_swipes``: total number of cards processed
     """
     swiped_cards = []
@@ -178,15 +176,11 @@ def simulate_swipe_session(persona_name: str, persona_config: Dict) -> Dict:
                 negative_tags.add(tag)
     negative_tags = list(negative_tags)
     
-    # Calculate confidence
-    confidence = min(len(swiped_cards) / 6, 1.0)
-    
     return {
         "swiped_cards": swiped_cards,
         "swiped_tags": swiped_tags,
         "negative_tags": negative_tags,
         "preference_strength": dict(preference_strength),
-        "preference_confidence": round(confidence, 2),
         "total_swipes": len(swiped_cards) + len(negative_cards),
     }
 
@@ -227,20 +221,9 @@ def generate_users_with_swipe_preferences(n: int = 1500) -> pd.DataFrame:
         # Simulate swipe session
         swipe_profile = simulate_swipe_session(persona_name, persona_config)
         
-        # Normalize preference_strength to continuous 0-1 weights with noise
+        # Extract preference tags (no weights - we only track which tags the user wants)
         pref_strength = swipe_profile["preference_strength"]
-        max_strength = max(pref_strength.values()) if pref_strength else 1.0
-        if max_strength <= 0:
-            max_strength = 1.0
-
-        onboarding_tags = []
-        onboarding_weights = []
-        for tag, raw_weight in pref_strength.items():
-            normalised = raw_weight / max_strength
-            # Add slight noise to avoid perfectly clean boundaries
-            noisy = float(np.clip(normalised + np.random.normal(0, 0.05), 0.05, 1.0))
-            onboarding_tags.append(tag)
-            onboarding_weights.append(round(noisy, 4))
+        travel_plan_tags = list(pref_strength.keys()) if pref_strength else []
 
         # Base user record
         user = {
@@ -253,12 +236,10 @@ def generate_users_with_swipe_preferences(n: int = 1500) -> pd.DataFrame:
 
             # Swipe-based features (metadata)
             "swiped_cards": "|".join(swipe_profile["swiped_cards"]),
-            "preference_confidence": swipe_profile["preference_confidence"],
             "total_swipes": swipe_profile["total_swipes"],
 
-            # VarLenSparseFeat format: pipe-separated tags + weights
-            "onboarding_wants": "|".join(onboarding_tags) if onboarding_tags else "",
-            "onboarding_weights": "|".join(str(w) for w in onboarding_weights) if onboarding_weights else "",
+            # VarLenSparseFeat format: pipe-separated tags
+            "travel_plan_wants": "|".join(travel_plan_tags) if travel_plan_tags else "",
             "negative_wants": "|".join(swipe_profile["negative_tags"]),
 
             # Store raw preference strength as JSON (for debugging/reference)
@@ -293,9 +274,7 @@ if __name__ == "__main__":
     sample = users.iloc[0]
     print(f"  User: {sample['user_id']}")
     print(f"  Persona: {sample['persona']}")
-    print(f"  Onboarding wants: {sample['onboarding_wants'][:100]}...")
-    print(f"  Onboarding weights: {sample['onboarding_weights'][:100]}...")
+    print(f"  Travel plan wants: {sample['travel_plan_wants'][:100]}...")
     print(f"  Negative wants: {sample['negative_wants'][:80]}")
-    print(f"  Confidence: {sample['preference_confidence']}")
-    n_wants = len(sample['onboarding_wants'].split('|')) if sample['onboarding_wants'] else 0
+    n_wants = len(sample['travel_plan_wants'].split('|')) if sample['travel_plan_wants'] else 0
     print(f"  Active preferences: {n_wants} tags")

@@ -367,19 +367,16 @@ def calculate_category_popularity_boost(category: str) -> float:
 # Feature Extraction Helpers
 # ==========================================================
 def parse_varlen_prefs(user: pd.Series) -> Dict[str, float]:
-    """Parse onboarding_wants + onboarding_weights into {tag: weight} dict."""
-    tags_str = str(user.get("onboarding_wants", ""))
-    weights_str = str(user.get("onboarding_weights", ""))
+    """Parse travel_plan_wants into {tag: 1.0} dict (uniform weights)."""
+    tags_str = str(user.get("travel_plan_wants", ""))
     if not tags_str or tags_str == "nan":
         return {}
     tags = tags_str.split("|")
-    weights = weights_str.split("|") if weights_str and weights_str != "nan" else []
     result = {}
-    for i, tag in enumerate(tags):
+    for tag in tags:
         if not tag:
             continue
-        w = float(weights[i]) if i < len(weights) else 1.0
-        result[tag] = w
+        result[tag] = 1.0  # Uniform weight since we dropped onboarding_weights
     return result
 
 
@@ -912,7 +909,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
     places = pd.read_csv(POI_DATASET)
 
     # Check if users have onboarding preferences (VarLen format)
-    has_varlen = "onboarding_wants" in users.columns
+    has_varlen = "travel_plan_wants" in users.columns
     has_legacy = any(col.startswith("wants_") for col in users.columns)
     if not has_varlen and not has_legacy:
         print("[WARNING] Users missing preference data! Run generate_users_with_swipes.py first.")
@@ -1173,10 +1170,8 @@ def generate_realistic_behavior() -> pd.DataFrame:
                 }
 
                 # --- VarLen format: user onboarding preferences ---
-                row["onboarding_wants"] = user.get("onboarding_wants", "")
-                row["onboarding_weights"] = user.get("onboarding_weights", "")
+                row["travel_plan_wants"] = user.get("travel_plan_wants", "")
                 row["negative_wants"] = user.get("negative_wants", "")
-                row["preference_confidence"] = user.get("preference_confidence", 0.0)
 
                 # --- VarLen format: POI tags ---
                 active_tags = [col.replace("tag_", "") for col in TAG_FIELDS if place.get(col, 0) == 1]
@@ -1306,7 +1301,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
     
     print(f"\nOutput File: {OUTPUT_FEEDBACK}")
     print(f"  Total columns: {len(feedback_df.columns)}")
-    print(f"  VarLen preference columns: onboarding_wants, learned_wants, poi_tags, poi_cuisines")
+    print(f"  VarLen preference columns: travel_plan_wants, learned_wants, poi_tags, poi_cuisines")
     n_with_learned = (feedback_df["learned_wants"].str.len() > 0).sum()
     print(f"  Rows with learned_wants: {n_with_learned:,} ({n_with_learned / len(feedback_df):.1%})")
     print("\n" + "=" * 70)
