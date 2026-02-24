@@ -14,7 +14,7 @@ Compatibility:
     - deepfm_train.py: Training pipeline output
 
 Input Files:
-    - model/saved_models/deepfm_smarttravel_multilabel.pth
+    - model/saved_models/deepfm_smarttravel_multilabel.pth  (PyTorch model)
     - model/saved_models/label_encoders_multilabel.pkl
     - model/saved_models/dense_scaler_multilabel.pkl
     - model/saved_models/model_config_multilabel.pkl
@@ -30,9 +30,11 @@ import numpy as np
 import torch
 import pickle
 import sys
+import os
 from pathlib import Path
 from deepctr_torch.models import DeepFM
 from deepctr_torch.inputs import SparseFeat, DenseFeat, VarLenSparseFeat, get_feature_names
+from model.weighted_deepfm import WeightedDeepFM
 
 # Ensure project root is on sys.path
 CURRENT_DIR = Path(__file__).resolve().parent
@@ -151,14 +153,16 @@ class DeepFMPredictor:
                 )
 
         if self.has_varlen:
-            # VarLenSparseFeat (must match training)
+            # VarLenSparseFeat - PyTorch version doesn't support weight_name
+            # so we use WeightedDeepFM custom implementation
             for vd in self.varlen_feature_defs:
-                wt_col = f"{vd['field']}_wt"
                 varlen_feature_columns.append(
                     VarLenSparseFeat(
                         SparseFeat(vd["field"], vocabulary_size=vd["vocab_size"], embedding_dim=self.embedding_dim),
                         maxlen=vd["max_len"],
                         combiner="mean",
+                        # Note: weight_name not supported in deepctr-torch
+                        # Weights are handled by WeightedDeepFM model
                     )
                 )
         else:
@@ -169,50 +173,69 @@ class DeepFMPredictor:
         # Dense features (includes tag matching!)
         for f in self.dense_features:
             fixlen_feature_columns.append(DenseFeat(f, 1))
-
-        all_feature_columns = fixlen_feature_columns + varlen_feature_columns
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        
+        # Store feature columns for model reconstruction
+        self.all_feature_columns = all_feature_columns
+        self.fixlen_feature_columns = fixlen_feature_columns
+        self.varlen_feature_columns = varlen_feature_columns
 
         print(f"\nModel Architecture:")
         print(f"  Sparse features: {len([f for f in all_feature_columns if isinstance(f, SparseFeat)])}")
         print(f"  VarLen features: {len(varlen_feature_columns)}")
         print(f"  Dense features: {len([f for f in all_feature_columns if isinstance(f, DenseFeat)])}")
-        print(f"  Device: {self.device}")
 
-        # Load trained model
+        # Load trained PyTorch model
         if not MODEL_PATH.exists():
             raise FileNotFoundError(f"[ERROR] Model not found at {MODEL_PATH}")
         
-        # FIX: Match training architecture exactly
-        sparse_features_only = [f for f in all_feature_columns if isinstance(f, SparseFeat)]
-
-        self.model = DeepFM(
-            linear_feature_columns=sparse_features_only,
-            dnn_feature_columns=all_feature_columns,
-            task="regression",
-            device=self.device,
-            dnn_hidden_units=config.get("dnn_hidden_units", (128, 64, 32)),
-            dnn_dropout=config.get("dnn_dropout", 0.2),
-            l2_reg_embedding=config.get("l2_reg_embedding", 1e-5),
-            l2_reg_dnn=config.get("l2_reg_dnn", 1e-5),
-        )
+        # Determine device
+        self.device = 'cuda:0' if torch.cuda.is_available() else 'cpu'
         
         try:
-            # OPTIMIZATION: Use weights_only for faster loading
-            state_dict = torch.load(MODEL_PATH, map_location=self.device, weights_only=True)
-            self.model.load_state_dict(state_dict)
-            self.model.eval()
+            # Get VarLen feature names for weighted pooling
+            varlen_names = [v.name for v in varlen_feature_columns] if self.has_varlen else []
+            varlen_weight_map = {vd["field"]: vd["weight_field"] for vd in self.varlen_feature_defs} if self.has_varlen else {}
             
-            # OPTIMIZATION: Use half precision on GPU for 2x speedup
-            # if self.device == "cuda":
-            #     self.model = self.model.half()
-            #     print(f"[INFO] Using FP16 (half precision) for faster inference")
+            # Reconstruct model architecture
+            if self.has_varlen and varlen_names:
+                print(f"[INFO] Using WeightedDeepFM with weighted pooling")
+                print(f"       Weight field mapping: {varlen_weight_map}")
+                self.model = WeightedDeepFM(
+                    linear_feature_columns=all_feature_columns,
+                    dnn_feature_columns=all_feature_columns,
+                    varlen_feature_names=varlen_names,
+                    varlen_weight_map=varlen_weight_map,
+                    task='regression',
+                    device=self.device,
+                    dnn_hidden_units=config.get('dnn_hidden_units', (256, 128)),
+                    dnn_dropout=config.get('dnn_dropout', 0.1),
+                    l2_reg_embedding=config.get('l2_reg_embedding', 1e-5),
+                    l2_reg_dnn=config.get('l2_reg_dnn', 0.0),
+                )
+            else:
+                print(f"[INFO] Using standard DeepFM")
+                self.model = DeepFM(
+                    linear_feature_columns=all_feature_columns,
+                    dnn_feature_columns=all_feature_columns,
+                    task='regression',
+                    device=self.device,
+                    dnn_hidden_units=config.get('dnn_hidden_units', (256, 128)),
+                    dnn_dropout=config.get('dnn_dropout', 0.1),
+                    l2_reg_embedding=config.get('l2_reg_embedding', 1e-5),
+                    l2_reg_dnn=config.get('l2_reg_dnn', 0.0),
+                )
             
-            print(f"[INFO] DeepFM model loaded successfully")
+            # Load trained weights
+            self.model.load_state_dict(torch.load(MODEL_PATH, map_location=self.device))
+            self.model.eval()  # Set to evaluation mode
+            
+        try:
+            self.model = tf.keras.models.load_model(MODEL_PATH, compile=False)
+            print(f"[INFO] DeepFM model loaded successfully from {MODEL_PATH}")
         except Exception as e:
             raise RuntimeError(
-                f"[ERROR] Failed to load model weights:\n{e}\n"
-                f"        Model architecture mismatch. Please retrain."
+                f"[ERROR] Failed to load model:\n{e}\n"
+                f"        Model file may be corrupted. Please retrain."
             )
         
         print("="*70)
@@ -334,17 +357,17 @@ class DeepFMPredictor:
                             wt_arr[0, j] = float(weights[j]) if j < len(weights) and weights[j].strip() else 1.0
 
                 model_input[name] = idx_arr
-                model_input[f"{name}_wt"] = wt_arr
-            elif self.has_varlen and name.endswith("_wt"):
-                continue  # handled above
+                # Use actual weight field name from config (e.g., "onboarding_weights")
+                model_input[vd["weight_field"]] = wt_arr
+            elif self.has_varlen and any(name == vd["weight_field"] for vd in self.varlen_feature_defs):
+                continue  # weight fields handled with their parent varlen field
             elif name in data.columns:
                 model_input[name] = data[name].values
             else:
                 model_input[name] = np.zeros(1, dtype=np.float32)
 
-        # 6. Predict with torch.no_grad() for faster inference
-        with torch.no_grad():
-            pred = self.model.predict(model_input)
+        # 6. Predict (TensorFlow handles inference mode automatically)
+        pred = self.model.predict(model_input)
 
         # Handle NaN/Inf before conversion
         result = np.clip(pred[0], 1.0, 5.0)
@@ -505,9 +528,10 @@ class DeepFMPredictor:
                             wt_arr[i, j] = float(weights[j]) if j < len(weights) and weights[j].strip() else 1.0
 
                 model_input[name] = idx_arr
-                model_input[f"{name}_wt"] = wt_arr
-            elif self.has_varlen and name.endswith("_wt"):
-                continue  # handled above
+                # Use actual weight field name from config (e.g., "onboarding_weights")
+                model_input[vd["weight_field"]] = wt_arr
+            elif self.has_varlen and any(name == vd["weight_field"] for vd in self.varlen_feature_defs):
+                continue  # weight fields handled with their parent varlen field
             elif name in model_features_df.columns:
                 if name in sparse_features_set:
                     model_input[name] = model_features_df[name].values.astype(np.int64)
@@ -519,9 +543,8 @@ class DeepFMPredictor:
 
         # 6. Predict with larger batch size
         try:
-            # Use larger batch_size for faster inference + no_grad
-            with torch.no_grad():
-                preds = self.model.predict(model_input, batch_size=512)
+            # Use larger batch_size for faster inference
+            preds = self.model.predict(model_input, batch_size=512)
             preds_clipped = np.clip(preds.ravel(), 1.0, 5.0)  # ravel is faster than reshape
             
             # Replace NaN/Inf with default value (3.0) for JSON compliance
