@@ -35,6 +35,9 @@ if str(PROJECT_ROOT) not in sys.path:
 from model.deepfm_predict import DeepFMPredictor
 from data.data_fetch.runtime.fetch_weather_forecast import get_weather_for_date, get_openweather_forecast
 from data.data_fetch.runtime.fetch_events import fetch_events_with_fallback
+from app.feature_aggregator import aggregate_single_user, aggregate_all_users
+from app.taxonomy import SWIPE_CARD_TAGS
+from database.db_connect import get_mongo_db
 
 # ==========================================================
 #  Paths & Globals
@@ -181,13 +184,131 @@ def determine_time_of_day(hour: int) -> str:
 
 
 # ==========================================================
+#  SWIPE CARD → fine-grained wants_* expansion
+#
+#  SWIPE_CARD_TAGS is imported from app.taxonomy (single source
+#  of truth shared with generate_users_with_swipes.py).
+# ==========================================================
+def expand_swipe_preferences(user_info: dict) -> dict:
+    """Expand 8 high-level wants_* into 71 fine-grained wants_* features.
+
+    If user_info already has fine-grained wants_* (e.g. from users.csv),
+    this is a no-op.  If it only has the 8 high-level columns (e.g. from
+    PostgreSQL), each swiped card sets all its constituent tags to 1.
+
+    The function is idempotent — calling it twice has no extra effect.
+    """
+    # Check if fine-grained features already exist (users.csv path)
+    if "wants_pub" in user_info:
+        return user_info
+
+    # Expand 8 high-level → 71 fine-grained
+    for card_name, tags in SWIPE_CARD_TAGS.items():
+        card_col = f"wants_{card_name}"
+        card_val = user_info.get(card_col, 0)
+        is_wanted = int(card_val) == 1 if card_val is not None else False
+
+        for tag in tags:
+            tag_col = f"wants_{tag}"
+            if tag_col not in user_info:
+                user_info[tag_col] = 1 if is_wanted else 0
+
+    return user_info
+
+
+# ==========================================================
+#  FEATURE STORE: Apply learned preferences to user_info
+# ==========================================================
+def apply_learned_features(user_info: dict, user_id: str, plan_id: str = None) -> dict:
+    """Look up learned features and override wants_* preferences.
+
+    Lookup priority:
+    1. If *plan_id* is given, look for a ``plan_features`` doc first.
+       Plan-level features capture preferences specific to one trip
+       (e.g. "Tokyo Adventure" vs "Bali Relaxation").
+    2. Fall back to the ``user_features`` doc (general exploration
+       behaviour when no plan is active).
+    3. If neither exists, return user_info unchanged.
+
+    ``preferred_categories`` contains fine-grained scores keyed by the same
+    names as the model's ``wants_*`` features (e.g. ``"pub"``, ``"museum"``).
+    Each score > 0.5 sets the corresponding ``wants_<name>`` flag to 1.
+
+    The original ``user_info`` dict is modified in-place and also returned.
+    """
+    try:
+        db = get_mongo_db()
+        fs = db["feature_store"]
+
+        doc = None
+        source = None
+
+        # 1) Try plan-level features
+        if plan_id:
+            doc = fs.find_one({
+                "type": "plan_features",
+                "user_id": user_id,
+                "plan_id": plan_id,
+            })
+            if doc:
+                source = f"plan:{plan_id}"
+
+        # 2) Fall back to user-level features
+        if not doc:
+            doc = fs.find_one({
+                "type": "user_features",
+                "user_id": user_id,
+            })
+            if doc:
+                source = "user-level"
+
+    except Exception as e:
+        print(f"[WARN] feature_store lookup failed for {user_id}: {e}")
+        return user_info
+
+    if not doc:
+        return user_info
+
+    # Override wants_* based on preferred_categories modulated by dwell_quality.
+    # dwell_quality measures how deeply the user engages with each category
+    # (1.0 = deepest dwell, 0.0 = shallowest).  It amplifies genuine interest
+    # and dampens categories the user clicks but barely reads.
+    prefs = doc.get("preferred_categories", {})
+    dwell_quality = doc.get("dwell_quality", {})
+    applied = []
+    if prefs:
+        for feat_name, score in prefs.items():
+            wants_col = f"wants_{feat_name}"
+            if wants_col in user_info:
+                dq = dwell_quality.get(feat_name, 0.5)  # neutral default
+                adjusted = score * (0.5 + 0.5 * dq)
+                user_info[wants_col] = 1 if adjusted > 0.35 else 0
+                if adjusted > 0.2:
+                    applied.append(f"{feat_name}={score:.2f}*dq{dq:.2f}={adjusted:.2f}")
+
+        if applied:
+            print(f"[FEATURE_STORE] Applied learned prefs for {user_id} ({source}): "
+                  f"{', '.join(applied)}")
+
+    return user_info
+
+
+# ==========================================================
 #  RECOMMENDED FEED (FIXED)
 # ==========================================================
 @app.get("/api/feed/recommended")
-def get_recommended(user_id: str, city: str, travel_date: str):
+def get_recommended(
+    user_id: str,
+    city: str,
+    travel_date: str,
+    plan_id: str = Query(None, description="Active travel plan ID; null for general exploration"),
+):
     """
     Fully context-aware, DeepFM-compatible recommendation endpoint.
     This version passes EVERY required feature to the model.
+
+    When *plan_id* is provided, per-plan learned preferences take priority.
+    When absent, falls back to user-level general preferences.
     """
 
     # --- Load user ---
@@ -196,6 +317,11 @@ def get_recommended(user_id: str, city: str, travel_date: str):
     if user_row.empty:
         raise HTTPException(status_code=404, detail=f"User '{user_id}' not found")
     user_info = user_row.iloc[0].to_dict()
+
+    # --- Expand 8 swipe cards → 71 fine-grained wants_* (for PostgreSQL users) ---
+    user_info = expand_swipe_preferences(user_info)
+    # --- Apply learned preferences from feature_store ---
+    user_info = apply_learned_features(user_info, user_id, plan_id=plan_id)
 
     # --- Convert travel date ---
     try:
@@ -402,7 +528,6 @@ def get_recommendation_score(user_id: str, place_id: str):
         "time_of_day": "afternoon",
         "event_count": 0,
         "event_rank": 0,
-        "distance_from_home_km": 5.0,
     }
 
     score = predictor.predict_score(row)
@@ -451,6 +576,7 @@ def smart_recommend(data: dict = Body(...)):
     user_id = data.get("user_id")
     saved_place_ids = data.get("saved_places", [])
     travel_date = data.get("travel_date")
+    plan_id = data.get("plan_id")  # optional — per-plan learned preferences
     max_radius_km = data.get("max_radius_km", 5.0)  # Configurable radius
 
     if not user_id or not saved_place_ids:
@@ -465,6 +591,11 @@ def smart_recommend(data: dict = Body(...)):
     if user_row.empty:
         raise HTTPException(404, "User not found")
     user_info = user_row.iloc[0].to_dict()
+
+    # --- Expand 8 swipe cards → 71 fine-grained wants_* (for PostgreSQL users) ---
+    user_info = expand_swipe_preferences(user_info)
+    # --- Apply learned preferences from feature_store ---
+    user_info = apply_learned_features(user_info, user_id, plan_id=plan_id)
 
     # --- Validate saved places ---
     saved_places = places[places["osm_id"].astype(str).isin([str(x) for x in saved_place_ids])]
@@ -622,7 +753,165 @@ def smart_recommend(data: dict = Body(...)):
             "candidates_considered": len(candidates),
             "tag_weights": {t: round(w, 4) for t, w in tripbag_weights.items() if w > 0}
         },
-        "recommendations": ranked
+        "recommendations": ranked,
+    }
+
+
+# ==========================================================
+#  Co-occurrence recommendations ("Others also added")
+# ==========================================================
+@app.post("/api/tripbag/also_added")
+def also_added(data: dict = Body(...)):
+    """Recommend places that frequently co-occur in other users' tripbags.
+
+    Uses cross-user tripbag_add session data to find places that are
+    commonly saved together with the caller's saved places.  Candidates
+    are drawn from the entire city (no radius filter) since the
+    co-occurrence signal itself acts as the relevance filter.
+
+    Results are re-ranked by DeepFM with real-time context.
+
+    Body::
+
+        {
+            "user_id": "u0001",
+            "saved_places": ["osm_123", "osm_456"],
+            "travel_date": "2026-03-15"   // optional
+        }
+    """
+    user_id = data.get("user_id")
+    saved_place_ids = data.get("saved_places", [])
+    travel_date = data.get("travel_date")
+    plan_id = data.get("plan_id")  # optional — per-plan learned preferences
+
+    if not user_id or not saved_place_ids:
+        raise HTTPException(400, "Missing user_id or saved_places")
+
+    # --- Load co-occurrence data ---
+    try:
+        db = get_mongo_db()
+        cooc_doc = db["place_cooccurrence"].find_one(
+            {"type": "place_cooccurrence"}
+        )
+        cooccurrence = cooc_doc.get("cooccurrence", {}) if cooc_doc else {}
+    except Exception:
+        cooccurrence = {}
+
+    if not cooccurrence:
+        return {
+            "user_id": user_id,
+            "tripbag": saved_place_ids,
+            "recommendations": [],
+            "message": "No co-occurrence data available yet",
+        }
+
+    # --- Load user + places ---
+    users = load_users()
+    places = load_places()
+
+    user_row = users[users["user_id"].astype(str) == str(user_id)]
+    if user_row.empty:
+        raise HTTPException(404, "User not found")
+    user_info = user_row.iloc[0].to_dict()
+    user_info = expand_swipe_preferences(user_info)
+    user_info = apply_learned_features(user_info, user_id, plan_id=plan_id)
+
+    # --- Determine city from saved places ---
+    saved_places = places[
+        places["osm_id"].astype(str).isin([str(x) for x in saved_place_ids])
+    ]
+    if saved_places.empty:
+        raise HTTPException(404, "Saved POIs not found")
+    user_city = saved_places.iloc[0]["city"]
+
+    # --- All city candidates (no radius filter) ---
+    city_candidates = places[
+        (places["city"] == user_city)
+        & (~places["osm_id"].astype(str).isin(
+            [str(x) for x in saved_place_ids]
+        ))
+    ].copy()
+
+    # --- Score by co-occurrence ---
+    cooc_scores = []
+    for _, cand in city_candidates.iterrows():
+        cand_id = str(cand.get("osm_id", ""))
+        score = sum(
+            cooccurrence.get(str(sid), {}).get(cand_id, 0)
+            for sid in saved_place_ids
+        )
+        cooc_scores.append(score)
+
+    city_candidates["cooc_score"] = cooc_scores
+
+    # Only keep places that actually co-occur
+    cooc_hits = city_candidates[city_candidates["cooc_score"] > 0]
+
+    if cooc_hits.empty:
+        return {
+            "user_id": user_id,
+            "tripbag": saved_place_ids,
+            "recommendations": [],
+            "message": "No co-occurring places found for these saved places",
+        }
+
+    # --- Context for DeepFM re-rank ---
+    try:
+        date_obj = (
+            datetime.fromisoformat(travel_date) if travel_date
+            else datetime.now()
+        )
+    except Exception:
+        date_obj = datetime.now()
+
+    season = determine_season(date_obj)
+    hour = datetime.now().hour
+
+    try:
+        weather_condition, temperature = get_weather_for_date(
+            user_city, date_obj.date().isoformat()
+        )
+    except Exception:
+        weather_condition, temperature = "Clear", 18.0
+
+    try:
+        events = fetch_events_with_fallback(
+            user_city, date_obj.date().isoformat()
+        )
+        event_count = len(events)
+        event_rank = (
+            events["rank"].mean()
+            if event_count > 0 and "rank" in events else 0
+        )
+    except Exception:
+        event_count, event_rank = 0, 0
+
+    context = {
+        "weather_condition": weather_condition,
+        "season": season,
+        "temperature": temperature,
+        "hour": hour,
+        "time_of_day": determine_time_of_day(hour),
+        "event_count": float(event_count),
+        "event_rank": float(event_rank),
+    }
+
+    # --- Re-rank top co-occurring candidates with DeepFM ---
+    top_cooc = cooc_hits.nlargest(10, "cooc_score")
+    ranked = predictor.rank_candidates(
+        user_info=user_info,
+        candidates_df=top_cooc,
+        context=context,
+        top_k=5,
+        compute_tag_matching=True,
+    )
+
+    return {
+        "user_id": user_id,
+        "tripbag": saved_place_ids,
+        "context_used": context,
+        "cooccurrence_places_tracked": len(cooccurrence),
+        "recommendations": ranked,
     }
 
 
@@ -643,6 +932,42 @@ def user_onboarding(data: dict = Body(...)):
 
 
 # ==========================================================
+#  FEATURE AGGREGATION (trigger from cron / admin)
+# ==========================================================
+@app.post("/api/features/aggregate")
+def trigger_aggregation(data: dict = Body({})):
+    """Recompute feature_store for one user or all users.
+
+    Body examples::
+
+        {"user_id": "u0001"}                        # user-level + all plans
+        {"user_id": "u0001", "plan_id": "plan_xyz"} # single plan only
+        {}                                           # all users + all plans
+    """
+    user_id = data.get("user_id")
+    plan_id = data.get("plan_id")
+    if user_id:
+        doc = aggregate_single_user(user_id, plan_id=plan_id)
+        if not doc:
+            label = f"user {user_id}"
+            if plan_id:
+                label += f" plan {plan_id}"
+            raise HTTPException(404, f"No events for {label}")
+        return {
+            "status": "ok",
+            "type": doc["type"],
+            "user_id": user_id,
+            "plan_id": doc.get("plan_id"),
+            "preferred_categories": doc["preferred_categories"],
+            "avg_dwell_ms": doc["avg_dwell_ms"],
+            "total_clicks": doc["total_clicks"],
+        }
+    else:
+        count = aggregate_all_users()
+        return {"status": "ok", "users_processed": count}
+
+
+# ==========================================================
 #  ROOT
 # ==========================================================
 @app.get("/")
@@ -656,7 +981,10 @@ def root():
             "/api/destination/details",
             "/api/destination/recommendation_score",
             "/api/destination/search",
+            "/api/tripbag/smart_recommend",
+            "/api/tripbag/also_added",
             "/api/user/onboarding",
+            "/api/features/aggregate",
         ],
     }
 

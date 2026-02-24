@@ -123,10 +123,79 @@ db.recommendation_logs.createIndex({ city_id: 1, travel_date: 1, ts: -1 });
 // -----------------------------------------------------------------------------
 // 3. feature_store
 // -----------------------------------------------------------------------------
-db.createCollection("feature_store");
-db.feature_store.createIndex({ type: 1 });
-db.feature_store.createIndex({ type: 1, updated_at: -1 });
-db.feature_store.createIndex({ "features.category": 1 });
+db.createCollection("feature_store", {
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["type", "user_id", "updated_at"],
+      properties: {
+        type:       { bsonType: "string", enum: ["user_features", "plan_features"] },
+        user_id:    { bsonType: "string" },
+        plan_id:    { bsonType: ["string", "null"] },  // null for user_features, plan UUID for plan_features
+        updated_at: { bsonType: "date" },
+
+        // ---- DeepFM-mapped features (used at inference time) ----
+        preferred_categories: {
+          bsonType: "object",
+          description: "Fine-grained 0-1 scores keyed by wants_* feature name (e.g. pub, museum, cafe). Score > 0.5 sets wants_<name> = 1 at inference time. Sparse: only features with positive scores are stored.",
+          additionalProperties: true
+        },
+
+        avg_dwell_ms: {
+          bsonType: "double",
+          description: "Average card+modal dwell in ms; / 1000 → dwell_time_seconds"
+        },
+
+        // ---- Raw interaction counts (input to aggregation formulas) ----
+        category_interactions: {
+          bsonType: "object",
+          description: "Per-POI-category interaction stats { [category]: { clicks, dwell_total_ms, impressions, adds, removes } }",
+          additionalProperties: true
+        },
+
+        avg_dwell_ms_by_category: {
+          bsonType: "object",
+          description: "Per-POI-category average dwell time in ms { [category]: double }",
+          additionalProperties: true
+        },
+
+        // ---- Engagement metrics ----
+        total_clicks:        { bsonType: ["int", "double"] },
+        total_impressions:   { bsonType: ["int", "double"] },
+        click_through_rate:  { bsonType: "double" },
+        avg_card_dwell_ms:   { bsonType: "double" },
+        avg_modal_dwell_ms:  { bsonType: "double" },
+
+        // ---- Tripbag behaviour ----
+        tripbag_add_count:    { bsonType: ["int", "double"] },
+        tripbag_remove_count: { bsonType: ["int", "double"] },
+        tripbag_retention_rate: { bsonType: "double" },  // (adds - removes) / adds
+
+        // ---- Roadmap behaviour ----
+        navigate_count:       { bsonType: ["int", "double"] },
+        ai_sort_count:        { bsonType: ["int", "double"] },
+        manual_reorder_count: { bsonType: ["int", "double"] },
+        avg_roadmap_dwell_ms: { bsonType: "double" },
+
+        // ---- Feedback signals ----
+        avg_pre_visit_rating:  { bsonType: "double" },
+        avg_post_visit_rating: { bsonType: "double" },
+        feedback_count:        { bsonType: ["int", "double"] },
+
+        // ---- Session-level ----
+        total_sessions:          { bsonType: ["int", "double"] },
+        avg_session_duration_ms: { bsonType: "double" },
+        last_active_at:          { bsonType: "date" }
+      }
+    }
+  }
+});
+
+// --- feature_store indexes ---
+db.feature_store.createIndex({ type: 1, user_id: 1, plan_id: 1 }, { unique: true }); // primary lookup (user_features has plan_id=null, plan_features has plan_id=<uuid>)
+db.feature_store.createIndex({ user_id: 1 });                            // fast user lookup
+db.feature_store.createIndex({ user_id: 1, plan_id: 1 });               // per-plan lookup
+db.feature_store.createIndex({ updated_at: -1 });                        // find stale docs
 
 // -----------------------------------------------------------------------------
 // 4. external_cache
@@ -154,3 +223,26 @@ db.location_interactions.createIndex(
     { ts: 1 },
     { expireAfterSeconds: 60 * 60 * 24 * 60 }
 );
+
+// -----------------------------------------------------------------------------
+// 6. place_cooccurrence
+//
+// Stores a single document tracking which places are frequently saved
+// together in tripbags across all users.  Computed by
+// feature_aggregator.compute_place_cooccurrence() during aggregate_all_users().
+//
+// Document structure:
+//   {
+//     type: "place_cooccurrence",
+//     updated_at: <date>,
+//     cooccurrence: {
+//       "<place_id>": { "<other_place_id>": <count>, ... },  // top-k per place
+//       ...
+//     }
+//   }
+//
+// Used by /api/tripbag/also_added to recommend places that other users
+// commonly save alongside the caller's tripbag items.
+// -----------------------------------------------------------------------------
+db.createCollection("place_cooccurrence");
+db.place_cooccurrence.createIndex({ type: 1 }, { unique: true });
