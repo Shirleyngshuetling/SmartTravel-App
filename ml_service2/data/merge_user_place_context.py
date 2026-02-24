@@ -20,6 +20,7 @@ This module handles:
 import pandas as pd
 import numpy as np
 from pathlib import Path
+from typing import Dict, List
 import sys
 
 # ==========================================================
@@ -31,7 +32,10 @@ BASE_DIR = Path(__file__).resolve().parents[1]
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from app.taxonomy import SEMANTIC_MAP, CUISINE_KEYWORDS, CATEGORY_KEYWORDS
+from app.taxonomy import SEMANTIC_MAP, CUISINE_KEYWORDS, CATEGORY_KEYWORDS, ALL_WANTS_TAGS
+
+# Stable vocabulary (must match generate_users_with_swipes.py)
+WANTS_VOCAB: Dict[str, int] = {tag: idx + 1 for idx, tag in enumerate(sorted(ALL_WANTS_TAGS))}
 
 DATA_DIR = BASE_DIR / "data"
 PROCESSED_DIR = DATA_DIR / "processed"
@@ -121,27 +125,41 @@ def merge_enhanced_data():
     if bool_cols:
         print(f"  Converting {len(bool_cols)} boolean columns to int")
         for col in bool_cols:
-            merged[col] = merged[col].replace({True: 1, False: 0, "True": 1, "False": 0}).astype(int)
+            # Replace boolean values, convert to float (handles string numbers), fill NaN, then convert to int
+            merged[col] = merged[col].replace({True: 1, False: 0, "True": 1, "False": 0})
+            merged[col] = pd.to_numeric(merged[col], errors='coerce').fillna(0).astype(int)
     
     # ==========================================================
-    # Step 4: Extract Feature Columns
+    # Step 4: Detect Feature Format (VarLen vs Legacy Binary)
     # ==========================================================
+    has_varlen = "onboarding_wants" in merged.columns
+    has_legacy = any(col.startswith("wants_") for col in merged.columns)
+
+    # VarLen pipe-separated columns
+    varlen_cols = [
+        "onboarding_wants", "onboarding_weights",
+        "learned_wants", "learned_weights",
+        "negative_wants", "preference_confidence",
+        "poi_tags", "poi_tag_weights",
+        "poi_cuisines", "poi_cuisine_weights",
+    ]
+
+    # Legacy binary columns (may still exist for backward compat)
     tag_cols = [col for col in merged.columns if col.startswith("tag_")]
     cuisine_cols = [col for col in merged.columns if col.startswith("cuisine_")]
     wants_cols = [col for col in merged.columns if col.startswith("wants_")]
-    
-    print(f"\nFound features:")
-    print(f"  POI tag features (tag_*): {len(tag_cols)}")
-    print(f"  POI cuisine features (cuisine_*): {len(cuisine_cols)}")
-    print(f"  User preference features (wants_*): {len(wants_cols)}")
-    
-    if len(tag_cols) == 0:
-        print("\n[WARNING] No tag_* columns found!")
-        print("   Check if generate_realistic_behavior.py properly copied POI features")
-    
-    if len(wants_cols) == 0:
-        print("\n[WARNING] No wants_* columns found!")
-        print("   Check if users have swipe preference features")
+
+    print(f"\nFeature format: {'VarLen (pipe-separated)' if has_varlen else 'legacy binary'}")
+    if has_varlen:
+        present_varlen = [c for c in varlen_cols if c in merged.columns]
+        print(f"  VarLen columns present: {len(present_varlen)}")
+        for c in present_varlen:
+            non_empty = (merged[c].fillna("").astype(str).str.len() > 0).sum()
+            print(f"    {c}: {non_empty:,} non-empty rows")
+    else:
+        print(f"  POI tag features (tag_*): {len(tag_cols)}")
+        print(f"  POI cuisine features (cuisine_*): {len(cuisine_cols)}")
+        print(f"  User preference features (wants_*): {len(wants_cols)}")
     
     # ==========================================================
     # Step 5: Check if User Features Already Merged
@@ -206,69 +224,132 @@ def merge_enhanced_data():
     # Step 7: Tag Matching Features (Advanced Feature Engineering)
     # ==========================================================
     print("\n[INFO] Computing tag matching features...")
-    
-    # SEMANTIC_MAP, CUISINE_KEYWORDS, CATEGORY_KEYWORDS imported from app.taxonomy
-    print("  → Creating semantic match features from wants_* vs tag_*")
 
-    # Vectorized matching with semantic mapping
-    match_counts = []
-    match_ratios = []
-    weighted_scores = []
-    
-    for _, row in merged.iterrows():
-        matches = 0
-        total_wants = 0
-        
-        for wants_col in wants_cols:
-            if row.get(wants_col, 0) == 1:
-                total_wants += 1
-                tag_name = wants_col.replace("wants_", "")
-                has_match = False
-                
-                # 1. Direct tag match (wants_museum → tag_museum)
-                tag_col = f"tag_{tag_name}"
-                if tag_col in tag_cols and row.get(tag_col, 0) == 1:
-                    has_match = True
-                
-                # 2. Cuisine match (wants_italian → cuisine_italian)
-                elif tag_name in CUISINE_KEYWORDS:
-                    cuisine_col = f"cuisine_{tag_name}"
-                    if cuisine_col in cuisine_cols and row.get(cuisine_col, 0) == 1:
+    if has_varlen:
+        # --- VarLen format: parse pipe-separated strings ---
+        print("  → Computing weighted match from VarLen onboarding_wants vs poi_tags/poi_cuisines")
+
+        match_counts = []
+        match_ratios = []
+        weighted_scores = []
+        has_neg_list = []
+
+        for _, row in merged.iterrows():
+            # Parse user onboarding preferences
+            wants_str = str(row.get("onboarding_wants", ""))
+            weights_str = str(row.get("onboarding_weights", ""))
+            neg_str = str(row.get("negative_wants", ""))
+
+            if not wants_str or wants_str == "nan":
+                match_counts.append(0)
+                match_ratios.append(0.0)
+                weighted_scores.append(0.0)
+                has_neg_list.append(0)
+                continue
+
+            wants_tags = [t.strip() for t in wants_str.split("|") if t.strip()]
+            weights = weights_str.split("|") if weights_str and weights_str != "nan" else []
+            neg_tags = set(t.strip() for t in neg_str.split("|") if t.strip()) if neg_str and neg_str != "nan" else set()
+
+            # Parse POI tags and cuisines
+            poi_tags_str = str(row.get("poi_tags", ""))
+            poi_cuisines_str = str(row.get("poi_cuisines", ""))
+            poi_tags = set(t.strip() for t in poi_tags_str.split("|") if t.strip()) if poi_tags_str and poi_tags_str != "nan" else set()
+            poi_cuisines = set(t.strip() for t in poi_cuisines_str.split("|") if t.strip()) if poi_cuisines_str and poi_cuisines_str != "nan" else set()
+            all_poi_features = poi_tags | poi_cuisines
+
+            weighted_match = 0.0
+            total_weight = 0.0
+            match_count = 0
+
+            for i, tag in enumerate(wants_tags):
+                w = float(weights[i]) if i < len(weights) else 1.0
+                total_weight += w
+
+                # Check direct match, cuisine match, or semantic match
+                matched = False
+                if tag in all_poi_features:
+                    matched = True
+                elif tag in SEMANTIC_MAP:
+                    for sem_tag in SEMANTIC_MAP[tag]:
+                        if sem_tag in all_poi_features:
+                            matched = True
+                            break
+
+                if matched:
+                    weighted_match += w
+                    match_count += 1
+
+            ratio = weighted_match / total_weight if total_weight > 0 else 0.0
+            has_neg = 1 if neg_tags & all_poi_features else 0
+
+            match_counts.append(match_count)
+            match_ratios.append(ratio)
+            weighted_scores.append(weighted_match * ratio)
+            has_neg_list.append(has_neg)
+
+        merged["tag_overlap_count"] = match_counts
+        merged["tag_match_ratio"] = match_ratios
+        merged["has_negative_tag"] = has_neg_list
+        merged["weighted_match_score"] = weighted_scores
+        merged["preference_alignment"] = match_ratios
+        merged["category_group_match"] = match_counts
+        merged["is_preferred_category_group"] = (pd.Series(match_ratios) > 0.3).astype(int).values
+
+    else:
+        # --- Legacy binary format ---
+        print("  → Creating semantic match features from wants_* vs tag_*")
+
+        match_counts = []
+        match_ratios = []
+        weighted_scores = []
+
+        for _, row in merged.iterrows():
+            matches = 0
+            total_wants = 0
+
+            for wants_col in wants_cols:
+                if row.get(wants_col, 0) == 1:
+                    total_wants += 1
+                    tag_name = wants_col.replace("wants_", "")
+                    has_match = False
+
+                    tag_col = f"tag_{tag_name}"
+                    if tag_col in tag_cols and row.get(tag_col, 0) == 1:
                         has_match = True
-                
-                # 3. Semantic mapping (wants_cafe → tag_food, tag_social)
-                elif tag_name in SEMANTIC_MAP:
-                    for category in SEMANTIC_MAP[tag_name]:
-                        category_col = f"tag_{category}"
+                    elif tag_name in CUISINE_KEYWORDS:
+                        cuisine_col = f"cuisine_{tag_name}"
+                        if cuisine_col in cuisine_cols and row.get(cuisine_col, 0) == 1:
+                            has_match = True
+                    elif tag_name in SEMANTIC_MAP:
+                        for category in SEMANTIC_MAP[tag_name]:
+                            category_col = f"tag_{category}"
+                            if category_col in tag_cols and row.get(category_col, 0) == 1:
+                                has_match = True
+                                break
+                    elif tag_name in CATEGORY_KEYWORDS:
+                        category_col = f"tag_{tag_name}"
                         if category_col in tag_cols and row.get(category_col, 0) == 1:
                             has_match = True
-                            break
-                
-                # 4. Category groups (wants_outdoor → tag_outdoor)
-                elif tag_name in CATEGORY_KEYWORDS:
-                    category_col = f"tag_{tag_name}"
-                    if category_col in tag_cols and row.get(category_col, 0) == 1:
-                        has_match = True
-                
-                if has_match:
-                    matches += 1
-        
-        # Calculate metrics
-        total_wants = max(total_wants, 1)  # Avoid division by zero
-        match_ratio = matches / total_wants
-        
-        match_counts.append(matches)
-        match_ratios.append(match_ratio)
-        weighted_scores.append(matches * match_ratio)  # Weight by both count and ratio
-    
-    merged["tag_overlap_count"] = match_counts
-    merged["tag_match_ratio"] = match_ratios
-    merged["has_negative_tag"] = 0  # Unknown without negative_tags
-    merged["weighted_match_score"] = weighted_scores
-    merged["preference_alignment"] = match_ratios
-    merged["category_group_match"] = match_counts  # Use match count as proxy
-    merged["is_preferred_category_group"] = (pd.Series(match_ratios) > 0.5).astype(int).values
-    
+
+                    if has_match:
+                        matches += 1
+
+            total_wants = max(total_wants, 1)
+            match_ratio = matches / total_wants
+
+            match_counts.append(matches)
+            match_ratios.append(match_ratio)
+            weighted_scores.append(matches * match_ratio)
+
+        merged["tag_overlap_count"] = match_counts
+        merged["tag_match_ratio"] = match_ratios
+        merged["has_negative_tag"] = 0
+        merged["weighted_match_score"] = weighted_scores
+        merged["preference_alignment"] = match_ratios
+        merged["category_group_match"] = match_counts
+        merged["is_preferred_category_group"] = (pd.Series(match_ratios) > 0.5).astype(int).values
+
     print("  Created semantic tag matching features")
     print(f"    Average match ratio: {pd.Series(match_ratios).mean():.3f}")
     print(f"    Non-zero matches: {sum(1 for c in match_counts if c > 0)} / {len(match_counts)}")
@@ -308,48 +389,47 @@ def merge_enhanced_data():
     # ==========================================================
     print("\nSelecting final features...")
     
-    # Core features for DeepFM
+    # Core features for DeepFM (base model — no clickstream signals)
     core_features = [
         # Identifiers
         "user_id", "poi_id", "osm_id",
-        
+
         # User features
-        "age", "home_city", "preference", "price_sensitivity", "explore_radius_km",
-        
-        # POI features  
+        "age", "home_city", "preference", "price_sensitivity",
+
+        # POI features
         "poi_name", "poi_category", "poi_city",
-        
+
         # POI quality metrics (from deepfm_training_dataset)
         "poi_popularity_score", "poi_distance_to_center", "poi_density",
         "poi_osm_completeness", "poi_is_destination", "poi_destination_quality",
         "poi_has_wikipedia", "poi_wikipedia_pageviews_log",
-        
-        # Interaction features
-        "distance_from_home_km", "dwell_time_seconds", "clicked",
-        
+
         # Temporal features
         "season", "is_weekend", "time_of_day", "hour",
-        
+
         # Context features
         "temperature", "weather_condition", "event_count", "event_rank",
-        
+
         # Metadata
-        "interaction_type", "review_count", "timestamp",
-        
+        "timestamp",
+
         # Tag matching features (engineered)
         "tag_overlap_count", "tag_match_ratio", "has_negative_tag",
         "weighted_match_score", "preference_alignment",
         "category_group_match", "is_preferred_category_group",
-        
-        # Targets
-        "feedback_rating", "booked",
+
+        # Target
+        "feedback_rating",
     ]
     
-    # Add all wants_*, tag_*, and cuisine_* features (for cross-feature learning)
-    binary_features = wants_cols + tag_cols + cuisine_cols
-    
-    # Combine all features
-    all_features = core_features + binary_features
+    # Add VarLen or binary features depending on format
+    if has_varlen:
+        varlen_feature_cols = [c for c in varlen_cols if c in merged.columns]
+        all_features = core_features + varlen_feature_cols
+    else:
+        binary_features = wants_cols + tag_cols + cuisine_cols
+        all_features = core_features + binary_features
     
     # Keep only columns that exist
     available_features = [col for col in all_features if col in merged.columns]
@@ -362,9 +442,13 @@ def merge_enhanced_data():
     
     print(f"  Selected {len(final.columns)} features:")
     print(f"    Core features: {len([c for c in core_features if c in final.columns])}")
-    print(f"    wants_* features: {len([c for c in wants_cols if c in final.columns])}")
-    print(f"    tag_* features: {len([c for c in tag_cols if c in final.columns])}")
-    print(f"    cuisine_* features: {len([c for c in cuisine_cols if c in final.columns])}")
+    if has_varlen:
+        vl_in_final = [c for c in varlen_cols if c in final.columns]
+        print(f"    VarLen preference columns: {len(vl_in_final)}")
+    else:
+        print(f"    wants_* features: {len([c for c in wants_cols if c in final.columns])}")
+        print(f"    tag_* features: {len([c for c in tag_cols if c in final.columns])}")
+        print(f"    cuisine_* features: {len([c for c in cuisine_cols if c in final.columns])}")
     
     # ==========================================================
     # Step 10: Handle Missing Values
@@ -372,20 +456,30 @@ def merge_enhanced_data():
     print("\nCleaning missing values...")
     
     # Fill binary features with 0
-    binary_cols_in_df = [col for col in final.columns 
-                         if col.startswith("wants_") or col.startswith("is_") 
-                         or col in ["clicked", "is_weekend", "booked", "has_negative_tag"]]
-    
+    binary_cols_in_df = [col for col in final.columns
+                         if col.startswith("wants_") or col.startswith("is_")
+                         or col in ["is_weekend", "has_negative_tag"]]
+
     for col in binary_cols_in_df:
         final[col] = final[col].fillna(0).astype(int)
-    
+
+    # Fill VarLen string columns with empty string
+    varlen_str_cols = [c for c in final.columns if c in [
+        "onboarding_wants", "onboarding_weights", "learned_wants", "learned_weights",
+        "negative_wants", "poi_tags", "poi_tag_weights", "poi_cuisines", "poi_cuisine_weights",
+    ]]
+    for col in varlen_str_cols:
+        final[col] = final[col].fillna("")
+
     print(f"  Filled {len(binary_cols_in_df)} binary features with 0")
+    if varlen_str_cols:
+        print(f"  Filled {len(varlen_str_cols)} VarLen string columns with empty string")
     
     # Fill numeric features with median
     numeric_cols = final.select_dtypes(include=[np.number]).columns
-    numeric_to_fill = [col for col in numeric_cols 
-                      if col not in binary_cols_in_df 
-                      and col not in ["feedback_rating", "booked"]]
+    numeric_to_fill = [col for col in numeric_cols
+                      if col not in binary_cols_in_df
+                      and col not in ["feedback_rating"]]
     
     for col in numeric_to_fill:
         median_val = final[col].median()
@@ -453,13 +547,7 @@ def merge_enhanced_data():
         print(f"  Cities: {final['poi_city'].nunique()}")
     
     print(f"\n  Avg rating: {final['feedback_rating'].mean():.2f} +/- {final['feedback_rating'].std():.2f}")
-    
-    if 'booked' in final.columns:
-        print(f"  Booking rate: {final['booked'].mean():.1%}")
-    
-    if 'distance_from_home_km' in final.columns:
-        print(f"  Avg distance: {final['distance_from_home_km'].mean():.1f} km")
-    
+
     # User distribution
     if "preference" in final.columns:
         print(f"\n  User Personas:")
@@ -468,18 +556,15 @@ def merge_enhanced_data():
             interactions = len(final[final["preference"] == persona])
             print(f"    {persona}: {count} users ({interactions} interactions)")
     
-    # Interaction types
-    if "interaction_type" in final.columns:
-        print(f"\n  Interaction Types:")
-        type_dist = final["interaction_type"].value_counts()
-        for itype, count in type_dist.items():
-            print(f"    {itype}: {count:,} ({count/len(final)*100:.1f}%)")
-    
     # Feature summary
     print(f"\n  Feature Summary:")
-    print(f"    User wants_* features: {len([c for c in final.columns if c.startswith('wants_')])}")
-    print(f"    POI tag_* features: {len([c for c in final.columns if c.startswith('tag_')])}")
-    print(f"    POI cuisine_* features: {len([c for c in final.columns if c.startswith('cuisine_')])}")
+    if has_varlen:
+        vl_in_final = [c for c in varlen_cols if c in final.columns]
+        print(f"    VarLen preference columns: {vl_in_final}")
+    else:
+        print(f"    User wants_* features: {len([c for c in final.columns if c.startswith('wants_')])}")
+        print(f"    POI tag_* features: {len([c for c in final.columns if c.startswith('tag_')])}")
+        print(f"    POI cuisine_* features: {len([c for c in final.columns if c.startswith('cuisine_')])}")
     print(f"    Engineered match features: 7")
     
     return final
