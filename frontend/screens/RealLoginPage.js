@@ -15,10 +15,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
+import { useAuth } from '../contexts/AuthContext';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 const RealLoginPage = ({ navigation }) => {
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -50,6 +52,9 @@ const RealLoginPage = ({ navigation }) => {
 
       if (response.ok) {
         // SUCCESS: The server returned a JWT token and user info
+        // Store user data in AuthContext
+        await login(data.user, data.token);
+        
         Alert.alert('Success', `Welcome back, ${data.user?.username || 'User'}!`, [
           {
             text: 'OK',

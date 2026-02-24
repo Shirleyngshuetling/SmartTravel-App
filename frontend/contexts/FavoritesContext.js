@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import Constants from 'expo-constants';
+import { useAuth } from './AuthContext';
 
 const FavoritesContext = createContext();
 
@@ -15,6 +16,7 @@ export const useFavorites = () => {
 };
 
 export const FavoritesProvider = ({ children }) => {
+  const { getUserId } = useAuth();
   const [favorites, setFavorites] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -53,16 +55,21 @@ export const FavoritesProvider = ({ children }) => {
 
   /**
    * Fetch tripbag items from backend for a specific user and city
-   * @param {string} userId - User ID to fetch tripbag for
+   * @param {string} userId - User ID to fetch tripbag for (uses logged-in user if not provided)
    * @param {string} cityIdOrName - City ID (UUID) or city name to filter tripbag items
    * @returns {Promise<Array>} Array of tripbag items
    */
-  const fetchTripbagByCity = useCallback(async (userId = 'u0001', cityIdOrName = null) => {
+  const fetchTripbagByCity = useCallback(async (userId = null, cityIdOrName = null) => {
+    const effectiveUserId = userId || getUserId();
+    if (!effectiveUserId) {
+      console.error('[TRIPBAG] No user ID available');
+      return [];
+    }
     setIsLoading(true);
     try {
-      console.log('[TRIPBAG] Fetching tripbag for user:', userId, 'city:', cityIdOrName || 'all');
+      console.log('[TRIPBAG] Fetching tripbag for user:', effectiveUserId, 'city:', cityIdOrName || 'all');
       
-      let url = `${API_BASE_URL}/api/tripbag/${userId}`;
+      let url = `${API_BASE_URL}/api/tripbag/${effectiveUserId}`;
       const queryParam = `city_id=${cityIdOrName}`;
       url += `?${queryParam}`;   
       
@@ -113,16 +120,21 @@ export const FavoritesProvider = ({ children }) => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [getUserId]);
 
   /**
    * Add a place to the backend tripbag
-   * @param {string} userId - User ID
+   * @param {string} userId - User ID (uses logged-in user if not provided)
    * @param {string} placeId - Place ID to add
    * @param {Object} placeData - Place data for local state
    * @returns {Promise<boolean>} Success status
    */
-  const addToTripbag = useCallback(async (userId = 'u0001', placeId, placeData = null) => {
+  const addToTripbag = useCallback(async (userId = null, placeId, placeData = null) => {
+    const effectiveUserId = userId || getUserId();
+    if (!effectiveUserId) {
+      console.error('[TRIPBAG] No user ID available');
+      return false;
+    }
     // Optimistic update: turn heart red immediately
     if (placeData) {
       setFavorites(prev => [...prev, { ...placeData, id: placeId, place_id: placeId }]);
@@ -137,7 +149,7 @@ export const FavoritesProvider = ({ children }) => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          user_id: userId,
+          user_id: effectiveUserId,
           place_id: placeId,
         }),
       });
@@ -154,15 +166,20 @@ export const FavoritesProvider = ({ children }) => {
       setFavorites(prev => prev.filter(item => item.id !== placeId));
       return false;
     }
-  }, []);
+  }, [getUserId]);
 
   /**
    * Remove a place from the backend tripbag
-   * @param {string} userId - User ID
+   * @param {string} userId - User ID (uses logged-in user if not provided)
    * @param {string} placeId - Place ID to remove
    * @returns {Promise<boolean>} Success status
    */
-  const removeFromTripbag = useCallback(async (userId = 'u0001', placeId) => {
+  const removeFromTripbag = useCallback(async (userId = null, placeId) => {
+    const effectiveUserId = userId || getUserId();
+    if (!effectiveUserId) {
+      console.error('[TRIPBAG] No user ID available');
+      return false;
+    }
     // Capture item for potential revert, then optimistically remove
     let removedItem = null;
     setFavorites(prev => {
@@ -173,7 +190,7 @@ export const FavoritesProvider = ({ children }) => {
     try {
       console.log('[TRIPBAG] Removing place from backend:', placeId);
 
-      const response = await fetch(`${API_BASE_URL}/api/tripbag/${userId}/${placeId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/tripbag/${effectiveUserId}/${placeId}`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
@@ -194,7 +211,7 @@ export const FavoritesProvider = ({ children }) => {
       }
       return false;
     }
-  }, []);
+  }, [getUserId]);
 
   const value = {
     favorites,

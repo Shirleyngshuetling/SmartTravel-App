@@ -8,6 +8,7 @@
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import { Alert } from 'react-native';
 import Constants from 'expo-constants';
+import { useAuth } from './AuthContext';
 
 const TripContext = createContext();
 
@@ -70,21 +71,29 @@ export const TripProvider = ({ children }) => {
   const dayAssignmentsRef = useRef(dayAssignments);
   dayAssignmentsRef.current = dayAssignments;
 
+  // Auth context for user ID
+  const { getUserId } = useAuth();
+
   // ============================================
   // PLAN FUNCTIONS (formerly from PlanContext)
   // ============================================
 
   /**
    * Fetch all travel plans for a user from the backend
-   * @param {string} userId - The user ID to fetch plans for
+   * @param {string} userId - The user ID to fetch plans for (uses logged-in user if not provided)
    * @returns {Promise<Array>} Array of travel plans
    */
-  const fetchUserPlans = useCallback(async (userId = 'u0001') => {
+  const fetchUserPlans = useCallback(async (userId = null) => {
+    const effectiveUserId = userId || getUserId();
+    if (!effectiveUserId) {
+      console.error('[FETCH] No user ID available');
+      return [];
+    }
     setIsLoadingPlans(true);
     try {
-      console.log('[FETCH] Fetching travel plans for user:', userId);
+      console.log('[FETCH] Fetching travel plans for user:', effectiveUserId);
       
-      const response = await fetch(`${API_BASE_URL}/api/travelplan/user/${userId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/travelplan/user/${effectiveUserId}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -135,7 +144,7 @@ export const TripProvider = ({ children }) => {
     } finally {
       setIsLoadingPlans(false);
     }
-  }, []);
+  }, [getUserId]);
 
   /**
    * Get plans for a specific city
@@ -208,7 +217,7 @@ export const TripProvider = ({ children }) => {
     // Sync with backend
     try {
       const backendData = {
-        user_id: planData.userId || 'u0001',
+        user_id: planData.userId || getUserId(),
         plan_name: planData.name,
         ...(planData.cityId ? { city_id: planData.cityId } : { city: planData.city }),
         start_date: planData.startDate || null,
@@ -259,7 +268,7 @@ export const TripProvider = ({ children }) => {
       console.warn('[WARNING] Plan exists locally only');
       return localPlan;
     }
-  }, []);
+  }, [getUserId]);
 
   /**
    * Update vibes/preferences for the active plan (sync to backend)
@@ -1247,7 +1256,7 @@ export const TripProvider = ({ children }) => {
       } else {
         // Create new plan
         const createData = {
-          user_id: planInfo.userId || 'u0001',
+          user_id: planInfo.userId || getUserId(),
           plan_name: planInfo.planName,
           ...(planInfo.cityId ? { city_id: planInfo.cityId } : { city: planInfo.city }),
           start_date: formatDate(planInfo.startDate || startDate),
@@ -1299,7 +1308,7 @@ export const TripProvider = ({ children }) => {
       console.error('[FAIL] Failed to save trip to backend:', error);
       throw error;
     }
-  }, [startDate, endDate, activePlan]);
+  }, [startDate, endDate, activePlan, getUserId]);
 
   // ============================================
   // CONTEXT VALUE

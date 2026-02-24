@@ -103,7 +103,7 @@ export const loginUserHandler = async (req, res) => {
       );
 
       //If login details is succesfully, send a message with the token.
-    res.json({ message: "Login successful", token,user: { username: user.username } });
+    res.json({ message: "Login successful", token, user: { user_id: user.user_id, username: user.username } });
     } catch (err) {
       // Any unexpected errors will cause an internal server error. 
         res.status(500).json({error: err.message});
