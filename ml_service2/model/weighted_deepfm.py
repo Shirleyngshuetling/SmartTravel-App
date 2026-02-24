@@ -6,8 +6,10 @@ Extends deepctr-torch's DeepFM to support dynamically weighted VarLen embeddings
 
 This architecture explicitly multiplies multi-hot sequence embeddings by their 
 corresponding continuous preference strengths (0.0-1.0) before pooling:
-    e.g., onboarding_wants = ["museum", "cafe"] with weights [0.95, 0.15]
+    e.g., learned_wants = ["museum", "cafe"] with weights [0.95, 0.15]
     Result: (museum_emb * 0.95 + cafe_emb * 0.15) / (0.95 + 0.15)
+
+Note: travel_plan_wants uses uniform weights (all 1.0), not variable weights.
 
 IMPLEMENTATION MECHANICS:
 1. Tensor Slicing Extraction: 
@@ -30,14 +32,16 @@ Usage:
     model = WeightedDeepFM(
         linear_feature_columns=all_columns,
         dnn_feature_columns=all_columns,
-        varlen_feature_names=['onboarding_wants', 'learned_wants'],
-        varlen_weight_map={'onboarding_wants': 'onboarding_weights'},
+        varlen_feature_names=['travel_plan_wants', 'learned_wants'],
+        varlen_weight_map={'learned_wants': 'learned_weights'},  # travel_plan_wants has uniform weights
     )
     
     # Weights are placed directly into the standard input dictionary
     model_input = {
-        'onboarding_wants': tag_indices_array,
-        'onboarding_weights': preference_weights_array, 
+        'travel_plan_wants': tag_indices_array,      # Uniform weights (all 1.0)
+        'travel_plan_wants_weights': uniform_weights_array,
+        'learned_wants': learned_indices_array,
+        'learned_weights': preference_weights_array, 
     }
     model.fit(model_input, y_labels)
 """
@@ -64,7 +68,7 @@ class WeightedDeepFM(DeepFM):
         Feature columns for DNN part.
     varlen_feature_names : list of str
         Names of VarLen features that have associated weights
-        (e.g., ['onboarding_wants', 'learned_wants']).
+        (e.g., ['travel_plan_wants', 'learned_wants']).
     use_fm : bool, default=True
         Whether to use factorization machine.
     dnn_hidden_units : tuple, default=(256, 128)
@@ -138,7 +142,8 @@ class WeightedDeepFM(DeepFM):
         self.varlen_feature_names = set(varlen_feature_names or [])
         
         # Store mapping from feature name to weight field name
-        # e.g., {"onboarding_wants": "onboarding_weights"}
+        # e.g., {"learned_wants": "learned_weights"}
+        # Note: travel_plan_wants has None/uniform weights so not in this map
         self.varlen_weight_map = varlen_weight_map or {}
         
         # Create weighted pooling layer

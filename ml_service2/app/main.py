@@ -220,19 +220,24 @@ def expand_swipe_preferences(user_info: dict) -> dict:
 #  FEATURE STORE: Apply learned preferences to user_info
 # ==========================================================
 def apply_learned_features(user_info: dict, user_id: str, plan_id: str = None) -> dict:
-    """Look up learned features and override wants_* preferences.
+    """Look up learned features and apply them to user_info for DeepFM inference.
+
+    This function retrieves learned preferences from the feature_store and
+    applies them to the user_info dict in the VarLen format expected by
+    the DeepFM model.
 
     Lookup priority:
     1. If *plan_id* is given, look for a ``plan_features`` doc first.
-       Plan-level features capture preferences specific to one trip
-       (e.g. "Tokyo Adventure" vs "Bali Relaxation").
+       Plan-level features capture preferences specific to one trip.
     2. Fall back to the ``user_features`` doc (general exploration
        behaviour when no plan is active).
     3. If neither exists, return user_info unchanged.
 
-    ``preferred_categories`` contains fine-grained scores keyed by the same
-    names as the model's ``wants_*`` features (e.g. ``"pub"``, ``"museum"``).
-    Each score > 0.5 sets the corresponding ``wants_<name>`` flag to 1.
+    Feature application:
+    - ``learned_wants``, ``learned_weights``, ``negative_wants`` are copied
+      directly in VarLen format (pipe-separated strings).
+    - Legacy: ``preferred_categories`` still sets binary wants_* flags for
+      backward compatibility with non-VarLen model versions.
 
     The original ``user_info`` dict is modified in-place and also returned.
     """
@@ -269,13 +274,32 @@ def apply_learned_features(user_info: dict, user_id: str, plan_id: str = None) -
     if not doc:
         return user_info
 
-    # Override wants_* based on preferred_categories modulated by dwell_quality.
-    # dwell_quality measures how deeply the user engages with each category
-    # (1.0 = deepest dwell, 0.0 = shallowest).  It amplifies genuine interest
-    # and dampens categories the user clicks but barely reads.
+    applied = []
+
+    # =====================================================================
+    # Apply VarLen features directly (new format)
+    # These override/augment the onboarding preferences
+    # =====================================================================
+    
+    # Copy learned_wants/learned_weights (pipe-separated strings)
+    if doc.get("learned_wants"):
+        user_info["learned_wants"] = doc["learned_wants"]
+        applied.append(f"learned_wants={len(doc['learned_wants'].split('|'))} tags")
+    
+    if doc.get("learned_weights"):
+        user_info["learned_weights"] = doc["learned_weights"]
+    
+    # Copy negative_wants
+    if doc.get("negative_wants"):
+        user_info["negative_wants"] = doc["negative_wants"]
+        applied.append(f"negative_wants={len(doc['negative_wants'].split('|'))} tags")
+
+    # =====================================================================
+    # Legacy: also set binary wants_* flags from preferred_categories
+    # This ensures backward compatibility with non-VarLen model versions
+    # =====================================================================
     prefs = doc.get("preferred_categories", {})
     dwell_quality = doc.get("dwell_quality", {})
-    applied = []
     if prefs:
         for feat_name, score in prefs.items():
             wants_col = f"wants_{feat_name}"
@@ -283,12 +307,10 @@ def apply_learned_features(user_info: dict, user_id: str, plan_id: str = None) -
                 dq = dwell_quality.get(feat_name, 0.5)  # neutral default
                 adjusted = score * (0.5 + 0.5 * dq)
                 user_info[wants_col] = 1 if adjusted > 0.35 else 0
-                if adjusted > 0.2:
-                    applied.append(f"{feat_name}={score:.2f}*dq{dq:.2f}={adjusted:.2f}")
 
-        if applied:
-            print(f"[FEATURE_STORE] Applied learned prefs for {user_id} ({source}): "
-                  f"{', '.join(applied)}")
+    if applied:
+        print(f"[FEATURE_STORE] Applied learned prefs for {user_id} ({source}): "
+              f"{', '.join(applied)}")
 
     return user_info
 
@@ -420,13 +442,31 @@ def get_recommended(
     )
 
     # ======================================================
-    # RETURN RESPONSE
+    # BUILD USER FEATURES SNAPSHOT FOR LOGGING
+    # Include VarLen features for fine-tuning data generation
+    # ======================================================
+    user_features_snapshot = {
+        "user_id": user_id,
+        "age": user_info.get("age"),
+        "home_city": user_info.get("home_city"),
+        "preference": user_info.get("preference"),
+        "price_sensitivity": user_info.get("price_sensitivity"),
+        # VarLen features (travel_plan_wants has uniform weights, no separate weight field)
+        "travel_plan_wants": user_info.get("travel_plan_wants", ""),
+        "learned_wants": user_info.get("learned_wants", ""),
+        "learned_weights": user_info.get("learned_weights", ""),
+        "negative_wants": user_info.get("negative_wants", ""),
+    }
+
+    # ======================================================
+    # RETURN RESPONSE (enhanced for fine-tuning)
     # ======================================================
     return {
         "timestamp": datetime.now().isoformat(),
         "user_id": user_id,
         "city": city,
         "context_used": context,
+        "user_features": user_features_snapshot,  # NEW: for recommendation_logs
         "recommendations": results,
     }
 

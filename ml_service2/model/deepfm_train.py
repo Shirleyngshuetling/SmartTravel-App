@@ -172,14 +172,13 @@ def train_multilabel(args):
 
     # Base categorical features
     base_sparse_features = [
-        "preference",
         "poi_category",
         "time_of_day", "weather_condition", "season"
     ]
     base_sparse_features = [f for f in base_sparse_features if f in df.columns]
 
     # Detect VarLen vs legacy format
-    has_varlen = "onboarding_wants" in df.columns
+    has_varlen = "travel_plan_wants" in df.columns
     has_legacy = any(col.startswith("wants_") for col in df.columns)
 
     # VarLen feature definitions
@@ -188,8 +187,9 @@ def train_multilabel(args):
     varlen_feature_defs = []
     if has_varlen:
         # Each entry: (field_name, weight_field_name, vocab, vocab_size, max_len)
+        # travel_plan_wants has no weights (uniform), so weight_field_name is None
         varlen_feature_defs = [
-            ("onboarding_wants", "onboarding_weights", WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
+            ("travel_plan_wants", None, WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
             ("learned_wants", "learned_weights", WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
             ("poi_tags", "poi_tag_weights", WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
             ("poi_cuisines", "poi_cuisine_weights", CUISINE_VOCAB, CUISINE_VOCAB_SIZE, VARLEN_MAX_LEN),
@@ -201,7 +201,8 @@ def train_multilabel(args):
         print(f"\n[INFO] VarLen features detected:")
         for vd in varlen_feature_defs:
             non_empty = (df[vd[0]].fillna("").astype(str).str.len() > 0).sum()
-            print(f"   • {vd[0]} (weight: {vd[1]}): {non_empty:,} non-empty rows, vocab_size={vd[3]}")
+            weight_info = f"weight: {vd[1]}" if vd[1] else "uniform weights"
+            print(f"   • {vd[0]} ({weight_info}): {non_empty:,} non-empty rows, vocab_size={vd[3]}")
 
     # Legacy binary features (fallback)
     wants_features = []
@@ -241,7 +242,6 @@ def train_multilabel(args):
     base_dense_features = [
         # User features
         "age", "price_sensitivity",
-        "preference_confidence",
 
         # Context features
         "hour",
@@ -353,10 +353,19 @@ def train_multilabel(args):
         print("\n[INFO] Parsing VarLen columns into padded arrays...")
         for field_name, weight_name, vocab, vsize, maxlen in varlen_feature_defs:
             idx_arr = parse_varlen_column(df[field_name], vocab, maxlen)
-            wt_arr = parse_weight_column(df[weight_name], maxlen) if weight_name in df.columns else np.ones_like(idx_arr, dtype=np.float32)
+            # Handle None weight_name (uniform weights) vs missing weight column
+            if weight_name is None:
+                # Explicit uniform weights for fields without weight data
+                wt_arr = np.ones_like(idx_arr, dtype=np.float32)
+            elif weight_name in df.columns:
+                wt_arr = parse_weight_column(df[weight_name], maxlen)
+            else:
+                # Weight column defined but missing from data - default to uniform
+                wt_arr = np.ones_like(idx_arr, dtype=np.float32)
             varlen_arrays[field_name] = (idx_arr, wt_arr)
             n_nonempty = (idx_arr.sum(axis=1) > 0).sum()
-            print(f"   {field_name}: shape={idx_arr.shape}, non-empty={n_nonempty:,}")
+            weight_info = f"uniform weights" if weight_name is None else f"from {weight_name}"
+            print(f"   {field_name}: shape={idx_arr.shape}, non-empty={n_nonempty:,}, weights={weight_info}")
 
     # Save encoders
     with open(ENCODER_PATH, "wb") as f:
@@ -487,17 +496,21 @@ def train_multilabel(args):
         """Build model input dict from DataFrame + VarLen arrays.
         
         Weights are embedded in the dict using the weight_field names from config.
+        For fields with no weight_field (None), use uniform weights of 1.0.
         """
         mi = {}
-        # Create lookup dict for weight field names
+        # Create lookup dict for weight field names (None means uniform weights)
         weight_field_map = {vd[0]: vd[1] for vd in varlen_feature_defs} if has_varlen else {}
         
         for name in feature_names:
             if has_varlen and name in varlen_arrays:
                 idx_arr, wt_arr = varlen_arrays[name]  # ← Now we keep weights!
                 mi[name] = idx_arr[orig_idx]
-                # Use the correct weight field name from config (e.g., "onboarding_weights" not "onboarding_wants_weights")
-                weight_key = weight_field_map.get(name, f"{name}_weights")
+                # Use the weight field name from config; if None, use "{name}_weights" with uniform values
+                weight_key = weight_field_map.get(name)
+                if weight_key is None:
+                    # Uniform weights - still need to provide weight array for model
+                    weight_key = f"{name}_weights"
                 mi[weight_key] = wt_arr[orig_idx]  # ← Add weights with correct name
             elif name == "_orig_idx":
                 continue
