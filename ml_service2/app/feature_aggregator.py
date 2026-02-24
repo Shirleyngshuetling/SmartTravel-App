@@ -148,6 +148,10 @@ def aggregate_user(
 
     now = datetime.utcnow()
 
+    # Extract timestamps early (for session stats)
+    first_ts = events[0].get("ts")
+    last_ts = events[-1].get("ts")
+
     # -- Accumulators --
     # Per-category interaction counts
     cat_stats: Dict[str, Dict[str, float]] = {}  # {category: {clicks, dwell_total_ms, impressions, adds, removes}}
@@ -302,6 +306,31 @@ def aggregate_user(
     }
 
     # ---------------------------------------------------------------------------
+    # Compute negative_wants from categories with net negative scores
+    # These are tags the user has actively rejected (tripbag_remove, etc.)
+    # ---------------------------------------------------------------------------
+    negative_categories = {
+        feat: abs(score)
+        for feat, score in wants_scores.items()
+        if score < 0
+    }
+
+    # ---------------------------------------------------------------------------
+    # Convert to VarLen format (pipe-separated strings)
+    # Sort by weight descending for consistent ordering
+    # ---------------------------------------------------------------------------
+    sorted_positive = sorted(
+        preferred_categories.items(), key=lambda x: x[1], reverse=True
+    )
+    learned_wants = "|".join(tag for tag, _ in sorted_positive) if sorted_positive else ""
+    learned_weights = "|".join(f"{w:.4f}" for _, w in sorted_positive) if sorted_positive else ""
+
+    sorted_negative = sorted(
+        negative_categories.items(), key=lambda x: x[1], reverse=True
+    )
+    negative_wants = "|".join(tag for tag, _ in sorted_negative) if sorted_negative else ""
+
+    # ---------------------------------------------------------------------------
     # Build category_interactions for raw storage
     # ---------------------------------------------------------------------------
     category_interactions = {}
@@ -368,7 +397,7 @@ def aggregate_user(
         tripbag_adds - tripbag_removes, tripbag_adds
     ) if tripbag_adds > 0 else 0.0
 
-    # Session stats
+    # Session stats & timestamps
     total_sessions = len(session_ids)
     first_ts = events[0].get("ts")
     last_ts = events[-1].get("ts")
@@ -388,12 +417,17 @@ def aggregate_user(
         "plan_id": plan_id,  # None for user-level, UUID string for plan-level
         "updated_at": now,
 
-        # DeepFM-mapped
-        "preferred_categories": preferred_categories,
-        "avg_dwell_ms": round(avg_dwell_ms, 2),
+        # =====================================================================
+        # DeepFM VarLen features (direct model input format)
+        # =====================================================================
+        "learned_wants": learned_wants,
+        "learned_weights": learned_weights,
+        "negative_wants": negative_wants,
 
-        # Dwell quality per wants-feature (0-1, higher = deeper engagement)
+        # Intermediate format (still useful for debugging/analysis)
+        "preferred_categories": preferred_categories,
         "dwell_quality": dwell_quality,
+        "avg_dwell_ms": round(avg_dwell_ms, 2),
 
         # Raw counts
         "category_interactions": category_interactions,
@@ -429,6 +463,7 @@ def aggregate_user(
         # Session
         "total_sessions": total_sessions,
         "avg_session_duration_ms": round(avg_session_duration_ms, 2),
+        "first_active_at": first_ts or now,
         "last_active_at": last_ts or now,
     }
 
