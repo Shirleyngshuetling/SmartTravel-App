@@ -273,6 +273,7 @@ export const recordUserEvent = async (raw) => {
         ts: new Date(raw.ts || Date.now()),
         user_id: String(raw.user_id),
         session_id: String(raw.session_id),
+        plan_id: raw.plan_id ? String(raw.plan_id) : null,  // null when exploring without a plan
         event: raw.event,
         page: raw.page,
     };
@@ -300,7 +301,7 @@ export const recordUserEvent = async (raw) => {
             doc.ui.scroll_depth = Number(raw.ui.scroll_depth); // ensure double
         }
         if (raw.ui.card_visible_pct != null) {
-            doc.ui.card_visible_pct = Number(raw.ui.card_visible_pct); // ensure double
+            doc.ui.card_visible_pct = parseFloat(raw.ui.card_visible_pct); // ensure double (parseFloat avoids int32 serialization)
         }
     }
 
@@ -338,7 +339,7 @@ export const recordUserEvent = async (raw) => {
         const col = mongo.collection('user_events');
         await col.insertOne(doc);
     } catch (err) {
-        logger.error('user_events insert error', { error: err && err.message, stack: err && err.stack });
+        logger.error('user_events insert error', { error: err && err.message, doc: JSON.stringify(doc), stack: err && err.stack });
         throw err;
     }
 };

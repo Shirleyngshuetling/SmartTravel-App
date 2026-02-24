@@ -14,7 +14,7 @@ Compatibility:
     - deepfm_train.py: Training pipeline output
 
 Input Files:
-    - model/saved_models/deepfm_smarttravel_multilabel.pth
+    - model/saved_models/deepfm_smarttravel_multilabel.pth  (PyTorch model)
     - model/saved_models/label_encoders_multilabel.pkl
     - model/saved_models/dense_scaler_multilabel.pkl
     - model/saved_models/model_config_multilabel.pkl
@@ -30,9 +30,11 @@ import numpy as np
 import torch
 import pickle
 import sys
+import os
 from pathlib import Path
 from deepctr_torch.models import DeepFM
-from deepctr_torch.inputs import SparseFeat, DenseFeat, get_feature_names
+from deepctr_torch.inputs import SparseFeat, DenseFeat, VarLenSparseFeat, get_feature_names
+from model.weighted_deepfm import WeightedDeepFM
 
 # Ensure project root is on sys.path
 CURRENT_DIR = Path(__file__).resolve().parent
@@ -41,7 +43,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from model.utils import DATA_DIR, MODEL_DIR
-from app.taxonomy import SEMANTIC_MAP, CUISINE_KEYWORDS, CATEGORY_KEYWORDS
+from app.taxonomy import SEMANTIC_MAP, CUISINE_KEYWORDS, CATEGORY_KEYWORDS, ALL_WANTS_TAGS
 
 # ==========================================================
 #  Configuration
@@ -86,33 +88,44 @@ class DeepFMPredictor:
         # Extract configuration
         self.embedding_dim = config["embedding_dim"]
         self.base_sparse_features = config["base_sparse_features"]
-        self.wants_features = config["wants_features"]
+        self.wants_features = config.get("wants_features", [])
         self.tag_features = config.get("tag_features", [])
         self.cuisine_features = config.get("cuisine_features", [])
-        self.binary_features = config["binary_features"]
+        self.binary_features = config.get("binary_features", [])
         self.dense_features = config["dense_features"]
+        self.engineered_match_features = config.get("engineered_match_features", [])
+        self.match_feature_weight = config.get("match_feature_weight", 1.0)
+        self.drop_match_features = config.get("drop_match_features", False)
         self.vocab_sizes = config["vocab_sizes"]
         self.feature_names = config["feature_names"]
         self.target = config["target"]
-        
+
+        # VarLen configuration
+        self.has_varlen = config.get("has_varlen", False)
+        self.varlen_feature_defs = config.get("varlen_feature_defs", [])
+        self.wants_vocab = config.get("wants_vocab", {}) or {
+            tag: idx + 1 for idx, tag in enumerate(sorted(ALL_WANTS_TAGS))
+        }
+        self.cuisine_vocab = config.get("cuisine_vocab", {}) or {
+            tag: idx + 1 for idx, tag in enumerate(sorted(CUISINE_KEYWORDS))
+        }
+
         print(f"[INFO] Loaded model configuration:")
         print(f"       Embedding dimension: {self.embedding_dim}")
         print(f"       Base sparse features: {len(self.base_sparse_features)}")
-        print(f"       User preferences (wants_*): {len(self.wants_features)}")
-        print(f"       OSM category tags (tag_*): {len(self.tag_features)}")
-        print(f"       Cuisine features (cuisine_*): {len(self.cuisine_features)}")
-        print(f"       Binary features total: {len(self.binary_features)}")
+        if self.has_varlen:
+            print(f"       VarLen features: {len(self.varlen_feature_defs)}")
+            for vd in self.varlen_feature_defs:
+                print(f"         {vd['field']} (weight: {vd['weight_field']}, vocab_size={vd['vocab_size']})")
+        else:
+            print(f"       User preferences (wants_*): {len(self.wants_features)}")
+            print(f"       OSM category tags (tag_*): {len(self.tag_features)}")
+            print(f"       Cuisine features (cuisine_*): {len(self.cuisine_features)}")
+            print(f"       Binary features total: {len(self.binary_features)}")
         print(f"       Dense features: {len(self.dense_features)}")
         print(f"       Total features: {len(self.feature_names)}")
-        
-        # Check for tag matching features
-        tag_match_feats = [f for f in self.dense_features if 'tag' in f or 'preference_alignment' in f or 'category_group' in f]
-        if tag_match_feats:
-            print(f"\n[INFO] Tag matching features: {len(tag_match_feats)}")
-            for f in tag_match_feats:
-                print(f"       {f}")
-        else:
-            print(f"\n[WARNING] No tag matching features found (legacy model?)")
+        if self.match_feature_weight != 1.0 and self.engineered_match_features:
+            print(f"       Match feature weight: {self.match_feature_weight}")
 
         # Load label encoders
         if not ENCODER_PATH.exists():
@@ -130,70 +143,112 @@ class DeepFMPredictor:
 
         # Build feature column definitions (MUST match training!)
         fixlen_feature_columns = []
-        
+        varlen_feature_columns = []
+
         # Base sparse features
         for f in self.base_sparse_features:
             if f in self.vocab_sizes:
                 fixlen_feature_columns.append(
                     SparseFeat(f, vocabulary_size=self.vocab_sizes[f], embedding_dim=self.embedding_dim)
                 )
-        
-        # Binary features (wants_* + is_*)
-        for f in self.binary_features:
-            fixlen_feature_columns.append(
-                DenseFeat(f, 1)  # DenseFeat, not SparseFeat
-            )
-        
+
+        if self.has_varlen:
+            # VarLenSparseFeat - PyTorch version doesn't support weight_name
+            # so we use WeightedDeepFM custom implementation
+            for vd in self.varlen_feature_defs:
+                varlen_feature_columns.append(
+                    VarLenSparseFeat(
+                        SparseFeat(vd["field"], vocabulary_size=vd["vocab_size"], embedding_dim=self.embedding_dim),
+                        maxlen=vd["max_len"],
+                        combiner="mean",
+                        # Note: weight_name not supported in deepctr-torch
+                        # Weights are handled by WeightedDeepFM model
+                    )
+                )
+        else:
+            # Legacy: binary features as DenseFeat
+            for f in self.binary_features:
+                fixlen_feature_columns.append(DenseFeat(f, 1))
+
         # Dense features (includes tag matching!)
         for f in self.dense_features:
             fixlen_feature_columns.append(DenseFeat(f, 1))
-
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
         
-        print(f"\nModel Architecture:")
-        print(f"  Sparse features: {len([f for f in fixlen_feature_columns if isinstance(f, SparseFeat)])}")
-        print(f"  Dense features: {len([f for f in fixlen_feature_columns if isinstance(f, DenseFeat)])}")
-        print(f"  Device: {self.device}")
+        # Combine all feature columns
+        all_feature_columns = fixlen_feature_columns + varlen_feature_columns
+        
+        # Store feature columns for model reconstruction
+        self.all_feature_columns = all_feature_columns
+        self.fixlen_feature_columns = fixlen_feature_columns
+        self.varlen_feature_columns = varlen_feature_columns
 
-        # Load trained model
+        print(f"\nModel Architecture:")
+        print(f"  Sparse features: {len([f for f in all_feature_columns if isinstance(f, SparseFeat)])}")
+        print(f"  VarLen features: {len(varlen_feature_columns)}")
+        print(f"  Dense features: {len([f for f in all_feature_columns if isinstance(f, DenseFeat)])}")
+
+        # Load trained PyTorch model
         if not MODEL_PATH.exists():
             raise FileNotFoundError(f"[ERROR] Model not found at {MODEL_PATH}")
         
-        # FIX: Match training architecture exactly
-        sparse_features_only = [f for f in fixlen_feature_columns if isinstance(f, SparseFeat)]
-        
-        self.model = DeepFM(
-            linear_feature_columns=sparse_features_only,
-            dnn_feature_columns=fixlen_feature_columns,
-            task="regression",
-            device=self.device,
-            dnn_hidden_units=config.get("dnn_hidden_units", (128, 64, 32)),
-            dnn_dropout=config.get("dnn_dropout", 0.2),
-            l2_reg_embedding=config.get("l2_reg_embedding", 1e-5),
-            l2_reg_dnn=config.get("l2_reg_dnn", 1e-5),
-        )
+        # Determine device
+        self.device = 'cuda:0' if torch.cuda.is_available() else 'cpu'
         
         try:
-            # OPTIMIZATION: Use weights_only for faster loading
-            state_dict = torch.load(MODEL_PATH, map_location=self.device, weights_only=True)
-            self.model.load_state_dict(state_dict)
-            self.model.eval()
+            # Get VarLen feature names for weighted pooling
+            varlen_names = [v.name for v in varlen_feature_columns] if self.has_varlen else []
+            varlen_weight_map = {vd["field"]: vd["weight_field"] for vd in self.varlen_feature_defs} if self.has_varlen else {}
             
-            # OPTIMIZATION: Use half precision on GPU for 2x speedup
-            # if self.device == "cuda":
-            #     self.model = self.model.half()
-            #     print(f"[INFO] Using FP16 (half precision) for faster inference")
+            # Reconstruct model architecture
+            if self.has_varlen and varlen_names:
+                print(f"[INFO] Using WeightedDeepFM with weighted pooling")
+                print(f"       Weight field mapping: {varlen_weight_map}")
+                self.model = WeightedDeepFM(
+                    linear_feature_columns=all_feature_columns,
+                    dnn_feature_columns=all_feature_columns,
+                    varlen_feature_names=varlen_names,
+                    varlen_weight_map=varlen_weight_map,
+                    task='regression',
+                    device=self.device,
+                    dnn_hidden_units=config.get('dnn_hidden_units', (256, 128)),
+                    dnn_dropout=config.get('dnn_dropout', 0.1),
+                    l2_reg_embedding=config.get('l2_reg_embedding', 1e-5),
+                    l2_reg_dnn=config.get('l2_reg_dnn', 0.0),
+                )
+            else:
+                print(f"[INFO] Using standard DeepFM")
+                self.model = DeepFM(
+                    linear_feature_columns=all_feature_columns,
+                    dnn_feature_columns=all_feature_columns,
+                    task='regression',
+                    device=self.device,
+                    dnn_hidden_units=config.get('dnn_hidden_units', (256, 128)),
+                    dnn_dropout=config.get('dnn_dropout', 0.1),
+                    l2_reg_embedding=config.get('l2_reg_embedding', 1e-5),
+                    l2_reg_dnn=config.get('l2_reg_dnn', 0.0),
+                )
             
-            print(f"[INFO] DeepFM model loaded successfully")
+            # Load trained weights
+            self.model.load_state_dict(torch.load(MODEL_PATH, map_location=self.device))
+            self.model.eval()  # Set to evaluation mode
+            
+            print(f"[INFO] DeepFM model loaded successfully from {MODEL_PATH}")
+        
         except Exception as e:
             raise RuntimeError(
-                f"[ERROR] Failed to load model weights:\n{e}\n"
-                f"        Model architecture mismatch. Please retrain."
+                f"[ERROR] Failed to load model:\n{e}\n"
+                f"        Model file may be corrupted. Please retrain."
             )
         
         print("="*70)
         print("Predictor ready!")
         print("="*70 + "\n")
+
+    def _get_varlen_vocab(self, field_name: str) -> dict:
+        """Return the correct vocab mapping for a VarLen field."""
+        if field_name == "poi_cuisines":
+            return self.cuisine_vocab
+        return self.wants_vocab
 
     # ======================================================
     #  Predict single user–place record
@@ -222,7 +277,7 @@ class DeepFMPredictor:
 
         # Build missing columns dict to avoid DataFrame fragmentation
         missing_cols = {}
-        
+
         # 1. Process categorical features
         for feat in self.base_sparse_features:
             if feat in self.label_encoders:
@@ -235,46 +290,87 @@ class DeepFMPredictor:
                 else:
                     missing_cols[feat] = 0
 
-        # 2. Process binary features (wants_* + is_*)
-        for feat in self.binary_features:
-            if feat in data.columns:
-                data[feat] = data[feat].fillna(0).astype(int).clip(0, 1)
-            else:
-                missing_cols[feat] = 0
+        # 2. Process binary or VarLen features
+        if self.has_varlen:
+            # VarLen: handled separately when building model_input
+            pass
+        else:
+            for feat in self.binary_features:
+                if feat in data.columns:
+                    data[feat] = data[feat].fillna(0).astype(int).clip(0, 1)
+                else:
+                    missing_cols[feat] = 0
 
         # 3. Process dense features - collect missing defaults
         for feat in self.dense_features:
             if feat not in data.columns:
-                # Provide sensible defaults for missing features
                 if "tag_" in feat or feat in ["weighted_match_score", "preference_alignment"]:
-                    missing_cols[feat] = 0.0  # Tag matching features default to 0
-                elif feat == "distance_from_home_km":
-                    missing_cols[feat] = 5.0
-                elif feat == "dwell_time_seconds":
-                    missing_cols[feat] = 120.0
+                    missing_cols[feat] = 0.0
+                elif feat == "poi_popularity_score":
+                    missing_cols[feat] = 0.5
+                elif feat == "preference_confidence":
+                    missing_cols[feat] = 0.5
                 elif feat == "temperature":
                     missing_cols[feat] = 12.0
                 else:
                     missing_cols[feat] = 0.0
-        
+
         # Add all missing columns at once to avoid fragmentation
         if missing_cols:
             data = pd.concat([data, pd.DataFrame([missing_cols])], axis=1)
-            
-            # Ensure numeric
-            data[feat] = pd.to_numeric(data[feat], errors="coerce").fillna(0).astype("float32")
+
+        # Ensure dense features are numeric
+        for feat in self.dense_features:
+            if feat in data.columns:
+                data[feat] = pd.to_numeric(data[feat], errors="coerce").fillna(0).astype("float32")
 
         # 4. Scale dense features
         if self.dense_features:
             data[self.dense_features] = self.scaler.transform(data[self.dense_features])
 
+        # 4b. Apply match feature weight (must mirror training)
+        if self.match_feature_weight != 1.0 and self.engineered_match_features:
+            for feat in self.engineered_match_features:
+                if feat in data.columns:
+                    data[feat] = data[feat] * self.match_feature_weight
+
         # 5. Build model input
-        model_input = {name: data[name].values for name in self.feature_names}
-        
-        # 6. Predict with torch.no_grad() for faster inference
-        with torch.no_grad():
-            pred = self.model.predict(model_input)
-        
+        model_input = {}
+        for name in self.feature_names:
+            if self.has_varlen and name in {vd["field"] for vd in self.varlen_feature_defs}:
+                # Parse VarLen field from row_dict
+                val = str(row_dict.get(name, ""))
+                vd = next(v for v in self.varlen_feature_defs if v["field"] == name)
+                maxlen = vd["max_len"]
+                vocab = self._get_varlen_vocab(name)
+
+                # Parse tags to indices
+                idx_arr = np.zeros((1, maxlen), dtype=np.int64)
+                wt_arr = np.zeros((1, maxlen), dtype=np.float32)
+
+                if val and val != "nan":
+                    tags = val.split("|")
+                    wt_str = str(row_dict.get(vd["weight_field"], ""))
+                    weights = wt_str.split("|") if wt_str and wt_str != "nan" else []
+                    for j, tag in enumerate(tags[:maxlen]):
+                        tag = tag.strip()
+                        if tag in vocab:
+                            idx_arr[0, j] = vocab[tag]
+                            wt_arr[0, j] = float(weights[j]) if j < len(weights) and weights[j].strip() else 1.0
+
+                model_input[name] = idx_arr
+                # Use actual weight field name from config (e.g., "onboarding_weights")
+                model_input[vd["weight_field"]] = wt_arr
+            elif self.has_varlen and any(name == vd["weight_field"] for vd in self.varlen_feature_defs):
+                continue  # weight fields handled with their parent varlen field
+            elif name in data.columns:
+                model_input[name] = data[name].values
+            else:
+                model_input[name] = np.zeros(1, dtype=np.float32)
+
+        # 6. Predict (TensorFlow handles inference mode automatically)
+        pred = self.model.predict(model_input)
+
         # Handle NaN/Inf before conversion
         result = np.clip(pred[0], 1.0, 5.0)
         if not np.isfinite(result):
@@ -352,29 +448,27 @@ class DeepFMPredictor:
                 else:
                     model_features_df[feat] = 0
 
-        # 2. Handle binary features (wants_* + is_*) as DENSE - BATCH
-        missing_binary = [f for f in self.binary_features if f not in model_features_df.columns]
-        if missing_binary:
-            # Batch assignment
-            model_features_df[missing_binary] = 0
-        
-        # Vectorized clip for all binary features at once
-        model_features_df[self.binary_features] = (
-            model_features_df[self.binary_features]
-            .fillna(0)
-            .astype(np.int32)
-            .clip(0, 1)
-            .astype(np.float32)  # Dense features need float
-        )
+        # 2. Handle binary features (legacy) or VarLen
+        if not self.has_varlen:
+            missing_binary = [f for f in self.binary_features if f not in model_features_df.columns]
+            if missing_binary:
+                model_features_df[missing_binary] = 0
+
+            model_features_df[self.binary_features] = (
+                model_features_df[self.binary_features]
+                .fillna(0)
+                .astype(np.int32)
+                .clip(0, 1)
+                .astype(np.float32)
+            )
 
         # 3. Handle dense features - BATCH
         # Define defaults dict for faster lookup
         dense_defaults = {
-            "distance_from_home_km": 5.0,
-            "dwell_time_seconds": 120.0,
             "hour": 14.0,
             "temperature": 12.0,
-            "event_count": 0.0,
+            "poi_popularity_score": 0.5,
+            "preference_confidence": 0.5,
         }
         
         missing_dense = [f for f in self.dense_features if f not in model_features_df.columns]
@@ -397,30 +491,62 @@ class DeepFMPredictor:
                 model_features_df[self.dense_features]
             )
 
+        # 4b. Apply match feature weight (must mirror training)
+        if self.match_feature_weight != 1.0 and self.engineered_match_features:
+            for feat in self.engineered_match_features:
+                if feat in model_features_df.columns:
+                    model_features_df[feat] = model_features_df[feat] * self.match_feature_weight
+
         # 5. Build model input - OPTIMIZED
         model_input = {}
         n_samples = len(model_features_df)
-        
+
         # Pre-determine dtypes to avoid repeated checks
         sparse_features_set = set(self.base_sparse_features)
-        
+        varlen_fields = {vd["field"] for vd in self.varlen_feature_defs} if self.has_varlen else set()
+
         for name in self.feature_names:
-            if name in model_features_df.columns:
-                # Direct numpy conversion with correct dtype
+            if self.has_varlen and name in varlen_fields:
+                # Parse VarLen column for batch
+                vd = next(v for v in self.varlen_feature_defs if v["field"] == name)
+                maxlen = vd["max_len"]
+                vocab = self._get_varlen_vocab(name)
+
+                idx_arr = np.zeros((n_samples, maxlen), dtype=np.int64)
+                wt_arr = np.zeros((n_samples, maxlen), dtype=np.float32)
+
+                tags_series = model_features_df[name].fillna("").astype(str) if name in model_features_df.columns else pd.Series([""] * n_samples)
+                wt_series = model_features_df[vd["weight_field"]].fillna("").astype(str) if vd["weight_field"] in model_features_df.columns else pd.Series([""] * n_samples)
+
+                for i, (tags_str, wt_str) in enumerate(zip(tags_series, wt_series)):
+                    if not tags_str or tags_str == "nan":
+                        continue
+                    tags = tags_str.split("|")
+                    weights = wt_str.split("|") if wt_str and wt_str != "nan" else []
+                    for j, tag in enumerate(tags[:maxlen]):
+                        tag = tag.strip()
+                        if tag in vocab:
+                            idx_arr[i, j] = vocab[tag]
+                            wt_arr[i, j] = float(weights[j]) if j < len(weights) and weights[j].strip() else 1.0
+
+                model_input[name] = idx_arr
+                # Use actual weight field name from config (e.g., "onboarding_weights")
+                model_input[vd["weight_field"]] = wt_arr
+            elif self.has_varlen and any(name == vd["weight_field"] for vd in self.varlen_feature_defs):
+                continue  # weight fields handled with their parent varlen field
+            elif name in model_features_df.columns:
                 if name in sparse_features_set:
                     model_input[name] = model_features_df[name].values.astype(np.int64)
                 else:
                     model_input[name] = model_features_df[name].values.astype(np.float32)
             else:
-                # Missing feature - pre-allocate zeros
                 dtype = np.int64 if name in sparse_features_set else np.float32
                 model_input[name] = np.zeros(n_samples, dtype=dtype)
 
         # 6. Predict with larger batch size
         try:
-            # Use larger batch_size for faster inference + no_grad
-            with torch.no_grad():
-                preds = self.model.predict(model_input, batch_size=512)
+            # Use larger batch_size for faster inference
+            preds = self.model.predict(model_input, batch_size=512)
             preds_clipped = np.clip(preds.ravel(), 1.0, 5.0)  # ravel is faster than reshape
             
             # Replace NaN/Inf with default value (3.0) for JSON compliance
@@ -453,101 +579,123 @@ class DeepFMPredictor:
     def _compute_tag_matching_features(self, df):
         """
         Compute tag-matching and preference-alignment features for a batch of
-        user/place rows.
+        user/place rows. Supports both VarLen and legacy binary formats.
 
         Parameters
         ----------
         df : pandas.DataFrame
-            DataFrame containing both user `wants_*` columns and POI `tag_*`/
-            `cuisine_*` columns. The function returns the same DataFrame with
-            additional dense features used by the model (e.g. `tag_match_ratio`,
-            `weighted_match_score`).
+            DataFrame containing user preferences and POI features.
 
         Returns
         -------
         pandas.DataFrame
             The input DataFrame extended with computed matching features.
         """
-        # SEMANTIC_MAP, CUISINE_KEYWORDS, CATEGORY_KEYWORDS imported from app.taxonomy
-
-        # Extract user's wants_* tags
-        wants_cols = [col for col in df.columns if col.startswith("wants_")]
-        
-        # Extract place tag_* and cuisine_* columns
-        tag_cols = [col for col in df.columns if col.startswith("tag_")]
-        cuisine_cols = [col for col in df.columns if col.startswith("cuisine_")]
-        
-        if not wants_cols:
-            # No user preferences, return defaults
-            df["tag_overlap_count"] = 0.0
-            df["tag_match_ratio"] = 0.0
-            df["has_negative_tag"] = 0.0
-            df["weighted_match_score"] = 0.0
-            df["preference_alignment"] = 0.0
-            df["category_group_match"] = 0.0
-            df["is_preferred_category_group"] = 0
-            return df
-        
-        # Vectorized matching with semantic expansion
         match_counts = []
         match_ratios = []
         weighted_scores = []
-        
-        for _, row in df.iterrows():
-            matches = 0
-            total_wants = 0
-            
-            for wants_col in wants_cols:
-                if row.get(wants_col, 0) == 1:
-                    total_wants += 1
-                    tag_name = wants_col.replace("wants_", "")
-                    has_match = False
-                    
-                    # 1. Direct tag match (wants_museum → tag_museum)
-                    tag_col = f"tag_{tag_name}"
-                    if tag_col in tag_cols and row.get(tag_col, 0) == 1:
-                        has_match = True
-                    
-                    # 2. Cuisine match (wants_italian → cuisine_italian)
-                    elif tag_name in CUISINE_KEYWORDS:
-                        cuisine_col = f"cuisine_{tag_name}"
-                        if cuisine_col in cuisine_cols and row.get(cuisine_col, 0) == 1:
+        has_neg_list = []
+
+        if self.has_varlen and "onboarding_wants" in df.columns:
+            # VarLen format
+            for _, row in df.iterrows():
+                wants_str = str(row.get("onboarding_wants", ""))
+                weights_str = str(row.get("onboarding_weights", ""))
+                neg_str = str(row.get("negative_wants", ""))
+
+                if not wants_str or wants_str == "nan":
+                    match_counts.append(0)
+                    match_ratios.append(0.0)
+                    weighted_scores.append(0.0)
+                    has_neg_list.append(0)
+                    continue
+
+                wants_tags = [t.strip() for t in wants_str.split("|") if t.strip()]
+                weights = weights_str.split("|") if weights_str and weights_str != "nan" else []
+                neg_tags = set(t.strip() for t in neg_str.split("|") if t.strip()) if neg_str and neg_str != "nan" else set()
+
+                poi_tags_str = str(row.get("poi_tags", ""))
+                poi_cuisines_str = str(row.get("poi_cuisines", ""))
+                poi_tags = set(t.strip() for t in poi_tags_str.split("|") if t.strip()) if poi_tags_str and poi_tags_str != "nan" else set()
+                poi_cuisines = set(t.strip() for t in poi_cuisines_str.split("|") if t.strip()) if poi_cuisines_str and poi_cuisines_str != "nan" else set()
+                all_poi = poi_tags | poi_cuisines
+
+                weighted_match = 0.0
+                total_weight = 0.0
+                count = 0
+
+                for i, tag in enumerate(wants_tags):
+                    w = float(weights[i]) if i < len(weights) else 1.0
+                    total_weight += w
+                    matched = tag in all_poi
+                    if not matched and tag in SEMANTIC_MAP:
+                        matched = any(s in all_poi for s in SEMANTIC_MAP[tag])
+                    if matched:
+                        weighted_match += w
+                        count += 1
+
+                ratio = weighted_match / total_weight if total_weight > 0 else 0.0
+                has_neg = 1 if neg_tags & all_poi else 0
+
+                match_counts.append(count)
+                match_ratios.append(ratio)
+                weighted_scores.append(weighted_match * ratio)
+                has_neg_list.append(has_neg)
+
+        else:
+            # Legacy binary format
+            wants_cols = [col for col in df.columns if col.startswith("wants_")]
+            tag_cols = [col for col in df.columns if col.startswith("tag_")]
+            cuisine_cols = [col for col in df.columns if col.startswith("cuisine_")]
+
+            if not wants_cols:
+                df["tag_overlap_count"] = 0.0
+                df["tag_match_ratio"] = 0.0
+                df["has_negative_tag"] = 0.0
+                df["weighted_match_score"] = 0.0
+                df["preference_alignment"] = 0.0
+                df["category_group_match"] = 0.0
+                df["is_preferred_category_group"] = 0
+                return df
+
+            for _, row in df.iterrows():
+                matches = 0
+                total_wants = 0
+                for wants_col in wants_cols:
+                    if row.get(wants_col, 0) == 1:
+                        total_wants += 1
+                        tag_name = wants_col.replace("wants_", "")
+                        has_match = False
+                        tag_col = f"tag_{tag_name}"
+                        if tag_col in tag_cols and row.get(tag_col, 0) == 1:
                             has_match = True
-                    
-                    # 3. Semantic mapping (wants_cafe → tag_food, tag_social, etc.)
-                    elif tag_name in SEMANTIC_MAP:
-                        for category in SEMANTIC_MAP[tag_name]:
-                            category_col = f"tag_{category}"
-                            if category_col in tag_cols and row.get(category_col, 0) == 1:
+                        elif tag_name in CUISINE_KEYWORDS:
+                            cuisine_col = f"cuisine_{tag_name}"
+                            if cuisine_col in cuisine_cols and row.get(cuisine_col, 0) == 1:
                                 has_match = True
-                                break
-                    
-                    # 4. Category groups (wants_outdoor → tag_outdoor)
-                    elif tag_name in CATEGORY_KEYWORDS:
-                        category_col = f"tag_{tag_name}"
-                        if category_col in tag_cols and row.get(category_col, 0) == 1:
-                            has_match = True
-                    
-                    if has_match:
-                        matches += 1
-            
-            # Calculate metrics
-            total_wants = max(total_wants, 1)  # Avoid division by zero
-            match_ratio = matches / total_wants
-            
-            match_counts.append(matches)
-            match_ratios.append(match_ratio)
-            weighted_scores.append(matches * match_ratio)
-        
-        # Assign to DataFrame
+                        elif tag_name in SEMANTIC_MAP:
+                            for category in SEMANTIC_MAP[tag_name]:
+                                category_col = f"tag_{category}"
+                                if category_col in tag_cols and row.get(category_col, 0) == 1:
+                                    has_match = True
+                                    break
+                        if has_match:
+                            matches += 1
+                total_wants = max(total_wants, 1)
+                match_ratio = matches / total_wants
+                match_counts.append(matches)
+                match_ratios.append(match_ratio)
+                weighted_scores.append(matches * match_ratio)
+                has_neg_list.append(0)
+
         df["tag_overlap_count"] = match_counts
         df["tag_match_ratio"] = match_ratios
-        df["has_negative_tag"] = 0.0  # Placeholder
+        df["has_negative_tag"] = has_neg_list if has_neg_list else [0] * len(df)
         df["weighted_match_score"] = weighted_scores
         df["preference_alignment"] = match_ratios
         df["category_group_match"] = match_counts
-        df["is_preferred_category_group"] = (pd.Series(match_ratios) > 0.5).astype(int).values
-        
+        df["is_preferred_category_group"] = (pd.Series(match_ratios) > 0.3).astype(int).values
+
         return df
 
     # ======================================================
@@ -572,12 +720,19 @@ class DeepFMPredictor:
         """
         # Get prediction
         score = self.predict_score({**user_info, **place_info})
-        
-        # Get matching tags
-        user_wants = [feat.replace("wants_", "") for feat in self.wants_features if user_info.get(feat, 0) == 1]
-        place_tags = [feat.replace("tag_", "") for feat in self.tag_features if place_info.get(feat, 0) == 1]
+
+        if self.has_varlen:
+            # Parse VarLen strings
+            wants_str = str(user_info.get("onboarding_wants", ""))
+            user_wants = [t.strip() for t in wants_str.split("|") if t.strip()] if wants_str and wants_str != "nan" else []
+            tags_str = str(place_info.get("poi_tags", ""))
+            place_tags = [t.strip() for t in tags_str.split("|") if t.strip()] if tags_str and tags_str != "nan" else []
+        else:
+            user_wants = [feat.replace("wants_", "") for feat in self.wants_features if user_info.get(feat, 0) == 1]
+            place_tags = [feat.replace("tag_", "") for feat in self.tag_features if place_info.get(feat, 0) == 1]
+
         matching = set(user_wants) & set(place_tags)
-        
+
         return {
             "place_name": place_info.get("name", "Unknown"),
             "category": place_info.get("category", "Unknown"),
@@ -607,21 +762,22 @@ if __name__ == "__main__":
         print("  python deepfm_train_CORRECTED.py")
         sys.exit(1)
     
-    # Example user
+    # Example user (VarLen format)
     user_info = {
         "user_id": "u0001",
         "age": 35,
         "home_city": "London",
         "preference": "culture_enthusiast",
         "price_sensitivity": 4,
-        # User wants
-        "wants_museum": 1,
-        "wants_art": 1,
-        "wants_historic": 1,
-        "wants_food": 0,
+        # VarLen preferences
+        "onboarding_wants": "museum|art|historic|gallery",
+        "onboarding_weights": "0.95|0.88|0.82|0.75",
+        "learned_wants": "museum|historic|cultural",
+        "learned_weights": "0.92|0.85|0.70",
+        "negative_wants": "nightclub|casino",
     }
-    
-    # Example place
+
+    # Example place (VarLen format)
     place_info = {
         "osm_id": "140328710",
         "poi_name": "British Museum",
@@ -633,13 +789,11 @@ if __name__ == "__main__":
         "poi_wikipedia_pageviews_log": 8.5,
         "poi_osm_completeness": 0.88,
         "poi_is_destination": 1,
-        # Place tags
-        "tag_museum": 1,
-        "tag_cultural": 1,
-        "tag_historic": 1,
-        "tag_indoor": 1,
-        "tag_food": 0,
-        "tag_outdoor": 0,
+        # VarLen POI features
+        "poi_tags": "museum|cultural|historic|indoor",
+        "poi_tag_weights": "1.0|1.0|1.0|1.0",
+        "poi_cuisines": "",
+        "poi_cuisine_weights": "",
     }
     
     # Context
@@ -650,9 +804,7 @@ if __name__ == "__main__":
         "time_of_day": "afternoon",
         "hour": 14,
         "event_count": 2,
-        "distance_from_home_km": 5.0,
-        "dwell_time_seconds": 120,
-        "review_count": 500,
+        "event_rank": 30.0,
     }
     
     # Test single prediction

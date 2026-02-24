@@ -34,6 +34,7 @@ import DatePickerModal from '../components/DatePickerModal';
 import PlaceInsightsModal from '../components/PlaceInsightsModal';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
+import { useAuth } from '../contexts/AuthContext';
 import {
   FontFamily,
   Color,
@@ -49,7 +50,6 @@ const GAP = 15;
 // API configuration
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 const TEST_MODE = Constants.expoConfig?.extra?.testModeFrontend === 'true';
-const USER_ID = 'u0001'; // Fixed user ID
 
 /**
  * Helper function to format category_type strings for display
@@ -77,6 +77,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   // Context hooks
   const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag } = useFavorites();
   const { currentCity, selectCity, startDate, endDate, updatePlanDates, activePlan } = useTripContext();
+  const { getUserId } = useAuth();
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
@@ -111,13 +112,26 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Initialize analytics service
    */
   useEffect(() => {
-    analyticsService.initialize(USER_ID);
+    const userId = getUserId();
+    if (userId) {
+      analyticsService.initialize(userId);
+    }
 
     return () => {
       // Cleanup on unmount
       analyticsService.shutdown();
     };
-  }, []);
+  }, [getUserId]);
+
+  /**
+   * Sync active plan to analytics service.
+   * When a plan is selected, events are tagged with its backendId.
+   * When no plan is active (user just exploring by city), plan_id is null
+   * and those events contribute to the user's general learned preferences.
+   */
+  useEffect(() => {
+    analyticsService.setPlanId(activePlan?.backendId || null);
+  }, [activePlan]);
 
   /**
    * Trigger visibility checks for all registered cards (throttled to 250ms)
@@ -198,7 +212,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   /**
    * Fetches recommended places from backend API or use mock data
    */
-  const fetchRecommendations = async (city, userId = 'u0001', travelDate = '2025-12-10') => {
+  const fetchRecommendations = async (city, userId = null, travelDate = '2025-12-10') => {
+    const effectiveUserId = userId || getUserId();
     setIsLoading(true);
     setError(null);
     
@@ -210,8 +225,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         await new Promise(resolve => setTimeout(resolve, 500));
         data = mockRecommendationsData;
       } else {
+        const planParam = activePlan?.backendId ? `&plan_id=${activePlan.backendId}` : '';
         const response = await fetch(
-          `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}`
+          `${API_BASE_URL}/api/feed/recommended?user_id=${effectiveUserId}&city=${city}&travel_date=${travelDate}${planParam}`
         );
         
         if (!response.ok) {
@@ -293,8 +309,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          user_id: USER_ID,
+          user_id: getUserId(),
           saved_places: savedPlaceIds,
+          ...(activePlan?.backendId && { plan_id: activePlan.backendId }),
         }),
       });
 
@@ -544,13 +561,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
     if (isCurrentlyFavorite) {
       analyticsService.trackTripbagRemove(placeData || { id: placeId });
-      const success = await removeFromTripbag('u0001', placeId);
+      const success = await removeFromTripbag(null, placeId);
       if (!success) {
         Alert.alert('Error', 'Failed to remove from tripbag');
       }
     } else {
       analyticsService.trackTripbagAdd(placeData || { id: placeId });
-      const success = await addToTripbag('u0001', placeId, placeData);
+      const success = await addToTripbag(null, placeId, placeData);
       if (!success) {
         Alert.alert('Error', 'Failed to add to tripbag');
       }

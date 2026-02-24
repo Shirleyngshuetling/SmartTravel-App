@@ -28,7 +28,8 @@ const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 class AnalyticsService {
   constructor() {
     this.sessionId = null;
-    this.userId = 'u0001';
+    this.userId = null; // Set via initialize() from AuthContext
+    this.planId = null; // active travel plan ID — null when exploring without a plan
     this.eventQueue = [];
     this.batchTimer = null;
     this.isInitialized = false;
@@ -82,6 +83,14 @@ class AnalyticsService {
   }
 
   // ---------------------------------------------------------------------------
+  // Active plan context
+  // ---------------------------------------------------------------------------
+  setPlanId(planId) {
+    this.planId = planId || null;
+    console.log(`Analytics plan context: ${this.planId || '(no plan)'}`);
+  }
+
+  // ---------------------------------------------------------------------------
   // Viewport
   // ---------------------------------------------------------------------------
   setViewportBounds(top, bottom) {
@@ -92,8 +101,12 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // Initialisation & Session
   // ---------------------------------------------------------------------------
-  async initialize(userId = 'u0001') {
+  async initialize(userId) {
     if (this.isInitialized) return;
+    if (!userId) {
+      console.warn('📊 Analytics: No user ID provided, skipping initialization');
+      return;
+    }
     this.userId = userId;
     await this.restoreOrCreateSession();
     await this.loadPendingEvents();
@@ -183,6 +196,7 @@ class AnalyticsService {
       ts: new Date().toISOString(),
       user_id: this.userId,
       session_id: this.sessionId,
+      plan_id: this.planId,  // null when exploring without a plan
       event: eventType,
       page: page || 'explore',
       ...(entity && { entity }),
@@ -660,6 +674,7 @@ class AnalyticsService {
       ...this.stats,
       sessionId: this.sessionId,
       userId: this.userId,
+      planId: this.planId,
       queueSize: this.eventQueue.length,
       visibleCardsCount: this.visibleCards.size,
     };

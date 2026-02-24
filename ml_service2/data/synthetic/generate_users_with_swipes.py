@@ -3,7 +3,12 @@ SmartTravel - Enhanced User Generator with Swipe Card Simulation
 ----------------------------------------------------------------
 Generates users with realistic swipe-based preference profiles.
 
-Key Output: users_with_swipes.csv with static wants_* features for each user.
+Output format uses VarLenSparseFeat-compatible columns:
+  - onboarding_wants: pipe-separated tag names  (e.g. "museum|cafe|park")
+  - onboarding_weights: pipe-separated weights   (e.g. "0.85|0.42|0.71")
+  - negative_wants: pipe-separated rejected tags (e.g. "nightclub|casino")
+
+Individual ``wants_*`` binary columns are NO LONGER generated.
 """
 
 import random
@@ -24,6 +29,10 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 from app.taxonomy import SWIPE_CARDS, ALL_WANTS_TAGS
+
+# Build a stable vocabulary mapping: tag_name → integer index (1-based, 0=padding)
+WANTS_VOCAB: Dict[str, int] = {tag: idx + 1 for idx, tag in enumerate(sorted(ALL_WANTS_TAGS))}
+WANTS_VOCAB_SIZE: int = len(WANTS_VOCAB) + 1  # +1 for padding idx 0
 
 
 # ==========================================================
@@ -185,7 +194,7 @@ def simulate_swipe_session(persona_name: str, persona_config: Dict) -> Dict:
 # ==========================================================
 # Enhanced User Generation
 # ==========================================================
-def generate_users_with_swipe_preferences(n: int = 500) -> pd.DataFrame:
+def generate_users_with_swipe_preferences(n: int = 1500) -> pd.DataFrame:
     """
     Generate a DataFrame of synthetic users with swipe-derived preferences.
 
@@ -218,6 +227,21 @@ def generate_users_with_swipe_preferences(n: int = 500) -> pd.DataFrame:
         # Simulate swipe session
         swipe_profile = simulate_swipe_session(persona_name, persona_config)
         
+        # Normalize preference_strength to continuous 0-1 weights with noise
+        pref_strength = swipe_profile["preference_strength"]
+        max_strength = max(pref_strength.values()) if pref_strength else 1.0
+        if max_strength <= 0:
+            max_strength = 1.0
+
+        onboarding_tags = []
+        onboarding_weights = []
+        for tag, raw_weight in pref_strength.items():
+            normalised = raw_weight / max_strength
+            # Add slight noise to avoid perfectly clean boundaries
+            noisy = float(np.clip(normalised + np.random.normal(0, 0.05), 0.05, 1.0))
+            onboarding_tags.append(tag)
+            onboarding_weights.append(round(noisy, 4))
+
         # Base user record
         user = {
             "user_id": f"u{i:04d}",
@@ -226,23 +250,21 @@ def generate_users_with_swipe_preferences(n: int = 500) -> pd.DataFrame:
             "persona": persona_name,
             "price_sensitivity": persona_config["price_max"],
             "explore_radius_km": persona_config["explore_radius_km"],
-            
-            # Swipe-based features
+
+            # Swipe-based features (metadata)
             "swiped_cards": "|".join(swipe_profile["swiped_cards"]),
-            "swiped_tags": "|".join(swipe_profile["swiped_tags"]),
-            "negative_tags": "|".join(swipe_profile["negative_tags"]),
             "preference_confidence": swipe_profile["preference_confidence"],
             "total_swipes": swipe_profile["total_swipes"],
-            
-            # Store preference strength as JSON string (needed for merging/matching)
-            "preference_strength": json.dumps(swipe_profile["preference_strength"]),
+
+            # VarLenSparseFeat format: pipe-separated tags + weights
+            "onboarding_wants": "|".join(onboarding_tags) if onboarding_tags else "",
+            "onboarding_weights": "|".join(str(w) for w in onboarding_weights) if onboarding_weights else "",
+            "negative_wants": "|".join(swipe_profile["negative_tags"]),
+
+            # Store raw preference strength as JSON (for debugging/reference)
+            "preference_strength": json.dumps(pref_strength),
         }
-        
-        # Add binary "wants_*" features for each tag
-        # These are the original features DeepFM expects to learn cross-features
-        for tag in ALL_WANTS_TAGS:
-            user[f"wants_{tag}"] = 1 if tag in swipe_profile["swiped_tags"] else 0
-        
+
         users.append(user)
         
         if (i + 1) % 100 == 0:
@@ -259,7 +281,7 @@ def generate_users_with_swipe_preferences(n: int = 500) -> pd.DataFrame:
 # ==========================================================
 if __name__ == "__main__":
     # Generate enhanced users
-    users = generate_users_with_swipe_preferences(n=500)
+    users = generate_users_with_swipe_preferences(n=5000)
     
     # Save
     out_path = PROCESSED_DIR / "users.csv" # Overwrite base users.csv
@@ -271,6 +293,9 @@ if __name__ == "__main__":
     sample = users.iloc[0]
     print(f"  User: {sample['user_id']}")
     print(f"  Persona: {sample['persona']}")
-    print(f"  Swiped tags: {sample['swiped_tags'][:100]}...")
+    print(f"  Onboarding wants: {sample['onboarding_wants'][:100]}...")
+    print(f"  Onboarding weights: {sample['onboarding_weights'][:100]}...")
+    print(f"  Negative wants: {sample['negative_wants'][:80]}")
     print(f"  Confidence: {sample['preference_confidence']}")
-    print(f"  wants_ tags count: {sum(1 for col in users.columns if col.startswith('wants_') and sample[col] == 1)}")
+    n_wants = len(sample['onboarding_wants'].split('|')) if sample['onboarding_wants'] else 0
+    print(f"  Active preferences: {n_wants} tags")

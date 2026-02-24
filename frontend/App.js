@@ -5,6 +5,7 @@ import { useFonts } from 'expo-font';
 import { View, Text, StyleSheet } from 'react-native';
 
 // Contexts
+import { AuthProvider } from './contexts/AuthContext';
 import { FavoritesProvider } from './contexts/FavoritesContext';
 import { TripProvider } from './contexts/TripContext';
 
@@ -23,6 +24,9 @@ import ProfileScreen from './screens/Profile';
 import LoginPage from './screens/LoginPage';
 import RealLoginPage from './screens/RealLoginPage';
 import RealSignupPage from './screens/RealSignupPage';
+import ForgotPassword from './screens/ForgotPassword';
+import OTPVerificationPage from './screens/OTPVerificationPage';
+import NewPassword from './screens/NewPassword';
 import StartPage from './screens/StartPage';
 import WherePage from './screens/WherePage.js';
 import NamePage from './screens/NamePage';
@@ -58,23 +62,24 @@ const App = () => {
   }
 
   return (
-    <FavoritesProvider>
-      <TripProvider>
-        <NavigationContainer>
-          {hideSplashScreen ? (
-            <Stack.Navigator
-              initialRouteName="Login" // Set Login as the entry point
-              screenOptions={{
-                headerShown: false,
-                animation: 'none',
-                animationDuration: 0,
-              }}
-            >
-              {/* --- New Onboarding Flow --- */}
-              <Stack.Screen
-                name="Login"
-                component={LoginPage}
-                options={{ animation: 'fade' }} 
+    <AuthProvider>
+      <FavoritesProvider>
+        <TripProvider>
+          <NavigationContainer>
+            {hideSplashScreen ? (
+              <Stack.Navigator
+                initialRouteName="Login" // Set Login as the entry point
+                screenOptions={{
+                  headerShown: false,
+                  animation: 'none',
+                  animationDuration: 0,
+                }}
+              >
+                {/* --- New Onboarding Flow --- */}
+                <Stack.Screen
+                  name="Login"
+                  component={LoginPage}
+                  options={{ animation: 'fade' }} 
               />
               <Stack.Screen
                 name="RealLogin"
@@ -84,6 +89,21 @@ const App = () => {
               <Stack.Screen
                 name="RealSignup"
                 component={RealSignupPage}
+                options={{ animation: 'slide_from_right' }} 
+              />
+              <Stack.Screen
+                name="ForgotPassword"
+                component={ForgotPassword}
+                options={{ animation: 'slide_from_right' }} 
+              />
+              <Stack.Screen
+                name="OTPVerificationPage"
+                component={OTPVerificationPage}
+                options={{ animation: 'slide_from_right' }} 
+              />
+              <Stack.Screen
+                name="NewPassword"
+                component={NewPassword}
                 options={{ animation: 'slide_from_right' }} 
               />
               <Stack.Screen
@@ -172,8 +192,9 @@ const App = () => {
             <LoginPage />
           )}
         </NavigationContainer>
-      </TripProvider>
-    </FavoritesProvider>
+        </TripProvider>
+      </FavoritesProvider>
+    </AuthProvider>
   );
 };
 
