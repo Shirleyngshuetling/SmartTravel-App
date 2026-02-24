@@ -103,15 +103,15 @@ const Tripbag = () => {
       
       if (cityIdToUse) {
         console.log('[TRIPBAG] Loading items for city ID:', cityIdToUse);
-        await fetchTripbagByCity('u0001', cityIdToUse);
+        await fetchTripbagByCity(null, cityIdToUse);
       } else if (currentCity) {
         // Use city name - backend will resolve to city_id
         console.log('[TRIPBAG] Loading items for city name:', currentCity);
-        await fetchTripbagByCity('u0001', currentCity);
+        await fetchTripbagByCity(null, currentCity);
       } else {
         // No city info available - fetch all items
         console.log('[TRIPBAG] No city info - loading all tripbag items');
-        await fetchTripbagByCity('u0001', null);
+        await fetchTripbagByCity(null, null);
       }
     };
     
@@ -323,7 +323,7 @@ const Tripbag = () => {
         text: 'Remove', 
         style: 'destructive', 
         onPress: async () => {
-          const success = await removeFromTripbag('u0001', placeId);
+          const success = await removeFromTripbag(null, placeId);
           if (!success) {
             Alert.alert('Error', 'Failed to remove place from tripbag');
           }

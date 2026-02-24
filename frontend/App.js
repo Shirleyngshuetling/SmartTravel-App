@@ -5,6 +5,7 @@ import { useFonts } from 'expo-font';
 import { View, Text, StyleSheet } from 'react-native';
 
 // Contexts
+import { AuthProvider } from './contexts/AuthContext';
 import { FavoritesProvider } from './contexts/FavoritesContext';
 import { TripProvider } from './contexts/TripContext';
 
@@ -61,23 +62,24 @@ const App = () => {
   }
 
   return (
-    <FavoritesProvider>
-      <TripProvider>
-        <NavigationContainer>
-          {hideSplashScreen ? (
-            <Stack.Navigator
-              initialRouteName="Login" // Set Login as the entry point
-              screenOptions={{
-                headerShown: false,
-                animation: 'none',
-                animationDuration: 0,
-              }}
-            >
-              {/* --- New Onboarding Flow --- */}
-              <Stack.Screen
-                name="Login"
-                component={LoginPage}
-                options={{ animation: 'fade' }} 
+    <AuthProvider>
+      <FavoritesProvider>
+        <TripProvider>
+          <NavigationContainer>
+            {hideSplashScreen ? (
+              <Stack.Navigator
+                initialRouteName="Login" // Set Login as the entry point
+                screenOptions={{
+                  headerShown: false,
+                  animation: 'none',
+                  animationDuration: 0,
+                }}
+              >
+                {/* --- New Onboarding Flow --- */}
+                <Stack.Screen
+                  name="Login"
+                  component={LoginPage}
+                  options={{ animation: 'fade' }} 
               />
               <Stack.Screen
                 name="RealLogin"
@@ -190,8 +192,9 @@ const App = () => {
             <LoginPage />
           )}
         </NavigationContainer>
-      </TripProvider>
-    </FavoritesProvider>
+        </TripProvider>
+      </FavoritesProvider>
+    </AuthProvider>
   );
 };
 
