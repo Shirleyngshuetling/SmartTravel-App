@@ -4,6 +4,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
+import { useAuth } from '../contexts/AuthContext';
 import analyticsService from '../utils/AnalyticsService';
 
 /**
@@ -15,6 +16,7 @@ import analyticsService from '../utils/AnalyticsService';
  */
 const RoadmapDay = ({ dayIndex }) => {
   const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, saveTripToBackend, loadPlanSchedule, activePlan, savedPlans, isLoadingPlans, fetchUserPlans, switchToPlan } = useTripContext();
+  const { getUserId } = useAuth();
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -163,7 +165,7 @@ const RoadmapDay = ({ dayIndex }) => {
     try {
       const planInfo = {
         planId: activePlan.backendId || null, // Use backendId if plan was already synced
-        userId: activePlan.userId || 'u0001',
+        userId: activePlan.userId || getUserId(),
         planName: activePlan.name,
         city: activePlan.city,
         cityId: activePlan.cityId || null,

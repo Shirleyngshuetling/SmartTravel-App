@@ -28,7 +28,7 @@ const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 class AnalyticsService {
   constructor() {
     this.sessionId = null;
-    this.userId = 'u0001';
+    this.userId = null; // Set via initialize() from AuthContext
     this.planId = null; // active travel plan ID — null when exploring without a plan
     this.eventQueue = [];
     this.batchTimer = null;
@@ -101,8 +101,12 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // Initialisation & Session
   // ---------------------------------------------------------------------------
-  async initialize(userId = 'u0001') {
+  async initialize(userId) {
     if (this.isInitialized) return;
+    if (!userId) {
+      console.warn('📊 Analytics: No user ID provided, skipping initialization');
+      return;
+    }
     this.userId = userId;
     await this.restoreOrCreateSession();
     await this.loadPendingEvents();

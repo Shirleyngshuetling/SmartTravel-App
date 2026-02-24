@@ -29,6 +29,7 @@ import RoadmapOverview from "../components/RoadmapOverview";
 import RoadmapDay from "../components/RoadmapDay";
 import MapSection from "../components/MapSection";
 import { useTripContext } from '../contexts/TripContext';
+import { useAuth } from '../contexts/AuthContext';
 import { FontFamily, Color } from "../GlobalStyles";
 import analyticsService from '../utils/AnalyticsService';
 
@@ -47,6 +48,7 @@ const { width, height } = Dimensions.get('window');
 const Roadmap = () => {
   const navigation = useNavigation();
   const { startDate, endDate, initializeTrip, updatePlanDates, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule, getActivePlanName, currentCity, activePlan, fetchPlanDetails, saveTripToBackend } = useTripContext();
+  const { getUserId } = useAuth();
   
   const [activeTab, setActiveTab] = useState("Overview");
   const [showCalendar, setShowCalendar] = useState(false);
@@ -231,7 +233,7 @@ const Roadmap = () => {
     try {
       const planInfo = {
         planId: activePlan.backendId || null,
-        userId: activePlan.userId || 'u0001',
+        userId: activePlan.userId || getUserId(),
         planName: activePlan.name,
         city: activePlan.city || currentCity,
         cityId: activePlan.cityId || null,
