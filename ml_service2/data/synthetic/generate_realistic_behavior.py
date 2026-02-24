@@ -81,7 +81,8 @@ CALIBRATION_DIR = DATA_DIR / "synthetic" / "calibration"
 
 # Input files
 POI_DATASET = PROCESSED_DIR / "deepfm_training_dataset.csv"  # POI data with tag_* features
-USER_DATASET = PROCESSED_DIR / "users.csv"  # User data with wants_* features
+USER_DATASET = PROCESSED_DIR / "users.csv"  # User data with global persona
+TRAVEL_PLANS_DATASET = PROCESSED_DIR / "travel_plans.csv"  # Per-plan preferences
 OUTPUT_FEEDBACK = PROCESSED_DIR / "feedback.csv"  # Training data output
 
 # ==========================================================
@@ -366,10 +367,29 @@ def calculate_category_popularity_boost(category: str) -> float:
 # ==========================================================
 # Feature Extraction Helpers
 # ==========================================================
-def parse_varlen_prefs(user: pd.Series) -> Dict[str, float]:
-    """Parse onboarding_wants + onboarding_weights into {tag: weight} dict."""
-    tags_str = str(user.get("onboarding_wants", ""))
-    weights_str = str(user.get("onboarding_weights", ""))
+def parse_varlen_prefs(
+    row: pd.Series,
+    wants_col: str = "travel_plan_wants",
+    weights_col: str = "travel_plan_weights"
+) -> Dict[str, float]:
+    """Parse pipe-separated wants + weights into {tag: weight} dict.
+
+    Parameters
+    ----------
+    row : pd.Series
+        Row containing the wants/weights columns.
+    wants_col : str
+        Column name for the pipe-separated tags.
+    weights_col : str
+        Column name for the pipe-separated weights.
+
+    Returns
+    -------
+    dict
+        Mapping from tag name to weight.
+    """
+    tags_str = str(row.get(wants_col, ""))
+    weights_str = str(row.get(weights_col, ""))
     if not tags_str or tags_str == "nan":
         return {}
     tags = tags_str.split("|")
@@ -901,31 +921,48 @@ def calculate_rating(tag_match_ratio=0, poi_quality_score=0, context_score=0):
 # Main Behavior Generation
 # ==========================================================
 def generate_realistic_behavior() -> pd.DataFrame:
-    """Generate realistic user-POI interactions for DeepFM training."""
-    
+    """Generate realistic user-POI interactions for DeepFM training.
+
+    This version uses the per-plan architecture:
+    - Users have global attributes (age, price_sensitivity, etc.)
+    - Travel plans have per-trip interests (travel_plan_wants)
+    - Interactions are generated per travel plan, not per user
+    """
+
     # Load data
     print("\n" + "=" * 70)
-    print("GENERATING DEEPFM TRAINING DATA")
+    print("GENERATING DEEPFM TRAINING DATA (per-plan architecture)")
     print("=" * 70)
-    
+
     users = pd.read_csv(USER_DATASET)
     places = pd.read_csv(POI_DATASET)
 
-    # Check if users have onboarding preferences (VarLen format)
-    has_varlen = "onboarding_wants" in users.columns
+    # Load travel plans (new per-plan architecture)
+    if TRAVEL_PLANS_DATASET.exists():
+        travel_plans = pd.read_csv(TRAVEL_PLANS_DATASET)
+        has_varlen = "travel_plan_wants" in travel_plans.columns
+        print(f"[SUCCESS] Loaded {len(travel_plans)} travel plans")
+    else:
+        print("[WARNING] travel_plans.csv not found! Run generate_users_with_swipes.py first.")
+        print("          Falling back to legacy user-based generation...")
+        # Fallback: check if users have old format
+        has_varlen = "onboarding_wants" in users.columns
+        travel_plans = None
+
     has_legacy = any(col.startswith("wants_") for col in users.columns)
-    if not has_varlen and not has_legacy:
+    if travel_plans is None and not has_varlen and not has_legacy:
         print("[WARNING] Users missing preference data! Run generate_users_with_swipes.py first.")
         print("          Generating fallback users without swipes...")
         users = generate_users_with_personas(n=len(users))
         users.to_csv(USER_DATASET, index=False)
+        travel_plans = None
         has_varlen = False
         has_legacy = False
 
     # Clean POI data
     places = places.dropna(subset=["latitude", "longitude"]).reset_index(drop=True)
     print(f"\n[SUCCESS] Loaded {len(users)} users and {len(places)} POIs")
-    
+
     if POI_CALIB:
         print(f"[SUCCESS] Using POI calibration from {POI_CALIB['total_pois']} real POIs")
     else:
@@ -936,13 +973,13 @@ def generate_realistic_behavior() -> pd.DataFrame:
     CUISINE_FIELDS = get_cuisine_fields(places)
 
     print(f"\nFeature Analysis:")
-    print(f"  User preference format: {'VarLen' if has_varlen else 'legacy binary'}")
+    print(f"  Preference format: {'per-plan VarLen' if (travel_plans is not None and has_varlen) else 'legacy'}")
     print(f"  POI tag_* features: {len(TAG_FIELDS)}")
     print(f"  POI cuisine_* features: {len(CUISINE_FIELDS)}")
-    
+
     # OPTIMIZATION: Pre-compute city coordinates lookup
     city_coords = {city: coords for city, coords in UK_CITIES.items()}
-    
+
     poi_lat_rad = np.radians(places["latitude"].values)
     poi_lon_rad = np.radians(places["longitude"].values)
 
@@ -954,146 +991,110 @@ def generate_realistic_behavior() -> pd.DataFrame:
         if key not in category_mask_cache:
             category_mask_cache[key] = category_series.str.contains(key, regex=False)
         return category_mask_cache[key]
-    
-    print("\n[PROGRESS] Generating interactions (optimized batch processing)...")
-    
+
+    print("\n[PROGRESS] Generating interactions...")
+
     feedback_rows: List[Dict[str, Any]] = []
     start_date = datetime(2024, 9, 1)
-    
-    # OPTIMIZATION: Filter active users upfront
-    users["is_active"] = users["persona"].apply(
-        lambda p: random.random() <= PERSONAS[p]["trip_frequency"]
-    )
-    active_users = users[users["is_active"]].copy()
-    print(f"            Active users: {len(active_users)} / {len(users)}")
 
     # Hidden per-user taste bias (not exposed in training features)
     user_taste_bias_map = {
         uid: float(np.random.normal(0, USER_TASTE_STD))
-        for uid in active_users["user_id"].tolist()
+        for uid in users["user_id"].tolist()
     }
 
     # Per-user interaction accumulator for learned_wants computation
     user_interaction_rows: Dict[str, List[Dict[str, Any]]] = {}
 
-    for idx, user in active_users.iterrows():
-        persona = PERSONAS[user["persona"]]
-        user_lat, user_lon = city_coords[user["home_city"]]
-        negative_tags = [
-            tag.strip()
-            for tag in str(user.get("negative_wants", user.get("negative_tags", ""))).split("|")
-            if tag.strip()
-        ]
+    # ==================================================================
+    # NEW: Per-plan iteration (if travel_plans available)
+    # ==================================================================
+    if travel_plans is not None:
+        # Merge plans with user info
+        plans_with_users = travel_plans.merge(users, on="user_id", how="left")
+        print(f"  Processing {len(plans_with_users)} travel plans...")
 
-        # Parse onboarding preferences (VarLen or legacy)
-        if has_varlen:
-            onboarding_prefs = parse_varlen_prefs(user)
-        else:
-            # Legacy binary wants_* columns → convert to dict
-            onboarding_prefs = {
-                col.replace("wants_", ""): 1.0
-                for col in users.columns
-                if col.startswith("wants_") and user.get(col, 0) == 1
-            }
+        for idx, plan in plans_with_users.iterrows():
+            uid = plan["user_id"]
+            plan_id = plan["plan_id"]
 
-        uid = user["user_id"]
-        user_interaction_rows[uid] = []
+            if uid not in user_interaction_rows:
+                user_interaction_rows[uid] = []
 
-        # Pre-generate all trips for this user
-        num_trips = random.randint(1, 4)
+            # Determine explore location (destination_city or home_city)
+            destination_city = plan.get("destination_city", plan.get("home_city", "London"))
+            if destination_city not in city_coords:
+                destination_city = plan.get("home_city", "London")
+            if destination_city not in city_coords:
+                destination_city = "London"
 
-        for _ in range(num_trips):
+            user_lat, user_lon = city_coords[destination_city]
+
+            # Parse plan preferences (with fallback to general_wants for null plans)
+            plan_prefs = parse_varlen_prefs(
+                plan,
+                wants_col="travel_plan_wants",
+                weights_col="travel_plan_weights"
+            )
+
+            # Check if this is a null plan (empty travel_plan_wants)
+            is_null_plan = plan.get("is_null_plan", False) or not plan_prefs
+            using_general_wants = False
+
+            if is_null_plan:
+                # Fallback to user's general_wants
+                plan_prefs = parse_varlen_prefs(
+                    plan,  # plan has merged user info
+                    wants_col="general_wants",
+                    weights_col="general_weights"
+                )
+                using_general_wants = bool(plan_prefs)
+
+            negative_tags = [
+                tag.strip()
+                for tag in str(plan.get("negative_wants", "")).split("|")
+                if tag.strip()
+            ]
+
+            # Generate trip date
             trip_date = start_date + timedelta(days=random.randint(0, 180))
             season = get_season(trip_date)
             is_weekend = trip_date.weekday() >= 5
-
-            # Decide: trip planning (with preferences) vs general browsing
-            is_trip_planning = random.random() < 0.4
-
-            if is_trip_planning:
-                # Use continuous onboarding preferences
-                trip_prefs = onboarding_prefs
-                context = generate_context(trip_date, season, user["home_city"])
-                interaction_type = "trip"
-            else:
-                # General browsing - empty prefs
-                trip_prefs = {}
-                # Keep context varied so weather/time-of-day don't act as a proxy for trip planning
-                context = generate_context(trip_date, season, user["home_city"])
-                # General browsing: dampen event-related signals
-                context["event_count"] = 0
-                context["event_rank"] = 0.0
-                interaction_type = "general"
-
-            # Add measurement noise to context features
+            context = generate_context(trip_date, season, destination_city)
             context = apply_context_noise(context)
 
             # VECTORIZED DISTANCE CALCULATION
             distances = compute_haversine_distances(
-                user_lat,
-                user_lon,
-                poi_lat_rad,
-                poi_lon_rad,
+                user_lat, user_lon, poi_lat_rad, poi_lon_rad
             )
-            
-            # Filter by explore radius
-            explore_radius = user["explore_radius_km"]
+
+            # Filter by explore radius (from plan)
+            explore_radius = plan.get("explore_radius_km", 50)
             nearby_mask = distances <= explore_radius * 1.5
-            
+
             if not nearby_mask.any():
                 continue
-            
-            # Create nearby_places view with distances
+
             nearby_places = places.loc[nearby_mask].copy()
             nearby_places["distance_km"] = distances[nearby_mask]
 
             # VECTORIZED WEIGHT CALCULATION
-            if SURVEY:
-                distance_bias = SURVEY_DISTANCE_MEAN if SURVEY_DISTANCE_MEAN else explore_radius
-                denom = max(explore_radius + distance_bias, 1e-3)
-                nearby_places["weight"] = np.exp(
-                    -nearby_places["distance_km"] / denom / 2.0
-                )
-                # Survey category preferences (vectorized)
-                for cat, w in SURVEY_CATEGORY_WEIGHTS.items():
-                    category_mask = get_category_mask(cat)
-                    subset_mask = category_mask.reindex(nearby_places.index, fill_value=False)
-                    if subset_mask.any():
-                        nearby_places.loc[subset_mask, "weight"] *= (1.0 + w)
-            else:
-                nearby_places["weight"] = np.exp(-nearby_places["distance_km"] / explore_radius)
-                # Persona preferred categories (vectorized)
-                for pref_cat in persona["preferred_categories"]:
-                    category_mask = get_category_mask(pref_cat)
-                    subset_mask = category_mask.reindex(nearby_places.index, fill_value=False)
-                    if subset_mask.any():
-                        nearby_places.loc[subset_mask, "weight"] *= 2.0
+            nearby_places["weight"] = np.exp(-nearby_places["distance_km"] / max(explore_radius, 1))
 
-            # POI popularity calibration (vectorized)
-            if POI_CALIB:
-                for cat in nearby_places["category"].unique():
-                    cat_boost = calculate_category_popularity_boost(cat)
-                    mask = nearby_places["category"] == cat
-                    nearby_places.loc[mask, "weight"] *= cat_boost
-
-            # Trip preferences boost (only for trip planning, batch process)
-            # trip_prefs is now {tag_name: strength} with continuous values
-            if is_trip_planning and trip_prefs:
-                # Weighted preference matching: tag columns × preference strength
-                wanted_tags = [t for t, s in trip_prefs.items() if s >= 0.05]
+            # Apply plan preferences boost
+            if plan_prefs:
+                wanted_tags = [t for t, s in plan_prefs.items() if s >= 0.05]
                 wanted_tag_cols = [f"tag_{t}" for t in wanted_tags if f"tag_{t}" in TAG_FIELDS]
                 wanted_cuisine_cols = [f"cuisine_{t}" for t in wanted_tags if f"cuisine_{t}" in CUISINE_FIELDS]
 
                 if wanted_tag_cols or wanted_cuisine_cols:
                     all_wanted_cols = wanted_tag_cols + wanted_cuisine_cols
-                    # Build per-column weight vector from preference strengths
                     col_weights = []
                     for col in all_wanted_cols:
                         tag = col.replace("tag_", "").replace("cuisine_", "")
-                        col_weights.append(trip_prefs.get(tag, 0.5))
+                        col_weights.append(plan_prefs.get(tag, 0.5))
                     col_weights_arr = np.array(col_weights)
 
-                    # Weighted match: POI binary tags × user pref weights
                     match_vals = nearby_places[all_wanted_cols].values
                     weighted_match = (match_vals * col_weights_arr).sum(axis=1)
                     total_weight = col_weights_arr.sum()
@@ -1102,52 +1103,41 @@ def generate_realistic_behavior() -> pd.DataFrame:
 
                     boost_multiplier = np.where(
                         match_ratio >= 0.7, 3.0,
-                        np.where(
-                            match_ratio >= 0.3,
-                            1.5 + match_ratio * 1.5,
-                            np.where(
-                                match_ratio > 0,
-                                1.0 + match_ratio * 0.5,
-                                1.0
-                            )
-                        )
+                        np.where(match_ratio >= 0.3, 1.5 + match_ratio * 1.5,
+                                 np.where(match_ratio > 0, 1.0 + match_ratio * 0.5, 1.0))
                     )
                     nearby_places["weight"] *= boost_multiplier
 
-            # Sample places for this trip
-            n_interactions = random.randint(*persona["interactions_per_trip"])
+            # Sample interactions for this plan
+            interactions_min = int(plan.get("interactions_per_trip_min", 8))
+            interactions_max = int(plan.get("interactions_per_trip_max", 20))
+            n_interactions = random.randint(interactions_min, interactions_max)
             n_interactions = min(n_interactions, len(nearby_places))
 
-            # Ensure weights are positive and normalized
             nearby_places["weight"] = nearby_places["weight"].clip(lower=0.001)
-            
-            sampled_places = nearby_places.sample(
-                n=n_interactions, 
-                weights="weight", 
-                replace=False
-            )
+            sampled_places = nearby_places.sample(n=n_interactions, weights="weight", replace=False)
 
-            # Generate ratings per-POI (no clickstream — base model only)
-            for poi_idx, (_, place) in enumerate(sampled_places.iterrows()):
+            # Generate ratings
+            for _, place in sampled_places.iterrows():
                 distance = float(place["distance_km"])
 
                 rating = calculate_realistic_rating(
-                    user=user,
+                    user=plan,  # plan has merged user info
                     place=place,
                     distance_km=distance,
                     season=season,
                     is_weekend=is_weekend,
                     tag_fields=TAG_FIELDS,
                     cuisine_fields=CUISINE_FIELDS,
-                    trip_prefs=trip_prefs if is_trip_planning else None,
-                    context=context if is_trip_planning else None,
+                    trip_prefs=plan_prefs,
+                    context=context,
                     negative_tags=negative_tags,
                     user_taste_bias=user_taste_bias_map.get(uid, 0.0),
                 )
 
-                # Build feedback row (user prefs + POI metadata + context only)
                 row: Dict[str, Any] = {
-                    "user_id": user["user_id"],
+                    "user_id": uid,
+                    "plan_id": plan_id,
                     "poi_id": place["osm_id"],
                     "poi_name": place.get("name", ""),
                     "poi_category": place.get("category", ""),
@@ -1160,8 +1150,6 @@ def generate_realistic_behavior() -> pd.DataFrame:
                     "hour": context["hour"],
                     "temperature": context["temperature"],
                     "weather_condition": context["weather_condition"],
-                    
-                    # POI quality features (for DeepFM)
                     "poi_popularity_score": place.get("popularity_score", 0),
                     "poi_distance_to_center": place.get("distance_to_center_km", 0),
                     "poi_density": place.get("poi_density", 0),
@@ -1170,30 +1158,176 @@ def generate_realistic_behavior() -> pd.DataFrame:
                     "poi_destination_quality": place.get("destination_quality", 0),
                     "poi_has_wikipedia": place.get("has_wikipedia", 0),
                     "poi_wikipedia_pageviews_log": place.get("wikipedia_pageviews_log", 0),
+                    # Per-plan preferences (may be empty for null plans)
+                    "travel_plan_wants": plan.get("travel_plan_wants", ""),
+                    "travel_plan_weights": plan.get("travel_plan_weights", ""),
+                    "negative_wants": plan.get("negative_wants", ""),
+                    "preference_confidence": plan.get("preference_confidence", 0.0),
+                    # User-level general preferences (fallback for null plans)
+                    "general_wants": plan.get("general_wants", ""),
+                    "general_weights": plan.get("general_weights", ""),
+                    "is_null_plan": is_null_plan,
+                    "using_general_wants": using_general_wants,
+                    # POI VarLen tags
+                    "poi_tags": "|".join([c.replace("tag_", "") for c in TAG_FIELDS if place.get(c, 0) == 1]),
+                    "poi_tag_weights": "|".join(["1.0" for c in TAG_FIELDS if place.get(c, 0) == 1]),
+                    "poi_cuisines": "|".join([c.replace("cuisine_", "") for c in CUISINE_FIELDS if place.get(c, 0) == 1]),
+                    "poi_cuisine_weights": "|".join(["1.0" for c in CUISINE_FIELDS if place.get(c, 0) == 1]),
                 }
 
-                # --- VarLen format: user onboarding preferences ---
-                row["onboarding_wants"] = user.get("onboarding_wants", "")
-                row["onboarding_weights"] = user.get("onboarding_weights", "")
-                row["negative_wants"] = user.get("negative_wants", "")
-                row["preference_confidence"] = user.get("preference_confidence", 0.0)
-
-                # --- VarLen format: POI tags ---
-                active_tags = [col.replace("tag_", "") for col in TAG_FIELDS if place.get(col, 0) == 1]
-                row["poi_tags"] = "|".join(active_tags) if active_tags else ""
-                row["poi_tag_weights"] = "|".join("1.0" for _ in active_tags) if active_tags else ""
-
-                # --- VarLen format: POI cuisines ---
-                active_cuisines = [col.replace("cuisine_", "") for col in CUISINE_FIELDS if place.get(col, 0) == 1]
-                row["poi_cuisines"] = "|".join(active_cuisines) if active_cuisines else ""
-                row["poi_cuisine_weights"] = "|".join("1.0" for _ in active_cuisines) if active_cuisines else ""
-
                 feedback_rows.append(row)
-                # Track for learned_wants computation
                 user_interaction_rows[uid].append(len(feedback_rows) - 1)
 
-        if (idx + 1) % 50 == 0:
-            print(f"            Processed {idx + 1}/{len(active_users)} active users... ({len(feedback_rows)} interactions so far)")
+            if (idx + 1) % 200 == 0:
+                print(f"  Processed {idx + 1}/{len(plans_with_users)} plans... ({len(feedback_rows)} interactions)")
+
+    else:
+        # ==================================================================
+        # LEGACY: Per-user iteration (fallback for old data format)
+        # ==================================================================
+        print("  Using legacy per-user iteration...")
+
+        # Filter active users
+        if "global_persona" in users.columns:
+            persona_col = "global_persona"
+        else:
+            persona_col = "persona"
+
+        users["is_active"] = users[persona_col].apply(
+            lambda p: random.random() <= PERSONAS.get(p, {"trip_frequency": 0.5})["trip_frequency"]
+        )
+        active_users = users[users["is_active"]].copy()
+        print(f"  Active users: {len(active_users)} / {len(users)}")
+
+        for idx, user in active_users.iterrows():
+            uid = user["user_id"]
+            user_interaction_rows[uid] = []
+
+            # Get persona config
+            persona_name = user.get(persona_col, "local_explorer")
+            persona = PERSONAS.get(persona_name, PERSONAS.get("local_explorer", {"interactions_per_trip": (8, 15), "preferred_categories": []}))
+
+            user_lat, user_lon = city_coords.get(user["home_city"], (51.5074, -0.1278))
+            negative_tags = [
+                tag.strip()
+                for tag in str(user.get("negative_wants", "")).split("|")
+                if tag.strip()
+            ]
+
+            # Parse legacy onboarding preferences
+            if "onboarding_wants" in user.index:
+                onboarding_prefs = parse_varlen_prefs(
+                    user,
+                    wants_col="onboarding_wants",
+                    weights_col="onboarding_weights"
+                )
+            else:
+                onboarding_prefs = {
+                    col.replace("wants_", ""): 1.0
+                    for col in users.columns
+                    if col.startswith("wants_") and user.get(col, 0) == 1
+                }
+
+            # Pre-generate all trips for this user
+            num_trips = random.randint(1, 4)
+
+            for _ in range(num_trips):
+                trip_date = start_date + timedelta(days=random.randint(0, 180))
+                season = get_season(trip_date)
+                is_weekend = trip_date.weekday() >= 5
+                trip_prefs = onboarding_prefs
+                context = generate_context(trip_date, season, user["home_city"])
+                context = apply_context_noise(context)
+
+                # VECTORIZED DISTANCE CALCULATION
+                distances = compute_haversine_distances(
+                    user_lat, user_lon, poi_lat_rad, poi_lon_rad
+                )
+
+                explore_radius = user.get("explore_radius_km", 50)
+                nearby_mask = distances <= explore_radius * 1.5
+
+                if not nearby_mask.any():
+                    continue
+
+                nearby_places = places.loc[nearby_mask].copy()
+                nearby_places["distance_km"] = distances[nearby_mask]
+                nearby_places["weight"] = np.exp(-nearby_places["distance_km"] / max(explore_radius, 1))
+
+                # Trip preferences boost
+                if trip_prefs:
+                    wanted_tags = [t for t, s in trip_prefs.items() if s >= 0.05]
+                    wanted_tag_cols = [f"tag_{t}" for t in wanted_tags if f"tag_{t}" in TAG_FIELDS]
+                    wanted_cuisine_cols = [f"cuisine_{t}" for t in wanted_tags if f"cuisine_{t}" in CUISINE_FIELDS]
+
+                    if wanted_tag_cols or wanted_cuisine_cols:
+                        all_wanted_cols = wanted_tag_cols + wanted_cuisine_cols
+                        col_weights = [trip_prefs.get(c.replace("tag_", "").replace("cuisine_", ""), 0.5) for c in all_wanted_cols]
+                        col_weights_arr = np.array(col_weights)
+                        match_vals = nearby_places[all_wanted_cols].values
+                        weighted_match = (match_vals * col_weights_arr).sum(axis=1)
+                        match_ratio = weighted_match / max(col_weights_arr.sum(), 0.01)
+                        nearby_places["match_ratio"] = match_ratio
+                        boost_multiplier = np.where(match_ratio >= 0.7, 3.0,
+                                                    np.where(match_ratio >= 0.3, 1.5 + match_ratio * 1.5,
+                                                             np.where(match_ratio > 0, 1.0 + match_ratio * 0.5, 1.0)))
+                        nearby_places["weight"] *= boost_multiplier
+
+                # Sample places
+                n_interactions = random.randint(*persona.get("interactions_per_trip", (8, 15)))
+                n_interactions = min(n_interactions, len(nearby_places))
+                nearby_places["weight"] = nearby_places["weight"].clip(lower=0.001)
+                sampled_places = nearby_places.sample(n=n_interactions, weights="weight", replace=False)
+
+                # Generate ratings
+                for _, place in sampled_places.iterrows():
+                    distance = float(place["distance_km"])
+                    rating = calculate_realistic_rating(
+                        user=user, place=place, distance_km=distance,
+                        season=season, is_weekend=is_weekend,
+                        tag_fields=TAG_FIELDS, cuisine_fields=CUISINE_FIELDS,
+                        trip_prefs=trip_prefs, context=context,
+                        negative_tags=negative_tags,
+                        user_taste_bias=user_taste_bias_map.get(uid, 0.0),
+                    )
+
+                    row: Dict[str, Any] = {
+                        "user_id": uid,
+                        "poi_id": place["osm_id"],
+                        "poi_name": place.get("name", ""),
+                        "poi_category": place.get("category", ""),
+                        "poi_city": place.get("city", ""),
+                        "feedback_rating": rating,
+                        "timestamp": trip_date.isoformat(),
+                        "season": season,
+                        "is_weekend": is_weekend,
+                        "time_of_day": context["time_of_day"],
+                        "hour": context["hour"],
+                        "temperature": context["temperature"],
+                        "weather_condition": context["weather_condition"],
+                        "poi_popularity_score": place.get("popularity_score", 0),
+                        "poi_distance_to_center": place.get("distance_to_center_km", 0),
+                        "poi_density": place.get("poi_density", 0),
+                        "poi_osm_completeness": place.get("osm_completeness", 0),
+                        "poi_is_destination": place.get("is_destination_attraction", 0),
+                        "poi_destination_quality": place.get("destination_quality", 0),
+                        "poi_has_wikipedia": place.get("has_wikipedia", 0),
+                        "poi_wikipedia_pageviews_log": place.get("wikipedia_pageviews_log", 0),
+                        # Legacy: use onboarding_wants renamed to travel_plan_wants
+                        "travel_plan_wants": user.get("onboarding_wants", ""),
+                        "travel_plan_weights": user.get("onboarding_weights", ""),
+                        "negative_wants": user.get("negative_wants", ""),
+                        "preference_confidence": user.get("preference_confidence", 0.0),
+                        "poi_tags": "|".join([c.replace("tag_", "") for c in TAG_FIELDS if place.get(c, 0) == 1]),
+                        "poi_tag_weights": "|".join(["1.0" for c in TAG_FIELDS if place.get(c, 0) == 1]),
+                        "poi_cuisines": "|".join([c.replace("cuisine_", "") for c in CUISINE_FIELDS if place.get(c, 0) == 1]),
+                        "poi_cuisine_weights": "|".join(["1.0" for c in CUISINE_FIELDS if place.get(c, 0) == 1]),
+                    }
+                    feedback_rows.append(row)
+                    user_interaction_rows[uid].append(len(feedback_rows) - 1)
+
+            if (idx + 1) % 100 == 0:
+                print(f"  Processed {idx + 1}/{len(active_users)} users... ({len(feedback_rows)} interactions)")
 
     # ==========================================================
     # Compute learned_wants per user from their interactions
@@ -1306,9 +1440,19 @@ def generate_realistic_behavior() -> pd.DataFrame:
     
     print(f"\nOutput File: {OUTPUT_FEEDBACK}")
     print(f"  Total columns: {len(feedback_df.columns)}")
-    print(f"  VarLen preference columns: onboarding_wants, learned_wants, poi_tags, poi_cuisines")
+    print(f"  VarLen preference columns: travel_plan_wants, general_wants, learned_wants, poi_tags, poi_cuisines")
     n_with_learned = (feedback_df["learned_wants"].str.len() > 0).sum()
     print(f"  Rows with learned_wants: {n_with_learned:,} ({n_with_learned / len(feedback_df):.1%})")
+
+    # Null plan statistics
+    if "is_null_plan" in feedback_df.columns:
+        n_null = feedback_df["is_null_plan"].sum()
+        print(f"\nNull Plan Statistics:")
+        print(f"  Interactions from null plans: {n_null:,} ({n_null / len(feedback_df):.1%})")
+    if "using_general_wants" in feedback_df.columns:
+        n_general = feedback_df["using_general_wants"].sum()
+        print(f"  Using general_wants fallback: {n_general:,} ({n_general / len(feedback_df):.1%})")
+
     print("\n" + "=" * 70)
 
     return feedback_df

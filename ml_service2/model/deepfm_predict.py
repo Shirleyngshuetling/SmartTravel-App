@@ -596,14 +596,24 @@ class DeepFMPredictor:
         weighted_scores = []
         has_neg_list = []
 
-        if self.has_varlen and "onboarding_wants" in df.columns:
+        # Determine which preference column to use (prefer travel_plan_wants)
+        wants_col = "travel_plan_wants" if "travel_plan_wants" in df.columns else "onboarding_wants"
+        weights_col = "travel_plan_weights" if "travel_plan_weights" in df.columns else "onboarding_weights"
+        has_general_wants = "general_wants" in df.columns
+
+        if self.has_varlen and wants_col in df.columns:
             # VarLen format
             for _, row in df.iterrows():
-                wants_str = str(row.get("onboarding_wants", ""))
-                weights_str = str(row.get("onboarding_weights", ""))
+                wants_str = str(row.get(wants_col, ""))
+                weights_str = str(row.get(weights_col, ""))
                 neg_str = str(row.get("negative_wants", ""))
 
-                if not wants_str or wants_str == "nan":
+                # Fallback to general_wants if travel_plan_wants is empty (null plan)
+                if (not wants_str or wants_str == "nan" or wants_str.strip() == "") and has_general_wants:
+                    wants_str = str(row.get("general_wants", ""))
+                    weights_str = str(row.get("general_weights", ""))
+
+                if not wants_str or wants_str == "nan" or wants_str.strip() == "":
                     match_counts.append(0)
                     match_ratios.append(0.0)
                     weighted_scores.append(0.0)
@@ -722,8 +732,9 @@ class DeepFMPredictor:
         score = self.predict_score({**user_info, **place_info})
 
         if self.has_varlen:
-            # Parse VarLen strings
-            wants_str = str(user_info.get("onboarding_wants", ""))
+            # Parse VarLen strings (prefer travel_plan_wants, fallback to onboarding_wants)
+            wants_col = "travel_plan_wants" if "travel_plan_wants" in user_info else "onboarding_wants"
+            wants_str = str(user_info.get(wants_col, ""))
             user_wants = [t.strip() for t in wants_str.split("|") if t.strip()] if wants_str and wants_str != "nan" else []
             tags_str = str(place_info.get("poi_tags", ""))
             place_tags = [t.strip() for t in tags_str.split("|") if t.strip()] if tags_str and tags_str != "nan" else []
@@ -762,16 +773,19 @@ if __name__ == "__main__":
         print("  python deepfm_train_CORRECTED.py")
         sys.exit(1)
     
-    # Example user (VarLen format)
+    # Example user (VarLen format - per-plan preferences)
     user_info = {
         "user_id": "u0001",
         "age": 35,
         "home_city": "London",
         "preference": "culture_enthusiast",
         "price_sensitivity": 4,
-        # VarLen preferences
-        "onboarding_wants": "museum|art|historic|gallery",
-        "onboarding_weights": "0.95|0.88|0.82|0.75",
+        # VarLen per-plan preferences (may be empty for null plans)
+        "travel_plan_wants": "museum|art|historic|gallery",
+        "travel_plan_weights": "0.95|0.88|0.82|0.75",
+        # User-level general preferences (fallback for null plans)
+        "general_wants": "museum|cultural|art|gallery|historic",
+        "general_weights": "0.90|0.85|0.82|0.78|0.75",
         "learned_wants": "museum|historic|cultural",
         "learned_weights": "0.92|0.85|0.70",
         "negative_wants": "nightclub|casino",
