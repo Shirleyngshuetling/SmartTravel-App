@@ -4,7 +4,7 @@ scikit-learn>=1.5
 fastapi>=0.115
 uvicorn[standard]>=0.30
 python-dotenv>=1.0
-deepctr-torch 
+deepctr-torch>=0.2.9
 dotenv
 google-api-python-client 
 google-auth-httplib2 
@@ -13,3 +13,5 @@ geopy
 scikit-fuzzy
 psycopg2-binary
 pymongo
+seaborn
+scipy
