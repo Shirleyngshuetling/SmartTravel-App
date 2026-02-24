@@ -419,7 +419,7 @@ WEATHER_INDOOR_BOOST = 0.8
 USER_TASTE_STD = 0.05
 # Adds stochasticity to contextual influence
 CONTEXT_SCORE_NOISE_STD = 0.05
-# Adds noise to the final rating (after fuzzy inference)
+# Adds noise to the final rating
 RATING_NOISE_STD = 0.05
 # Adds light measurement noise to context features
 CONTEXT_HOUR_JITTER_STD = 1.2
