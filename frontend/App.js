@@ -23,6 +23,9 @@ import ProfileScreen from './screens/Profile';
 import LoginPage from './screens/LoginPage';
 import RealLoginPage from './screens/RealLoginPage';
 import RealSignupPage from './screens/RealSignupPage';
+import ForgotPassword from './screens/ForgotPassword';
+import OTPVerificationPage from './screens/OTPVerificationPage';
+import NewPassword from './screens/NewPassword';
 import StartPage from './screens/StartPage';
 import WherePage from './screens/WherePage.js';
 import NamePage from './screens/NamePage';
@@ -84,6 +87,21 @@ const App = () => {
               <Stack.Screen
                 name="RealSignup"
                 component={RealSignupPage}
+                options={{ animation: 'slide_from_right' }} 
+              />
+              <Stack.Screen
+                name="ForgotPassword"
+                component={ForgotPassword}
+                options={{ animation: 'slide_from_right' }} 
+              />
+              <Stack.Screen
+                name="OTPVerificationPage"
+                component={OTPVerificationPage}
+                options={{ animation: 'slide_from_right' }} 
+              />
+              <Stack.Screen
+                name="NewPassword"
+                component={NewPassword}
                 options={{ animation: 'slide_from_right' }} 
               />
               <Stack.Screen
