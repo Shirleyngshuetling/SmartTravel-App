@@ -1,15 +1,13 @@
-const express = require("express");
-const nodemailer = require("nodemailer");
-const cors = require("cors");
-require("dotenv").config();
+import nodemailer from "nodemailer";
 
-const app = express();
-const port = 5002;
-
-app.use(cors());
-app.use(express.json());
-
-function sendEmail({ recipient_email, OTP }) {
+/**
+ * Sends a password recovery email with an OTP code.
+ * @param {string} recipient_email - The email address to send the OTP to
+ * @param {string} OTP - The one-time password to include in the email
+ * @returns {Promise<{message: string}>} - Resolves with success message or rejects with error
+ * @author - Refactored from frontend/Server
+ */
+export async function sendRecoveryEmail(recipient_email, OTP) {
   return new Promise((resolve, reject) => {
     const transporter = nodemailer.createTransport({
       service: "gmail",
@@ -35,14 +33,3 @@ function sendEmail({ recipient_email, OTP }) {
     });
   });
 }
-
-app.post("/send_recovery_email", (req, res) => {
-  sendEmail(req.body)
-    .then((response) => res.send(response.message))
-    .catch((error) => res.status(500).send(error.message));
-});
-
-// IMPORTANT: Listen on your specific IP
-app.listen(port, "0.0.0.0", () => {
-  console.log(`Server running at http://192.168.1.104:${port}`); // change ip address
-});
