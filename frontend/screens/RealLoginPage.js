@@ -8,69 +8,98 @@ import {
   TextInput, 
   KeyboardAvoidingView, 
   Platform,
-  ScrollView // [Added] Import ScrollView
+  ScrollView,
+  Alert,
+  ActivityIndicator
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 const RealLoginPage = ({ navigation }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleLoginSubmit = () => {
-    navigation.reset({
-      index: 0,
-      routes: [{ name: 'StartPage' }],
-    });
-  };
+  const LOGIN_API_URL = `${API_BASE_URL}/api/auth/login`;
 
-  const handleBack = () => {
-    navigation.goBack();
-  };
+  const handleLoginSubmit = async () => {
+    if (!email.trim() || !password.trim()) {
+      Alert.alert('Error', 'Please fill in all fields');
+      return;
+    }
 
-  const handleGoToSignup = () => {
-    navigation.navigate('RealSignup');
+    setLoading(true);
+
+    try {
+      const response = await fetch(LOGIN_API_URL, {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          username: email.trim().toLowerCase(),
+          password: password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        // SUCCESS: The server returned a JWT token and user info
+        Alert.alert('Success', `Welcome back, ${data.user?.username || 'User'}!`, [
+          {
+            text: 'OK',
+            onPress: () => {
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'StartPage' }],
+              });
+            }
+          }
+        ]);
+      } else {
+        // FAILURE: Server returned 401 or 404
+        Alert.alert('Login Failed', data.message || 'Invalid credentials');
+      }
+    } catch (error) {
+      console.error('Login Error:', error);
+      Alert.alert('Network Error', 'Check if your Docker Backend is running on port 5000.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <ImageBackground 
       source={require('../appPhoto/V1_background.png')} 
       style={styles.background}
-      imageStyle={{ 
-        resizeMode: 'cover', 
-        transform: [
-          { scale: 1.2 }, 
-          { translateY: 15 }, 
-          { translateX: 6 }
-        ] 
-      }}
+      imageStyle={styles.backgroundImageStyle}
     >
       <SafeAreaView style={styles.container}>
         <KeyboardAvoidingView 
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={{ flex: 1 }}
-          keyboardVerticalOffset={Platform.OS === "ios" ? 10 : 0} // [Added] Tweaking offset
         >
-          {/* [Added] ScrollView wraps the content */}
           <ScrollView 
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
-            {/* Top Bar */}
             <View style={styles.topBar}>
-              <TouchableOpacity onPress={handleBack} style={styles.backButton}>
+              <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
                 <Ionicons name="chevron-back" size={28} color="#000" />
               </TouchableOpacity>
             </View>
 
-            {/* Title Section */}
             <View style={styles.headerSection}>
               <Text style={styles.title}>Welcome Back!</Text>
               <Text style={styles.subtitle}>Please enter your details.</Text>
             </View>
 
-            {/* Form Section */}
             <View style={styles.formSection}>
               <View style={styles.inputContainer}>
                 <Ionicons name="mail-outline" size={20} color="#666" style={styles.inputIcon} />
@@ -97,20 +126,30 @@ const RealLoginPage = ({ navigation }) => {
                 />
               </View>
 
-              <TouchableOpacity style={styles.forgotButton}>
+              <TouchableOpacity 
+                style={styles.forgotButton} 
+                onPress={() => navigation.navigate('ForgotPassword')}
+              >
                 <Text style={styles.forgotText}>Forgot Password?</Text>
               </TouchableOpacity>
             </View>
 
-            {/* Action Section */}
             <View style={styles.actionSection}>
-              <TouchableOpacity style={styles.loginButton} onPress={handleLoginSubmit}>
-                <Text style={styles.loginButtonText}>Log In</Text>
+              <TouchableOpacity 
+                style={[styles.loginButton, loading && { opacity: 0.7 }]} 
+                onPress={handleLoginSubmit}
+                disabled={loading}
+              >
+                {loading ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.loginButtonText}>Log In</Text>
+                )}
               </TouchableOpacity>
 
               <View style={styles.footerRow}>
                 <Text style={styles.footerText}>Don't have an account? </Text>
-                <TouchableOpacity onPress={handleGoToSignup}>
+                <TouchableOpacity onPress={() => navigation.navigate('RealSignup')}>
                   <Text style={styles.signupLink}>Sign up</Text>
                 </TouchableOpacity>
               </View>
@@ -128,11 +167,18 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
+  backgroundImageStyle: { 
+    resizeMode: 'cover', 
+    transform: [
+      { scale: 1.2 }, 
+      { translateY: 15 }, 
+      { translateX: 6 }
+    ] 
+  },
   container: {
     flex: 1,
     paddingHorizontal: 24,
   },
-  // [Added] Ensures content fills the screen so 'flex-end' logic works
   scrollContent: {
     flexGrow: 1, 
   },
@@ -196,10 +242,9 @@ const styles = StyleSheet.create({
     color: '#333',
   },
   actionSection: {
-    // [Modified] Use marginTop: 'auto' to push this section to the bottom of the ScrollView
     marginTop: 'auto', 
     paddingBottom: 40,
-    paddingTop: 40, // Added some top padding to separate from inputs when keyboard is up
+    paddingTop: 40,
     alignItems: 'center',
     gap: 20,
   },
@@ -210,10 +255,6 @@ const styles = StyleSheet.create({
     height: 56,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 5,
     elevation: 8,
   },
   loginButtonText: {
