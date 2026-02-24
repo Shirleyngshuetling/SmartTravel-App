@@ -174,6 +174,9 @@ class DeepFMPredictor:
         for f in self.dense_features:
             fixlen_feature_columns.append(DenseFeat(f, 1))
         
+        # Combine all feature columns
+        all_feature_columns = fixlen_feature_columns + varlen_feature_columns
+        
         # Store feature columns for model reconstruction
         self.all_feature_columns = all_feature_columns
         self.fixlen_feature_columns = fixlen_feature_columns
@@ -229,9 +232,8 @@ class DeepFMPredictor:
             self.model.load_state_dict(torch.load(MODEL_PATH, map_location=self.device))
             self.model.eval()  # Set to evaluation mode
             
-        try:
-            self.model = tf.keras.models.load_model(MODEL_PATH, compile=False)
             print(f"[INFO] DeepFM model loaded successfully from {MODEL_PATH}")
+        
         except Exception as e:
             raise RuntimeError(
                 f"[ERROR] Failed to load model:\n{e}\n"
