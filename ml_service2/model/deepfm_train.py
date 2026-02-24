@@ -42,6 +42,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from model.utils import DATA_DIR, MODEL_DIR, seed_everything
 from deepctr_torch.models import DeepFM
 from deepctr_torch.inputs import SparseFeat, DenseFeat, VarLenSparseFeat, get_feature_names
+from model.weighted_deepfm import WeightedDeepFM
 from app.taxonomy import ALL_WANTS_TAGS, CUISINE_KEYWORDS
 
 # Stable vocabulary for VarLen features (must match generate_users_with_swipes.py)
@@ -483,12 +484,21 @@ def train_multilabel(args):
     test_orig_idx = test_df["_orig_idx"].values
 
     def build_model_input(data_df, orig_idx):
-        """Build model input dict from DataFrame + VarLen arrays."""
+        """Build model input dict from DataFrame + VarLen arrays.
+        
+        Weights are embedded in the dict using the weight_field names from config.
+        """
         mi = {}
+        # Create lookup dict for weight field names
+        weight_field_map = {vd[0]: vd[1] for vd in varlen_feature_defs} if has_varlen else {}
+        
         for name in feature_names:
             if has_varlen and name in varlen_arrays:
-                idx_arr, _ = varlen_arrays[name]
+                idx_arr, wt_arr = varlen_arrays[name]  # ← Now we keep weights!
                 mi[name] = idx_arr[orig_idx]
+                # Use the correct weight field name from config (e.g., "onboarding_weights" not "onboarding_wants_weights")
+                weight_key = weight_field_map.get(name, f"{name}_weights")
+                mi[weight_key] = wt_arr[orig_idx]  # ← Add weights with correct name
             elif name == "_orig_idx":
                 continue
             elif name in data_df.columns:
@@ -499,6 +509,17 @@ def train_multilabel(args):
 
     train_model_input = build_model_input(train_df, train_orig_idx)
     test_model_input = build_model_input(test_df, test_orig_idx)
+
+    # Verify weights are included
+    if has_varlen:
+        weight_keys = [k for k in train_model_input.keys() if k.endswith('_weights')]
+        if weight_keys:
+            print(f"\n[INFO] Weighted embeddings enabled for: {weight_keys}")
+            for wk in weight_keys[:2]:  # Show stats for first 2
+                weights = train_model_input[wk]
+                print(f"   {wk}: mean={weights.mean():.3f}, std={weights.std():.3f}, range=[{weights.min():.3f}, {weights.max():.3f}]")
+        else:
+            print(f"\n[WARNING] No weights found in model input despite VarLen features!")
 
     # ADD: Verify balanced distribution in final training set
     print(f"\n[INFO] Final training set verification:")
@@ -535,7 +556,6 @@ def train_multilabel(args):
     
     print(f"   [SUCCESS] Data checks passed")
 
-    # 8.5 Using Optimized Hyperparameters (from command line)
     print("\n[INFO] Using Optimized Hyperparameters...")
     def _cuda_capable():
         if not torch.cuda.is_available():
@@ -591,16 +611,38 @@ def train_multilabel(args):
 
 
     # Step 9: Build & compile model with BEST parameters
-    model = DeepFM(
-        linear_feature_columns=all_feature_columns,
-        dnn_feature_columns=all_feature_columns,
-        task="regression",
-        device=device,
-        dnn_hidden_units=tuple(dnn_hidden_units),
-        dnn_dropout=args.dnn_dropout,
-        l2_reg_embedding=args.l2_reg_embedding,
-        l2_reg_dnn=args.l2_reg_dnn,
-    )
+    # Get VarLen feature names for weighted pooling
+    varlen_names = [v.name for v in varlen_feature_columns] if has_varlen else []
+    varlen_weight_map = {vd[0]: vd[1] for vd in varlen_feature_defs} if has_varlen else {}
+    
+    # Use WeightedDeepFM if we have VarLen features with weights
+    if has_varlen and varlen_names:
+        print(f"\n[INFO] Using WeightedDeepFM with weighted pooling for: {varlen_names}")
+        print(f"       Weight field mapping: {varlen_weight_map}")
+        model = WeightedDeepFM(
+            linear_feature_columns=all_feature_columns,
+            dnn_feature_columns=all_feature_columns,
+            varlen_feature_names=varlen_names,
+            varlen_weight_map=varlen_weight_map,
+            task="regression",
+            device=device,
+            dnn_hidden_units=tuple(dnn_hidden_units),
+            dnn_dropout=args.dnn_dropout,
+            l2_reg_embedding=args.l2_reg_embedding,
+            l2_reg_dnn=args.l2_reg_dnn,
+        )
+    else:
+        print(f"\n[INFO] Using standard DeepFM (no weighted pooling)")
+        model = DeepFM(
+            linear_feature_columns=all_feature_columns,
+            dnn_feature_columns=all_feature_columns,
+            task="regression",
+            device=device,
+            dnn_hidden_units=tuple(dnn_hidden_units),
+            dnn_dropout=args.dnn_dropout,
+            l2_reg_embedding=args.l2_reg_embedding,
+            l2_reg_dnn=args.l2_reg_dnn,
+        )
     
     total_params = sum(p.numel() for p in model.parameters())
     trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
