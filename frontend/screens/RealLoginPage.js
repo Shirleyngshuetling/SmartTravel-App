@@ -14,14 +14,16 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 const RealLoginPage = ({ navigation }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Updated to point to your Docker Backend
-  const LOGIN_API_URL = 'http://192.168.1.104:5000/api/auth/login';// change ip address
+  const LOGIN_API_URL = `${API_BASE_URL}/api/auth/login`;
 
   const handleLoginSubmit = async () => {
     if (!email.trim() || !password.trim()) {

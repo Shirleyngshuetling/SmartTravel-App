@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, TextInput, Alert, ActivityIndicator } from 'react-native';
+import Constants from 'expo-constants';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 const NewPassword = ({ navigation, route }) => {
   const { email } = route.params; // email passed from OTP page
@@ -16,7 +19,7 @@ const NewPassword = ({ navigation, route }) => {
 
     setLoading(true);
     try {
-      const response = await fetch('http://192.168.1.104:5000/api/auth/reset-password', { // change ip address
+      const response = await fetch(`${API_BASE_URL}/api/auth/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email, newPassword: newPassword }),

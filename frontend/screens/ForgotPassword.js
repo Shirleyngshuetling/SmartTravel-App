@@ -5,12 +5,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 const ForgotPassword = ({ navigation }) => {
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // Updated to Port 5002 (your standalone OTP script)
+  const OTP_API_URL = `${API_BASE_URL}/api/otp/send_recovery_email`;
 
   const handleSendOTP = async () => {
     if (!email) { Alert.alert('Error', 'Enter email'); return; }
@@ -19,7 +22,7 @@ const ForgotPassword = ({ navigation }) => {
     const generatedOtp = Math.floor(1000 + Math.random() * 9000).toString();
     
     try {
-      const response = await fetch('http://192.168.1.104:5002/send_recovery_email', {  //change ip address
+      const response = await fetch(OTP_API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ recipient_email: email.toLowerCase(), OTP: generatedOtp }),
