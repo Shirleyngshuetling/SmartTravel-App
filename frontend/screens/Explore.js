@@ -52,6 +52,16 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.9
 const TEST_MODE = Constants.expoConfig?.extra?.testModeFrontend === 'true';
 
 /**
+ * Convert popularity score (0-1) to 5-star rating rounded to nearest 0.5
+ * Only for backend popularity scores, not Google API ratings
+ */
+const convertPopularityToRating = (score) => {
+  if (score == null || isNaN(score)) return 0;
+  const parsed = parseFloat(score);
+  return Math.round(parsed * 5 * 2) / 2;
+};
+
+/**
  * Helper function to format category_type strings for display
  */
 const formatCategoryType = (categoryType) => {
@@ -257,7 +267,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           id: item.id,
           title: item.title,
           location: item.location,
-          rating: parseFloat(item.rating) || 0,
+          rating: convertPopularityToRating(item.rating),
           price: item.price && item.price !== 'None' ? item.price : 'NULL',
           image: imageUrl,
           category: item.category,
@@ -270,6 +280,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           date: item.date,
           lat: parseFloat(item.lat) || 0,
           lon: parseFloat(item.lon) || 0,
+          // POI metadata for analytics
+          poi_tags: item.poi_tags || null,
+          poi_cuisines: item.poi_cuisines || null,
+          popularity_score: item.popularity_score || null,
+          city: item.city || item.location || null,
         };
       });
       
@@ -350,6 +365,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 cuisine: details.cuisine || null,
                 openTime: details.opening_hours || null,
                 price: details.price || null,
+                // POI metadata for analytics
+                tags: details.tags || null,
+                popularity_score: details.popularity_score || null,
               };
             } else {
               return {
@@ -366,6 +384,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 cuisine: null,
                 openTime: null,
                 price: null,
+                // POI metadata for analytics (fallback)
+                tags: null,
+                popularity_score: null,
               };
             }
           } catch (error) {
@@ -384,6 +405,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               cuisine: null,
               openTime: null,
               price: null,
+              // POI metadata for analytics (fallback)
+              tags: null,
+              popularity_score: null,
             };
           }
         })

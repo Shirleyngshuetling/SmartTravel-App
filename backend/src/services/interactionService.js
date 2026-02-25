@@ -286,6 +286,19 @@ export const recordUserEvent = async (raw) => {
             name:     raw.entity.name     || '',
             category: raw.entity.category || '',
         };
+        // POI features for direct model alignment (per init_mongo.js schema)
+        if (raw.entity.poi_tags != null) {
+            doc.entity.poi_tags = String(raw.entity.poi_tags);
+        }
+        if (raw.entity.poi_cuisines != null) {
+            doc.entity.poi_cuisines = String(raw.entity.poi_cuisines);
+        }
+        if (raw.entity.poi_popularity != null) {
+            doc.entity.poi_popularity = Number(raw.entity.poi_popularity);
+        }
+        if (raw.entity.poi_city != null) {
+            doc.entity.poi_city = String(raw.entity.poi_city);
+        }
     }
 
     // ui (optional)

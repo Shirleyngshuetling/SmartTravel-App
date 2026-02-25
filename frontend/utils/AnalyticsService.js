@@ -221,6 +221,28 @@ class AnalyticsService {
   }
 
   // ---------------------------------------------------------------------------
+  // Helper: Build entity object with POI metadata for MongoDB schema alignment
+  // ---------------------------------------------------------------------------
+  _buildEntity(d) {
+    const entity = {
+      type: 'destination',
+      id: String(d.place_id || d.id || ''),
+      name: d.title || d.name || '',
+      category: this._resolveCategory(d),
+    };
+    // POI metadata for DeepFM training (per init_mongo.js schema)
+    // Handle both naming conventions: poi_tags/tags, poi_cuisines/cuisine
+    const tags = d.poi_tags ?? d.tags;
+    const cuisines = d.poi_cuisines ?? d.cuisine ?? d.cuisines;
+    const popularity = d.popularity_score ?? d.poi_popularity;
+    if (tags != null) entity.poi_tags = Array.isArray(tags) ? tags.join('|') : String(tags);
+    if (cuisines != null) entity.poi_cuisines = Array.isArray(cuisines) ? cuisines.join('|') : String(cuisines);
+    if (popularity != null) entity.poi_popularity = Number(popularity);
+    if (d.city != null) entity.poi_city = String(d.city);
+    return entity;
+  }
+
+  // ---------------------------------------------------------------------------
   // 1a. trackCardEnter  (start dwell tracking only – no impression)
   //     Called by useCardTracker the instant a card enters the viewport.
   // ---------------------------------------------------------------------------
@@ -237,12 +259,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackImpression(cardData) {
     const event = this.buildEvent('card_impression', {
-      entity: {
-        type: 'destination',
-        id: String(cardData.place_id || cardData.id),
-        name: cardData.title || '',
-        category: this._resolveCategory(cardData),
-      },
+      entity: this._buildEntity(cardData),
       ui: {
         surface: cardData.surface || 'explore',
         rank: cardData.rank ?? 0,
@@ -273,12 +290,7 @@ class AnalyticsService {
 
     const d = cardInfo.data;
     const event = this.buildEvent('card_dwell', {
-      entity: {
-        type: 'destination',
-        id: String(d.place_id || d.id),
-        name: d.title || '',
-        category: this._resolveCategory(d),
-      },
+      entity: this._buildEntity(d),
       ui: { surface: d.surface || 'explore', rank: d.rank ?? 0 },
       metrics: { dwell_ms: dwellMs },
     });
@@ -303,12 +315,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackCardClick(cardData) {
     const event = this.buildEvent('card_click', {
-      entity: {
-        type: 'destination',
-        id: String(cardData.place_id || cardData.id),
-        name: cardData.title || cardData.name || '',
-        category: this._resolveCategory(cardData),
-      },
+      entity: this._buildEntity(cardData),
       ui: {
         surface: cardData.surface || 'explore',
         rank: cardData.rank ?? 0,
@@ -328,6 +335,8 @@ class AnalyticsService {
     this.activeModal = {
       placeId: String(placeData.id || placeData.place_id || ''),
       placeName: placeData.name || placeData.title || '',
+      // Store full place data for POI metadata in modal_dwell event
+      placeData: placeData,
       category: this._resolveCategory(placeData),
       openedAt: Date.now(),
     };
@@ -344,7 +353,7 @@ class AnalyticsService {
     if (dwellMs < 500) return; // ignore accidental open/close < 500 ms
 
     const event = this.buildEvent('modal_dwell', {
-      entity: {
+      entity: m.placeData ? this._buildEntity(m.placeData) : {
         type: 'destination',
         id: m.placeId,
         name: m.placeName,
@@ -362,12 +371,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackMarkerClick(poiData) {
     const event = this.buildEvent('marker_click', {
-      entity: {
-        type: 'destination',
-        id: String(poiData.id),
-        name: poiData.name || poiData.title || '',
-        category: this._resolveCategory(poiData),
-      },
+      entity: this._buildEntity(poiData),
     });
     this.addEvent(event);
     this.stats.marker_click++;
@@ -379,12 +383,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackTripbagAdd(poiData) {
     const event = this.buildEvent('tripbag_add', {
-      entity: {
-        type: 'destination',
-        id: String(poiData.id),
-        name: poiData.title || poiData.name || '',
-        category: this._resolveCategory(poiData),
-      },
+      entity: this._buildEntity(poiData),
     });
     this.addEvent(event);
     this.stats.tripbag_add++;
@@ -396,12 +395,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackTripbagRemove(poiData) {
     const event = this.buildEvent('tripbag_remove', {
-      entity: {
-        type: 'destination',
-        id: String(poiData.id),
-        name: poiData.title || poiData.name || '',
-        category: this._resolveCategory(poiData),
-      },
+      entity: this._buildEntity(poiData),
     });
     this.addEvent(event);
     this.stats.tripbag_remove++;
@@ -446,12 +440,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackNavigateClick(originPlace, destinationPlace, dayIndex) {
     const event = this.buildEvent('navigate_click', {
-      entity: {
-        type: 'destination',
-        id: String(destinationPlace.id),
-        name: destinationPlace.name || destinationPlace.title || '',
-        category: this._resolveCategory(destinationPlace),
-      },
+      entity: this._buildEntity(destinationPlace),
       metrics: {
         origin_id: String(originPlace.id),
         destination_id: String(destinationPlace.id),
@@ -483,12 +472,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackItineraryAdd(placeData, dayIndex) {
     const event = this.buildEvent('itinerary_add', {
-      entity: {
-        type: 'destination',
-        id: String(placeData.id),
-        name: placeData.name || placeData.title || '',
-        category: this._resolveCategory(placeData),
-      },
+      entity: this._buildEntity(placeData),
       metrics: { day_index: dayIndex },
       page: 'roadmap',
     });
@@ -502,12 +486,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackItineraryRemove(placeData, dayIndex) {
     const event = this.buildEvent('itinerary_remove', {
-      entity: {
-        type: 'destination',
-        id: String(placeData.id),
-        name: placeData.name || placeData.title || '',
-        category: this._resolveCategory(placeData),
-      },
+      entity: this._buildEntity(placeData),
       metrics: { day_index: dayIndex },
       page: 'roadmap',
     });
@@ -538,12 +517,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackManualReorder(placeData, dayIndex, fromIndex, toIndex) {
     const event = this.buildEvent('manual_reorder', {
-      entity: {
-        type: 'destination',
-        id: String(placeData.id),
-        name: placeData.name || placeData.title || '',
-        category: this._resolveCategory(placeData),
-      },
+      entity: this._buildEntity(placeData),
       metrics: {
         day_index: dayIndex,
         from_index: fromIndex,
@@ -588,12 +562,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackFeedbackSubmitted(placeData, rating, ratingType, feedbackTags = []) {
     const event = this.buildEvent('feedback_submitted', {
-      entity: {
-        type: 'destination',
-        id: String(placeData.id || placeData.place_id || ''),
-        name: placeData.name || placeData.title || '',
-        category: this._resolveCategory(placeData),
-      },
+      entity: this._buildEntity(placeData),
       metrics: {
         rating: rating,
         rating_type: ratingType,

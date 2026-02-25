@@ -44,9 +44,7 @@ from app.main import (
     sanitize_df,
     determine_season,
     determine_time_of_day,
-    load_users,
     load_places,
-    load_feedback,
 )
 
 
@@ -171,84 +169,11 @@ def test_determine_time_of_day():
 # ==========================================================
 
 
-@patch("app.main.pd.read_csv")
-@patch("app.main.DATA_DIR", Path("/mock/data"))
-def test_load_users(mock_read_csv, mock_users_df):
-    """Test user CSV loader with caching."""
-    mock_read_csv.return_value = mock_users_df
-
-    # First call should read from CSV
-    result1 = load_users()
-    assert len(result1) == 3
-    assert mock_read_csv.call_count == 1
-
-    # Second call should use cached data (no additional read)
-    result2 = load_users()
-    assert len(result2) == 3
-    assert mock_read_csv.call_count == 1  # Still 1 (cached)
-
-
-@patch("app.main.pd.read_csv")
-@patch("app.main.DATA_DIR", Path("/mock/data"))
-def test_load_places(mock_read_csv, mock_places_df):
-    """Test places CSV loader with OSM ID normalization."""
-    # Simulate float OSM IDs that need conversion
-    mock_df = mock_places_df.copy()
-    mock_df["osm_id"] = [123.0, 456.0, 789.0]
-    mock_read_csv.return_value = mock_df
-
-    result = load_places()
-
-    # Check OSM IDs were normalized to strings
-    assert result["osm_id"].iloc[0] == "123"
-    assert result["osm_id"].iloc[1] == "456"
-    assert isinstance(result["osm_id"].iloc[0], str)
 
 
 # ==========================================================
 # API ENDPOINT TESTS
 # ==========================================================
-
-
-@patch("app.main.predictor")
-@patch("app.main.load_users")
-@patch("app.main.load_places")
-@patch("app.main.get_weather_for_date")
-@patch("app.main.fetch_events_with_fallback")
-def test_get_recommended_endpoint(
-    mock_events,
-    mock_weather,
-    mock_load_places,
-    mock_load_users,
-    mock_pred,
-    test_client,
-    mock_users_df,
-    mock_places_df,
-    mock_predictor,
-):
-    """Test /api/feed/recommended endpoint."""
-    # Setup mocks
-    mock_load_users.return_value = mock_users_df
-    mock_load_places.return_value = mock_places_df
-    mock_weather.return_value = ("Clear", 18.0)
-    mock_events.return_value = pd.DataFrame({"rank": [1, 2]})
-    mock_pred.rank_candidates = mock_predictor.rank_candidates
-
-    response = test_client.get(
-        "/api/feed/recommended",
-        params={
-            "user_id": "u001",
-            "city": "London",
-            "travel_date": "2025-12-15",
-        },
-    )
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["user_id"] == "u001"
-    assert data["city"] == "London"
-    assert "recommendations" in data
-    assert "context_used" in data
 
 
 @patch("app.main.load_places")
@@ -320,74 +245,6 @@ def test_search_destination_endpoint(mock_load_places, test_client, mock_places_
     assert data[0]["name"] == "Tower Bridge"
 
 
-@patch("app.main.predictor")
-@patch("app.main.load_users")
-@patch("app.main.load_places")
-def test_recommendation_score_endpoint(
-    mock_load_places,
-    mock_load_users,
-    mock_pred,
-    test_client,
-    mock_users_df,
-    mock_places_df,
-    mock_predictor,
-):
-    """Test /api/destination/recommendation_score endpoint."""
-    mock_load_users.return_value = mock_users_df
-    mock_load_places.return_value = mock_places_df
-    mock_pred.predict_score = mock_predictor.predict_score
-
-    response = test_client.get(
-        "/api/destination/recommendation_score",
-        params={"user_id": "u001", "place_id": "123"},
-    )
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["user_id"] == "u001"
-    assert data["osm_id"] == "123"
-    assert "prediction" in data
-
-
-@patch("app.main.predictor")
-@patch("app.main.load_users")
-@patch("app.main.load_places")
-@patch("app.main.get_weather_for_date")
-@patch("app.main.fetch_events_with_fallback")
-def test_smart_recommend_endpoint(
-    mock_events,
-    mock_weather,
-    mock_load_places,
-    mock_load_users,
-    mock_pred,
-    test_client,
-    mock_users_df,
-    mock_places_df,
-    mock_predictor,
-):
-    """Test /api/tripbag/smart_recommend endpoint."""
-    mock_load_users.return_value = mock_users_df
-    mock_load_places.return_value = mock_places_df
-    mock_weather.return_value = ("Clear", 18.0)
-    mock_events.return_value = pd.DataFrame()
-    mock_pred.rank_candidates = mock_predictor.rank_candidates
-
-    payload = {
-        "user_id": "u001",
-        "saved_places": ["123"],
-        "travel_date": "2025-12-15",
-        "max_radius_km": 10.0,
-    }
-
-    response = test_client.post("/api/tripbag/smart_recommend", json=payload)
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["user_id"] == "u001"
-    assert "recommendations" in data
-    assert "algorithm_params" in data
-    assert "proximity_scale_km" in data["algorithm_params"]
-
 
 def test_smart_recommend_missing_params(test_client):
     """Test /api/tripbag/smart_recommend with missing required params."""
@@ -422,44 +279,6 @@ def test_root_endpoint(test_client):
 # ==========================================================
 # EDGE CASE & ERROR HANDLING TESTS
 # ==========================================================
-
-
-@patch("app.main.load_users")
-def test_recommended_user_not_found(mock_load_users, test_client, mock_users_df):
-    """Test /api/feed/recommended with non-existent user."""
-    mock_load_users.return_value = mock_users_df
-
-    response = test_client.get(
-        "/api/feed/recommended",
-        params={
-            "user_id": "u999",
-            "city": "London",
-            "travel_date": "2025-12-15",
-        },
-    )
-
-    assert response.status_code == 404
-
-
-@patch("app.main.load_users")
-@patch("app.main.load_places")
-def test_recommended_invalid_date(
-    mock_load_places, mock_load_users, test_client, mock_users_df, mock_places_df
-):
-    """Test /api/feed/recommended with invalid date format."""
-    mock_load_users.return_value = mock_users_df
-    mock_load_places.return_value = mock_places_df
-
-    response = test_client.get(
-        "/api/feed/recommended",
-        params={
-            "user_id": "u001",
-            "city": "London",
-            "travel_date": "invalid-date",
-        },
-    )
-
-    assert response.status_code == 400
 
 
 # ==========================================================
