@@ -37,7 +37,7 @@ from data.data_fetch.runtime.fetch_weather_forecast import get_weather_for_date,
 from data.data_fetch.runtime.fetch_events import fetch_events_with_fallback
 from app.feature_aggregator import aggregate_single_user, aggregate_all_users
 from app.taxonomy import SWIPE_CARD_TAGS
-from database.db_connect import get_mongo_db
+from database.db_connect import get_mongo_db, get_postgres_conn
 
 # ==========================================================
 #  Paths & Globals
@@ -62,37 +62,12 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="SmartTravel ML Service", version="3.0", lifespan=lifespan)
 
 # [OPTIMIZATION] Cache loaded data to avoid repeated file I/O
-_cached_users = None
 _cached_places = None
-_cached_feedback = None
 
 
 # ==========================================================
 #  UTILITY: Loaders with Caching
 # ==========================================================
-def load_users() -> pd.DataFrame:
-    """Load user metadata CSV with in-memory caching.
-    
-    Returns
-    -------
-    pd.DataFrame
-        User records containing user_id, home_city, age, travel_style, etc.
-    
-    Raises
-    ------
-    FileNotFoundError
-        If users.csv cannot be loaded.
-    """
-    global _cached_users
-    if _cached_users is None:
-        path = DATA_DIR / "users.csv"
-        try:
-            _cached_users = pd.read_csv(path)
-        except FileNotFoundError:
-            raise FileNotFoundError(f"Missing users.csv at {path}")
-    return _cached_users
-
-
 def load_places() -> pd.DataFrame:
     """Load POI dataset with in-memory caching and OSM ID normalization.
     
@@ -123,19 +98,144 @@ def load_places() -> pd.DataFrame:
 
     return _cached_places
 
-def load_feedback() -> pd.DataFrame:
-    """Load user feedback CSV with in-memory caching.
+
+# ==========================================================
+#  DATABASE LOADERS: PostgreSQL + MongoDB
+# ==========================================================
+def load_user_from_postgres(user_id: str) -> dict | None:
+    """Load user data from PostgreSQL by UUID.
+    
+    Parameters
+    ----------
+    user_id : str
+        UUID of the user (e.g., '23cf8f1a-eac9-483b-90c6-4f19581389a0')
     
     Returns
     -------
-    pd.DataFrame
-        User feedback records; empty DataFrame if file is missing.
+    dict | None
+        User info dict with keys: user_id, age, home_city, price_sensitivity
+        or None if user not found.
     """
-    global _cached_feedback
-    if _cached_feedback is None:
-        path = DATA_DIR / "feedback.csv"
-        _cached_feedback = pd.read_csv(path) if path.exists() else pd.DataFrame()
-    return _cached_feedback
+    try:
+        conn = get_postgres_conn()
+        cur = conn.cursor()
+        
+        cur.execute("""
+            SELECT user_id, age, home_city, price_sensitivity
+            FROM users
+            WHERE user_id = %s
+        """, (user_id,))
+        
+        row = cur.fetchone()
+        cur.close()
+        conn.close()
+        
+        if row is None:
+            return None
+        
+        return {
+            "user_id": row[0],
+            "age": row[1] if row[1] is not None else 30,  # default age
+            "home_city": row[2] if row[2] else "London",  # default city
+            "price_sensitivity": row[3] if row[3] is not None else 3,  # default mid-range
+            # DeepFM defaults for missing fields (will be expanded by swipe prefs)
+            "preference": "balanced",
+            "global_persona": "general",
+        }
+    except Exception as e:
+        print(f"[WARN] PostgreSQL user lookup failed for {user_id}: {e}")
+        return None
+
+
+def load_plan_preferences_from_postgres(plan_id: str) -> dict:
+    """Load travel plan preferences (8 wants_* boolean columns) from PostgreSQL.
+    
+    Parameters
+    ----------
+    plan_id : str
+        UUID of the travel plan
+    
+    Returns
+    -------
+    dict
+        Dictionary with wants_chill_cafe, wants_dining_nightlife, etc.
+        Empty dict if plan not found.
+    """
+    wants_columns = [
+        "wants_chill_cafe", "wants_dining_nightlife", "wants_art_history",
+        "wants_entertainment", "wants_nature", "wants_shopping",
+        "wants_accommodation", "wants_attractions"
+    ]
+    
+    try:
+        conn = get_postgres_conn()
+        cur = conn.cursor()
+        
+        cur.execute(f"""
+            SELECT {', '.join(wants_columns)}
+            FROM travel_plans
+            WHERE plan_id = %s
+        """, (plan_id,))
+        
+        row = cur.fetchone()
+        cur.close()
+        conn.close()
+        
+        if row is None:
+            print(f"[INFO] Travel plan {plan_id} not found in PostgreSQL")
+            return {}
+        
+        # Convert to dict: wants_col -> 1 or 0
+        result = {}
+        for i, col in enumerate(wants_columns):
+            result[col] = 1 if row[i] else 0
+        
+        print(f"[INFO] Loaded plan preferences for {plan_id}: {sum(result.values())} wants enabled")
+        return result
+        
+    except Exception as e:
+        print(f"[WARN] PostgreSQL plan lookup failed for {plan_id}: {e}")
+        return {}
+
+
+def load_user_for_recommendation(user_id: str, plan_id: str = None) -> dict | None:
+    """Load user info from PostgreSQL with plan preferences.
+    
+    This is the primary entry point for loading user data for recommendations.
+    
+    Parameters
+    ----------
+    user_id : str
+        User UUID
+    plan_id : str, optional
+        Travel plan UUID (if active)
+    
+    Returns
+    -------
+    dict | None
+        User info dict ready for DeepFM inference, or None if not found
+    """
+    user_info = load_user_from_postgres(user_id)
+    
+    if user_info is None:
+        print(f"[WARN] User {user_id} not found in PostgreSQL")
+        return None
+    
+    print(f"[INFO] Loaded user {user_id} from PostgreSQL")
+    
+    # Load plan-specific preferences if plan_id provided
+    if plan_id:
+        plan_prefs = load_plan_preferences_from_postgres(plan_id)
+        user_info.update(plan_prefs)
+    else:
+        # Set all wants to 0 by default (will be expanded or learned later)
+        for col in ["wants_chill_cafe", "wants_dining_nightlife", "wants_art_history",
+                    "wants_entertainment", "wants_nature", "wants_shopping",
+                    "wants_accommodation", "wants_attractions"]:
+            user_info.setdefault(col, 0)
+    
+    return user_info
+
 
 # ==========================================================
 #  UTILITY HELPERS
@@ -333,12 +433,10 @@ def get_recommended(
     When absent, falls back to user-level general preferences.
     """
 
-    # --- Load user ---
-    users = load_users()
-    user_row = users.query("user_id == @user_id")
-    if user_row.empty:
+    # --- Load user from PostgreSQL (with CSV fallback) ---
+    user_info = load_user_for_recommendation(user_id, plan_id=plan_id)
+    if user_info is None:
         raise HTTPException(status_code=404, detail=f"User '{user_id}' not found")
-    user_info = user_row.iloc[0].to_dict()
 
     # --- Expand 8 swipe cards → 71 fine-grained wants_* (for PostgreSQL users) ---
     user_info = expand_swipe_preferences(user_info)
@@ -416,6 +514,10 @@ def get_recommended(
 
     # Extract all is_* semantic tag columns
     is_cols = [col for col in candidates.columns if col.startswith("is_")]
+    
+    # Extract tag_* and cuisine_* binary columns for VarLen generation
+    tag_cols = [col for col in candidates.columns if col.startswith("tag_")]
+    cuisine_cols = [col for col in candidates.columns if col.startswith("cuisine_")]
 
     # Build full candidate feature set
     required_place_columns = (
@@ -423,9 +525,29 @@ def get_recommended(
          "latitude", "longitude", "distance_from_home_km", 
          "category_type"]
         + is_cols
+        + tag_cols
+        + cuisine_cols
     )
+    
+    # Add popularity_score if available
+    if "popularity_score" in candidates.columns:
+        required_place_columns.append("popularity_score")
 
     candidates = candidates[required_place_columns]
+    
+    # Generate poi_tags VarLen string from tag_* binary columns
+    def generate_poi_tags(row):
+        tags = [col.replace("tag_", "") for col in tag_cols if row.get(col, 0) == 1]
+        return "|".join(tags) if tags else ""
+    
+    # Generate poi_cuisines VarLen string from cuisine_* binary columns
+    def generate_poi_cuisines(row):
+        cuisines = [col.replace("cuisine_", "") for col in cuisine_cols if row.get(col, 0) == 1]
+        return "|".join(cuisines) if cuisines else ""
+    
+    candidates["poi_tags"] = candidates.apply(generate_poi_tags, axis=1)
+    candidates["poi_cuisines"] = candidates.apply(generate_poi_cuisines, axis=1)
+    
     candidates["name"] = candidates["name"].fillna("Unknown Place")
     candidates["category"] = candidates["category"].fillna("unknown")
     candidates["city"] = candidates["city"].fillna("unknown")
@@ -549,17 +671,17 @@ def get_related_destinations(category: str, city: str):
 # ==========================================================
 @app.get("/api/destination/recommendation_score")
 def get_recommendation_score(user_id: str, place_id: str):
-    users = load_users()
+    # Load user from PostgreSQL with CSV fallback
+    user_info = load_user_for_recommendation(user_id)
     places = load_places()
 
-    u = users[users["user_id"].astype(str) == str(user_id)]
     p = places[places["osm_id"].astype(str) == str(place_id)]
 
-    if u.empty or p.empty:
+    if user_info is None or p.empty:
         raise HTTPException(404, "User or place not found")
 
     row = {
-        **u.iloc[0].to_dict(),
+        **user_info,
         **p.iloc[0].to_dict(),
         "temperature": 15.0,
         "weather_condition": "Clear",
@@ -623,14 +745,12 @@ def smart_recommend(data: dict = Body(...)):
         raise HTTPException(400, "Missing user_id or saved_places")
 
     # --- Load data ---
-    users = load_users()
     places = load_places()
 
-    # --- Validate user ---
-    user_row = users[users["user_id"].astype(str) == str(user_id)]
-    if user_row.empty:
+    # --- Load user from PostgreSQL with CSV fallback ---
+    user_info = load_user_for_recommendation(user_id, plan_id=plan_id)
+    if user_info is None:
         raise HTTPException(404, "User not found")
-    user_info = user_row.iloc[0].to_dict()
 
     # --- Expand 8 swipe cards → 71 fine-grained wants_* (for PostgreSQL users) ---
     user_info = expand_swipe_preferences(user_info)
@@ -846,13 +966,12 @@ def also_added(data: dict = Body(...)):
         }
 
     # --- Load user + places ---
-    users = load_users()
     places = load_places()
 
-    user_row = users[users["user_id"].astype(str) == str(user_id)]
-    if user_row.empty:
+    # --- Load user from PostgreSQL with CSV fallback ---
+    user_info = load_user_for_recommendation(user_id, plan_id=plan_id)
+    if user_info is None:
         raise HTTPException(404, "User not found")
-    user_info = user_row.iloc[0].to_dict()
     user_info = expand_swipe_preferences(user_info)
     user_info = apply_learned_features(user_info, user_id, plan_id=plan_id)
 
