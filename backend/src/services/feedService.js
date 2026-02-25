@@ -93,7 +93,38 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
     client.release();
   }
 
-  // 4. Insert into Mongo (enhanced for fine-tuning)
+  // 4. Enrich recommendations with place details from PostgreSQL
+  const placeIds = mlResponse.recommendations.map(item => item.place_id);
+  
+  let enrichedRecommendations = [...mlResponse.recommendations];
+
+  if (placeIds.length > 0) {
+    try {
+      const placesQuery = await pool.query(
+        `SELECT google_id, place_id, place_name, category, category_type, popularity_score, 
+         image_urls, lat, lon, description, tags, cuisine, typical_duration_minutes
+         FROM places_of_interest
+         WHERE place_id = ANY($1)`,
+        [placeIds]
+      );
+
+      // Create a map of place details
+      const placeDetailsMap = new Map(
+        placesQuery.rows.map(p => [p.place_id, p])
+      );
+
+      // Merge ML predictions with place details from PostgreSQL
+      enrichedRecommendations = mlResponse.recommendations.map(item => ({
+        ...item,
+        ...(placeDetailsMap.get(item.place_id) || {})
+      }));
+
+    } catch (err) {
+      logger.error('Error enriching recommendations from PostgreSQL', { error: err && err.message, stack: err && err.stack });
+    }
+  }
+
+  // 5. Insert into Mongo with enriched data (for fine-tuning)
   try {
     const mongo = await getMongo();
     const logs = mongo.collection("recommendation_logs");
@@ -110,52 +141,30 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
       user_features: mlResponse.user_features || {},
       // Context at recommendation time
       context: mlResponse.context_used || mlResponse.context,
-      // Recommendations with POI features
-      items: mlResponse.recommendations.map((item, idx) => ({
-        place_id: item.place_id || item.osm_id,
+      // Recommendations with enriched POI features from PostgreSQL
+      items: enrichedRecommendations.map((item, idx) => ({
+        place_id: item.place_id,
         rank: idx + 1,
         prediction: item.prediction || item.score,
-        poi_name: item.name,
-        poi_category: item.category,
-        poi_city: item.city,
-        poi_tags: item.poi_tags || "",
-        poi_cuisines: item.poi_cuisines || "",
-        poi_popularity_score: item.popularity_score,  // ML returns popularity_score
-        tag_match_ratio: item.tag_match_ratio,
-        weighted_match_score: item.weighted_match_score,
+        poi_name: item.place_name || "Unknown",
+        poi_category: item.category || "unknown",
+        poi_city: city,
+        poi_tags: Array.isArray(item.tags) ? item.tags.join("|") : (item.tags || ""),
+        poi_cuisines: item.cuisine || "",
+        poi_popularity_score: item.popularity_score || 0.5,
+        tag_match_ratio: item.tag_match_ratio || 0,
+        weighted_match_score: item.weighted_match_score || 0,
       })),
     });
   } catch (err) {
     logger.error('Mongo insert error', { error: err && err.message, stack: err && err.stack });
   }
 
-  // 5. Enrich recommendations with place details
-  const placeIds = mlResponse.recommendations.map(item => item.place_id);
+  // 6. Optionally enrich with Google API data (if enabled)
+  const enableGoogleApi = process.env.ENABLE_GOOGLE_API === 'true';
   
-  let enrichedRecommendations = [...mlResponse.recommendations];
-
-  if (placeIds.length > 0) {
+  if (enableGoogleApi && placeIds.length > 0) {
     try {
-      const placesQuery = await pool.query(
-        `SELECT google_id, place_id, place_name, category, category_type, popularity_score, 
-         image_urls, lat, lon
-         FROM places_of_interest
-         WHERE place_id = ANY($1)`,
-        [placeIds]
-      );
-
-      // Create a map of place details
-      const placeDetailsMap = new Map(
-        placesQuery.rows.map(p => [p.place_id, p])
-      );
-
-      // Merge ML predictions with place details
-      enrichedRecommendations = mlResponse.recommendations.map(item => ({
-        ...item,
-        ...(placeDetailsMap.get(item.place_id) || {})
-      }));
-
-      // Fetch additional details from Google
       enrichedRecommendations = await Promise.all(enrichedRecommendations.map(async (item) => {
         if (!item.google_id) return item;
 
@@ -195,9 +204,10 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
         }
       }));
     } catch (err) {
-      logger.error('Error enriching recommendations', { error: err && err.message, stack: err && err.stack });
+      logger.error('Error enriching with Google API', { error: err && err.message, stack: err && err.stack });
     }
   }
+
   const payload = {
     rec_id: recId,
     timestamp: mlResponse.timestamp,
