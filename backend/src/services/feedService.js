@@ -120,7 +120,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
         poi_city: item.city,
         poi_tags: item.poi_tags || "",
         poi_cuisines: item.poi_cuisines || "",
-        poi_popularity_score: item.poi_popularity_score,
+        poi_popularity_score: item.popularity_score,  // ML returns popularity_score
         tag_match_ratio: item.tag_match_ratio,
         weighted_match_score: item.weighted_match_score,
       })),

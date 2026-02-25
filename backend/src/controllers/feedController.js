@@ -70,7 +70,7 @@ export async function recommendedHandler(req, res) {
       return {
         id: item.place_id || String(index + 1),
         google_id: item.google_id || null,
-        title: item.place_name || 'Unknown Place',
+        title: item.place_name || item.name || 'Unknown Place',
         location: city,
         rating: item.google_rating || item.popularity_score || 0,
         currentOpeningHours: item.opening_hours || 'None',
@@ -81,7 +81,12 @@ export async function recommendedHandler(req, res) {
         category_type: item.category_type || null,
         confidence: item.prediction || item.score || 0,
         lat: item.lat || null,
-        lon: item.lon || null
+        lon: item.lon || null,
+        // POI metadata for analytics (DeepFM training)
+        poi_tags: item.poi_tags || '',
+        poi_cuisines: item.poi_cuisines || '',
+        popularity_score: item.popularity_score || null,
+        city: city
       };
     });
 

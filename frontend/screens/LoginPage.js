@@ -6,12 +6,16 @@ const LoginPage = ({ navigation }) => {
   
   // [Modified] Navigate to Real Login Page
   const handleLogin = () => {
-    navigation.navigate('RealLogin');
+    if (navigation?.navigate) {
+      navigation.navigate('RealLogin');
+    }
   };
 
   // [Modified] Navigate to Real Signup Page
   const handleSignup = () => {
-    navigation.navigate('RealSignup');
+    if (navigation?.navigate) {
+      navigation.navigate('RealSignup');
+    }
   };
 
   return (
