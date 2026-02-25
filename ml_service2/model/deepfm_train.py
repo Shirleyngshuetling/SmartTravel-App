@@ -172,14 +172,13 @@ def train_multilabel(args):
 
     # Base categorical features
     base_sparse_features = [
-        "preference",
         "poi_category",
         "time_of_day", "weather_condition", "season"
     ]
     base_sparse_features = [f for f in base_sparse_features if f in df.columns]
 
     # Detect VarLen vs legacy format (prefer travel_plan_wants, fallback to onboarding_wants)
-    has_varlen = "travel_plan_wants" in df.columns or "onboarding_wants" in df.columns
+    has_varlen = "travel_plan_wants" 
     has_general_wants = "general_wants" in df.columns
     has_legacy = any(col.startswith("wants_") for col in df.columns)
 
@@ -193,8 +192,9 @@ def train_multilabel(args):
     varlen_feature_defs = []
     if has_varlen:
         # Each entry: (field_name, weight_field_name, vocab, vocab_size, max_len)
+        # travel_plan_wants has no weights (uniform), so weight_field_name is None
         varlen_feature_defs = [
-            (pref_wants_col, pref_weights_col, WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
+            ("travel_plan_wants", None, WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
             ("learned_wants", "learned_weights", WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
             ("poi_tags", "poi_tag_weights", WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
             ("poi_cuisines", "poi_cuisine_weights", CUISINE_VOCAB, CUISINE_VOCAB_SIZE, VARLEN_MAX_LEN),
@@ -211,7 +211,8 @@ def train_multilabel(args):
         print(f"\n[INFO] VarLen features detected (using {pref_wants_col}):")
         for vd in varlen_feature_defs:
             non_empty = (df[vd[0]].fillna("").astype(str).str.len() > 0).sum()
-            print(f"   • {vd[0]} (weight: {vd[1]}): {non_empty:,} non-empty rows, vocab_size={vd[3]}")
+            weight_info = f"weight: {vd[1]}" if vd[1] else "uniform weights"
+            print(f"   • {vd[0]} ({weight_info}): {non_empty:,} non-empty rows, vocab_size={vd[3]}")
 
     # Legacy binary features (fallback)
     wants_features = []
@@ -251,7 +252,6 @@ def train_multilabel(args):
     base_dense_features = [
         # User features
         "age", "price_sensitivity",
-        "preference_confidence",
 
         # Context features
         "hour",
@@ -363,10 +363,19 @@ def train_multilabel(args):
         print("\n[INFO] Parsing VarLen columns into padded arrays...")
         for field_name, weight_name, vocab, vsize, maxlen in varlen_feature_defs:
             idx_arr = parse_varlen_column(df[field_name], vocab, maxlen)
-            wt_arr = parse_weight_column(df[weight_name], maxlen) if weight_name in df.columns else np.ones_like(idx_arr, dtype=np.float32)
+            # Handle None weight_name (uniform weights) vs missing weight column
+            if weight_name is None:
+                # Explicit uniform weights for fields without weight data
+                wt_arr = np.ones_like(idx_arr, dtype=np.float32)
+            elif weight_name in df.columns:
+                wt_arr = parse_weight_column(df[weight_name], maxlen)
+            else:
+                # Weight column defined but missing from data - default to uniform
+                wt_arr = np.ones_like(idx_arr, dtype=np.float32)
             varlen_arrays[field_name] = (idx_arr, wt_arr)
             n_nonempty = (idx_arr.sum(axis=1) > 0).sum()
-            print(f"   {field_name}: shape={idx_arr.shape}, non-empty={n_nonempty:,}")
+            weight_info = f"uniform weights" if weight_name is None else f"from {weight_name}"
+            print(f"   {field_name}: shape={idx_arr.shape}, non-empty={n_nonempty:,}, weights={weight_info}")
 
     # Save encoders
     with open(ENCODER_PATH, "wb") as f:
@@ -385,10 +394,10 @@ def train_multilabel(args):
     # Analyze rating distribution
     print(f"\n[INFO] Rating distribution in training set:")
     rating_bins = {
-        'Low (<3.5)': len(train_df[train_df[target] < 3.5]),
-        'Medium (3.5-4.0)': len(train_df[(train_df[target] >= 3.5) & (train_df[target] < 4.0)]),
-        'High (4.0-4.5)': len(train_df[(train_df[target] >= 4.0) & (train_df[target] < 4.5)]),
-        'Very High (>=4.5)': len(train_df[train_df[target] >= 4.5])
+        'Low (<2.0)': len(train_df[train_df[target] < 2.0]),
+        'Med-Low (2.0-3.0)': len(train_df[(train_df[target] >= 2.0) & (train_df[target] < 3.0)]),
+        'Medium (3.0-4.0)': len(train_df[(train_df[target] >= 3.0) & (train_df[target] < 4.0)]),
+        'High (4.0-5.0)': len(train_df[(train_df[target] >= 4.0) & (train_df[target] <= 5.0)]),
     }
 
     for bin_name, count in rating_bins.items():
@@ -497,17 +506,21 @@ def train_multilabel(args):
         """Build model input dict from DataFrame + VarLen arrays.
         
         Weights are embedded in the dict using the weight_field names from config.
+        For fields with no weight_field (None), use uniform weights of 1.0.
         """
         mi = {}
-        # Create lookup dict for weight field names
+        # Create lookup dict for weight field names (None means uniform weights)
         weight_field_map = {vd[0]: vd[1] for vd in varlen_feature_defs} if has_varlen else {}
         
         for name in feature_names:
             if has_varlen and name in varlen_arrays:
                 idx_arr, wt_arr = varlen_arrays[name]  # ← Now we keep weights!
                 mi[name] = idx_arr[orig_idx]
-                # Use the correct weight field name from config (e.g., "onboarding_weights" not "onboarding_wants_weights")
-                weight_key = weight_field_map.get(name, f"{name}_weights")
+                # Use the weight field name from config; if None, use "{name}_weights" with uniform values
+                weight_key = weight_field_map.get(name)
+                if weight_key is None:
+                    # Uniform weights - still need to provide weight array for model
+                    weight_key = f"{name}_weights"
                 mi[weight_key] = wt_arr[orig_idx]  # ← Add weights with correct name
             elif name == "_orig_idx":
                 continue
@@ -970,16 +983,32 @@ def train_multilabel(args):
         perm_scores = {}
         rng = np.random.default_rng(42)
 
-        # Only permute features that are 1-D (dense + base sparse) —
-        # VarLen permutation would be expensive and noisy.
-        permutable = [n for n in feature_names
-                      if n in test_model_input and test_model_input[n].ndim == 1]
+        # Permute ALL features including VarLen (2D arrays)
+        permutable = [n for n in feature_names if n in test_model_input]
 
         for feat_name in permutable:
             original = test_model_input[feat_name].copy()
             shuffled = original.copy()
+            # Row-wise shuffle works for both 1D and 2D arrays
             rng.shuffle(shuffled)
             test_model_input[feat_name] = shuffled
+
+            # Also shuffle corresponding weight arrays for VarLen features
+            weight_key = None
+            if has_varlen:
+                wmap = {vd[0]: vd[1] for vd in varlen_feature_defs}
+                mapped_wk = wmap.get(feat_name)
+                if mapped_wk is None and f"{feat_name}_weights" in test_model_input:
+                    weight_key = f"{feat_name}_weights"
+                elif mapped_wk and mapped_wk in test_model_input:
+                    weight_key = mapped_wk
+
+            original_wt = None
+            if weight_key:
+                original_wt = test_model_input[weight_key].copy()
+                shuffled_wt = original_wt.copy()
+                rng.shuffle(shuffled_wt)
+                test_model_input[weight_key] = shuffled_wt
 
             p = model.predict(test_model_input, batch_size=args.batch_size)
             p = np.clip(p.reshape(-1), 1.0, 5.0)
@@ -987,6 +1016,8 @@ def train_multilabel(args):
             perm_scores[feat_name] = delta
 
             test_model_input[feat_name] = original  # restore
+            if weight_key and original_wt is not None:
+                test_model_input[weight_key] = original_wt
 
         sorted_perm = sorted(perm_scores.items(), key=lambda x: x[1], reverse=True)
         print(f"   {'Feature':<35} {'ΔMSE':>10}  {'Rel %':>8}")

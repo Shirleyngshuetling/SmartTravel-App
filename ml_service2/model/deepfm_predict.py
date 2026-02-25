@@ -308,8 +308,6 @@ class DeepFMPredictor:
                     missing_cols[feat] = 0.0
                 elif feat == "poi_popularity_score":
                     missing_cols[feat] = 0.5
-                elif feat == "preference_confidence":
-                    missing_cols[feat] = 0.5
                 elif feat == "temperature":
                     missing_cols[feat] = 12.0
                 else:
@@ -350,8 +348,12 @@ class DeepFMPredictor:
 
                 if val and val != "nan":
                     tags = val.split("|")
-                    wt_str = str(row_dict.get(vd["weight_field"], ""))
-                    weights = wt_str.split("|") if wt_str and wt_str != "nan" else []
+                    # Handle None weight_field (uniform weights)
+                    if vd["weight_field"] is not None:
+                        wt_str = str(row_dict.get(vd["weight_field"], ""))
+                        weights = wt_str.split("|") if wt_str and wt_str != "nan" else []
+                    else:
+                        weights = []  # Will default to uniform 1.0 weights
                     for j, tag in enumerate(tags[:maxlen]):
                         tag = tag.strip()
                         if tag in vocab:
@@ -359,9 +361,10 @@ class DeepFMPredictor:
                             wt_arr[0, j] = float(weights[j]) if j < len(weights) and weights[j].strip() else 1.0
 
                 model_input[name] = idx_arr
-                # Use actual weight field name from config (e.g., "onboarding_weights")
-                model_input[vd["weight_field"]] = wt_arr
-            elif self.has_varlen and any(name == vd["weight_field"] for vd in self.varlen_feature_defs):
+                # Use weight field name from config; if None, use "{name}_weights" (for uniform weights)
+                weight_key = vd["weight_field"] if vd["weight_field"] is not None else f"{name}_weights"
+                model_input[weight_key] = wt_arr
+            elif self.has_varlen and any(name == vd["weight_field"] for vd in self.varlen_feature_defs if vd["weight_field"] is not None):
                 continue  # weight fields handled with their parent varlen field
             elif name in data.columns:
                 model_input[name] = data[name].values
@@ -468,7 +471,6 @@ class DeepFMPredictor:
             "hour": 14.0,
             "temperature": 12.0,
             "poi_popularity_score": 0.5,
-            "preference_confidence": 0.5,
         }
         
         missing_dense = [f for f in self.dense_features if f not in model_features_df.columns]
@@ -516,7 +518,11 @@ class DeepFMPredictor:
                 wt_arr = np.zeros((n_samples, maxlen), dtype=np.float32)
 
                 tags_series = model_features_df[name].fillna("").astype(str) if name in model_features_df.columns else pd.Series([""] * n_samples)
-                wt_series = model_features_df[vd["weight_field"]].fillna("").astype(str) if vd["weight_field"] in model_features_df.columns else pd.Series([""] * n_samples)
+                # Handle None weight_field (uniform weights)
+                if vd["weight_field"] is not None and vd["weight_field"] in model_features_df.columns:
+                    wt_series = model_features_df[vd["weight_field"]].fillna("").astype(str)
+                else:
+                    wt_series = pd.Series([""] * n_samples)  # Will default to uniform 1.0 weights
 
                 for i, (tags_str, wt_str) in enumerate(zip(tags_series, wt_series)):
                     if not tags_str or tags_str == "nan":
@@ -530,9 +536,10 @@ class DeepFMPredictor:
                             wt_arr[i, j] = float(weights[j]) if j < len(weights) and weights[j].strip() else 1.0
 
                 model_input[name] = idx_arr
-                # Use actual weight field name from config (e.g., "onboarding_weights")
-                model_input[vd["weight_field"]] = wt_arr
-            elif self.has_varlen and any(name == vd["weight_field"] for vd in self.varlen_feature_defs):
+                # Use weight field name from config; if None, use "{name}_weights" (for uniform weights)
+                weight_key = vd["weight_field"] if vd["weight_field"] is not None else f"{name}_weights"
+                model_input[weight_key] = wt_arr
+            elif self.has_varlen and any(name == vd["weight_field"] for vd in self.varlen_feature_defs if vd["weight_field"] is not None):
                 continue  # weight fields handled with their parent varlen field
             elif name in model_features_df.columns:
                 if name in sparse_features_set:
@@ -598,14 +605,12 @@ class DeepFMPredictor:
 
         # Determine which preference column to use (prefer travel_plan_wants)
         wants_col = "travel_plan_wants" if "travel_plan_wants" in df.columns else "onboarding_wants"
-        weights_col = "travel_plan_weights" if "travel_plan_weights" in df.columns else "onboarding_weights"
         has_general_wants = "general_wants" in df.columns
 
         if self.has_varlen and wants_col in df.columns:
             # VarLen format
             for _, row in df.iterrows():
                 wants_str = str(row.get(wants_col, ""))
-                weights_str = str(row.get(weights_col, ""))
                 neg_str = str(row.get("negative_wants", ""))
 
                 # Fallback to general_wants if travel_plan_wants is empty (null plan)
@@ -621,7 +626,6 @@ class DeepFMPredictor:
                     continue
 
                 wants_tags = [t.strip() for t in wants_str.split("|") if t.strip()]
-                weights = weights_str.split("|") if weights_str and weights_str != "nan" else []
                 neg_tags = set(t.strip() for t in neg_str.split("|") if t.strip()) if neg_str and neg_str != "nan" else set()
 
                 poi_tags_str = str(row.get("poi_tags", ""))
@@ -634,8 +638,8 @@ class DeepFMPredictor:
                 total_weight = 0.0
                 count = 0
 
-                for i, tag in enumerate(wants_tags):
-                    w = float(weights[i]) if i < len(weights) else 1.0
+                for tag in wants_tags:
+                    w = 1.0  # Uniform weights for travel_plan_wants
                     total_weight += w
                     matched = tag in all_poi
                     if not matched and tag in SEMANTIC_MAP:
@@ -733,7 +737,7 @@ class DeepFMPredictor:
 
         if self.has_varlen:
             # Parse VarLen strings (prefer travel_plan_wants, fallback to onboarding_wants)
-            wants_col = "travel_plan_wants" if "travel_plan_wants" in user_info else "onboarding_wants"
+            wants_col = "travel_plan_wants"
             wants_str = str(user_info.get(wants_col, ""))
             user_wants = [t.strip() for t in wants_str.split("|") if t.strip()] if wants_str and wants_str != "nan" else []
             tags_str = str(place_info.get("poi_tags", ""))
@@ -782,7 +786,6 @@ if __name__ == "__main__":
         "price_sensitivity": 4,
         # VarLen per-plan preferences (may be empty for null plans)
         "travel_plan_wants": "museum|art|historic|gallery",
-        "travel_plan_weights": "0.95|0.88|0.82|0.75",
         # User-level general preferences (fallback for null plans)
         "general_wants": "museum|cultural|art|gallery|historic",
         "general_weights": "0.90|0.85|0.82|0.78|0.75",
