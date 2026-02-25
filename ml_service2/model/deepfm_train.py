@@ -394,10 +394,10 @@ def train_multilabel(args):
     # Analyze rating distribution
     print(f"\n[INFO] Rating distribution in training set:")
     rating_bins = {
-        'Low (<3.5)': len(train_df[train_df[target] < 3.5]),
-        'Medium (3.5-4.0)': len(train_df[(train_df[target] >= 3.5) & (train_df[target] < 4.0)]),
-        'High (4.0-4.5)': len(train_df[(train_df[target] >= 4.0) & (train_df[target] < 4.5)]),
-        'Very High (>=4.5)': len(train_df[train_df[target] >= 4.5])
+        'Low (<2.0)': len(train_df[train_df[target] < 2.0]),
+        'Med-Low (2.0-3.0)': len(train_df[(train_df[target] >= 2.0) & (train_df[target] < 3.0)]),
+        'Medium (3.0-4.0)': len(train_df[(train_df[target] >= 3.0) & (train_df[target] < 4.0)]),
+        'High (4.0-5.0)': len(train_df[(train_df[target] >= 4.0) & (train_df[target] <= 5.0)]),
     }
 
     for bin_name, count in rating_bins.items():
@@ -983,16 +983,32 @@ def train_multilabel(args):
         perm_scores = {}
         rng = np.random.default_rng(42)
 
-        # Only permute features that are 1-D (dense + base sparse) —
-        # VarLen permutation would be expensive and noisy.
-        permutable = [n for n in feature_names
-                      if n in test_model_input and test_model_input[n].ndim == 1]
+        # Permute ALL features including VarLen (2D arrays)
+        permutable = [n for n in feature_names if n in test_model_input]
 
         for feat_name in permutable:
             original = test_model_input[feat_name].copy()
             shuffled = original.copy()
+            # Row-wise shuffle works for both 1D and 2D arrays
             rng.shuffle(shuffled)
             test_model_input[feat_name] = shuffled
+
+            # Also shuffle corresponding weight arrays for VarLen features
+            weight_key = None
+            if has_varlen:
+                wmap = {vd[0]: vd[1] for vd in varlen_feature_defs}
+                mapped_wk = wmap.get(feat_name)
+                if mapped_wk is None and f"{feat_name}_weights" in test_model_input:
+                    weight_key = f"{feat_name}_weights"
+                elif mapped_wk and mapped_wk in test_model_input:
+                    weight_key = mapped_wk
+
+            original_wt = None
+            if weight_key:
+                original_wt = test_model_input[weight_key].copy()
+                shuffled_wt = original_wt.copy()
+                rng.shuffle(shuffled_wt)
+                test_model_input[weight_key] = shuffled_wt
 
             p = model.predict(test_model_input, batch_size=args.batch_size)
             p = np.clip(p.reshape(-1), 1.0, 5.0)
@@ -1000,6 +1016,8 @@ def train_multilabel(args):
             perm_scores[feat_name] = delta
 
             test_model_input[feat_name] = original  # restore
+            if weight_key and original_wt is not None:
+                test_model_input[weight_key] = original_wt
 
         sorted_perm = sorted(perm_scores.items(), key=lambda x: x[1], reverse=True)
         print(f"   {'Feature':<35} {'ΔMSE':>10}  {'Rel %':>8}")
