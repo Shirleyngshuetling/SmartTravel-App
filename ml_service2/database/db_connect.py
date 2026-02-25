@@ -1,5 +1,6 @@
 import psycopg2
 from pymongo import MongoClient
+import os
 
 # PostgreSQL connection
 def get_postgres_conn():
@@ -14,6 +15,6 @@ def get_postgres_conn():
 
 # MongoDB connection
 def get_mongo_db():
-    client = MongoClient("mongodb://mongo:27017/")
+    client = MongoClient(os.getenv("MONGO_URI"))
     db = client["smarttravel"]
     return db
