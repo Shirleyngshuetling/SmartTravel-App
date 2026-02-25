@@ -69,7 +69,12 @@ _cached_places = None
 #  UTILITY: Loaders with Caching
 # ==========================================================
 def load_places() -> pd.DataFrame:
-    """Load POI dataset with in-memory caching and OSM ID normalization.
+    """Load POI dataset from PostgreSQL with in-memory caching.
+    
+    Transforms database structure into DeepFM-compatible format:
+    - Joins with cities table to get city_name
+    - Expands tags array into binary tag_* columns
+    - Expands cuisine into binary cuisine_* columns
     
     Returns
     -------
@@ -78,23 +83,80 @@ def load_places() -> pd.DataFrame:
     
     Raises
     ------
-    FileNotFoundError
-        If deepfm_training_dataset.csv cannot be loaded.
+    Exception
+        If database connection fails.
     """
     global _cached_places
     if _cached_places is None:
-        path = DATA_DIR / "deepfm_training_dataset.csv"
         try:
-            df = pd.read_csv(path)
-        except FileNotFoundError:
-            raise FileNotFoundError(f"Missing deepfm_training_dataset.csv at {path}")
-
-        # Normalize OSM ID format: float -> int -> str
-        df["osm_id"] = df["osm_id"].apply(
-            lambda x: str(int(float(x))) if pd.notna(x) else None
-        )
-
-        _cached_places = df
+            conn = get_postgres_conn()
+            cur = conn.cursor()
+            
+            # Query all places with city name
+            cur.execute("""
+                SELECT 
+                    p.place_id as osm_id,
+                    p.place_name as name,
+                    p.category,
+                    p.category_type,
+                    c.city_name as city,
+                    p.lat as latitude,
+                    p.lon as longitude,
+                    p.popularity_score,
+                    p.tags,
+                    p.cuisine,
+                    p.description
+                FROM places_of_interest p
+                JOIN cities c ON p.city_id = c.city_id
+            """)
+            
+            rows = cur.fetchall()
+            cur.close()
+            conn.close()
+            
+            if not rows:
+                raise Exception("No places found in PostgreSQL database")
+            
+            # Convert to DataFrame
+            df = pd.DataFrame(rows, columns=[
+                'osm_id', 'name', 'category', 'category_type', 'city',
+                'latitude', 'longitude', 'popularity_score', 'tags', 'cuisine', 'description'
+            ])
+            
+            # Normalize osm_id to string
+            df['osm_id'] = df['osm_id'].astype(str)
+            
+            # Fill NaN values
+            df['popularity_score'] = df['popularity_score'].fillna(0.5)
+            df['category_type'] = df['category_type'].fillna('unknown')
+            
+            # =====================================================
+            # Convert PostgreSQL arrays directly to VarLen format
+            # No need for intermediate binary columns!
+            # =====================================================
+            
+            # Convert tags array to pipe-separated string (VarLen format)
+            df['poi_tags'] = df['tags'].apply(
+                lambda x: '|'.join(x) if x and isinstance(x, list) else ''
+            )
+            
+            # Convert cuisine to VarLen format (single value)
+            df['poi_cuisines'] = df['cuisine'].fillna('')
+            
+            # Count unique tags for logging
+            all_tags = set()
+            for tags_list in df['tags']:
+                if tags_list and isinstance(tags_list, list):
+                    all_tags.update(tags_list)
+            
+            _cached_places = df
+            print(f"[SUCCESS] Loaded {len(df)} places from PostgreSQL")
+            print(f"           Tags: {len(all_tags)} unique tags")
+            print(f"           Cuisines: {df['cuisine'].nunique()} unique cuisines")
+            
+        except Exception as e:
+            print(f"[ERROR] Failed to load places from PostgreSQL: {e}")
+            raise Exception(f"Database error: {e}")
 
     return _cached_places
 
@@ -512,45 +574,25 @@ def get_recommended(
         axis=1,
     )
 
-    # Extract all is_* semantic tag columns
-    is_cols = [col for col in candidates.columns if col.startswith("is_")]
+    # ======================================================
+    # SELECT REQUIRED COLUMNS FOR DEEPFM
+    # ======================================================
+    # VarLen features (poi_tags, poi_cuisines) are already in the DataFrame
+    # from load_places() - no need to generate from binary columns
+    required_place_columns = [
+        "osm_id", "name", "category", "category_type", "city",
+        "latitude", "longitude", "distance_from_home_km",
+        "popularity_score", "poi_tags", "poi_cuisines"
+    ]
     
-    # Extract tag_* and cuisine_* binary columns for VarLen generation
-    tag_cols = [col for col in candidates.columns if col.startswith("tag_")]
-    cuisine_cols = [col for col in candidates.columns if col.startswith("cuisine_")]
-
-    # Build full candidate feature set
-    required_place_columns = (
-        ["osm_id", "name", "category", "city",
-         "latitude", "longitude", "distance_from_home_km", 
-         "category_type"]
-        + is_cols
-        + tag_cols
-        + cuisine_cols
-    )
-    
-    # Add popularity_score if available
-    if "popularity_score" in candidates.columns:
-        required_place_columns.append("popularity_score")
-
     candidates = candidates[required_place_columns]
     
-    # Generate poi_tags VarLen string from tag_* binary columns
-    def generate_poi_tags(row):
-        tags = [col.replace("tag_", "") for col in tag_cols if row.get(col, 0) == 1]
-        return "|".join(tags) if tags else ""
-    
-    # Generate poi_cuisines VarLen string from cuisine_* binary columns
-    def generate_poi_cuisines(row):
-        cuisines = [col.replace("cuisine_", "") for col in cuisine_cols if row.get(col, 0) == 1]
-        return "|".join(cuisines) if cuisines else ""
-    
-    candidates["poi_tags"] = candidates.apply(generate_poi_tags, axis=1)
-    candidates["poi_cuisines"] = candidates.apply(generate_poi_cuisines, axis=1)
-    
+    # Fill missing values
     candidates["name"] = candidates["name"].fillna("Unknown Place")
     candidates["category"] = candidates["category"].fillna("unknown")
     candidates["city"] = candidates["city"].fillna("unknown")
+    candidates["poi_tags"] = candidates["poi_tags"].fillna("")
+    candidates["poi_cuisines"] = candidates["poi_cuisines"].fillna("")
 
     # ======================================================
     # RANK CANDIDATES USING DEEPFM
@@ -562,6 +604,21 @@ def get_recommended(
         top_k=50,
         compute_tag_matching=True,
     )
+
+    # ======================================================
+    # MINIMAL RESPONSE: Only return place_id and scores
+    # Backend will fetch all POI details from PostgreSQL
+    # ======================================================
+    minimal_results = [
+        {
+            "place_id": item["place_id"],
+            "prediction": item["prediction"],
+            "score": item["prediction"],  # alias for prediction
+            "tag_match_ratio": item.get("tag_match_ratio", 0.0),
+            "weighted_match_score": item.get("weighted_match_score", 0.0),
+        }
+        for item in results
+    ]
 
     # ======================================================
     # BUILD USER FEATURES SNAPSHOT FOR LOGGING
@@ -581,15 +638,15 @@ def get_recommended(
     }
 
     # ======================================================
-    # RETURN RESPONSE (enhanced for fine-tuning)
+    # RETURN RESPONSE (minimal - backend fetches POI details)
     # ======================================================
     return {
         "timestamp": datetime.now().isoformat(),
         "user_id": user_id,
         "city": city,
         "context_used": context,
-        "user_features": user_features_snapshot,  # NEW: for recommendation_logs
-        "recommendations": results,
+        "user_features": user_features_snapshot,  # for recommendation_logs
+        "recommendations": minimal_results,
     }
 
 
@@ -634,36 +691,42 @@ def get_destination_details(place_id: str):
 
 @app.get("/api/destination/related")
 def get_related_destinations(category: str, city: str):
-    """Return related places by category & city."""
+    """Return related places by category & city using VarLen tags."""
     places = load_places()
-    # 1. Identify tag columns
-    tag_cols = [
-        c for c in places.columns
-        if c.startswith("tag_") or c.startswith("is_") or c.startswith("cuisine_")
-    ]
-
-    # 2. Map user query (e.g., "museum") to matching tag columns
-    matching_cols = [
-        col for col in tag_cols
-        if category.lower() in col.lower()
-    ]
-
-    if not matching_cols:
-        raise HTTPException(404, f"No semantic tags match '{category}'")
-
-    # 3. Filter rows in that city with ANY matching tag = 1
-    filtered = places[
-        (places["city"].str.lower() == city.lower())
-        &
-        (places[matching_cols].sum(axis=1) > 0)
-    ]
-
+    
+    # Filter by city
+    city_places = places[places["city"].str.lower() == city.lower()].copy()
+    
+    if city_places.empty:
+        raise HTTPException(404, f"No places found in {city}")
+    
+    # Search in poi_tags, poi_cuisines, category, and category_type
+    category_lower = category.lower()
+    
+    def matches_category(row):
+        # Check tags
+        tags_str = str(row.get('poi_tags', '')).lower()
+        if category_lower in tags_str:
+            return True
+        # Check cuisines
+        cuisines_str = str(row.get('poi_cuisines', '')).lower()
+        if category_lower in cuisines_str:
+            return True
+        # Check category fields
+        if category_lower in str(row.get('category', '')).lower():
+            return True
+        if category_lower in str(row.get('category_type', '')).lower():
+            return True
+        return False
+    
+    filtered = city_places[city_places.apply(matches_category, axis=1)]
+    
     if filtered.empty:
         raise HTTPException(404, f"No related destinations for '{category}' in {city}")
-
-    # 4. Sample up to 5 results
+    
+    # Sample up to 5 results
     subset = filtered.sample(n=min(5, len(filtered)))
-
+    
     return sanitize_df(subset).to_dict(orient="records")
 
 # ==========================================================
@@ -837,23 +900,20 @@ def smart_recommend(data: dict = Body(...)):
         proximity_scale = 5.0  # Default for single saved place
     
     # =====================================================
-    # TAG SIMILARITY WITH OPTIMIZED DISTANCE CALCULATION
+    # TAG SIMILARITY WITH VARLEN FORMAT
     # =====================================================
-    tag_cols = [c for c in places.columns if c.startswith("tag_") or c.startswith("cuisine_")]
-
-    # Count tags across the saved tripbag items
-    tripbag_tags = {
-        c: int(saved_places[c].sum()) if c in saved_places.columns else 0
-        for c in tag_cols
-    }
-
-    # Normalised weights for each tag
-    total_tag_count = sum(tripbag_tags.values())
-    if total_tag_count > 0:
-        tripbag_weights = {c: tripbag_tags[c] / total_tag_count for c in tag_cols}
-    else:
-        tripbag_weights = {c: 0.0 for c in tag_cols}
-
+    # Extract all unique tags from saved places
+    saved_tags_set = set()
+    for _, place in saved_places.iterrows():
+        tags_str = str(place.get('poi_tags', ''))
+        cuisines_str = str(place.get('poi_cuisines', ''))
+        if tags_str:
+            saved_tags_set.update(tags_str.split('|'))
+        if cuisines_str:
+            saved_tags_set.update(cuisines_str.split('|'))
+    
+    saved_tags_set = {t.strip() for t in saved_tags_set if t.strip()}
+    
     # OPTIMIZED: Vectorized distance calculation for all candidates at once
     cand_coords = candidates[['latitude', 'longitude']].values
     
@@ -868,13 +928,23 @@ def smart_recommend(data: dict = Body(...)):
     # Compute tag similarity and proximity for each candidate
     similarities = []
     for idx, cand in candidates.iterrows():
-        # Tag similarity (weighted overlap)
-        weighted_overlap = sum(
-            tripbag_weights[col] * cand.get(col, 0) 
-            for col in tag_cols 
-            if tripbag_weights[col] > 0
-        )
-        tag_similarity = weighted_overlap
+        # Tag similarity (Jaccard-style overlap with saved places)
+        cand_tags_str = str(cand.get('poi_tags', ''))
+        cand_cuisines_str = str(cand.get('poi_cuisines', ''))
+        cand_tags_set = set()
+        if cand_tags_str:
+            cand_tags_set.update(cand_tags_str.split('|'))
+        if cand_cuisines_str:
+            cand_tags_set.update(cand_cuisines_str.split('|'))
+        cand_tags_set = {t.strip() for t in cand_tags_set if t.strip()}
+        
+        # Calculate Jaccard similarity
+        if saved_tags_set and cand_tags_set:
+            intersection = len(saved_tags_set & cand_tags_set)
+            union = len(saved_tags_set | cand_tags_set)
+            tag_similarity = intersection / union if union > 0 else 0
+        else:
+            tag_similarity = 0
 
         # Adaptive proximity similarity
         proximity = max(0, 1 - cand['avg_distance_km'] / proximity_scale)
@@ -911,7 +981,8 @@ def smart_recommend(data: dict = Body(...)):
             "max_radius_km": max_radius_km,
             "proximity_scale_km": round(proximity_scale, 2),
             "candidates_considered": len(candidates),
-            "tag_weights": {t: round(w, 4) for t, w in tripbag_weights.items() if w > 0}
+            "saved_tags_count": len(saved_tags_set),
+            "similarity_method": "jaccard"
         },
         "recommendations": ranked,
     }
