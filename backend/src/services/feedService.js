@@ -93,7 +93,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
     client.release();
   }
 
-  // 4. Insert into Mongo
+  // 4. Insert into Mongo (enhanced for fine-tuning)
   try {
     const mongo = await getMongo();
     const logs = mongo.collection("recommendation_logs");
@@ -104,9 +104,26 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
       user_id,
       city,
       travel_date,
-      algo: { name: algo, version: "v1" },
-      context: mlResponse.context,
-      items: mlResponse.recommendations,
+      plan_id: null,  // TODO: pass plan_id when available
+      algo: { name: algo, version: "v2" },
+      // User features snapshot (for fine-tuning)
+      user_features: mlResponse.user_features || {},
+      // Context at recommendation time
+      context: mlResponse.context_used || mlResponse.context,
+      // Recommendations with POI features
+      items: mlResponse.recommendations.map((item, idx) => ({
+        place_id: item.place_id || item.osm_id,
+        rank: idx + 1,
+        prediction: item.prediction || item.score,
+        poi_name: item.name,
+        poi_category: item.category,
+        poi_city: item.city,
+        poi_tags: item.poi_tags || "",
+        poi_cuisines: item.poi_cuisines || "",
+        poi_popularity_score: item.poi_popularity_score,
+        tag_match_ratio: item.tag_match_ratio,
+        weighted_match_score: item.weighted_match_score,
+      })),
     });
   } catch (err) {
     logger.error('Mongo insert error', { error: err && err.message, stack: err && err.stack });

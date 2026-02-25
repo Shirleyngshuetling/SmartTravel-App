@@ -15,9 +15,8 @@ Output Files:
   travel_plans.csv:
     - plan_id, user_id, plan_persona, destination_city
     - travel_plan_wants: pipe-separated tag names (per-plan interests)
-    - travel_plan_weights: pipe-separated weights
     - negative_wants: pipe-separated rejected tags
-    - explore_radius_km, preference_confidence
+    - explore_radius_km
 
 The VarLenSparseFeat columns are now per-plan, not per-user.
 """
@@ -216,8 +215,7 @@ def simulate_plan_swipe_session(
         - ``swiped_tags``: list of tags from swiped cards
         - ``negative_tags``: list of tags disliked
         - ``preference_strength``: mapping tag -> aggregated weight
-        - ``preference_confidence``: float in [0,1]
-        - ``total_swipes``: total cards processed
+        - ``total_swipes``: total number of cards processed
     """
     swiped_cards = []
     negative_cards = []
@@ -253,15 +251,12 @@ def simulate_plan_swipe_session(
             if tag not in swiped_tags:
                 negative_tags.add(tag)
     negative_tags = list(negative_tags)
-
-    confidence = min(len(swiped_cards) / 6, 1.0)
-
+    
     return {
         "swiped_cards": swiped_cards,
         "swiped_tags": swiped_tags,
         "negative_tags": negative_tags,
         "preference_strength": dict(preference_strength),
-        "preference_confidence": round(confidence, 2),
         "total_swipes": len(swiped_cards) + len(negative_cards),
     }
 
@@ -308,26 +303,59 @@ def generate_general_wants(global_persona_name: str, enthusiasm: float) -> Dict:
     if not affinities:
         affinities = {k: 1.0 for k in PLAN_PERSONAS.keys()}
 
-    # Aggregate tags weighted by plan persona affinity
+    # RANDOMLY sample 2-4 plan personas weighted by affinity (creates variation)
+    n_plans_to_sample = random.randint(2, 4)
+    plan_names = list(affinities.keys())
+    weights = [affinities[p] for p in plan_names]
+    total = sum(weights)
+    probs = [w / total for w in weights]
+    
+    sampled_plans = np.random.choice(
+        plan_names, 
+        size=min(n_plans_to_sample, len(plan_names)), 
+        replace=False, 
+        p=probs
+    )
+    
+    # Aggregate tags from sampled plan personas
     aggregated_strength = Counter()
 
-    for plan_name, affinity_weight in affinities.items():
+    for plan_name in sampled_plans:
         plan_config = PLAN_PERSONAS[plan_name]
         preferred_cards = plan_config["preferred_cards"]
+        # Use original affinity for weighting
+        affinity_weight = affinities[plan_name]
 
         for card_id, card_info in SWIPE_CARDS.items():
             if card_id in preferred_cards:
-                # Weight by affinity and enthusiasm
-                tag_weight = affinity_weight * (0.6 + enthusiasm * 0.4)
-                for tag in card_info["tags"]:
-                    aggregated_strength[tag] += tag_weight
-            else:
-                # Small contribution from non-preferred cards
-                tag_weight = affinity_weight * enthusiasm * 0.15
+                # Add significant randomness per user
+                randomness = random.uniform(0.5, 1.5)
+                tag_weight = affinity_weight * (0.4 + enthusiasm * 0.6) * randomness
                 for tag in card_info["tags"]:
                     aggregated_strength[tag] += tag_weight
 
-    # Normalize to [0.05, 1.0]
+    # Randomly drop 20-40% of tags for more variation
+    if aggregated_strength:
+        tags_to_keep = list(aggregated_strength.keys())
+        dropout_rate = random.uniform(0.2, 0.4)
+        n_to_keep = max(5, int(len(tags_to_keep) * (1 - dropout_rate)))
+        
+        # Keep top weighted tags plus some random ones
+        sorted_tags = sorted(aggregated_strength.items(), key=lambda x: -x[1])
+        top_n = int(n_to_keep * 0.7)
+        random_n = n_to_keep - top_n
+        
+        top_tags = dict(sorted_tags[:top_n])
+        remaining_tags = dict(sorted_tags[top_n:])
+        
+        if remaining_tags and random_n > 0:
+            random_tags = dict(random.sample(list(remaining_tags.items()), 
+                                            min(random_n, len(remaining_tags))))
+            aggregated_strength = {**top_tags, **random_tags}
+        else:
+            aggregated_strength = top_tags
+
+    # Normalize to [0.05, 1.0] with substantial noise
     max_strength = max(aggregated_strength.values()) if aggregated_strength else 1.0
     if max_strength <= 0:
         max_strength = 1.0
@@ -336,7 +364,8 @@ def generate_general_wants(global_persona_name: str, enthusiasm: float) -> Dict:
     general_weights = []
     for tag, raw_weight in aggregated_strength.items():
         normalized = raw_weight / max_strength
-        noisy = float(np.clip(normalized + np.random.normal(0, 0.03), 0.05, 1.0))
+        # Add significant noise for variation between users
+        noisy = float(np.clip(normalized + np.random.normal(0, 0.15), 0.05, 1.0))
         general_tags.append(tag)
         general_weights.append(round(noisy, 4))
 
@@ -395,7 +424,6 @@ def generate_users(n: int = 1500) -> pd.DataFrame:
             "interactions_per_trip_max": persona_config["interactions_per_trip"][1],
             # User-level general preferences (fallback for null plans)
             "general_wants": "|".join(general_profile["general_tags"]) if general_profile["general_tags"] else "",
-            "general_weights": "|".join(str(w) for w in general_profile["general_weights"]) if general_profile["general_weights"] else "",
         }
         users.append(user)
 
@@ -430,7 +458,7 @@ def generate_travel_plans(
     -------
     pd.DataFrame
         Travel plans with columns: plan_id, user_id, plan_persona,
-        destination_city, travel_plan_wants, travel_plan_weights,
+        destination_city, travel_plan_wants,
         negative_wants, explore_radius_km, preference_confidence,
         destination_type
     """
@@ -461,7 +489,6 @@ def generate_travel_plans(
             if is_null_plan:
                 # Null plan: no travel_plan_wants, will use general_wants fallback
                 plan_tags = []
-                plan_weights = []
                 swiped_cards = []
                 negative_tags = []
                 confidence = 0.0
@@ -472,23 +499,12 @@ def generate_travel_plans(
                     plan_persona_name, plan_config, enthusiasm
                 )
 
-                # Normalize to continuous weights
+                # Extract tags from preference strength (equal weights)
                 pref_strength = swipe_profile["preference_strength"]
-                max_strength = max(pref_strength.values()) if pref_strength else 1.0
-                if max_strength <= 0:
-                    max_strength = 1.0
-
-                plan_tags = []
-                plan_weights = []
-                for tag, raw_weight in pref_strength.items():
-                    normalised = raw_weight / max_strength
-                    noisy = float(np.clip(normalised + np.random.normal(0, 0.05), 0.05, 1.0))
-                    plan_tags.append(tag)
-                    plan_weights.append(round(noisy, 4))
+                plan_tags = list(pref_strength.keys()) if pref_strength else []
 
                 swiped_cards = swipe_profile["swiped_cards"]
                 negative_tags = swipe_profile["negative_tags"]
-                confidence = swipe_profile["preference_confidence"]
 
             # Destination city: might be different from home
             if random.random() < 0.7:
@@ -506,12 +522,10 @@ def generate_travel_plans(
                 "destination_type": plan_config["destination_type"] if not is_null_plan else "general",
                 "explore_radius_km": plan_config["explore_radius_km"],
                 "swiped_cards": "|".join(swiped_cards),
-                "preference_confidence": confidence,
                 "is_null_plan": is_null_plan,
 
                 # VarLenSparseFeat format: per-plan preferences (empty for null plans)
                 "travel_plan_wants": "|".join(plan_tags) if plan_tags else "",
-                "travel_plan_weights": "|".join(str(w) for w in plan_weights) if plan_weights else "",
                 "negative_wants": "|".join(negative_tags),
 
                 # Debug info
@@ -595,7 +609,6 @@ if __name__ == "__main__":
     print(f"    Is Null Plan: {sample.get('is_null_plan', False)}")
     wants = sample['travel_plan_wants'][:80] if sample['travel_plan_wants'] else "(empty - uses general_wants)"
     print(f"    Travel Plan Wants: {wants}...")
-    print(f"    Confidence: {sample['preference_confidence']}")
 
     # Sample user with general_wants
     print("\n  Sample user with general_wants:")

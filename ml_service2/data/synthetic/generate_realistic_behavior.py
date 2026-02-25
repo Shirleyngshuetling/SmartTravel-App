@@ -44,7 +44,6 @@ if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
 from calibration import load_survey
-from fuzzy_rating import create_rating_system
 from calibration.load_survey import (
     get_tag_match_weight,
     get_negative_tag_penalty,
@@ -115,15 +114,6 @@ if POI_CALIBRATION_PATH.exists():
 else:
     print("[WARNING] POI calibration not found. Run calibrate_poi_statistics.py first.")
     print("          Behavior generation will use defaults (less realistic).")
-
-# ==========================================================
-# Fuzzy/Probabilistic Rating System
-# ==========================================================
-RATING_SYSTEM = create_rating_system(SURVEY)
-if SURVEY:
-    print("[INFO] Using fuzzy/probabilistic rating system with survey calibration")
-else:
-    print("[INFO] Using default fuzzy/probabilistic rating system (no survey data)")
 
 # ==========================================================
 # UK City Coordinates
@@ -370,9 +360,12 @@ def calculate_category_popularity_boost(category: str) -> float:
 def parse_varlen_prefs(
     row: pd.Series,
     wants_col: str = "travel_plan_wants",
-    weights_col: str = "travel_plan_weights"
+    weights_col: str | None = None
 ) -> Dict[str, float]:
-    """Parse pipe-separated wants + weights into {tag: weight} dict.
+    """Parse pipe-separated wants into {tag: weight} dict.
+
+    For travel_plan_wants: all tags get equal weight (1.0)
+    For general_wants/learned_wants: parse actual weights from weights column
 
     Parameters
     ----------
@@ -380,27 +373,47 @@ def parse_varlen_prefs(
         Row containing the wants/weights columns.
     wants_col : str
         Column name for the pipe-separated tags.
-    weights_col : str
-        Column name for the pipe-separated weights.
+    weights_col : str | None
+        Column name for the pipe-separated weights (only used for general/learned_wants).
 
     Returns
     -------
     dict
         Mapping from tag name to weight.
+        - travel_plan_wants: all weights = 1.0 (equal)
+        - general_wants/learned_wants: actual parsed weights from weights_col
     """
     tags_str = str(row.get(wants_col, ""))
-    weights_str = str(row.get(weights_col, ""))
     if not tags_str or tags_str == "nan":
         return {}
+    
     tags = tags_str.split("|")
+    
+    # Travel plan preferences: equal weights (no weights column in CSV)
+    if wants_col == "travel_plan_wants":
+        result = {}
+        for tag in tags:
+            tag = tag.strip()
+            if tag:
+                result[tag] = 1.0  # Equal weight for all travel plan tags
+        return result
+    
+    # General wants and learned wants: parse actual weights
+    if weights_col is None:
+        # Fallback: equal weights if no weights column specified
+        return {tag.strip(): 1.0 for tag in tags if tag.strip()}
+    
+    weights_str = str(row.get(weights_col, ""))
     weights = weights_str.split("|") if weights_str and weights_str != "nan" else []
     result = {}
     for i, tag in enumerate(tags):
+        tag = tag.strip()
         if not tag:
             continue
         w = float(weights[i]) if i < len(weights) else 1.0
         result[tag] = w
     return result
+
 
 
 def get_wants_fields(users_df: pd.DataFrame) -> List[str]:
@@ -444,6 +457,16 @@ RATING_NOISE_STD = 0.05
 # Adds light measurement noise to context features
 CONTEXT_HOUR_JITTER_STD = 1.2
 CONTEXT_TEMP_NOISE_STD = 1.5
+
+# ==========================================================
+# Stratified Sampling Configuration
+# ==========================================================
+# Target fraction of sampled interactions that should be with
+# "relevant" POIs (at least one tag overlap with user preferences).
+# This prevents the training set from being dominated by random
+# mismatches and better reflects real recommender behavior where
+# candidates are pre-filtered for relevance.
+RELEVANT_SAMPLE_RATIO = 0.45
 
 
 def generate_context(trip_date: datetime, season: str, city: str) -> Dict[str, Any]:
@@ -811,7 +834,7 @@ def calculate_realistic_rating(
 
     if has_trip_prefs:
         weighted_boost = total_boost * tag_weight * trip_style_boost * poi_ranking_boost
-        tag_match_ratio = (weighted_boost + 0.3) / 1.8
+        tag_match_ratio = 0.5 + (weighted_boost + 0.3) / 3.6
     else:
         tag_match_ratio = 0.5 + (total_boost * 0.2)
 
@@ -875,47 +898,107 @@ def calculate_realistic_rating(
     context_score = float(np.clip(context_score, -1, 1))
     
     # ============================================
-    # 4. Apply Fuzzy/Probabilistic Rating System
+    # 4. Calculate Rating 
     # ============================================
-    rating = calculate_rating (
-        tag_match_ratio=tag_match_ratio,
-        poi_quality_score=poi_quality_score,
-        context_score=context_score
-    )
+    # Centre at 3.0 (middle of 1-5 scale)
+    base_rating = 3.0
 
-    # Apply hidden user taste bias + rating noise (not exposed as features)
-    rating = float(rating) + float(user_taste_bias)
-    if RATING_NOISE_STD > 0:
-        rating += np.random.normal(0, RATING_NOISE_STD)
+    # POI quality shifts the baseline (+/-1.5 stars)
+    # quality 0.0 → -1.0, quality 0.5 → 0.0, quality 1.0 → +1.0
+    quality_impact = (poi_quality_score - 0.5) * 2.0
 
-    # Round to nearest 0.5 and clamp to valid range
-    rating = np.round(np.clip(rating, 1.0, 5.0) * 2) / 2
+    # Tag match is the STRONGEST signal (+/-2.0 stars)
+    # ratio 0.0 → -2.0, ratio 0.5 → 0.0, ratio 1.0 → +2.0
+    # This preserves raw conflicts: a mismatch genuinely hurts
+    match_impact = (tag_match_ratio - 0.5) * 4.0
 
-    return float(rating)
-
-def calculate_rating(tag_match_ratio=0, poi_quality_score=0, context_score=0):
-    # Base rating comes from POI Quality (scaled to range from ~2.5 to 4.5)
-    base_rating = 2.5 + (poi_quality_score * 2.0)
-    
-    # Tag match is the strongest signal (-1.5 to +1.5 stars)
-    # If match ratio is 1.0, they get +1.5 stars. If 0.0, they get -1.5 stars.
-    match_impact = (tag_match_ratio - 0.5) * 3.0
-    
-    # Context matters, but less than tag matching (-1.0 to +1.0 stars)
+    # Context contributes moderately (+/-0.5 stars)
     context_impact = context_score * 1.0
-    
-    # Calculate raw rating
-    raw_rating = base_rating + match_impact + context_impact
-    
-    # Apply user taste bias (keep this very low, e.g., 0.05)
-    raw_rating += float(USER_TASTE_STD)
+
+    raw_rating = base_rating + quality_impact + match_impact + context_impact
+
+    # Apply hidden user taste bias (single noise source, not exposed as feature)
+    raw_rating += float(user_taste_bias)
     if RATING_NOISE_STD > 0:
         raw_rating += np.random.normal(0, RATING_NOISE_STD)
 
-    # Round to nearest 0.5 and clamp between 1.0 and 5.0
+    # Round to nearest 0.5 and clamp to valid range
     rating = np.round(np.clip(raw_rating, 1.0, 5.0) * 2) / 2
 
     return float(rating)
+
+
+# ==========================================================
+# Stratified POI Sampling (relevance-biased mix)
+# ==========================================================
+def _weighted_sample(df: pd.DataFrame, n: int) -> pd.DataFrame:
+    """Weighted sample with probability capping to avoid dominance."""
+    if n <= 0:
+        return df.iloc[:0]
+    if n >= len(df):
+        return df
+
+    w = df["weight"].values.astype(np.float64).copy()
+    w = np.clip(w, 1e-6, None)
+    w /= w.sum()
+    max_prob = (1.0 - 1e-6) / n
+    for _ in range(20):
+        if w.max() <= max_prob:
+            break
+        w = np.minimum(w, max_prob)
+        w /= w.sum()
+    df = df.copy()
+    df["weight"] = w
+    return df.sample(n=n, weights="weight", replace=False)
+
+
+def stratified_sample_pois(
+    nearby_places: pd.DataFrame,
+    n_interactions: int,
+) -> pd.DataFrame:
+    """Sample POIs with stratification to ensure a healthy relevant/random mix.
+
+    Splits nearby POIs into *relevant* (match_ratio > 0) and *non-relevant*
+    pools, then draws ~RELEVANT_SAMPLE_RATIO from the relevant pool and the
+    remainder from the non-relevant pool.  Falls back to plain weighted
+    sampling when stratification is impossible (no match_ratio column,
+    or one of the pools is empty).
+    """
+    if n_interactions >= len(nearby_places):
+        return nearby_places
+
+    has_match = "match_ratio" in nearby_places.columns
+    if not has_match:
+        return _weighted_sample(nearby_places, n_interactions)
+
+    relevant = nearby_places[nearby_places["match_ratio"] > 0]
+    non_relevant = nearby_places[nearby_places["match_ratio"] <= 0]
+
+    if len(relevant) == 0 or len(non_relevant) == 0:
+        return _weighted_sample(nearby_places, n_interactions)
+
+    # Target counts
+    n_relevant = max(1, int(round(n_interactions * RELEVANT_SAMPLE_RATIO)))
+    n_random = n_interactions - n_relevant
+
+    # Clamp to available pool sizes
+    n_relevant = min(n_relevant, len(relevant))
+    n_random = min(n_random, len(non_relevant))
+
+    # If we have leftover slots (one pool was too small), give to the other
+    remaining = n_interactions - (n_relevant + n_random)
+    if remaining > 0:
+        extra_relevant = min(remaining, len(relevant) - n_relevant)
+        n_relevant += extra_relevant
+        remaining -= extra_relevant
+        if remaining > 0:
+            n_random += min(remaining, len(non_relevant) - n_random)
+
+    sampled_relevant = _weighted_sample(relevant, n_relevant)
+    sampled_random = _weighted_sample(non_relevant, n_random)
+
+    return pd.concat([sampled_relevant, sampled_random], ignore_index=False)
+
 
 # ==========================================================
 # Main Behavior Generation
@@ -1033,8 +1116,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
             # Parse plan preferences (with fallback to general_wants for null plans)
             plan_prefs = parse_varlen_prefs(
                 plan,
-                wants_col="travel_plan_wants",
-                weights_col="travel_plan_weights"
+                wants_col="travel_plan_wants"
             )
 
             # Check if this is a null plan (empty travel_plan_wants)
@@ -1079,7 +1161,9 @@ def generate_realistic_behavior() -> pd.DataFrame:
             nearby_places["distance_km"] = distances[nearby_mask]
 
             # VECTORIZED WEIGHT CALCULATION
-            nearby_places["weight"] = np.exp(-nearby_places["distance_km"] / max(explore_radius, 1))
+            # Use softer decay (divide by 2) to prevent extreme weight ratios
+            denom = max(explore_radius, 1) * 2.0
+            nearby_places["weight"] = np.exp(-nearby_places["distance_km"] / denom)
 
             # Apply plan preferences boost
             if plan_prefs:
@@ -1114,9 +1198,9 @@ def generate_realistic_behavior() -> pd.DataFrame:
             n_interactions = random.randint(interactions_min, interactions_max)
             n_interactions = min(n_interactions, len(nearby_places))
 
-            nearby_places["weight"] = nearby_places["weight"].clip(lower=0.001)
-            sampled_places = nearby_places.sample(n=n_interactions, weights="weight", replace=False)
-
+            sampled_places = stratified_sample_pois(
+                nearby_places, n_interactions
+            )
             # Generate ratings
             for _, place in sampled_places.iterrows():
                 distance = float(place["distance_km"])
@@ -1160,9 +1244,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
                     "poi_wikipedia_pageviews_log": place.get("wikipedia_pageviews_log", 0),
                     # Per-plan preferences (may be empty for null plans)
                     "travel_plan_wants": plan.get("travel_plan_wants", ""),
-                    "travel_plan_weights": plan.get("travel_plan_weights", ""),
                     "negative_wants": plan.get("negative_wants", ""),
-                    "preference_confidence": plan.get("preference_confidence", 0.0),
                     # User-level general preferences (fallback for null plans)
                     "general_wants": plan.get("general_wants", ""),
                     "general_weights": plan.get("general_weights", ""),
@@ -1219,7 +1301,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
                 onboarding_prefs = parse_varlen_prefs(
                     user,
                     wants_col="onboarding_wants",
-                    weights_col="onboarding_weights"
+                    weights_col="onboarding_weights" # needs to be removed
                 )
             else:
                 onboarding_prefs = {
@@ -1252,7 +1334,9 @@ def generate_realistic_behavior() -> pd.DataFrame:
 
                 nearby_places = places.loc[nearby_mask].copy()
                 nearby_places["distance_km"] = distances[nearby_mask]
-                nearby_places["weight"] = np.exp(-nearby_places["distance_km"] / max(explore_radius, 1))
+                # Use softer decay (divide by 2) to prevent extreme weight ratios
+                denom = max(explore_radius, 1) * 2.0
+                nearby_places["weight"] = np.exp(-nearby_places["distance_km"] / denom)
 
                 # Trip preferences boost
                 if trip_prefs:
@@ -1276,9 +1360,9 @@ def generate_realistic_behavior() -> pd.DataFrame:
                 # Sample places
                 n_interactions = random.randint(*persona.get("interactions_per_trip", (8, 15)))
                 n_interactions = min(n_interactions, len(nearby_places))
-                nearby_places["weight"] = nearby_places["weight"].clip(lower=0.001)
-                sampled_places = nearby_places.sample(n=n_interactions, weights="weight", replace=False)
-
+                sampled_places = stratified_sample_pois(
+                    nearby_places, n_interactions
+                )
                 # Generate ratings
                 for _, place in sampled_places.iterrows():
                     distance = float(place["distance_km"])
@@ -1315,9 +1399,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
                         "poi_wikipedia_pageviews_log": place.get("wikipedia_pageviews_log", 0),
                         # Legacy: use onboarding_wants renamed to travel_plan_wants
                         "travel_plan_wants": user.get("onboarding_wants", ""),
-                        "travel_plan_weights": user.get("onboarding_weights", ""),
                         "negative_wants": user.get("negative_wants", ""),
-                        "preference_confidence": user.get("preference_confidence", 0.0),
                         "poi_tags": "|".join([c.replace("tag_", "") for c in TAG_FIELDS if place.get(c, 0) == 1]),
                         "poi_tag_weights": "|".join(["1.0" for c in TAG_FIELDS if place.get(c, 0) == 1]),
                         "poi_cuisines": "|".join([c.replace("cuisine_", "") for c in CUISINE_FIELDS if place.get(c, 0) == 1]),
@@ -1440,7 +1522,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
     
     print(f"\nOutput File: {OUTPUT_FEEDBACK}")
     print(f"  Total columns: {len(feedback_df.columns)}")
-    print(f"  VarLen preference columns: travel_plan_wants, general_wants, learned_wants, poi_tags, poi_cuisines")
+    print(f"  VarLen preference columns: onboarding_wants, learned_wants, poi_tags, poi_cuisines")
     n_with_learned = (feedback_df["learned_wants"].str.len() > 0).sum()
     print(f"  Rows with learned_wants: {n_with_learned:,} ({n_with_learned / len(feedback_df):.1%})")
 

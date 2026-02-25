@@ -139,10 +139,10 @@ def merge_enhanced_data():
 
     # VarLen pipe-separated columns (prefer travel_plan_wants, fallback to general_wants, then onboarding_wants)
     varlen_cols = [
-        "travel_plan_wants", "travel_plan_weights",
+        "travel_plan_wants",
         "general_wants", "general_weights",
         "learned_wants", "learned_weights",
-        "negative_wants", "preference_confidence",
+        "negative_wants",
         "poi_tags", "poi_tag_weights",
         "poi_cuisines", "poi_cuisine_weights",
         "is_null_plan", "using_general_wants",
@@ -195,11 +195,6 @@ def merge_enhanced_data():
     # Step 6: Rename Columns for DeepFM Compatibility
     # ==========================================================
     print("\nStandardizing column names...")
-    
-    # Rename persona to preference (DeepFM expects this)
-    if "persona" in merged.columns:
-        merged = merged.rename(columns={"persona": "preference"})
-        print("  Renamed 'persona' -> 'preference'")
     
     # Ensure consistent POI identifier
     if "poi_id" in merged.columns and "osm_id" not in merged.columns:
@@ -263,7 +258,6 @@ def merge_enhanced_data():
                 continue
 
             wants_tags = [t.strip() for t in wants_str.split("|") if t.strip()]
-            weights = weights_str.split("|") if weights_str and weights_str != "nan" else []
             neg_tags = set(t.strip() for t in neg_str.split("|") if t.strip()) if neg_str and neg_str != "nan" else set()
 
             # Parse POI tags and cuisines
@@ -278,7 +272,7 @@ def merge_enhanced_data():
             match_count = 0
 
             for i, tag in enumerate(wants_tags):
-                w = float(weights[i]) if i < len(weights) else 1.0
+                w = 1.0  # Uniform weight since onboarding_weights was removed
                 total_weight += w
 
                 # Check direct match, cuisine match, or semantic match
@@ -480,7 +474,7 @@ def merge_enhanced_data():
 
     # Fill VarLen string columns with empty string
     varlen_str_cols = [c for c in final.columns if c in [
-        "travel_plan_wants", "travel_plan_weights",  # per-plan format
+        "travel_plan_wants",   # per-plan format
         "general_wants", "general_weights",  # user-level fallback
         "learned_wants", "learned_weights",
         "negative_wants", "poi_tags", "poi_tag_weights", "poi_cuisines", "poi_cuisine_weights",
