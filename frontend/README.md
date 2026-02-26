@@ -58,7 +58,12 @@ This UML contains the settings from the front end architecture. It doesn't neces
 ### Screens UML
 ![Frontend Screens UML diagram](admin_documents/Images/frontend_images/FrontendUMLScreens.png)
 
-The screens show the main files for the application and only contain structure and layout. Therefore, any logic is imported from components, utils and context, as seen in the UML diagram. 
+The screens show the main files for the application and only contain structure and layout. Therefore, any logic is imported from components, utils and context, as seen in the UML diagram.
+
+### Screens UML
+![Frontend Scripts UML diagram](admin_documents/Images/frontend_images/FrontendUMLScripts.png)
+
+Scripts do not rely on any other part of the frontend architecture and contain a script that validates SVG files which are not empty and set up documents.  
 
 ## References
  Visual Paradigm (2020). Visual Paradigm Online - Suite of Powerful Tools. [online] Visual-paradigm.com. Available at: https://online.visual-paradigm.com.
