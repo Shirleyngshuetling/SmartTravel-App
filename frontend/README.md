@@ -1,5 +1,13 @@
-# Recommended next steps:
+# FrontEnd
 
+This document provides a short overview of the frontend documentation.
+
+## Quick Navigation
+- [How to use?](#how-to-use)
+- [UML](#frontend-uml)
+
+
+## How to use?
 ### Note:
 
 1. Make sure you have installed native code dependencies [here](https://reactnative.dev/docs/environment-setup#installing-dependencies)
@@ -14,3 +22,7 @@
    1. Press `i` to view on iOS simulator or follow the instructions [here](https://docs.expo.dev/workflow/run-on-device/) to run on a physical device.
 5. Run on For android device
    1. Press `a` to view on Android Virtual Device or follow the instructions [here](https://docs.expo.dev/workflow/run-on-device/) to run on a physical device.
+
+
+## Frontend UML
+
