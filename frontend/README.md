@@ -7,7 +7,6 @@ This document provides an overview of the frontend architecture, how to run the 
 - [UML](#frontend-uml)
 - [References](#references)
 
-
 ## How to use?
 ### Note:
 
