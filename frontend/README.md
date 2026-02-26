@@ -35,6 +35,8 @@ Note: This is the current frontend architecture in the master branch and is subj
 
 For a clearer picture of the indiviual components of the UML diagram, see below:
 
+### Component UML
+![Frontend Component UML diagram](admin_documents/Images/frontend_images/FrontendUMLComponents.png)
 
 
 ## References
