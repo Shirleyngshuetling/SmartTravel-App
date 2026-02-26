@@ -96,83 +96,46 @@ export const recordViewDetails = async (rec_id, user_id, session_id, event, enti
         const mongo = await getMongo();
         const interactions = mongo.collection("user_interactions");
 
-        // get travel date from postgres
-        // get weather from postgres
-        // get events from postgres
-        // get rank
-        // get algo
-
-        const client = await pool.connect();
+        // Get recommendation details from MongoDB
         let travel_date;
         let weather;
         let rank;
         let algo;
-        let events;
+        let events = [];
         
-        try {
-            const recRes = await client.query(
-                `SELECT travel_date, algorithm
-                 FROM recommendations
-                 WHERE rec_id = $1`,
-                [rec_id]
-            );
+        // Query recommendation_logs from MongoDB
+        const recommendation_logs = mongo.collection("recommendation_logs");
+        const recLog = await recommendation_logs.findOne({ rec_id });
 
-            if (recRes.rows.length > 0) {
-                travel_date = recRes.rows[0].travel_date;
-                algo = recRes.rows[0].algorithm;
-            }
-
-            const weatherRes = await client.query(
-                `SELECT w.condition, w.temp
-                 FROM weather_context w
-                 JOIN recommendations r ON w.city_id = r.city_id AND w.date = r.travel_date
-                 WHERE r.rec_id = $1
-                 LIMIT 1`,
-                [rec_id]
-            );
-
-            if (weatherRes.rows.length > 0) {
+        if (recLog) {
+            travel_date = recLog.travel_date;
+            algo = recLog.algo?.name || recLog.algo;
+            
+            // Extract weather from context
+            if (recLog.context) {
                 weather = {
-                    condition: weatherRes.rows[0].condition,
-                    temp: weatherRes.rows[0].temp
+                    condition: recLog.context.weather_condition,
+                    temp: recLog.context.temperature
                 };
             }
 
-            const rankRes = await client.query(
-                `SELECT rank
-                 FROM recommendation_places
-                 WHERE rec_id = $1 AND place_id = $2
-                 LIMIT 1`,
-                [rec_id, entity_id]
-            );
-
-            if (rankRes.rows.length > 0) {
-                rank = rankRes.rows[0].rank;
+            // Find rank by looking up the place in items array
+            if (recLog.items && Array.isArray(recLog.items)) {
+                const item = recLog.items.find(i => i.place_id === entity_id);
+                if (item) {
+                    rank = item.rank;
+                }
             }
 
-            // TODO: Fetch events if needed
-
-            const eventRes = await client.query(
-                `SELECT le.event_id, le.rank
-                 FROM local_events le
-                 WHERE le.city_id = $1 AND $2 BETWEEN le.start_date AND le.end_date
-                 ORDER BY le.rank DESC
-                 LIMIT 5`,
-                [city_id, travel_date]
-            );
-
-            if (eventRes.rows.length > 0) {
-                events = eventRes.rows.map(row => ({
-                    event_id: row.event_id,
-                    rank: row.rank
-                }));
-            } else {
-                events = [];
+            // Extract events from context if available
+            if (recLog.context && recLog.context.event_count) {
+                events = [{
+                    event_count: recLog.context.event_count,
+                    event_rank: recLog.context.event_rank
+                }];
             }
-
-
-        } finally {
-            client.release();
+        } else {
+            logger.warn(`Recommendation log not found for rec_id: ${rec_id}`);
         }
 
         await interactions.insertOne({
