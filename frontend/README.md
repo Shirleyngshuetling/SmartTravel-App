@@ -1,6 +1,6 @@
 # FrontEnd
 
-This document provides a short overview of the frontend documentation.
+This document provides an overview of the frontend architecture, how to run the project and how to interpret the UML diagrams.
 
 ## Quick Navigation
 - [How to use?](#how-to-use)
@@ -19,10 +19,12 @@ This document provides a short overview of the frontend documentation.
 1. Open project folder in <u>Visual Studio Code</u>
 2. Run `npm install` in the terminal
 3. Run `npx expo start` in the terminal
-4. Run on For iOS device (only on MacOS)
-   1. Press `i` to view on iOS simulator or follow the instructions [here](https://docs.expo.dev/workflow/run-on-device/) to run on a physical device.
-5. Run on For android device
-   1. Press `a` to view on Android Virtual Device or follow the instructions [here](https://docs.expo.dev/workflow/run-on-device/) to run on a physical device.
+4. #### iOS (MacOS only) 
+   - Press `i` to view on iOS simulator.
+   - Or follow the instructions [here](https://docs.expo.dev/workflow/run-on-device/) to run on a physical device.
+5. #### Android 
+   - Press `a` to view on Android Virtual Device 
+   - Or follow the instructions [here](https://docs.expo.dev/workflow/run-on-device/) to run on a physical device.
 
 
 ## Frontend UML
@@ -37,6 +39,9 @@ For a clearer picture of the indiviual components of the UML diagram, see below:
 
 ### Component UML
 ![Frontend Component UML diagram](admin_documents/Images/frontend_images/FrontendUMLComponents.png)
+
+This contains the reusable UI features and their dependencies. It illustrates how components rely on shared logic from contexts, hooks, and utility functions to maintain separation between presentation and logic.
+
 
 
 ## References
