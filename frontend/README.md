@@ -42,6 +42,13 @@ For a clearer picture of the indiviual components of the UML diagram, see below:
 
 This contains the reusable UI features and their dependencies. It illustrates how components rely on shared logic from contexts, hooks, and utility functions to maintain separation between presentation and logic.
 
+### Context UML
+![Frontend Context UML diagram](admin_documents/Images/frontend_images/FrontendUMLContext.png)
+This contains the shared logic used by multiple screens to enhance user experience. As most features are linked between two or more screens, we believe it was best to combine them into one file to reduce code smells. By looking at the UML, it illustrates how components rely on shared logic from themselves. 
+
+### Hooks UML
+![Frontend Hooks UML diagram](admin_documents/Images/frontend_images/FrontendUMLHooks.png)
+This file contains a hook which is used for tracking card visibility and interactions. Hooks only rely on utils to help train the ml model.
 
 
 ## References
