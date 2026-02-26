@@ -50,6 +50,10 @@ This contains the shared logic used by multiple screens to enhance user experien
 ![Frontend Hooks UML diagram](admin_documents/Images/frontend_images/FrontendUMLHooks.png)
 This file contains a hook which is used for tracking card visibility and interactions. Hooks only rely on utils to help train the ml model.
 
+### Settings UML
+![Frontend Settings UML diagram](admin_documents/Images/frontend_images/FrontendUMLsettings.png)
+
+This UML contains the settings from the front end architecture. It doesn't necessairly rely on other components of the system but is a vital component to tailor the user settings to improve their overall experience. This is done through changing currency, distance or temperature units.
 
 ## References
  Visual Paradigm (2020). Visual Paradigm Online - Suite of Powerful Tools. [online] Visual-paradigm.com. Available at: https://online.visual-paradigm.com.
