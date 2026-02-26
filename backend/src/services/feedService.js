@@ -27,71 +27,8 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
   if (!mlResponse.recommendations?.length)
     throw new Error("ML service returned no recommendations");
 
-  // 3. Insert into Postgres (optional - skip if user doesn't exist)
-  const client = await pool.connect();
-  let recId = null;
-
-  try {
-    await client.query("BEGIN");
-
-    // Check if user exists first
-    const userCheck = await client.query(
-      `SELECT user_id FROM users WHERE user_id = $1`,
-      [user_id]
-    );
-
-    if (userCheck.rows.length === 0) {
-      logger.warn(`User ${user_id} not found in database, skipping Postgres insert`);
-      await client.query("ROLLBACK");
-    } else {
-      const res = await client.query(
-        `INSERT INTO recommendations
-        (user_id, city_id, weather_id, generated_at, travel_date, algorithm)
-        VALUES (
-          $1,
-          (SELECT city_id FROM cities WHERE LOWER(city_name)=LOWER($2) LIMIT 1),
-          NULL,
-          NOW(),
-          $3,
-          $4
-        )
-        RETURNING rec_id`,
-        [user_id, city, travel_date, algo]
-      );
-
-      recId = res.rows[0].rec_id;
-
-      // Get city_id for place insertion
-      const cityResult = await client.query(
-        `SELECT city_id FROM cities WHERE LOWER(city_name)=LOWER($1) LIMIT 1`,
-        [city]
-      );
-      const cityId = cityResult.rows[0]?.city_id;
-
-      // Insert places into places_of_interest and recommendation_places
-      for (const [i, item] of mlResponse.recommendations.entries()) {
-        try {
-
-          // Then insert into recommendation_places
-          await client.query(
-            `INSERT INTO recommendation_places
-            (rec_id, place_id, rank, confidence_score)
-            VALUES ($1, $2, $3, $4)`,
-            [recId, item.place_id, i + 1, item.prediction || item.score]
-          );
-        } catch (placeErr) {
-          logger.warn(`Skipping place ${item.place_id}`, { error: placeErr && placeErr.message });
-        }
-      }
-
-      await client.query("COMMIT");
-    }
-  } catch (err) {
-    await client.query("ROLLBACK");
-    logger.error('Postgres error', { error: err && err.message, stack: err && err.stack });
-  } finally {
-    client.release();
-  }
+  // 3. Generate recommendation ID for tracking
+  const recId = `rec_${user_id}_${Date.now()}_${Math.random().toString(36).substring(7)}`;
 
   // 4. Enrich recommendations with place details from PostgreSQL
   const placeIds = mlResponse.recommendations.map(item => item.place_id);
