@@ -8,6 +8,47 @@ the user's document and overrides ``wants_*`` preferences before
 calling ``rank_candidates()``.  Clickstream features (dwell, CTR, etc.)
 are stored for the XGBoost tower but NOT used by the base DeepFM model.
 
+Evidence-Based Scoring Strategy
+--------------------------------
+Unlike traditional max normalization, this module uses a four-part
+evidence-based scoring system to produce more reliable learned preferences:
+
+**0. Activity Normalization (Session Size Correction)**
+   - Normalizes points to BASELINE_ACTIVITY_LEVEL (100 events)
+   - Formula: normalized = (points / total_weighted_events) * 100
+   - Prevents active users (1000 events) from saturating all categories
+   - Ensures casual users (20 events) aren't under-penalized
+   - Example:
+     * Active user: Museum 30pts / 200 total → 15 normalized
+     * Casual user: Museum 5pts / 20 total → 25 normalized
+   - **Critical fix**: Without this, long sessions inflate ALL scores
+
+**1. Absolute Thresholding (The Evidence Bar)**
+   - Uses asymptotic curve: score = 1 - e^(-0.15 × normalized_points)
+   - Applied to normalized (activity-adjusted) points
+   - Requires substantial relative preference to approach 1.0
+   - Prevents premature saturation from few interactions
+
+**2. High-Intent Overrides (The "True Interest" Check)**
+   - Separates hard actions (tripbag_add, navigate, itinerary_add, feedback)
+     from soft actions (clicks, dwells, impressions)
+   - Excludes post-commitment actions (roadmap_dwell, ai_sort_used, manual_reorder)
+     from intent calculation as they happen after tripbag commitment
+   - Tags can only exceed 0.8 if ≥30% of points come from hard actions
+   - Ensures high scores reflect genuine interest, not just passive browsing
+
+**3. Impression Dampening (The "Ignored" Penalty)**
+   - Tracks engagement_rate = (clicks + adds) / impressions
+   - If user sees a tag 5+ times with <10% engagement → penalty applied
+   - Reduces scores for tags consistently ignored despite exposure
+   - Example: Museum cards shown 50 times, clicked 1 → strong penalty
+
+This approach produces more calibrated scores than max normalization:
+- Normalizes for user activity level (new!)
+- Requires evidence (not just relative strength)
+- Distinguishes genuine interest from passive exposure
+- Penalizes ignored categories
+
 Usage
 -----
 Run standalone::
@@ -26,6 +67,7 @@ The job is idempotent — each run fully recomputes from raw events.
 import math
 import sys
 import logging
+import numpy as np
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -63,6 +105,34 @@ EVENT_WEIGHTS: Dict[str, float] = {
 # Time-decay half-life in days.  Events older than this contribute ~50 %
 # of their original weight; at 2× half-life they contribute ~25 %, etc.
 DECAY_HALF_LIFE_DAYS = 14.0
+
+# ==========================================================================
+# Advanced Scoring Strategy (Evidence-Based Learning)
+# ==========================================================================
+
+# 1. Absolute Thresholding: Asymptotic curve (1 - e^(-kx))
+#    Score approaches 1.0 only with substantial evidence
+BASELINE_ACTIVITY_LEVEL = 100.0  # Normalize all users to this event count
+CURVE_STEEPNESS = 0.15  # k in 1 - e^(-kx), controls approach rate
+
+# 2. High-Intent Overrides: Require hard actions for high scores
+#    Tags need strong intent signals to exceed this threshold
+HIGH_INTENT_THRESHOLD = 0.8  # Score above which we require hard actions
+MIN_HARD_ACTION_RATIO = 0.3  # At least 30% of points from hard actions for >0.8
+
+# Event classification by intent strength
+HARD_INTENT_EVENTS = {"tripbag_add", "navigate_click", "itinerary_add", "feedback_submitted"}
+SOFT_INTENT_EVENTS = {"card_click", "card_dwell", "modal_dwell", "card_impression", "marker_click"}
+
+# Post-commitment events that should be excluded from intent ratio calculation
+# These events happen AFTER a POI has been added to tripbag (post-commitment actions)
+# They contribute to total score but are ignored when checking hard-intent threshold
+IGNORE_INTENT_EVENTS = {"roadmap_dwell", "ai_sort_used", "manual_reorder"}
+
+# 3. Impression Dampening: Penalize frequently ignored tags
+MIN_IMPRESSIONS_FOR_PENALTY = 5  # Only penalize if seen at least this many times
+ENGAGEMENT_RATE_FLOOR = 0.1  # Engagement rates below this get penalized
+IMPRESSION_PENALTY_STRENGTH = 0.5  # How much to penalize low engagement
 
 
 # ---------------------------------------------------------------------------
@@ -104,6 +174,100 @@ def _time_decay(event_ts: datetime, now: datetime) -> float:
     if age_days <= 0:
         return 1.0
     return math.exp(-math.log(2) * age_days / DECAY_HALF_LIFE_DAYS)
+
+
+def _apply_evidence_based_scoring(
+    total_points: float,
+    hard_points: float,
+    ignore_intent_points: float,
+    impressions: int,
+    engagements: int,
+    total_weighted_events: float,
+) -> float:
+    """Apply four-part evidence-based scoring strategy with activity normalization.
+    
+    Parameters
+    ----------
+    total_points : float
+        Total accumulated points from all interactions (time-decayed, weighted).
+    hard_points : float
+        Points from high-intent actions only (tripbag_add, navigate, etc.).
+    ignore_intent_points : float
+        Points from post-commitment actions (roadmap_dwell, ai_sort, manual_reorder)
+        that should be excluded from intent ratio calculation.
+    impressions : int
+        Number of times user saw POIs with this tag.
+    engagements : int
+        Number of times user actively engaged (clicks, adds, removes).
+    total_weighted_events : float
+        Total weighted event count for this user (normalizes for activity level).
+    
+    Returns
+    -------
+    float
+        Final calibrated score in [0, 1] range.
+    
+    Strategy
+    --------
+    0. **Activity Normalization**: Scale points by user's total activity
+       - Normalizes to BASELINE_ACTIVITY_LEVEL (100 events)
+       - Prevents active users from saturating all categories
+       - Formula: normalized = (points / total_events) * BASELINE
+    
+    1. **Absolute Thresholding**: Use asymptotic curve (1 - e^(-kx))
+       - Requires substantial evidence to approach 1.0
+       - Applied to normalized points (activity-adjusted)
+    
+    2. **High-Intent Override**: Require hard actions for scores > 0.8
+       - At least 30% of points must be from hard actions
+       - Excludes post-commitment events from denominator (roadmap_dwell, ai_sort, manual_reorder)
+       - These post-commitment actions still contribute to total score but don't dilute intent ratio
+       - Caps score at 0.8 if only soft engagement exists
+    
+    3. **Impression Dampening**: Penalize frequently ignored tags
+       - If engagement_rate < 10% and seen 5+ times → penalty
+       - Reduces score for tags user consistently skips
+    """
+    if total_points <= 0 or total_weighted_events <= 0:
+        return 0.0
+    
+    # 0. Activity Normalization: Normalize to baseline activity level
+    #    This ensures active users (1000 events) and casual users (20 events)
+    #    are compared on equal footing
+    #    Example:
+    #      - Active user: 30 points / 200 total * 100 baseline = 15 normalized
+    #      - Casual user: 5 points / 20 total * 100 baseline = 25 normalized
+    normalized_points = (total_points / total_weighted_events) * BASELINE_ACTIVITY_LEVEL
+    
+    # 1. Absolute Thresholding: Asymptotic curve on normalized points
+    #    score = 1 - e^(-k * normalized_points)
+    #    With k=0.15 and normalized: 10pts → ~0.78, 20pts → ~0.95, 50pts → ~0.9997
+    base_score = 1.0 - math.exp(-CURVE_STEEPNESS * normalized_points)
+    
+    # 2. High-Intent Override: Cap score if insufficient hard actions
+    #    Exclude post-commitment events from denominator (they happen after tripbag add)
+    #    This prevents dilution from roadmap_dwell, ai_sort_used, manual_reorder
+    #    Tags exceeding 0.8 need at least 30% of points from hard actions
+    if base_score > HIGH_INTENT_THRESHOLD:
+        # Calculate intent-relevant points (exclude post-commitment actions)
+        intent_relevant_points = total_points - ignore_intent_points
+        hard_ratio = hard_points / intent_relevant_points if intent_relevant_points > 0 else 0.0
+        if hard_ratio < MIN_HARD_ACTION_RATIO:
+            # Cap at threshold if not enough hard intent
+            base_score = min(base_score, HIGH_INTENT_THRESHOLD)
+    
+    # 3. Impression Dampening: Penalize low engagement rates
+    if impressions >= MIN_IMPRESSIONS_FOR_PENALTY:
+        engagement_rate = engagements / impressions if impressions > 0 else 0.0
+        
+        if engagement_rate < ENGAGEMENT_RATE_FLOOR:
+            # Apply penalty proportional to how far below floor
+            penalty_factor = engagement_rate / ENGAGEMENT_RATE_FLOOR
+            # Blend between full penalty (0.0) and no penalty (1.0)
+            dampening = 1.0 - IMPRESSION_PENALTY_STRENGTH * (1.0 - penalty_factor)
+            base_score *= dampening
+    
+    return float(np.clip(base_score, 0.0, 1.0))
 
 
 # ---------------------------------------------------------------------------
@@ -162,7 +326,11 @@ def aggregate_user(
 
     # Per-wants-feature weighted score (with time decay applied)
     # Keys are fine-grained feature names like "pub", "museum", "cafe"
-    wants_scores: Dict[str, float] = {}
+    wants_scores: Dict[str, float] = {}  # Total points (all events)
+    wants_hard_scores: Dict[str, float] = {}  # Points from hard intent actions only
+    wants_ignore_intent_scores: Dict[str, float] = {}  # Points from post-commitment actions
+    wants_impressions: Dict[str, int] = {}  # Impression counts per tag
+    wants_engagements: Dict[str, int] = {}  # Engagement counts (clicks, adds, removes)
 
     # Global counters
     total_clicks = 0
@@ -286,34 +454,107 @@ def aggregate_user(
             decay = _time_decay(event_ts, now)
             features = _resolve_wants_features(category)
             per_feat_weight = (weight * decay) / max(len(features), 1)
+            
+            # Classify event by intent type
+            is_hard_intent = event_type in HARD_INTENT_EVENTS
+            is_ignore_intent = event_type in IGNORE_INTENT_EVENTS
+            
             for f in features:
+                # Total points (all events)
                 wants_scores[f] = wants_scores.get(f, 0.0) + per_feat_weight
+                
+                # Hard intent points (subset)
+                if is_hard_intent:
+                    wants_hard_scores[f] = wants_hard_scores.get(f, 0.0) + per_feat_weight
+                
+                # Post-commitment points (excluded from intent ratio calculation)
+                if is_ignore_intent:
+                    wants_ignore_intent_scores[f] = wants_ignore_intent_scores.get(f, 0.0) + per_feat_weight
+        
+        # Track impressions for dampening calculation
+        if event_type == "card_impression" and category:
+            features = _resolve_wants_features(category)
+            for f in features:
+                wants_impressions[f] = wants_impressions.get(f, 0) + 1
+        
+        # Track engagements (active interactions)
+        if event_type in {"card_click", "tripbag_add", "tripbag_remove", 
+                          "itinerary_add", "itinerary_remove", "navigate_click"} and category:
+            features = _resolve_wants_features(category)
+            for f in features:
+                wants_engagements[f] = wants_engagements.get(f, 0) + 1
 
     # ---------------------------------------------------------------------------
-    # Compute preferred_categories (normalize to 0-1)
+    # Compute preferred_categories with Evidence-Based Scoring
     #
     # Keys are fine-grained wants_* feature names (e.g. "pub", "museum").
     # Only features with a positive score are stored (sparse).
+    #
+    # STRATEGY (4-part):
+    #   0. Activity Normalization: Scale by total weighted events to prevent
+    #      active users from saturating all categories
+    #   1. Absolute Thresholding: Asymptotic curve (1 - e^(-kx)) on normalized points
+    #   2. High-Intent Override: Tags need hard actions (tripbag_add, navigate)
+    #      to exceed 0.8. Post-commitment actions (roadmap_dwell, ai_sort, manual_reorder)
+    #      are excluded from intent ratio calculation.
+    #   3. Impression Dampening: Penalize tags frequently seen but rarely engaged
     # ---------------------------------------------------------------------------
-    max_score = max(wants_scores.values()) if wants_scores else 1.0
-    if max_score <= 0:
-        max_score = 1.0
-
-    preferred_categories = {
-        feat: round(min(max(score / max_score, 0.0), 1.0), 4)
-        for feat, score in wants_scores.items()
-        if score > 0
-    }
+    
+    # Calculate total weighted event count (sum of all positive points across tags)
+    # This represents the user's overall activity level
+    total_weighted_events = sum(pts for pts in wants_scores.values() if pts > 0)
+    
+    if total_weighted_events <= 0:
+        # No positive interactions at all
+        preferred_categories = {}
+    else:
+        preferred_categories = {}
+        
+        for feat, total_points in wants_scores.items():
+            if total_points <= 0:
+                continue  # Skip negative or zero scores
+            
+            hard_points = wants_hard_scores.get(feat, 0.0)
+            ignore_intent_points = wants_ignore_intent_scores.get(feat, 0.0)
+            impressions = wants_impressions.get(feat, 0)
+            engagements = wants_engagements.get(feat, 0)
+            
+            # Apply evidence-based scoring with activity normalization
+            score = _apply_evidence_based_scoring(
+                total_points=total_points,
+                hard_points=hard_points,
+                ignore_intent_points=ignore_intent_points,
+                impressions=impressions,
+                engagements=engagements,
+                total_weighted_events=total_weighted_events,
+            )
+            
+            if score > 0:
+                preferred_categories[feat] = round(score, 4)
 
     # ---------------------------------------------------------------------------
     # Compute negative_wants from categories with net negative scores
     # These are tags the user has actively rejected (tripbag_remove, etc.)
+    # Also uses activity normalization for consistency
     # ---------------------------------------------------------------------------
-    negative_categories = {
-        feat: abs(score)
-        for feat, score in wants_scores.items()
-        if score < 0
-    }
+    
+    # Calculate total negative weighted events
+    total_negative_events = sum(abs(pts) for pts in wants_scores.values() if pts < 0)
+    
+    negative_categories = {}
+    
+    if total_negative_events > 0:
+        for feat, total_points in wants_scores.items():
+            if total_points >= 0:
+                continue  # Only process negative scores
+            
+            # For negative scores, normalize and apply asymptotic curve
+            abs_points = abs(total_points)
+            normalized = (abs_points / total_negative_events) * BASELINE_ACTIVITY_LEVEL
+            base_score = 1.0 - math.exp(-CURVE_STEEPNESS * normalized)
+            
+            if base_score > 0:
+                negative_categories[feat] = round(base_score, 4)
 
     # ---------------------------------------------------------------------------
     # Convert to VarLen format (pipe-separated strings)
