@@ -133,19 +133,17 @@ def merge_enhanced_data():
     # Step 4: Detect Feature Format (VarLen vs Legacy Binary)
     # ==========================================================
     # Check for new per-plan format first, then legacy onboarding format
-    has_varlen = "travel_plan_wants" in merged.columns
-    has_general_wants = "general_wants" in merged.columns
+    has_varlen = "travel_plan_onboarding_wants" in merged.columns
     has_legacy = any(col.startswith("wants_") for col in merged.columns)
 
-    # VarLen pipe-separated columns (prefer travel_plan_wants, fallback to general_wants, then onboarding_wants)
+    # VarLen pipe-separated columns
     varlen_cols = [
-        "travel_plan_wants",
-        "general_wants", "general_weights",
-        "learned_wants", "learned_weights",
+        "travel_plan_onboarding_wants",
+        "learned_general_wants", "learned_general_weights",
+        "learned_plan_wants", "learned_plan_weights",
         "negative_wants",
         "poi_tags", "poi_tag_weights",
-        "poi_cuisines", "poi_cuisine_weights",
-        "is_null_plan", "using_general_wants",
+        "poi_cuisines", "poi_cuisine_weights"
     ]
 
     # Legacy binary columns (may still exist for backward compat)
@@ -224,15 +222,12 @@ def merge_enhanced_data():
     # ==========================================================
     print("\n[INFO] Computing tag matching features...")
 
-    # Determine which wants column to use (prefer travel_plan_wants, fallback to onboarding_wants)
-    wants_col = "travel_plan_wants"
-    weights_col = "travel_plan_weights"
-
+    # For tag matching: use travel_plan_onboarding_wants for active plans,
+    # fall back to learned_general_wants for null plans
     if has_varlen:
         # --- VarLen format: parse pipe-separated strings ---
-        print(f"  → Computing weighted match from VarLen {wants_col} vs poi_tags/poi_cuisines")
-        if has_general_wants:
-            print(f"  → Fallback to general_wants for null travel plans")
+        print(f"  → Computing weighted match from VarLen preferences vs poi_tags/poi_cuisines")
+        print(f"  → Using travel_plan_onboarding_wants for active plans, learned_general_wants for null plans")
 
         match_counts = []
         match_ratios = []
@@ -240,15 +235,16 @@ def merge_enhanced_data():
         has_neg_list = []
 
         for _, row in merged.iterrows():
-            # Parse user/plan preferences (with fallback to general_wants)
-            wants_str = str(row.get(wants_col, ""))
-            weights_str = str(row.get(weights_col, ""))
+            # For active plans: use travel_plan_onboarding_wants
+            # For null plans: fall back to learned_general_wants
+            wants_str = str(row.get("travel_plan_onboarding_wants", ""))
+            weights_str = ""
             neg_str = str(row.get("negative_wants", ""))
 
-            # Fallback to general_wants if travel_plan_wants is empty (null plan)
-            if (not wants_str or wants_str == "nan" or wants_str.strip() == "") and has_general_wants:
-                wants_str = str(row.get("general_wants", ""))
-                weights_str = str(row.get("general_weights", ""))
+            # Fallback to learned_general_wants if onboarding wants is empty (null plan)
+            if not wants_str or wants_str == "nan" or wants_str.strip() == "":
+                wants_str = str(row.get("learned_general_wants", ""))
+                weights_str = str(row.get("learned_general_weights", ""))
 
             if not wants_str or wants_str == "nan" or wants_str.strip() == "":
                 match_counts.append(0)
@@ -474,9 +470,9 @@ def merge_enhanced_data():
 
     # Fill VarLen string columns with empty string
     varlen_str_cols = [c for c in final.columns if c in [
-        "travel_plan_wants",   # per-plan format
-        "general_wants", "general_weights",  # user-level fallback
-        "learned_wants", "learned_weights",
+        "travel_plan_onboarding_wants",
+        "learned_general_wants", "learned_general_weights",
+        "learned_plan_wants", "learned_plan_weights",
         "negative_wants", "poi_tags", "poi_tag_weights", "poi_cuisines", "poi_cuisine_weights",
     ]]
     for col in varlen_str_cols:
