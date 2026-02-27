@@ -1046,7 +1046,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
 
     This version uses the per-plan architecture:
     - Users have global attributes (age, price_sensitivity, etc.)
-    - Travel plans have per-trip interests (travel_plan_wants)
+    - Travel plans have per-trip interests (travel_plan_onboarding_wants)
     - Interactions are generated per travel plan, not per user
     """
 
@@ -1292,7 +1292,6 @@ def generate_realistic_behavior() -> pd.DataFrame:
                     "poi_wikipedia_pageviews_log": place.get("wikipedia_pageviews_log", 0),
                     # Per-plan swipe card results (empty for null plans)
                     "travel_plan_onboarding_wants": plan.get("travel_plan_onboarding_wants", ""),
-                    "negative_wants": plan.get("negative_wants", ""),
                     "is_null_plan": is_null_plan,
                     # Learned preferences — populated in post-processing
                     "learned_general_wants": "",

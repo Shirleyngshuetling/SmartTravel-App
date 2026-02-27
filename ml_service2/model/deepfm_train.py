@@ -236,7 +236,6 @@ def train_multilabel(args):
     engineered_match_features = [
         "tag_match_ratio",
         "weighted_match_score",
-        "has_negative_tag",
         "tag_overlap_count",
         "preference_alignment",
         "category_group_match",
@@ -253,7 +252,7 @@ def train_multilabel(args):
         # TAG MATCHING FEATURES (from merge pipeline)
         # These are dropped by default to avoid heuristic leakage.
         # Re-enable with --no_drop_match_features once real data dominates.
-        "tag_overlap_count", "tag_match_ratio", "has_negative_tag",
+        "tag_overlap_count", "tag_match_ratio",
         "weighted_match_score", "preference_alignment",
         "category_group_match", "is_preferred_category_group",
     ]
