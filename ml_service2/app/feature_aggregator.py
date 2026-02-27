@@ -321,9 +321,6 @@ def aggregate_user(
     cat_stats: Dict[str, Dict[str, float]] = {}  # {category: {clicks, dwell_total_ms, impressions, adds, removes}}
     # Per-category dwell lists (for avg_dwell_ms_by_category)
     cat_dwell_lists: Dict[str, List[float]] = {}
-    # Per-wants-feature dwell lists (for dwell_quality)
-    wants_dwell_lists: Dict[str, List[float]] = {}
-
     # Per-wants-feature weighted score (with time decay applied)
     # Keys are fine-grained feature names like "pub", "museum", "cafe"
     wants_scores: Dict[str, float] = {}  # Total points (all events)
@@ -389,8 +386,6 @@ def aggregate_user(
                     cat_key = category
                     cat_stats[cat_key]["dwell_total_ms"] += float(dwell)
                     cat_dwell_lists.setdefault(cat_key, []).append(float(dwell))
-                    for _wf in _resolve_wants_features(cat_key):
-                        wants_dwell_lists.setdefault(_wf, []).append(float(dwell))
 
         elif event_type == "modal_dwell":
             dwell = metrics.get("dwell_ms", 0)
@@ -400,8 +395,6 @@ def aggregate_user(
                     cat_key = category
                     cat_stats[cat_key]["dwell_total_ms"] += float(dwell)
                     cat_dwell_lists.setdefault(cat_key, []).append(float(dwell))
-                    for _wf in _resolve_wants_features(cat_key):
-                        wants_dwell_lists.setdefault(_wf, []).append(float(dwell))
 
         elif event_type == "marker_click":
             total_clicks += 1
@@ -533,43 +526,14 @@ def aggregate_user(
                 preferred_categories[feat] = round(score, 4)
 
     # ---------------------------------------------------------------------------
-    # Compute negative_wants from categories with net negative scores
-    # These are tags the user has actively rejected (tripbag_remove, etc.)
-    # Also uses activity normalization for consistency
-    # ---------------------------------------------------------------------------
-    
-    # Calculate total negative weighted events
-    total_negative_events = sum(abs(pts) for pts in wants_scores.values() if pts < 0)
-    
-    negative_categories = {}
-    
-    if total_negative_events > 0:
-        for feat, total_points in wants_scores.items():
-            if total_points >= 0:
-                continue  # Only process negative scores
-            
-            # For negative scores, normalize and apply asymptotic curve
-            abs_points = abs(total_points)
-            normalized = (abs_points / total_negative_events) * BASELINE_ACTIVITY_LEVEL
-            base_score = 1.0 - math.exp(-CURVE_STEEPNESS * normalized)
-            
-            if base_score > 0:
-                negative_categories[feat] = round(base_score, 4)
-
-    # ---------------------------------------------------------------------------
     # Convert to VarLen format (pipe-separated strings)
     # Sort by weight descending for consistent ordering
     # ---------------------------------------------------------------------------
     sorted_positive = sorted(
         preferred_categories.items(), key=lambda x: x[1], reverse=True
     )
-    learned_wants = "|".join(tag for tag, _ in sorted_positive) if sorted_positive else ""
-    learned_weights = "|".join(f"{w:.4f}" for _, w in sorted_positive) if sorted_positive else ""
-
-    sorted_negative = sorted(
-        negative_categories.items(), key=lambda x: x[1], reverse=True
-    )
-    negative_wants = "|".join(tag for tag, _ in sorted_negative) if sorted_negative else ""
+    learned_tags = "|".join(tag for tag, _ in sorted_positive) if sorted_positive else ""
+    learned_tag_weights = "|".join(f"{w:.4f}" for _, w in sorted_positive) if sorted_positive else ""
 
     # ---------------------------------------------------------------------------
     # Build category_interactions for raw storage
@@ -593,27 +557,6 @@ def aggregate_user(
             avg_dwell_ms_by_category[cat_key] = round(
                 sum(dwell_list) / len(dwell_list), 2
             )
-
-    # ---------------------------------------------------------------------------
-    # Compute dwell_quality per wants-feature (normalized 0-1)
-    #
-    # Keys match preferred_categories (e.g. "pub", "museum").
-    # A score of 1.0 means this category has the deepest average dwell;
-    # lower scores indicate shallower / skimming engagement.
-    # ---------------------------------------------------------------------------
-    wants_avg_dwell: Dict[str, float] = {
-        f: sum(dwells) / len(dwells)
-        for f, dwells in wants_dwell_lists.items()
-        if dwells
-    }
-    max_wants_dwell = max(wants_avg_dwell.values()) if wants_avg_dwell else 1.0
-    if max_wants_dwell <= 0:
-        max_wants_dwell = 1.0
-
-    dwell_quality: Dict[str, float] = {
-        f: round(avg / max_wants_dwell, 4)
-        for f, avg in wants_avg_dwell.items()
-    }
 
     # ---------------------------------------------------------------------------
     # Compute aggregate metrics
@@ -660,14 +603,10 @@ def aggregate_user(
 
         # =====================================================================
         # DeepFM VarLen features (direct model input format)
+        # Field names differ by doc type:
+        #   user_features → learned_general_wants/weights (from null-plan browsing)
+        #   plan_features → learned_plan_wants/weights (from in-plan browsing)
         # =====================================================================
-        "learned_wants": learned_wants,
-        "learned_weights": learned_weights,
-        "negative_wants": negative_wants,
-
-        # Intermediate format (still useful for debugging/analysis)
-        "preferred_categories": preferred_categories,
-        "dwell_quality": dwell_quality,
         "avg_dwell_ms": round(avg_dwell_ms, 2),
 
         # Raw counts
@@ -707,6 +646,16 @@ def aggregate_user(
         "first_active_at": first_ts or now,
         "last_active_at": last_ts or now,
     }
+
+    # Add VarLen fields with the correct names per doc type
+    if doc_type == "user_features":
+        # Null-plan browsing → learned general preferences
+        doc["learned_general_wants"] = learned_tags
+        doc["learned_general_weights"] = learned_tag_weights
+    else:
+        # In-plan browsing → learned plan preferences
+        doc["learned_plan_wants"] = learned_tags
+        doc["learned_plan_weights"] = learned_tag_weights
 
     return doc
 
@@ -885,8 +834,8 @@ if __name__ == "__main__":
         print(f"Aggregating features for {label}")
         result = aggregate_single_user(target_user, plan_id=target_plan)
         if result:
-            print(f"Done ({result['type']}). preferred_categories: {result['preferred_categories']}")
-            print(f"  dwell_quality: {result['dwell_quality']}")
+            learned_key = "learned_general_wants" if result["type"] == "user_features" else "learned_plan_wants"
+            print(f"Done ({result['type']}). {learned_key}: {result.get(learned_key, '')[:80]}")
             print(f"  avg_dwell_ms: {result['avg_dwell_ms']}")
             print(f"  total_clicks: {result['total_clicks']}, CTR: {result['click_through_rate']}")
         else:
