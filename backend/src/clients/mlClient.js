@@ -14,13 +14,14 @@ const mlClient = axios.create({
  * @param user_id - the user's id from database
  * @param city - the city for the recommendations for
  * @param travel_date - the user's travel date
+ * @param plan_id - (optional) the active travel plan ID; null for general exploration
  * @returns {Promise<any>} - the ML service's response data.
  * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
  */
-export async function mlGetRecommended({ user_id, city, travel_date }) {
-    // GET /api/feed/recommended?user_id=...&city=...&travel_date=...
+export async function mlGetRecommended({ user_id, city, travel_date, plan_id }) {
+    // GET /api/feed/recommended?user_id=...&city=...&travel_date=...&plan_id=...
     const res = await mlClient.get("/api/feed/recommended", {
-    params: { user_id, city, travel_date },
+    params: { user_id, city, travel_date, plan_id: plan_id || null },
   });
   return res.data;
 }
