@@ -22,13 +22,12 @@ import { FontFamily, Color } from '../GlobalStyles';
 const Profile = ({ navigation }) => {
   // Menu items configuration
   const manageAccountItems = [
-    { id: 1, title: 'Personal details', icon: 'person-outline', screen: null },
-    { id: 2, title: 'Security settings', icon: 'shield-checkmark-outline', screen: null },
-    { id: 3, title: 'Manage family', icon: 'people-outline', screen: null },
+    { id: 1, title: 'Personal details', icon: 'person-outline', screen: 'PersonalSettings' },
+    { id: 2, title: 'Security settings', icon: 'shield-checkmark-outline', screen: 'SecuritySettings' },
   ];
 
   const preferencesItems = [
-    { id: 4, title: 'Language', icon: 'language-outline', screen: null },
+    { id: 4, title: 'Language', icon: 'language-outline', screen: 'LanguageSettings' },
     { id: 5, title: 'Distance Units', icon: 'resize-outline', screen: 'DistanceSettings' },
     { id: 6, title: 'Temperature units', icon: 'thermometer-outline', screen: 'TemperatureSettings' },
     { id: 7, title: 'Appearance', icon: 'color-palette-outline', screen: null },
@@ -36,8 +35,8 @@ const Profile = ({ navigation }) => {
   ];
 
   const privacySupportItems = [
-    { id: 9, title: 'Contact Customer services', icon: 'mail-outline', screen: null },
-    { id: 10, title: 'Privacy and data management', icon: 'lock-closed-outline', screen: null },
+    { id: 9, title: 'Contact Customer services', icon: 'mail-outline', screen: 'ContactSupport' },
+    { id: 10, title: 'Privacy and data management', icon: 'lock-closed-outline', screen: 'PrivacySettings' },
   ];
 
   /**
