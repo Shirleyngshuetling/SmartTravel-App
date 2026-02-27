@@ -564,11 +564,11 @@ class DeepFMPredictor:
             raise
 
         # 7. Show sample
-        if len(final_results_df) > 0:
-            print(f"\nTop {min(top_k, len(final_results_df))} predictions:")
-            sample = final_results_df.nlargest(top_k, "prediction")[["name", "category", "city", "prediction"]]
-            for idx, row in sample.iterrows():
-                print(f"  {row['name']:<30} ({row['category']:<15}) -> {row['prediction']:.2f} stars")
+        #if len(final_results_df) > 0:
+            #print(f"\nTop {min(top_k, len(final_results_df))} predictions:")
+            #sample = final_results_df.nlargest(top_k, "prediction")[["name", "category", "city", "prediction"]]
+            #for idx, row in sample.iterrows():
+                #print(f"  {row['name']:<30} ({row['category']:<15}) -> {row['prediction']:.2f} stars")
 
         # 8. Return top-k with category_type and POI metadata for analytics
         top_results = final_results_df.sort_values("prediction", ascending=False).head(top_k)
