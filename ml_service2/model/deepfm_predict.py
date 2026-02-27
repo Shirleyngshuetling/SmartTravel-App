@@ -791,7 +791,6 @@ if __name__ == "__main__":
         "user_id": "u0001",
         "age": 35,
         "home_city": "London",
-        "preference": "culture_enthusiast",
         "price_sensitivity": 4,
         # VarLen per-plan preferences (may be empty for null plans)
         "travel_plan_wants": "museum|art|historic|gallery",
