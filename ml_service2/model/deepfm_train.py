@@ -177,14 +177,9 @@ def train_multilabel(args):
     ]
     base_sparse_features = [f for f in base_sparse_features if f in df.columns]
 
-    # Detect VarLen vs legacy format (prefer travel_plan_wants, fallback to onboarding_wants)
-    has_varlen = "travel_plan_wants" 
-    has_general_wants = "general_wants" in df.columns
+    # Detect VarLen vs legacy format
+    has_varlen = "travel_plan_onboarding_wants" in df.columns
     has_legacy = any(col.startswith("wants_") for col in df.columns)
-
-    # Determine which preference column to use
-    pref_wants_col = "travel_plan_wants" if "travel_plan_wants" in df.columns else "onboarding_wants"
-    pref_weights_col = "travel_plan_weights" if "travel_plan_weights" in df.columns else "onboarding_weights"
 
     # VarLen feature definitions
     VARLEN_MAX_LEN = 25  # Max tags per VarLen field
@@ -192,23 +187,21 @@ def train_multilabel(args):
     varlen_feature_defs = []
     if has_varlen:
         # Each entry: (field_name, weight_field_name, vocab, vocab_size, max_len)
-        # travel_plan_wants has no weights (uniform), so weight_field_name is None
+        # travel_plan_onboarding_wants has no weights (binary swipe cards)
+        # learned_general_wants: always present (from null-plan browsing)
+        # learned_plan_wants: only for active plans (from in-plan browsing)
         varlen_feature_defs = [
-            ("travel_plan_wants", None, WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
-            ("learned_wants", "learned_weights", WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
+            ("travel_plan_onboarding_wants", None, WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
+            ("learned_general_wants", "learned_general_weights", WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
+            ("learned_plan_wants", "learned_plan_weights", WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
             ("poi_tags", "poi_tag_weights", WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
             ("poi_cuisines", "poi_cuisine_weights", CUISINE_VOCAB, CUISINE_VOCAB_SIZE, VARLEN_MAX_LEN),
         ]
-        # Add general_wants if present (user-level fallback preferences)
-        if has_general_wants:
-            varlen_feature_defs.append(
-                ("general_wants", "general_weights", WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN)
-            )
         # Filter to only fields present in the data
         varlen_feature_defs = [
             vd for vd in varlen_feature_defs if vd[0] in df.columns
         ]
-        print(f"\n[INFO] VarLen features detected (using {pref_wants_col}):")
+        print(f"\n[INFO] VarLen features detected:")
         for vd in varlen_feature_defs:
             non_empty = (df[vd[0]].fillna("").astype(str).str.len() > 0).sum()
             weight_info = f"weight: {vd[1]}" if vd[1] else "uniform weights"
@@ -795,7 +788,7 @@ def train_multilabel(args):
     all_train_mse = []
     all_val_mse = []
 
-    for epoch in range(50):  # Max 50 epochs
+    for epoch in range(500):  # Max 50 epochs
         history = model.fit(
             train_model_input,
             train_df[target].values,

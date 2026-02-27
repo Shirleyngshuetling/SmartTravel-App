@@ -116,6 +116,44 @@ else:
     print("          Behavior generation will use defaults (less realistic).")
 
 # ==========================================================
+# Latent Tastes per Global Persona
+# ==========================================================
+# Users have inherent preferences that influence their ratings even when
+# browsing without an active plan.  These "latent tastes" ensure null-plan
+# interactions produce realistic rating variance (not collapsed around 3.0)
+# and feed meaningful signal into learned_general_wants.
+#
+# Tags must be valid members of ALL_WANTS_TAGS (from taxonomy.py).
+# Weights are 0.0-1.0 representing preference strength.
+GLOBAL_PERSONA_LATENT_TASTES: Dict[str, Dict[str, float]] = {
+    "young_budget": {
+        "bar": 0.85, "nightlife": 0.80, "cafe": 0.75, "park": 0.65,
+        "social": 0.70, "entertainment": 0.60, "restaurant": 0.55,
+        "museum": 0.35, "shopping": 0.50,
+    },
+    "family_comfort": {
+        "park": 0.90, "museum": 0.80, "zoo": 0.85, "aquarium": 0.80,
+        "restaurant": 0.70, "family": 0.90, "nature": 0.75,
+        "attraction": 0.70, "cafe": 0.55,
+    },
+    "affluent_professional": {
+        "restaurant": 0.90, "gallery": 0.80, "bar": 0.70, "cafe": 0.65,
+        "hotel": 0.60, "wellness": 0.55, "cultural": 0.65,
+        "shopping": 0.60, "dining": 0.80,
+    },
+    "retired_leisure": {
+        "historic": 0.90, "museum": 0.85, "garden": 0.80, "cafe": 0.75,
+        "church": 0.65, "nature": 0.70, "cultural": 0.75,
+        "gallery": 0.60, "park": 0.65,
+    },
+    "local_regular": {
+        "restaurant": 0.85, "cafe": 0.80, "shopping": 0.70, "park": 0.65,
+        "bar": 0.60, "pub": 0.65, "bakery": 0.55,
+        "food": 0.60, "social": 0.50,
+    },
+}
+
+# ==========================================================
 # UK City Coordinates
 # ==========================================================
 UK_CITIES = {
@@ -359,13 +397,13 @@ def calculate_category_popularity_boost(category: str) -> float:
 # ==========================================================
 def parse_varlen_prefs(
     row: pd.Series,
-    wants_col: str = "travel_plan_wants",
+    wants_col: str = "travel_plan_onboarding_wants",
     weights_col: str | None = None
 ) -> Dict[str, float]:
     """Parse pipe-separated wants into {tag: weight} dict.
 
-    For travel_plan_wants: all tags get equal weight (1.0)
-    For general_wants/learned_wants: parse actual weights from weights column
+    For travel_plan_onboarding_wants: all tags get equal weight (1.0)
+    For other VarLen columns: parse actual weights from weights column
 
     Parameters
     ----------
@@ -374,14 +412,14 @@ def parse_varlen_prefs(
     wants_col : str
         Column name for the pipe-separated tags.
     weights_col : str | None
-        Column name for the pipe-separated weights (only used for general/learned_wants).
+        Column name for the pipe-separated weights.
 
     Returns
     -------
     dict
         Mapping from tag name to weight.
-        - travel_plan_wants: all weights = 1.0 (equal)
-        - general_wants/learned_wants: actual parsed weights from weights_col
+        - travel_plan_onboarding_wants: all weights = 1.0 (binary swipe)
+        - other columns: actual parsed weights from weights_col
     """
     tags_str = str(row.get(wants_col, ""))
     if not tags_str or tags_str == "nan":
@@ -389,13 +427,13 @@ def parse_varlen_prefs(
     
     tags = tags_str.split("|")
     
-    # Travel plan preferences: equal weights (no weights column in CSV)
-    if wants_col == "travel_plan_wants":
+    # Travel plan onboarding preferences: equal weights (swipe cards are binary)
+    if wants_col == "travel_plan_onboarding_wants":
         result = {}
         for tag in tags:
             tag = tag.strip()
             if tag:
-                result[tag] = 1.0  # Equal weight for all travel plan tags
+                result[tag] = 1.0  # Equal weight for all swipe card tags
         return result
     
     # General wants and learned wants: parse actual weights
@@ -1023,7 +1061,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
     # Load travel plans (new per-plan architecture)
     if TRAVEL_PLANS_DATASET.exists():
         travel_plans = pd.read_csv(TRAVEL_PLANS_DATASET)
-        has_varlen = "travel_plan_wants" in travel_plans.columns
+        has_varlen = "travel_plan_onboarding_wants" in travel_plans.columns
         print(f"[SUCCESS] Loaded {len(travel_plans)} travel plans")
     else:
         print("[WARNING] travel_plans.csv not found! Run generate_users_with_swipes.py first.")
@@ -1086,11 +1124,13 @@ def generate_realistic_behavior() -> pd.DataFrame:
         for uid in users["user_id"].tolist()
     }
 
-    # Per-user interaction accumulator for learned_wants computation
-    user_interaction_rows: Dict[str, List[Dict[str, Any]]] = {}
+    # Split accumulators: null-plan interactions → learned_general_wants,
+    # active-plan interactions → learned_plan_wants (per plan)
+    user_null_plan_rows: Dict[str, List[int]] = {}          # uid → [row indices]
+    user_active_plan_rows: Dict[str, Dict[str, List[int]]] = {}  # uid → {plan_id → [row indices]}
 
     # ==================================================================
-    # NEW: Per-plan iteration (if travel_plans available)
+    # Per-plan iteration (if travel_plans available)
     # ==================================================================
     if travel_plans is not None:
         # Merge plans with user info
@@ -1101,9 +1141,6 @@ def generate_realistic_behavior() -> pd.DataFrame:
             uid = plan["user_id"]
             plan_id = plan["plan_id"]
 
-            if uid not in user_interaction_rows:
-                user_interaction_rows[uid] = []
-
             # Determine explore location (destination_city or home_city)
             destination_city = plan.get("destination_city", plan.get("home_city", "London"))
             if destination_city not in city_coords:
@@ -1113,24 +1150,35 @@ def generate_realistic_behavior() -> pd.DataFrame:
 
             user_lat, user_lon = city_coords[destination_city]
 
-            # Parse plan preferences (with fallback to general_wants for null plans)
+            # Parse plan preferences from swipe cards
             plan_prefs = parse_varlen_prefs(
                 plan,
-                wants_col="travel_plan_wants"
+                wants_col="travel_plan_onboarding_wants"
             )
 
-            # Check if this is a null plan (empty travel_plan_wants)
+            # Check if this is a null plan (planless browsing, no swipe cards)
             is_null_plan = plan.get("is_null_plan", False) or not plan_prefs
-            using_general_wants = False
 
             if is_null_plan:
-                # Fallback to user's general_wants
-                plan_prefs = parse_varlen_prefs(
-                    plan,  # plan has merged user info
-                    wants_col="general_wants",
-                    weights_col="general_weights"
-                )
-                using_general_wants = bool(plan_prefs)
+                # Null plan: POI *selection* uses distance-only weighting (no
+                # preference boost for sampling), but POI *rating* uses the
+                # user's latent tastes so we get realistic variance, not collapsed
+                # ratings around 3.0.
+                plan_prefs = {}  # empty for POI selection weighting
+
+                # Build latent tastes for rating generation
+                global_persona = plan.get("global_persona", "local_regular")
+                latent_tastes = GLOBAL_PERSONA_LATENT_TASTES.get(
+                    global_persona, {"restaurant": 0.5, "park": 0.5}
+                ).copy()
+                # Add per-user noise so not all users of the same persona rate identically
+                for tag in latent_tastes:
+                    latent_tastes[tag] = float(np.clip(
+                        latent_tastes[tag] + random.uniform(-0.2, 0.2), 0.1, 1.0
+                    ))
+                rating_prefs = latent_tastes
+            else:
+                rating_prefs = plan_prefs  # active plans: same prefs for both
 
             negative_tags = [
                 tag.strip()
@@ -1165,7 +1213,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
             denom = max(explore_radius, 1) * 2.0
             nearby_places["weight"] = np.exp(-nearby_places["distance_km"] / denom)
 
-            # Apply plan preferences boost
+            # Apply plan preferences boost (only for active plans with swipe cards)
             if plan_prefs:
                 wanted_tags = [t for t, s in plan_prefs.items() if s >= 0.05]
                 wanted_tag_cols = [f"tag_{t}" for t in wanted_tags if f"tag_{t}" in TAG_FIELDS]
@@ -1213,7 +1261,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
                     is_weekend=is_weekend,
                     tag_fields=TAG_FIELDS,
                     cuisine_fields=CUISINE_FIELDS,
-                    trip_prefs=plan_prefs,
+                    trip_prefs=rating_prefs,
                     context=context,
                     negative_tags=negative_tags,
                     user_taste_bias=user_taste_bias_map.get(uid, 0.0),
@@ -1242,14 +1290,15 @@ def generate_realistic_behavior() -> pd.DataFrame:
                     "poi_destination_quality": place.get("destination_quality", 0),
                     "poi_has_wikipedia": place.get("has_wikipedia", 0),
                     "poi_wikipedia_pageviews_log": place.get("wikipedia_pageviews_log", 0),
-                    # Per-plan preferences (may be empty for null plans)
-                    "travel_plan_wants": plan.get("travel_plan_wants", ""),
+                    # Per-plan swipe card results (empty for null plans)
+                    "travel_plan_onboarding_wants": plan.get("travel_plan_onboarding_wants", ""),
                     "negative_wants": plan.get("negative_wants", ""),
-                    # User-level general preferences (fallback for null plans)
-                    "general_wants": plan.get("general_wants", ""),
-                    "general_weights": plan.get("general_weights", ""),
                     "is_null_plan": is_null_plan,
-                    "using_general_wants": using_general_wants,
+                    # Learned preferences — populated in post-processing
+                    "learned_general_wants": "",
+                    "learned_general_weights": "",
+                    "learned_plan_wants": "",
+                    "learned_plan_weights": "",
                     # POI VarLen tags
                     "poi_tags": "|".join([c.replace("tag_", "") for c in TAG_FIELDS if place.get(c, 0) == 1]),
                     "poi_tag_weights": "|".join(["1.0" for c in TAG_FIELDS if place.get(c, 0) == 1]),
@@ -1258,188 +1307,35 @@ def generate_realistic_behavior() -> pd.DataFrame:
                 }
 
                 feedback_rows.append(row)
-                user_interaction_rows[uid].append(len(feedback_rows) - 1)
+                row_idx = len(feedback_rows) - 1
+                if is_null_plan:
+                    user_null_plan_rows.setdefault(uid, []).append(row_idx)
+                else:
+                    user_active_plan_rows.setdefault(uid, {}).setdefault(plan_id, []).append(row_idx)
 
             if (idx + 1) % 200 == 0:
                 print(f"  Processed {idx + 1}/{len(plans_with_users)} plans... ({len(feedback_rows)} interactions)")
 
-    else:
-        # ==================================================================
-        # LEGACY: Per-user iteration (fallback for old data format)
-        # ==================================================================
-        print("  Using legacy per-user iteration...")
-
-        # Filter active users
-        if "global_persona" in users.columns:
-            persona_col = "global_persona"
-        else:
-            persona_col = "persona"
-
-        users["is_active"] = users[persona_col].apply(
-            lambda p: random.random() <= PERSONAS.get(p, {"trip_frequency": 0.5})["trip_frequency"]
-        )
-        active_users = users[users["is_active"]].copy()
-        print(f"  Active users: {len(active_users)} / {len(users)}")
-
-        for idx, user in active_users.iterrows():
-            uid = user["user_id"]
-            user_interaction_rows[uid] = []
-
-            # Get persona config
-            persona_name = user.get(persona_col, "local_explorer")
-            persona = PERSONAS.get(persona_name, PERSONAS.get("local_explorer", {"interactions_per_trip": (8, 15), "preferred_categories": []}))
-
-            user_lat, user_lon = city_coords.get(user["home_city"], (51.5074, -0.1278))
-            negative_tags = [
-                tag.strip()
-                for tag in str(user.get("negative_wants", "")).split("|")
-                if tag.strip()
-            ]
-
-            # Parse legacy onboarding preferences
-            if "onboarding_wants" in user.index:
-                onboarding_prefs = parse_varlen_prefs(
-                    user,
-                    wants_col="onboarding_wants",
-                    weights_col="onboarding_weights" # needs to be removed
-                )
-            else:
-                onboarding_prefs = {
-                    col.replace("wants_", ""): 1.0
-                    for col in users.columns
-                    if col.startswith("wants_") and user.get(col, 0) == 1
-                }
-
-            # Pre-generate all trips for this user
-            num_trips = random.randint(1, 4)
-
-            for _ in range(num_trips):
-                trip_date = start_date + timedelta(days=random.randint(0, 180))
-                season = get_season(trip_date)
-                is_weekend = trip_date.weekday() >= 5
-                trip_prefs = onboarding_prefs
-                context = generate_context(trip_date, season, user["home_city"])
-                context = apply_context_noise(context)
-
-                # VECTORIZED DISTANCE CALCULATION
-                distances = compute_haversine_distances(
-                    user_lat, user_lon, poi_lat_rad, poi_lon_rad
-                )
-
-                explore_radius = user.get("explore_radius_km", 50)
-                nearby_mask = distances <= explore_radius * 1.5
-
-                if not nearby_mask.any():
-                    continue
-
-                nearby_places = places.loc[nearby_mask].copy()
-                nearby_places["distance_km"] = distances[nearby_mask]
-                # Use softer decay (divide by 2) to prevent extreme weight ratios
-                denom = max(explore_radius, 1) * 2.0
-                nearby_places["weight"] = np.exp(-nearby_places["distance_km"] / denom)
-
-                # Trip preferences boost
-                if trip_prefs:
-                    wanted_tags = [t for t, s in trip_prefs.items() if s >= 0.05]
-                    wanted_tag_cols = [f"tag_{t}" for t in wanted_tags if f"tag_{t}" in TAG_FIELDS]
-                    wanted_cuisine_cols = [f"cuisine_{t}" for t in wanted_tags if f"cuisine_{t}" in CUISINE_FIELDS]
-
-                    if wanted_tag_cols or wanted_cuisine_cols:
-                        all_wanted_cols = wanted_tag_cols + wanted_cuisine_cols
-                        col_weights = [trip_prefs.get(c.replace("tag_", "").replace("cuisine_", ""), 0.5) for c in all_wanted_cols]
-                        col_weights_arr = np.array(col_weights)
-                        match_vals = nearby_places[all_wanted_cols].values
-                        weighted_match = (match_vals * col_weights_arr).sum(axis=1)
-                        match_ratio = weighted_match / max(col_weights_arr.sum(), 0.01)
-                        nearby_places["match_ratio"] = match_ratio
-                        boost_multiplier = np.where(match_ratio >= 0.7, 3.0,
-                                                    np.where(match_ratio >= 0.3, 1.5 + match_ratio * 1.5,
-                                                             np.where(match_ratio > 0, 1.0 + match_ratio * 0.5, 1.0)))
-                        nearby_places["weight"] *= boost_multiplier
-
-                # Sample places
-                n_interactions = random.randint(*persona.get("interactions_per_trip", (8, 15)))
-                n_interactions = min(n_interactions, len(nearby_places))
-                sampled_places = stratified_sample_pois(
-                    nearby_places, n_interactions
-                )
-                # Generate ratings
-                for _, place in sampled_places.iterrows():
-                    distance = float(place["distance_km"])
-                    rating = calculate_realistic_rating(
-                        user=user, place=place, distance_km=distance,
-                        season=season, is_weekend=is_weekend,
-                        tag_fields=TAG_FIELDS, cuisine_fields=CUISINE_FIELDS,
-                        trip_prefs=trip_prefs, context=context,
-                        negative_tags=negative_tags,
-                        user_taste_bias=user_taste_bias_map.get(uid, 0.0),
-                    )
-
-                    row: Dict[str, Any] = {
-                        "user_id": uid,
-                        "poi_id": place["osm_id"],
-                        "poi_name": place.get("name", ""),
-                        "poi_category": place.get("category", ""),
-                        "poi_city": place.get("city", ""),
-                        "feedback_rating": rating,
-                        "timestamp": trip_date.isoformat(),
-                        "season": season,
-                        "is_weekend": is_weekend,
-                        "time_of_day": context["time_of_day"],
-                        "hour": context["hour"],
-                        "temperature": context["temperature"],
-                        "weather_condition": context["weather_condition"],
-                        "poi_popularity_score": place.get("popularity_score", 0),
-                        "poi_distance_to_center": place.get("distance_to_center_km", 0),
-                        "poi_density": place.get("poi_density", 0),
-                        "poi_osm_completeness": place.get("osm_completeness", 0),
-                        "poi_is_destination": place.get("is_destination_attraction", 0),
-                        "poi_destination_quality": place.get("destination_quality", 0),
-                        "poi_has_wikipedia": place.get("has_wikipedia", 0),
-                        "poi_wikipedia_pageviews_log": place.get("wikipedia_pageviews_log", 0),
-                        # Legacy: use onboarding_wants renamed to travel_plan_wants
-                        "travel_plan_wants": user.get("onboarding_wants", ""),
-                        "negative_wants": user.get("negative_wants", ""),
-                        "poi_tags": "|".join([c.replace("tag_", "") for c in TAG_FIELDS if place.get(c, 0) == 1]),
-                        "poi_tag_weights": "|".join(["1.0" for c in TAG_FIELDS if place.get(c, 0) == 1]),
-                        "poi_cuisines": "|".join([c.replace("cuisine_", "") for c in CUISINE_FIELDS if place.get(c, 0) == 1]),
-                        "poi_cuisine_weights": "|".join(["1.0" for c in CUISINE_FIELDS if place.get(c, 0) == 1]),
-                    }
-                    feedback_rows.append(row)
-                    user_interaction_rows[uid].append(len(feedback_rows) - 1)
-
-            if (idx + 1) % 100 == 0:
-                print(f"  Processed {idx + 1}/{len(active_users)} users... ({len(feedback_rows)} interactions)")
-
     # ==========================================================
-    # Compute learned_wants per user from their interactions
+    # Compute learned preferences from interactions
     # ==========================================================
-    print("\n[PROGRESS] Computing learned_wants from interaction patterns...")
+    def _accumulate_evidence(row_indices: List[int]) -> Tuple[str, str]:
+        """Accumulate tag evidence from interaction rows and return (tags_str, weights_str).
 
-    for uid, row_indices in user_interaction_rows.items():
-        if not row_indices:
-            # No interactions — leave learned_wants empty
-            for ri in row_indices:
-                feedback_rows[ri]["learned_wants"] = ""
-                feedback_rows[ri]["learned_weights"] = ""
-            continue
-
-        # Accumulate tag-level evidence from this user's interactions
-        # Weight each POI's tags by the rating the user gave it
+        Uses rating-based signal weighting: only interactions with rating >= 2.5
+        contribute, and higher ratings produce stronger signals.
+        """
         tag_evidence: Dict[str, float] = {}
         tag_counts: Dict[str, int] = {}
 
         for ri in row_indices:
             r = feedback_rows[ri]
             rating = r["feedback_rating"]
-            # Only learn from interactions with moderate-to-high engagement
             if rating < 2.5:
                 continue
 
-            # Rating-based weight: higher ratings = stronger signal
             signal = (rating - 2.5) / 2.5  # 0.0 at 2.5, 1.0 at 5.0
 
-            # Learn from POI tags the user engaged with
             poi_tags_str = r.get("poi_tags", "")
             if poi_tags_str:
                 for tag in poi_tags_str.split("|"):
@@ -1449,7 +1345,6 @@ def generate_realistic_behavior() -> pd.DataFrame:
                     tag_evidence[tag] = tag_evidence.get(tag, 0.0) + signal
                     tag_counts[tag] = tag_counts.get(tag, 0) + 1
 
-            # Learn from POI cuisines too
             poi_cuisines_str = r.get("poi_cuisines", "")
             if poi_cuisines_str:
                 for cuisine in poi_cuisines_str.split("|"):
@@ -1460,40 +1355,66 @@ def generate_realistic_behavior() -> pd.DataFrame:
                     tag_counts[cuisine] = tag_counts.get(cuisine, 0) + 1
 
         if not tag_evidence:
-            for ri in row_indices:
-                feedback_rows[ri]["learned_wants"] = ""
-                feedback_rows[ri]["learned_weights"] = ""
-            continue
+            return "", ""
 
-        # Normalize: average signal per tag, then scale to 0-1
         learned = {}
         for tag, total_signal in tag_evidence.items():
             count = tag_counts[tag]
             avg_signal = total_signal / count
-            # Frequency bonus: tags seen more often get a small boost
             freq_bonus = min(count / 5.0, 1.0) * 0.2
             learned[tag] = float(np.clip(avg_signal + freq_bonus, 0.05, 1.0))
 
-        # Only keep tags in the vocabulary (filter out unknown tags)
         learned = {t: w for t, w in learned.items() if t in WANTS_VOCAB}
 
-        # Add noise so learned_wants naturally diverge from onboarding
         for tag in learned:
             learned[tag] = float(np.clip(
                 learned[tag] + np.random.normal(0, 0.08), 0.05, 1.0
             ))
 
-        # Sort by weight descending, keep top tags
         sorted_learned = sorted(learned.items(), key=lambda x: -x[1])
-        max_learned = min(len(sorted_learned), 25)  # Cap at 25 tags
-        sorted_learned = sorted_learned[:max_learned]
+        sorted_learned = sorted_learned[:25]  # Cap at 25 tags
 
-        learned_tags_str = "|".join(t for t, _ in sorted_learned)
-        learned_weights_str = "|".join(f"{w:.4f}" for _, w in sorted_learned)
+        tags_str = "|".join(t for t, _ in sorted_learned)
+        weights_str = "|".join(f"{w:.4f}" for _, w in sorted_learned)
+        return tags_str, weights_str
 
-        for ri in row_indices:
-            feedback_rows[ri]["learned_wants"] = learned_tags_str
-            feedback_rows[ri]["learned_weights"] = learned_weights_str
+    # --- Pass 1: learned_general_wants per user (from null-plan interactions) ---
+    print("\n[PROGRESS] Computing learned_general_wants from null-plan interactions...")
+
+    # Collect ALL row indices per user (for stamping learned_general on every row)
+    all_user_rows: Dict[str, List[int]] = {}
+    for uid, indices in user_null_plan_rows.items():
+        all_user_rows.setdefault(uid, []).extend(indices)
+    for uid, plan_dict in user_active_plan_rows.items():
+        for plan_id, indices in plan_dict.items():
+            all_user_rows.setdefault(uid, []).extend(indices)
+
+    users_without_null = 0
+    for uid, all_indices in all_user_rows.items():
+        null_indices = user_null_plan_rows.get(uid, [])
+        if null_indices:
+            general_tags, general_weights = _accumulate_evidence(null_indices)
+        else:
+            general_tags, general_weights = "", ""
+            users_without_null += 1
+
+        # Stamp learned_general on ALL rows for this user
+        for ri in all_indices:
+            feedback_rows[ri]["learned_general_wants"] = general_tags
+            feedback_rows[ri]["learned_general_weights"] = general_weights
+
+    if users_without_null > 0:
+        print(f"[WARNING] {users_without_null} users have no null-plan interactions (empty learned_general_wants)")
+
+    # --- Pass 2: learned_plan_wants per (user, plan) (from active-plan interactions) ---
+    print("[PROGRESS] Computing learned_plan_wants from active-plan interactions...")
+
+    for uid, plan_dict in user_active_plan_rows.items():
+        for plan_id, plan_indices in plan_dict.items():
+            plan_tags, plan_weights = _accumulate_evidence(plan_indices)
+            for ri in plan_indices:
+                feedback_rows[ri]["learned_plan_wants"] = plan_tags
+                feedback_rows[ri]["learned_plan_weights"] = plan_weights
 
     # Save feedback
     feedback_df = pd.DataFrame(feedback_rows)
@@ -1507,33 +1428,36 @@ def generate_realistic_behavior() -> pd.DataFrame:
     print(f"  Unique users: {feedback_df['user_id'].nunique()}")
     print(f"  Unique POIs: {feedback_df['poi_id'].nunique()}")
     print(f"  Avg interactions per user: {len(feedback_df) / feedback_df['user_id'].nunique():.1f}")
-    
+
     print(f"\nRating Metrics:")
     print(f"  Avg rating: {feedback_df['feedback_rating'].mean():.2f}")
     print(f"  Rating std: {feedback_df['feedback_rating'].std():.2f}")
-    
+
     print(f"\nPOI Quality Distribution:")
     print(f"  Avg POI popularity: {feedback_df['poi_popularity_score'].mean():.3f}")
     print(f"  Destination POIs: {(feedback_df['poi_is_destination'] == 1).sum()} ({(feedback_df['poi_is_destination'] == 1).mean():.1%})")
     print(f"  POIs with Wikipedia: {(feedback_df['poi_has_wikipedia'] == 1).sum()} ({(feedback_df['poi_has_wikipedia'] == 1).mean():.1%})")
-    
+
     print(f"\nCities:")
     print(feedback_df["poi_city"].value_counts().head(5))
-    
+
     print(f"\nOutput File: {OUTPUT_FEEDBACK}")
     print(f"  Total columns: {len(feedback_df.columns)}")
-    print(f"  VarLen preference columns: onboarding_wants, learned_wants, poi_tags, poi_cuisines")
-    n_with_learned = (feedback_df["learned_wants"].str.len() > 0).sum()
-    print(f"  Rows with learned_wants: {n_with_learned:,} ({n_with_learned / len(feedback_df):.1%})")
+    print(f"  VarLen preference columns: travel_plan_onboarding_wants, learned_general_wants, learned_plan_wants, poi_tags, poi_cuisines")
+
+    # Learned preference statistics
+    n_with_general = (feedback_df["learned_general_wants"].str.len() > 0).sum()
+    n_with_plan = (feedback_df["learned_plan_wants"].str.len() > 0).sum()
+    print(f"  Rows with learned_general_wants: {n_with_general:,} ({n_with_general / len(feedback_df):.1%})")
+    print(f"  Rows with learned_plan_wants: {n_with_plan:,} ({n_with_plan / len(feedback_df):.1%})")
 
     # Null plan statistics
     if "is_null_plan" in feedback_df.columns:
         n_null = feedback_df["is_null_plan"].sum()
-        print(f"\nNull Plan Statistics:")
-        print(f"  Interactions from null plans: {n_null:,} ({n_null / len(feedback_df):.1%})")
-    if "using_general_wants" in feedback_df.columns:
-        n_general = feedback_df["using_general_wants"].sum()
-        print(f"  Using general_wants fallback: {n_general:,} ({n_general / len(feedback_df):.1%})")
+        n_active = len(feedback_df) - n_null
+        print(f"\nPlan Type Statistics:")
+        print(f"  Null plan interactions (planless browsing): {n_null:,} ({n_null / len(feedback_df):.1%})")
+        print(f"  Active plan interactions: {n_active:,} ({n_active / len(feedback_df):.1%})")
 
     print("\n" + "=" * 70)
 
