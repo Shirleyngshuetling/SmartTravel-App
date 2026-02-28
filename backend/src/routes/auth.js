@@ -4,7 +4,6 @@ import {
     loginUserHandler
 } from "../controllers/authController.js";
 
-
 const router = express.Router();
 
 /**

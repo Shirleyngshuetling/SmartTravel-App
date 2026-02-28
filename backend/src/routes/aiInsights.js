@@ -64,8 +64,8 @@ router.get('/:placeId', authenticateToken, async (req, res) => {
 router.post('/:placeId/feedback', authenticateToken, async (req, res) => {
   try {
     const { placeId } = req.params;
-    // Hardcoded user ID since auth is removed
-    const userId = 'u0001';
+   
+    const userId = req.user.user_id;
     
     if (!placeId || isNaN(parseInt(placeId))) {
       return res.status(400).json({ error: 'Valid place ID is required' });
@@ -106,8 +106,8 @@ router.post('/:placeId/feedback', authenticateToken, async (req, res) => {
 router.get('/:placeId/feedback', authenticateToken, async (req, res) => {
   try {
     const { placeId } = req.params;
-    // Hardcoded user ID since auth is removed
-    const userId = 'u0001';
+    
+    const userId = req.user.user_id;
     
     if (!placeId || isNaN(parseInt(placeId))) {
       return res.status(400).json({ error: 'Valid place ID is required' });

@@ -29,7 +29,6 @@ import {
  * // POST /api/tripbag/smartrecommend
  * // Content-Type: application/json
  * // {
- * //   "user_id": "u0001",
  * //   "saved_places": ["259711313", "149118746"],
  * //   "travel_date": "2025-12-15"
  * // }
