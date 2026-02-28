@@ -32,10 +32,14 @@ import WherePage from './screens/WherePage.js';
 import NamePage from './screens/NamePage';
 import TindercardPage from './screens/TindercardPage';
 
+// Services
+import analyticsService from './utils/AnalyticsService';
+
 const Stack = createNativeStackNavigator();
 
 const App = () => {
   const [hideSplashScreen, setHideSplashScreen] = React.useState(false);
+  const { getUserId, token, isAuthenticated } = useAuth();
 
   // Load fonts including the new ones required for the UI design
   const [fontsLoaded, error] = useFonts({
@@ -56,6 +60,16 @@ const App = () => {
       setHideSplashScreen(true);
     }, 1000);
   }, []);
+
+  React.useEffect(() => {
+    if (isAuthenticated) {
+      const userId = getUserId();
+      if (userId) {
+        analyticsService.setAuthToken(token);  // set JWT for server calls
+        analyticsService.initialize(userId);    // initialize session
+      }
+    }
+  }, [isAuthenticated, token, getUserId]);
 
   if (!fontsLoaded && !error) {
     return null;
