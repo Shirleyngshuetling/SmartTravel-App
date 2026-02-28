@@ -141,7 +141,6 @@ def merge_enhanced_data():
         "travel_plan_onboarding_wants",
         "learned_general_wants", "learned_general_weights",
         "learned_plan_wants", "learned_plan_weights",
-        "negative_wants",
         "poi_tags", "poi_tag_weights",
         "poi_cuisines", "poi_cuisine_weights"
     ]
@@ -232,15 +231,11 @@ def merge_enhanced_data():
         match_counts = []
         match_ratios = []
         weighted_scores = []
-        has_neg_list = []
-
         for _, row in merged.iterrows():
             # For active plans: use travel_plan_onboarding_wants
             # For null plans: fall back to learned_general_wants
             wants_str = str(row.get("travel_plan_onboarding_wants", ""))
             weights_str = ""
-            neg_str = str(row.get("negative_wants", ""))
-
             # Fallback to learned_general_wants if onboarding wants is empty (null plan)
             if not wants_str or wants_str == "nan" or wants_str.strip() == "":
                 wants_str = str(row.get("learned_general_wants", ""))
@@ -250,11 +245,9 @@ def merge_enhanced_data():
                 match_counts.append(0)
                 match_ratios.append(0.0)
                 weighted_scores.append(0.0)
-                has_neg_list.append(0)
                 continue
 
             wants_tags = [t.strip() for t in wants_str.split("|") if t.strip()]
-            neg_tags = set(t.strip() for t in neg_str.split("|") if t.strip()) if neg_str and neg_str != "nan" else set()
 
             # Parse POI tags and cuisines
             poi_tags_str = str(row.get("poi_tags", ""))
@@ -286,16 +279,13 @@ def merge_enhanced_data():
                     match_count += 1
 
             ratio = weighted_match / total_weight if total_weight > 0 else 0.0
-            has_neg = 1 if neg_tags & all_poi_features else 0
 
             match_counts.append(match_count)
             match_ratios.append(ratio)
             weighted_scores.append(weighted_match * ratio)
-            has_neg_list.append(has_neg)
 
         merged["tag_overlap_count"] = match_counts
         merged["tag_match_ratio"] = match_ratios
-        merged["has_negative_tag"] = has_neg_list
         merged["weighted_match_score"] = weighted_scores
         merged["preference_alignment"] = match_ratios
         merged["category_group_match"] = match_counts
@@ -349,7 +339,6 @@ def merge_enhanced_data():
 
         merged["tag_overlap_count"] = match_counts
         merged["tag_match_ratio"] = match_ratios
-        merged["has_negative_tag"] = 0
         merged["weighted_match_score"] = weighted_scores
         merged["preference_alignment"] = match_ratios
         merged["category_group_match"] = match_counts
@@ -420,7 +409,7 @@ def merge_enhanced_data():
         "timestamp",
 
         # Tag matching features (engineered)
-        "tag_overlap_count", "tag_match_ratio", "has_negative_tag",
+        "tag_overlap_count", "tag_match_ratio",
         "weighted_match_score", "preference_alignment",
         "category_group_match", "is_preferred_category_group",
 
@@ -463,7 +452,7 @@ def merge_enhanced_data():
     # Fill binary features with 0
     binary_cols_in_df = [col for col in final.columns
                          if col.startswith("wants_") or col.startswith("is_")
-                         or col in ["is_weekend", "has_negative_tag"]]
+                         or col in ["is_weekend"]]
 
     for col in binary_cols_in_df:
         final[col] = final[col].fillna(0).astype(int)
@@ -473,7 +462,7 @@ def merge_enhanced_data():
         "travel_plan_onboarding_wants",
         "learned_general_wants", "learned_general_weights",
         "learned_plan_wants", "learned_plan_weights",
-        "negative_wants", "poi_tags", "poi_tag_weights", "poi_cuisines", "poi_cuisine_weights",
+        "poi_tags", "poi_tag_weights", "poi_cuisines", "poi_cuisine_weights",
     ]]
     for col in varlen_str_cols:
         final[col] = final[col].fillna("")
@@ -530,8 +519,6 @@ def merge_enhanced_data():
         print(f"\n  Tag Matching Statistics:")
         print(f"    Avg match ratio: {final['tag_match_ratio'].mean():.1%}")
         print(f"    Avg overlap: {final['tag_overlap_count'].mean():.2f} tags")
-        if 'has_negative_tag' in final.columns:
-            print(f"    With negative tags: {final['has_negative_tag'].mean():.1%}")
     
     # ==========================================================
     # Step 12: Save Final Dataset

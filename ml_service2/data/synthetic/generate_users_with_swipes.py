@@ -16,7 +16,7 @@ Output Files:
   travel_plans.csv:
     - plan_id, user_id, plan_persona, destination_city
     - travel_plan_onboarding_wants: pipe-separated tag names from swipe cards (per-plan, binary)
-    - negative_wants: pipe-separated rejected tags
+    - negative_wants: pipe-separated rejected tags (used by rating simulation, not a model feature)
     - explore_radius_km
     - is_null_plan: True for planless browsing entries
 
@@ -428,6 +428,7 @@ def generate_travel_plans(
 
                 # VarLenSparseFeat format: per-plan swipe card results (empty for null plans)
                 "travel_plan_onboarding_wants": "|".join(plan_tags) if plan_tags else "",
+                # Negative tags (used by rating simulation, not a model feature)
                 "negative_wants": "|".join(negative_tags),
 
                 # Debug info

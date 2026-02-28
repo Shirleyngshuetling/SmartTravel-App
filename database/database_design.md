@@ -455,7 +455,8 @@ Precomputed user & destination feature vectors used for DeepFM serving and train
   "updated_at": { "$date": "2025-11-08T10:20:00Z" },
   "features": {
     "avg_click_rate": 0.27,
-    "preferred_categories": ["nature", "art"],
+    "learned_general_wants": "museum|cafe|park",
+    "learned_general_weights": "0.92|0.85|0.70",
     "time_decay_click_hist": { "museum": 5.2, "beach": 3.1 },
     "recency_days_since_last_trip": 42
   }

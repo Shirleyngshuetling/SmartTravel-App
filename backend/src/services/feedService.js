@@ -6,23 +6,23 @@ import { mlGetRecommended } from "../clients/mlClient.js";
 import { getPlaceDetails, getPhotoUrl } from "../utils/googleClient.js";
 import logger from '../utils/logger.js';
 
-function buildCtxHash({ city, travel_date }) {
-  const raw = JSON.stringify({ city, travel_date });
+function buildCtxHash({ city, travel_date, plan_id }) {
+  const raw = JSON.stringify({ city, travel_date, plan_id: plan_id || null });
   return crypto.createHash("md5").update(raw).digest("hex").slice(0, 8);
 }
 
-export async function getRecommendedFeed({ user_id, city, travel_date }) {
+export async function getRecommendedFeed({ user_id, city, travel_date, plan_id }) {
   const algo = "deepfm";
-  const ctx_hash = buildCtxHash({ city, travel_date });
+  const ctx_hash = buildCtxHash({ city, travel_date, plan_id });
 
-  const cacheKey = `rcache:rec:${user_id}:${city}:${travel_date}:${algo}:${ctx_hash}`;
+  const cacheKey = `rcache:rec:${user_id}:${city}:${travel_date}:${plan_id || 'no-plan'}:${algo}:${ctx_hash}`;
 
   // 1. Redis
   const cached = await redis.get(cacheKey);
   if (cached) return { source: "cache", ...JSON.parse(cached) };
 
   // 2. Call ML
-  const mlResponse = await mlGetRecommended({ user_id, city, travel_date });
+  const mlResponse = await mlGetRecommended({ user_id, city, travel_date, plan_id });
 
   if (!mlResponse.recommendations?.length)
     throw new Error("ML service returned no recommendations");
@@ -72,7 +72,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
       user_id,
       city,
       travel_date,
-      plan_id: null,  // TODO: pass plan_id when available
+      plan_id: plan_id || null,
       algo: { name: algo, version: "v2" },
       // User features snapshot (for fine-tuning)
       user_features: mlResponse.user_features || {},
@@ -154,7 +154,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date }) {
     recommendations: enrichedRecommendations,
   };
 
-  await redis.setex(cacheKey, 1800, JSON.stringify(payload));
+  await redis.setex(cacheKey, 5, JSON.stringify(payload));
 
   return { source: "ml", ...payload };
 }

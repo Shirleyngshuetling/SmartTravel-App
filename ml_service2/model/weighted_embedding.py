@@ -11,8 +11,8 @@ multiply embedding vectors by their corresponding weights:
 deepctr-torch (PyTorch version) doesn't support this, so we implement it manually.
 
 Example:
-    User has learned_wants = ["museum", "cafe", "park"]
-            learned_weights = [0.95, 0.15, 0.60]
+    User has learned_general_wants = ["museum", "cafe", "park"]
+            learned_general_weights = [0.95, 0.15, 0.60]
     
     Without weighting (current deepctr-torch behavior):
         pooled = mean([emb_museum, emb_cafe, emb_park])
@@ -20,7 +20,7 @@ Example:
     With weighting (this implementation):
         pooled = (emb_museum*0.95 + emb_cafe*0.15 + emb_park*0.60) / (0.95+0.15+0.60)
     
-    Note: travel_plan_wants uses uniform weights (all 1.0), not variable weights.
+    Note: travel_plan_onboarding_wants uses uniform weights (all 1.0), not variable weights.
 """
 
 import torch
@@ -218,7 +218,7 @@ def apply_weighted_pooling_to_model(model, varlen_feature_names: list, pooling_m
         The deepctr-torch DeepFM model instance.
     varlen_feature_names : list of str
         Names of VarLen features requiring weighted pooling
-        (e.g., ['travel_plan_wants', 'learned_wants']).
+        (e.g., ['travel_plan_onboarding_wants', 'learned_general_wants', 'learned_plan_wants']).
     pooling_mode : str, default='mean'
         Pooling mode: 'mean' or 'sum'.
     
