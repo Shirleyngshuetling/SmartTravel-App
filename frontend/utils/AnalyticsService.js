@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { Platform, Dimensions } from 'react-native';
+import { useAuth } from '../contexts/AuthContext';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.82.158:5000';
 const BATCH_SIZE = 10;
@@ -609,7 +610,10 @@ class AnalyticsService {
         batch.map((evt) =>
           fetch(`${API_BASE_URL}/api/interactions/event`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(this.userToken ? { 'Authorization': `Bearer ${this.userToken}` } : {}),
+            },
             body: JSON.stringify(evt),
           })
         )
@@ -633,6 +637,10 @@ class AnalyticsService {
     this.notifyDebugListeners();
   }
 
+  setAuthToken(token) {
+    this.userToken = token; //method to set the JWT
+  }
+  
   async flush() { await this.sendBatch(); }
 
   // ---------------------------------------------------------------------------
