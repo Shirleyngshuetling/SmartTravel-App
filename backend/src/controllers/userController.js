@@ -23,7 +23,7 @@ import {
 export async function getUserProfileHandler(req, res) {
     try {
         // Extracts the user id from jwt (this was set in the authenticateToken in authMiddleware)
-        const userId = req.user.id;
+        const user_id = req.user.user_id;
         //Fetches the user profile from service
         const profile = await getUserProfile(userId);
         //Returns the profile as a json
@@ -42,7 +42,7 @@ export async function getUserProfileHandler(req, res) {
  */
 export async function updateUserProfileHandler(req, res) {
     try {
-        const userId = req.user.id; //Extracts the id from the jwt
+        const user_id = req.user.user_id; //Extracts the id from the jwt
         const updates = req.body; //extracts the updates from the request body
         const updatedProfile = await updateUserProfile(userId, updates); //call to update the profile
         return res.json(updatedProfile); //returns profile as a json
@@ -58,7 +58,7 @@ export async function updateUserProfileHandler(req, res) {
  */
 export async function getUserWishlistHandler(req, res) {
     try {
-        const userId = req.user.id; //stores the user's id from jwt
+        const user_id = req.user.user_id; //stores the user's id from jwt
         const wishlist = await getUserWishlist(userId); //fetches the wishlist
         return res.json(wishlist); //return wishlist as a json
     } catch (err) { //any errors print to console and raise a 500 (internal server error) flag.

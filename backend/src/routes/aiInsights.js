@@ -9,6 +9,7 @@ import {
   recordUserFeedback,
   getUserFeedback
 } from '../services/aiInsightsService.js';
+import { authenticateToken } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
@@ -18,14 +19,15 @@ const router = express.Router();
  * @param {number} placeId - The place ID
  * @query {number} planId - Optional plan ID for context
  * @returns {Object} AI insights object
+ * @author Shirley Ng and Elizabeth Hickmott
  */
-router.get('/:placeId', async (req, res) => {
+router.get('/:placeId', authenticateToken, async (req, res) => {
   try {
     const { placeId } = req.params;
     const { planId } = req.query;
     // Hardcoded user ID since auth is not yet done
     // TODO: Update after adding authentication
-    const userId = 'u0001';
+    const userId = req.user.user_id;
     
     if (!placeId || isNaN(parseInt(placeId))) {
       return res.status(400).json({ error: 'Valid place ID is required' });
@@ -57,8 +59,9 @@ router.get('/:placeId', async (req, res) => {
  * @body {number} postVisitRating - Post-visit rating (1-5)
  * @body {string[]} feedbackTags - Quick feedback tags
  * @body {string} feedbackNotes - Optional notes
+ * @author Shirley Ng and Elizabeth Hickmott
  */
-router.post('/:placeId/feedback', async (req, res) => {
+router.post('/:placeId/feedback', authenticateToken, async (req, res) => {
   try {
     const { placeId } = req.params;
     // Hardcoded user ID since auth is removed
@@ -98,8 +101,9 @@ router.post('/:placeId/feedback', async (req, res) => {
  * @description Get user's existing feedback for a place
  * @param {number} placeId - The place ID
  * @returns {Object} User feedback or null
+ * @author Shirley Ng and Elizabeth Hickmott
  */
-router.get('/:placeId/feedback', async (req, res) => {
+router.get('/:placeId/feedback', authenticateToken, async (req, res) => {
   try {
     const { placeId } = req.params;
     // Hardcoded user ID since auth is removed
