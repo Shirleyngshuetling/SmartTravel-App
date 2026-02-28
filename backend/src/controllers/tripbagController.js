@@ -53,7 +53,8 @@ import {
  */
 export async function getSmartRecommendationsHandler(req, res) {
     try {
-        const { user_id, saved_places, travel_date } = req.body;
+        const user_id = req.user.user_id;
+        const { saved_places,  travel_date } = req.body;
 
         // Validate required fields
         if (!user_id || !saved_places || !Array.isArray(saved_places) || saved_places.length === 0) {
@@ -149,7 +150,7 @@ export async function getSmartRecommendationsHandler(req, res) {
  */
 export async function getTripbagHandler(req, res) {
     try {
-        const { userId } = req.params;
+        const userId = req.user.user_id;
         let { city_id, city_name } = req.query;
 
         if (!userId) {

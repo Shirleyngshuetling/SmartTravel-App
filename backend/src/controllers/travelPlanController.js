@@ -95,7 +95,8 @@ export async function getTravelPlanHandler(req, res) {
  */
 export async function createTravelPlanHandler(req, res) {
     try {
-        const { user_id, ...planDetails } = req.body;
+        const user_id = req.user.user_id;
+        const planDetails = req.body;
 
         if (!user_id) {
             return res.status(400).json({ error: "user_id is required" });
