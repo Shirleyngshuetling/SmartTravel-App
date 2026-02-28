@@ -31,7 +31,7 @@ Here is the current UML diagram for our frontend, created by Elizabeth Hickmott 
 ![Frontend UML diagram](admin_documents/Images/frontend_images/FrontendUML.png)
 
 As our system relies on other parts of the system, we created a UML which doesn't contain the connected dependency arrows. So the architecture can clealy be outlined and be more use friendly.
-![Frontend UML diagram 2](admin_documents/Images/frontend_images/FrontEndNoArrow.png)
+![Frontend UML diagram 2](admin_documents/Images/frontend_images/FrontendUML-2.png)
 
 The main components consist of: Screens, Components, Contexts, Hooks, Settings, Scripts, Utils to provide a front end inteface that the user will interact with. For more information with regards to the individual responsibilies look at: [Guidelines](frontend/docs/GUIDELINES.md)
 
