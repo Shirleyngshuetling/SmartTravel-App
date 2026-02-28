@@ -12,7 +12,8 @@ db = db.getSiblingDB('smarttravel');
 //
 // DeepFM Feature Categories (from model/deepfm_train.py):
 //   - Base categorical: preference, poi_category, time_of_day, weather_condition, season
-//   - VarLen (user):    travel_plan_wants (uniform weights), learned_wants, negative_wants (with weights)
+//   - VarLen (user):    travel_plan_onboarding_wants (uniform weights),
+//                       learned_general_wants/weights, learned_plan_wants/weights
 //   - VarLen (POI):     poi_tags, poi_cuisines (with weights)
 //   - Dense:            age, price_sensitivity, hour,
 //                       event_count, event_rank, poi_popularity_score, etc.
@@ -215,11 +216,12 @@ db.createCollection("recommendation_logs", {
             preference:          { bsonType: "string" },      // travel_style
             price_sensitivity:   { bsonType: ["int", "double"] },
 
-            // VarLen preference features (pipe-separated, travel_plan_wants has uniform weights)
-            travel_plan_wants:   { bsonType: "string" },      // "museum|cafe|park" (user's trip preferences)
-            learned_wants:       { bsonType: "string" },      // from feature_store
-            learned_weights:     { bsonType: "string" },      // from feature_store
-            negative_wants:      { bsonType: "string" }        // from feature_store
+            // VarLen preference features (pipe-separated)
+            travel_plan_onboarding_wants: { bsonType: "string" },  // "museum|cafe|park" (swipe card prefs, uniform weights)
+            learned_general_wants:   { bsonType: "string" },       // from feature_store user_features
+            learned_general_weights: { bsonType: "string" },       // weights for learned_general_wants
+            learned_plan_wants:      { bsonType: "string" },       // from feature_store plan_features
+            learned_plan_weights:    { bsonType: "string" }        // weights for learned_plan_wants
           }
         },
 
@@ -309,15 +311,16 @@ db.recommendation_logs.createIndex({ ts: 1 }, { expireAfterSeconds: 60 * 60 * 24
 //                     intent with its own learned preferences.
 //
 // At inference time:
-//   1. main.py looks up user_features (or plan_features if plan_id active)
-//   2. learned_wants/learned_weights/negative_wants override onboarding prefs
+//   1. main.py looks up BOTH user_features AND plan_features (if plan_id active)
+//   2. user_features → learned_general_wants/weights (from null-plan browsing)
+//   3. plan_features → learned_plan_wants/weights (from in-plan browsing)
+//                     + travel_plan_onboarding_wants (from PostgreSQL swipe cards)
 //
 // Feature format matches DeepFM VarLen inputs (pipe-separated strings):
-//   - learned_wants:    "museum|cafe|pub"          (positive learned tags)
-//   - learned_weights:  "0.92|0.85|0.70"          (strength scores 0-1)
-//   - negative_wants:   "nightclub|casino"        (tags user actively dislikes)
-//
-// These map directly to model inputs without transformation.
+//   - learned_general_wants:  "museum|cafe|pub"     (from null-plan browsing)
+//   - learned_general_weights: "0.92|0.85|0.70"     (strength scores 0-1)
+//   - learned_plan_wants:     "museum|historic"      (from in-plan browsing)
+//   - learned_plan_weights:   "0.88|0.75"            (strength scores 0-1)
 // -----------------------------------------------------------------------------
 db.createCollection("feature_store", {
   validator: {
@@ -332,42 +335,36 @@ db.createCollection("feature_store", {
 
         // =====================================================================
         // DeepFM VarLen features (direct model input format)
+        // Field names differ by document type:
+        //   user_features  → learned_general_wants / learned_general_weights
+        //   plan_features  → learned_plan_wants / learned_plan_weights
+        //                    + travel_plan_onboarding_wants (from PostgreSQL)
         // =====================================================================
 
-        // Positive learned preferences (from tripbag_add, navigate_click, high dwell, etc.)
-        // Format: pipe-separated sorted by weight descending
-        learned_wants: {
+        // user_features: learned from null-plan browsing (general exploration)
+        learned_general_wants: {
           bsonType: "string",
-          description: "VarLen: 'museum|cafe|pub' - learned positive tags sorted by weight"
+          description: "VarLen: 'museum|cafe|pub' - learned from null-plan browsing"
         },
-        learned_weights: {
+        learned_general_weights: {
           bsonType: "string",
-          description: "VarLen: '0.92|0.85|0.70' - weights matching learned_wants order"
+          description: "VarLen: '0.92|0.85|0.70' - weights for learned_general_wants"
         },
 
-        // Negative preferences (from tripbag_remove, itinerary_remove, very low dwell)
-        negative_wants: {
+        // plan_features: learned from in-plan browsing
+        learned_plan_wants: {
           bsonType: "string",
-          description: "VarLen: 'nightclub|casino' - tags user actively dislikes"
+          description: "VarLen: 'museum|historic' - learned from in-plan browsing"
+        },
+        learned_plan_weights: {
+          bsonType: "string",
+          description: "VarLen: '0.88|0.75' - weights for learned_plan_wants"
         },
 
-        // =====================================================================
-        // Intermediate scores (used by aggregator to compute VarLen format)
-        // =====================================================================
-
-        // Fine-grained 0-1 scores keyed by wants_* feature name
-        // Keys match VALID_WANTS_FEATURES (e.g. "pub", "museum", "cafe")
-        preferred_categories: {
-          bsonType: "object",
-          description: "{ tag: score } - intermediate format before conversion to VarLen",
-          additionalProperties: true
-        },
-
-        // Per-category engagement depth (amplifies genuine interest)
-        dwell_quality: {
-          bsonType: "object",
-          description: "{ tag: 0-1 } - avg dwell normalized. High = deep reading, Low = skimming",
-          additionalProperties: true
+        // plan_features: onboarding preferences from swipe cards (PostgreSQL)
+        travel_plan_onboarding_wants: {
+          bsonType: "string",
+          description: "VarLen: 'museum|cafe|park' - from swipe cards (uniform weights)"
         },
 
         // =====================================================================
@@ -490,11 +487,12 @@ db.createCollection("training_feedback", {
         preference:          { bsonType: "string" },
         price_sensitivity:   { bsonType: ["int", "double"] },
 
-        // VarLen user preferences (travel_plan_wants has uniform weights)
-        travel_plan_wants:   { bsonType: "string" },
-        learned_wants:       { bsonType: "string" },
-        learned_weights:     { bsonType: "string" },
-        negative_wants:      { bsonType: "string" },
+        // VarLen user preferences
+        travel_plan_onboarding_wants: { bsonType: "string" },  // swipe card prefs (uniform weights)
+        learned_general_wants:   { bsonType: "string" },       // from null-plan browsing
+        learned_general_weights: { bsonType: "string" },
+        learned_plan_wants:      { bsonType: "string" },       // from in-plan browsing
+        learned_plan_weights:    { bsonType: "string" },
 
         // =====================================================================
         // POI features

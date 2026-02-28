@@ -564,11 +564,11 @@ class DeepFMPredictor:
             raise
 
         # 7. Show sample
-        if len(final_results_df) > 0:
-            print(f"\nTop {min(top_k, len(final_results_df))} predictions:")
-            sample = final_results_df.nlargest(top_k, "prediction")[["name", "category", "city", "prediction"]]
-            for idx, row in sample.iterrows():
-                print(f"  {row['name']:<30} ({row['category']:<15}) -> {row['prediction']:.2f} stars")
+        #if len(final_results_df) > 0:
+            #print(f"\nTop {min(top_k, len(final_results_df))} predictions:")
+            #sample = final_results_df.nlargest(top_k, "prediction")[["name", "category", "city", "prediction"]]
+            #for idx, row in sample.iterrows():
+                #print(f"  {row['name']:<30} ({row['category']:<15}) -> {row['prediction']:.2f} stars")
 
         # 8. Return top-k with category_type and POI metadata for analytics
         top_results = final_results_df.sort_values("prediction", ascending=False).head(top_k)
@@ -610,7 +610,6 @@ class DeepFMPredictor:
         match_counts = []
         match_ratios = []
         weighted_scores = []
-        has_neg_list = []
 
         # For tag matching: use travel_plan_onboarding_wants for active plans,
         # fall back to learned_general_wants for null plans
@@ -620,22 +619,18 @@ class DeepFMPredictor:
             # VarLen format
             for _, row in df.iterrows():
                 wants_str = str(row.get(wants_col, ""))
-                neg_str = str(row.get("negative_wants", ""))
 
                 # Fallback to learned_general_wants if onboarding wants is empty (null plan)
                 if not wants_str or wants_str == "nan" or wants_str.strip() == "":
                     wants_str = str(row.get("learned_general_wants", ""))
-                    weights_str = str(row.get("learned_general_weights", ""))
 
                 if not wants_str or wants_str == "nan" or wants_str.strip() == "":
                     match_counts.append(0)
                     match_ratios.append(0.0)
                     weighted_scores.append(0.0)
-                    has_neg_list.append(0)
                     continue
 
                 wants_tags = [t.strip() for t in wants_str.split("|") if t.strip()]
-                neg_tags = set(t.strip() for t in neg_str.split("|") if t.strip()) if neg_str and neg_str != "nan" else set()
 
                 poi_tags_str = str(row.get("poi_tags", ""))
                 poi_cuisines_str = str(row.get("poi_cuisines", ""))
@@ -658,12 +653,10 @@ class DeepFMPredictor:
                         count += 1
 
                 ratio = weighted_match / total_weight if total_weight > 0 else 0.0
-                has_neg = 1 if neg_tags & all_poi else 0
 
                 match_counts.append(count)
                 match_ratios.append(ratio)
                 weighted_scores.append(weighted_match * ratio)
-                has_neg_list.append(has_neg)
 
         else:
             # Legacy binary format
@@ -674,7 +667,6 @@ class DeepFMPredictor:
             if not wants_cols:
                 df["tag_overlap_count"] = 0.0
                 df["tag_match_ratio"] = 0.0
-                df["has_negative_tag"] = 0.0
                 df["weighted_match_score"] = 0.0
                 df["preference_alignment"] = 0.0
                 df["category_group_match"] = 0.0
@@ -709,11 +701,9 @@ class DeepFMPredictor:
                 match_counts.append(matches)
                 match_ratios.append(match_ratio)
                 weighted_scores.append(matches * match_ratio)
-                has_neg_list.append(0)
 
         df["tag_overlap_count"] = match_counts
         df["tag_match_ratio"] = match_ratios
-        df["has_negative_tag"] = has_neg_list if has_neg_list else [0] * len(df)
         df["weighted_match_score"] = weighted_scores
         df["preference_alignment"] = match_ratios
         df["category_group_match"] = match_counts
@@ -800,7 +790,6 @@ if __name__ == "__main__":
         "learned_general_weights": "0.90|0.85|0.82|0.78|0.75",
         "learned_plan_wants": "museum|historic|cultural",
         "learned_plan_weights": "0.92|0.85|0.70",
-        "negative_wants": "nightclub|casino",
     }
 
     # Example place (VarLen format)

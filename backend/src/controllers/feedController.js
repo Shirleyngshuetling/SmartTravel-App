@@ -14,7 +14,7 @@ import logger from '../utils/logger.js';
  */
 export async function recommendedHandler(req, res) {
   try {
-    const { user_id, city, travel_date } = req.query;
+    const { user_id, city, travel_date, plan_id } = req.query;
 
     // Log incoming request
     logger.info('/api/feed/recommended - request', { query: req.query });
@@ -25,7 +25,7 @@ export async function recommendedHandler(req, res) {
       });
     }
 
-    const result = await getRecommendedFeed({ user_id, city, travel_date });
+    const result = await getRecommendedFeed({ user_id, city, travel_date, plan_id });
 
     const normalizePriceRange = (price_range) => {
       if (!price_range || !price_range.startPrice || !price_range.endPrice) return 'None';
