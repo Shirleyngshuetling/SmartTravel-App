@@ -59,33 +59,14 @@ export const FavoritesProvider = ({ children }) => {
    * @param {string} cityIdOrName - City ID (UUID) or city name to filter tripbag items
    * @returns {Promise<Array>} Array of tripbag items
    */
-  const fetchTripbagByCity = useCallback(async (userId = null, cityIdOrName = null) => {
-    const effectiveUserId = userId || getUserId();
-    if (!effectiveUserId) {
-      console.error('[TRIPBAG] No user ID available');
-      return [];
-    }
+  const fetchTripbagByCity = useCallback(async (cityIdOrName = null) => {
     setIsLoading(true);
     try {
-      console.log('[TRIPBAG] Fetching tripbag for user:', effectiveUserId, 'city:', cityIdOrName || 'all');
-      
-      let url = `${API_BASE_URL}/api/tripbag/${effectiveUserId}`;
+      let url = `${API_BASE_URL}/api/tripbag`;
       const queryParam = `city_id=${cityIdOrName}`;
       url += `?${queryParam}`;   
-      
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
 
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
-
-      const data = await response.json();
-      console.log('[SUCCESS] Fetched', data.items?.length || 0, 'tripbag items');
+      const data = await apiFetch(url, { method: 'GET' });
       
       // Transform backend data to match frontend format
       const transformedItems = (data.items || []).map(item => ({
@@ -129,12 +110,8 @@ export const FavoritesProvider = ({ children }) => {
    * @param {Object} placeData - Place data for local state
    * @returns {Promise<boolean>} Success status
    */
-  const addToTripbag = useCallback(async (userId = null, placeId, placeData = null) => {
-    const effectiveUserId = userId || getUserId();
-    if (!effectiveUserId) {
-      console.error('[TRIPBAG] No user ID available');
-      return false;
-    }
+  const addToTripbag = useCallback(async (placeId, placeData = null) => {
+   
     // Optimistic update: turn heart red immediately
     if (placeData) {
       setFavorites(prev => [...prev, { ...placeData, id: placeId, place_id: placeId }]);
@@ -143,20 +120,12 @@ export const FavoritesProvider = ({ children }) => {
     try {
       console.log('[TRIPBAG] Adding place to backend:', placeId);
 
-      const response = await fetch(`${API_BASE_URL}/api/tripbag`, {
+       await fetch(`${API_BASE_URL}/api/tripbag`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({
-          user_id: effectiveUserId,
           place_id: placeId,
         }),
       });
-
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
 
       console.log('[SUCCESS] Place added to backend tripbag');
       return true;
@@ -175,11 +144,6 @@ export const FavoritesProvider = ({ children }) => {
    * @returns {Promise<boolean>} Success status
    */
   const removeFromTripbag = useCallback(async (userId = null, placeId) => {
-    const effectiveUserId = userId || getUserId();
-    if (!effectiveUserId) {
-      console.error('[TRIPBAG] No user ID available');
-      return false;
-    }
     // Capture item for potential revert, then optimistically remove
     let removedItem = null;
     setFavorites(prev => {
@@ -190,16 +154,9 @@ export const FavoritesProvider = ({ children }) => {
     try {
       console.log('[TRIPBAG] Removing place from backend:', placeId);
 
-      const response = await fetch(`${API_BASE_URL}/api/tripbag/${effectiveUserId}/${placeId}`, {
+      await fetch(`${API_BASE_URL}/api/tripbag/${placeId}`, {
         method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-        },
       });
-
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
 
       console.log('[SUCCESS] Place removed from backend tripbag');
       return true;
