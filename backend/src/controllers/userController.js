@@ -110,7 +110,7 @@ export async function submitOnboardingPreferencesHandler(req, res) {
             }
         }
 
-        await submitOnboardingPreferences(user_id, preferences); //saves the preferences to the database
+        await submitOnboardingPreferences(userId, preferences); //saves the preferences to the database
 
         return res.status(200).json({ //return a message of success - so everything worked!
             message: "Onboarding preferences submitted successfully"
