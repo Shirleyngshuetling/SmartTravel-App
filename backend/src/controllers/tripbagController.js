@@ -231,12 +231,14 @@ export async function getTripbagHandler(req, res) {
  */
 export async function addToTripbagHandler(req, res) {
     try {
-        const { user_id, place_id, notes } = req.body;
+        const { place_id, notes } = req.body;
+        // Get user_id from authenticated token (preferred) or body (fallback)
+        const user_id = req.user?.user_id || req.body.user_id;
 
         if (!user_id || !place_id) {
             return res.status(400).json({
                 error: "Missing required fields",
-                details: "user_id and place_id are required"
+                details: "user_id (from token) and place_id are required"
             });
         }
 
@@ -275,21 +277,22 @@ export async function addToTripbagHandler(req, res) {
 /**
  * Remove a place from the user's tripbag (soft delete).
  * Sets removed_at timestamp for ML abandonment tracking.
+ * User ID is extracted from JWT token.
  * 
  * @param {express.Request} req - Express request object
- * @param {string} req.params.userId - The user ID
  * @param {string} req.params.placeId - The place ID to remove
  * @param {express.Response} res - Express response object
  * @returns {Promise<void>} Sends success message or an error response
  */
 export async function removeFromTripbagHandler(req, res) {
     try {
-        const { userId, placeId } = req.params;
+        const userId = req.user.user_id;
+        const { placeId } = req.params;
 
-        if (!userId || !placeId) {
+        if (!placeId) {
             return res.status(400).json({
                 error: "Missing required parameters",
-                details: "userId and placeId are required"
+                details: "placeId is required"
             });
         }
 

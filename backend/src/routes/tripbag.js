@@ -11,8 +11,18 @@ import {
 const router = express.Router();
 
 /**
+ * GET /api/tripbag
+ * Get all tripbag items for the authenticated user, optionally filtered by city
+ * User ID is extracted from JWT token
+ * @query {string} [city_id] - Optional city ID to filter places by
+ * @query {string} [city_name] - Optional city name to filter places by (will be resolved to city_id)
+ */
+router.get("/", authenticateToken, getTripbagHandler);
+
+/**
  * GET /api/tripbag/:userId
  * Get all tripbag items for a user, optionally filtered by city
+ * @deprecated Use GET /api/tripbag instead (userId is extracted from JWT)
  * @query {string} [city_id] - Optional city ID to filter places by
  * @query {string} [city_name] - Optional city name to filter places by (will be resolved to city_id)
  */
@@ -36,10 +46,11 @@ router.post("/", authenticateToken, addToTripbagHandler);
 router.put("/:userId/:placeId", authenticateToken, updateTripbagItemHandler);
 
 /**
- * DELETE /api/tripbag/:userId/:placeId
+ * DELETE /api/tripbag/:placeId
  * Soft delete a place from the user's tripbag (sets removed_at for ML tracking)
+ * User ID is extracted from JWT token
  */
-router.delete("/:userId/:placeId", authenticateToken, removeFromTripbagHandler);
+router.delete("/:placeId", authenticateToken, removeFromTripbagHandler);
 
 /**
  * POST /api/tripbag/smart_recommend
