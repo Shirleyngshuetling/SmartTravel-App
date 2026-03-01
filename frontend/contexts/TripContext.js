@@ -35,6 +35,12 @@ export const useTripContext = () => {
  * @returns {JSX.Element} Provider component
  */
 export const TripProvider = ({ children }) => {
+
+  const authHeaders = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+
   // ============================================
   // PLAN STATE (formerly from PlanContext)
   // ============================================
@@ -72,7 +78,7 @@ export const TripProvider = ({ children }) => {
   dayAssignmentsRef.current = dayAssignments;
 
   // Auth context for user ID
-  const { getUserId } = useAuth();
+  const { token } = useAuth();
 
   // ============================================
   // PLAN FUNCTIONS (formerly from PlanContext)
@@ -83,21 +89,12 @@ export const TripProvider = ({ children }) => {
    * @param {string} userId - The user ID to fetch plans for (uses logged-in user if not provided)
    * @returns {Promise<Array>} Array of travel plans
    */
-  const fetchUserPlans = useCallback(async (userId = null) => {
-    const effectiveUserId = userId || getUserId();
-    if (!effectiveUserId) {
-      console.error('[FETCH] No user ID available');
-      return [];
-    }
+  const fetchUserPlans = useCallback(async () => {
     setIsLoadingPlans(true);
-    try {
-      console.log('[FETCH] Fetching travel plans for user:', effectiveUserId);
-      
-      const response = await fetch(`${API_BASE_URL}/api/travelplan/user/${effectiveUserId}`, {
+    try {  
+      const response = await fetch(`${API_BASE_URL}/api/travelplan`, {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: authHeaders,
       });
 
       if (!response.ok) {
@@ -144,7 +141,7 @@ export const TripProvider = ({ children }) => {
     } finally {
       setIsLoadingPlans(false);
     }
-  }, [getUserId]);
+  });
 
   /**
    * Get plans for a specific city
@@ -166,9 +163,7 @@ export const TripProvider = ({ children }) => {
       
       const response = await fetch(`${API_BASE_URL}/api/travelplan/${planId}`, {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: authHeaders,
       });
 
       if (!response.ok) {
@@ -217,7 +212,6 @@ export const TripProvider = ({ children }) => {
     // Sync with backend
     try {
       const backendData = {
-        user_id: planData.userId || getUserId(),
         plan_name: planData.name,
         ...(planData.cityId ? { city_id: planData.cityId } : { city: planData.city }),
         start_date: planData.startDate || null,
@@ -237,9 +231,7 @@ export const TripProvider = ({ children }) => {
 
       const response = await fetch(`${API_BASE_URL}/api/travelplan`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: authHeaders,
         body: JSON.stringify(backendData),
       });
 
@@ -268,7 +260,7 @@ export const TripProvider = ({ children }) => {
       console.warn('[WARNING] Plan exists locally only');
       return localPlan;
     }
-  }, [getUserId]);
+  });
 
   /**
    * Update vibes/preferences for the active plan (sync to backend)
@@ -310,9 +302,7 @@ export const TripProvider = ({ children }) => {
 
         const response = await fetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
           method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-          },
+          headers: authHeaders,
           body: JSON.stringify(updates),
         });
 
@@ -463,7 +453,7 @@ export const TripProvider = ({ children }) => {
           // Update plan dates
           const response = await fetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
+            headers: authHeaders,
             body: JSON.stringify({
               start_date: formatDate(newStartDate),
               end_date: formatDate(newEndDate)
@@ -485,7 +475,7 @@ export const TripProvider = ({ children }) => {
               try {
                 const deleteResponse = await fetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
                   method: 'DELETE',
-                  headers: { 'Content-Type': 'application/json' }
+                  headers: authHeaders,
                 });
                 
                 if (deleteResponse.ok) {
@@ -744,7 +734,7 @@ export const TripProvider = ({ children }) => {
           method: 'POST',
           headers: {
             'Accept': 'application/json',
-            'Content-Type': 'application/json',
+            authHeaders,
             'Authorization': apiKey,
           },
           body: JSON.stringify({
@@ -757,7 +747,7 @@ export const TripProvider = ({ children }) => {
           method: 'POST',
           headers: {
             'Accept': 'application/json',
-            'Content-Type': 'application/json',
+            authHeaders,
             'Authorization': apiKey,
           },
           body: JSON.stringify({
@@ -1112,7 +1102,7 @@ export const TripProvider = ({ children }) => {
           method: 'POST',
           headers: {
             'Accept': 'application/json',
-            'Content-Type': 'application/json',
+            authHeaders,
             'Authorization': apiKey,
           },
           body: JSON.stringify({
@@ -1250,13 +1240,12 @@ export const TripProvider = ({ children }) => {
 
         response = await fetch(`${API_BASE_URL}/api/travelplan/${planInfo.planId}`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders,
           body: JSON.stringify(updateData)
         });
       } else {
         // Create new plan
         const createData = {
-          user_id: planInfo.userId || getUserId(),
           plan_name: planInfo.planName,
           ...(planInfo.cityId ? { city_id: planInfo.cityId } : { city: planInfo.city }),
           start_date: formatDate(planInfo.startDate || startDate),
@@ -1277,7 +1266,7 @@ export const TripProvider = ({ children }) => {
 
         response = await fetch(`${API_BASE_URL}/api/travelplan`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders,
           body: JSON.stringify(createData)
         });
       }
@@ -1308,7 +1297,7 @@ export const TripProvider = ({ children }) => {
       console.error('[FAIL] Failed to save trip to backend:', error);
       throw error;
     }
-  }, [startDate, endDate, activePlan, getUserId]);
+  }, [startDate, endDate, activePlan]);
 
   // ============================================
   // CONTEXT VALUE

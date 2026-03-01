@@ -16,9 +16,14 @@ export const useFavorites = () => {
 };
 
 export const FavoritesProvider = ({ children }) => {
-  const { getUserId } = useAuth();
+  const { token } = useAuth();
   const [favorites, setFavorites] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+
+  const authHeaders = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
 
   // Toggle favorite status of a place
   const toggleFavorite = useCallback((placeId, placeData = null) => {
@@ -143,7 +148,7 @@ export const FavoritesProvider = ({ children }) => {
    * @param {string} placeId - Place ID to remove
    * @returns {Promise<boolean>} Success status
    */
-  const removeFromTripbag = useCallback(async (userId = null, placeId) => {
+  const removeFromTripbag = useCallback(async (placeId) => {
     // Capture item for potential revert, then optimistically remove
     let removedItem = null;
     setFavorites(prev => {
