@@ -34,6 +34,7 @@ import DatePickerModal from '../components/DatePickerModal';
 import PlaceInsightsModal from '../components/PlaceInsightsModal';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
+import { useAuth } from '../contexts/AuthContext';
 import {
   FontFamily,
   Color,
@@ -88,6 +89,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag } = useFavorites();
   const { currentCity, selectCity, startDate, endDate, updatePlanDates, activePlan } = useTripContext();
   const { apiFetch } = useApiClient();
+  const { token } = useAuth();
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
@@ -119,12 +121,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const lastVisibilityCheck = useRef(0);
 
   /**
-   * Initialize analytics service
+   * Initialize analytics service with JWT token
    */
   useEffect(() => {
-    analyticsService.initialize();
+    if (token) {
+      analyticsService.setAuthToken(token);
+      analyticsService.initialize(); // Will extract user_id from JWT
+    }
     return () => analyticsService.shutdown(); // Cleanup on unmount
-  },[]);
+  }, [token]);
 
   /**
    * Sync active plan to analytics service.
@@ -545,13 +550,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
     if (isCurrentlyFavorite) {
       analyticsService.trackTripbagRemove(placeData || { id: placeId });
-      const success = await removeFromTripbag(null, placeId);
+      const success = await removeFromTripbag(placeId);
       if (!success) {
         Alert.alert('Error', 'Failed to remove from tripbag');
       }
     } else {
       analyticsService.trackTripbagAdd(placeData || { id: placeId });
-      const success = await addToTripbag(null, placeId, placeData);
+      const success = await addToTripbag(placeId, placeData);
       if (!success) {
         Alert.alert('Error', 'Failed to add to tripbag');
       }

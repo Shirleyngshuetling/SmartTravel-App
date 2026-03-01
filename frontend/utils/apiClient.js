@@ -4,6 +4,7 @@
  * @author Elizabeth Hickmott (psyeh8)
  */ 
 import { useAuth } from '../contexts/AuthContext';
+import { useCallback } from 'react';
 
 export const useApiClient = () => {
     const { token } = useAuth();
@@ -16,7 +17,7 @@ export const useApiClient = () => {
  * @throws {error} throws if the response is not okay
  * @author Elizabeth Hickmott (psyeh8)
  */
-    const apiFetch = async (url, options = {}) => {
+    const apiFetch = useCallback(async (url, options = {}) => {
         const headers = {
             'Content-Type': 'application/json',
             ...options.headers,
@@ -30,6 +31,6 @@ export const useApiClient = () => {
         }
 
         return res.json();
-        };
+        }, [token]);
         return {apiFetch};
     };

@@ -29,6 +29,7 @@ import RoadmapOverview from "../components/RoadmapOverview";
 import RoadmapDay from "../components/RoadmapDay";
 import MapSection from "../components/MapSection";
 import { useTripContext } from '../contexts/TripContext';
+import { useAuth } from '../contexts/AuthContext';
 import { FontFamily, Color } from "../GlobalStyles";
 import analyticsService from '../utils/AnalyticsService';
 
