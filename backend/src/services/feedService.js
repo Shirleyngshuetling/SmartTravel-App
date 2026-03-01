@@ -150,7 +150,8 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id }
     timestamp: mlResponse.timestamp,
     user: user_id,
     city,
-    context: mlResponse.context,
+    // ML service returns context_used — store under both keys
+    context_used: mlResponse.context_used || mlResponse.context || null,
     recommendations: enrichedRecommendations,
   };
 

@@ -14,14 +14,16 @@ import logger from '../utils/logger.js';
  */
 export async function recommendedHandler(req, res) {
   try {
-    const { user_id, city, travel_date, plan_id } = req.query;
+    const { user_id, city, plan_id } = req.query;
+    // travel_date is optional — defaults to today for general / in-destination browsing
+    const travel_date = req.query.travel_date || new Date().toISOString().split('T')[0];
 
     // Log incoming request
     logger.info('/api/feed/recommended - request', { query: req.query });
 
-    if (!user_id || !city || !travel_date) {
+    if (!user_id || !city) {
       return res.status(400).json({
-        error: "Missing required query params: user_id, city, travel_date",
+        error: "Missing required query params: user_id, city",
       });
     }
 
@@ -113,10 +115,7 @@ export async function recommendedHandler(req, res) {
       .slice(0, 5)
       .map(([category, count]) => ({ category, count }));
 
-    return res.json({ category_list, recommendations });
-
-
-    return res.json(recommendations);
+    return res.json({ rec_id: result.rec_id, context_used: result.context_used, category_list, recommendations });
   } catch (err) {
     logger.error('/api/feed/recommended error', { error: err && err.message, stack: err && err.stack });
     return res.status(500).json({ error: "Internal server error" });
