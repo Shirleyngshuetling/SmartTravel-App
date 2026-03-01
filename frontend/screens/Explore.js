@@ -229,15 +229,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         data = mockRecommendationsData;
       } else {
         const planParam = activePlan?.backendId ? `&plan_id=${activePlan.backendId}` : '';
-        const response = await apiFetch(
+        // apiFetch returns parsed JSON directly (not a Response object)
+        data = await apiFetch(
           `${API_BASE_URL}/api/feed/recommended?city=${city}&travel_date=${travelDate}${planParam}`
         );
-        
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        
-        data = await response.json();
       }
       
       if (data.category_list && Array.isArray(data.category_list)) {
@@ -311,7 +306,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     setIsLoadingSmartRecs(true);
 
     try {
-      const response = await apiFetch(`${API_BASE_URL}/api/tripbag/smart_recommend`, {
+      // apiFetch returns parsed JSON directly (not a Response object)
+      const data = await apiFetch(`${API_BASE_URL}/api/tripbag/smart_recommend`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -321,12 +317,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           ...(activePlan?.backendId && { plan_id: activePlan.backendId }),
         }),
       });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const data = await response.json();
       
       setRecommendationContext({
         contextUsed: data.context_used,
@@ -336,51 +326,29 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       const recommendationsWithDetails = await Promise.all(
         (data.recommendations || []).map(async (rec) => {
           try {
-            const detailsResponse = await apiFetch(
+            // apiFetch returns parsed JSON directly
+            const details = await apiFetch(
               `${API_BASE_URL}/api/destination/details?id=${rec.place_id}`
             );
             
-            if (detailsResponse.ok) {
-              const details = await detailsResponse.json();
-              
-              return {
-                id: rec.place_id,
-                title: details.name || rec.name,
-                category: details.category || rec.category,
-                tag: formatCategoryType(details.category_type || rec.category_type),
-                categoryType: formatCategoryType(details.category_type || rec.category_type),
-                location: details.city || rec.city,
-                city: details.city || rec.city,
-                prediction: rec.prediction,
-                image: details.images?.[0] || details.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
-                rating: details.rating || null,
-                cuisine: details.cuisine || null,
-                openTime: details.opening_hours || null,
-                price: details.price || null,
-                // POI metadata for analytics
-                tags: details.tags || null,
-                popularity_score: details.popularity_score || null,
-              };
-            } else {
-              return {
-                id: rec.place_id,
-                title: rec.name,
-                category: rec.category,
-                tag: formatCategoryType(rec.category_type),
-                categoryType: formatCategoryType(rec.category_type),
-                location: rec.city,
-                city: rec.city,
-                prediction: rec.prediction,
-                image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
-                rating: null,
-                cuisine: null,
-                openTime: null,
-                price: null,
-                // POI metadata for analytics (fallback)
-                tags: null,
-                popularity_score: null,
-              };
-            }
+            return {
+              id: rec.place_id,
+              title: details.name || rec.name,
+              category: details.category || rec.category,
+              tag: formatCategoryType(details.category_type || rec.category_type),
+              categoryType: formatCategoryType(details.category_type || rec.category_type),
+              location: details.city || rec.city,
+              city: details.city || rec.city,
+              prediction: rec.prediction,
+              image: details.images?.[0] || details.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+              rating: details.rating || null,
+              cuisine: details.cuisine || null,
+              openTime: details.opening_hours || null,
+              price: details.price || null,
+              // POI metadata for analytics
+              tags: details.tags || null,
+              popularity_score: details.popularity_score || null,
+            };
           } catch (error) {
             console.error(`Error fetching details for ${rec.place_id}:`, error);
             return {
