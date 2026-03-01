@@ -34,13 +34,13 @@ import DatePickerModal from '../components/DatePickerModal';
 import PlaceInsightsModal from '../components/PlaceInsightsModal';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
-import { useAuth } from '../contexts/AuthContext';
 import {
   FontFamily,
   Color,
 } from '../GlobalStyles';
 import mockRecommendationsData from '../mockData/recommendationsResponse.json';
 import analyticsService from '../utils/AnalyticsService';
+import { apiFetch } from '../utils/apiClient';
 
 // Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -87,7 +87,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   // Context hooks
   const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag } = useFavorites();
   const { currentCity, selectCity, startDate, endDate, updatePlanDates, activePlan } = useTripContext();
-  const { getUserId } = useAuth();
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
@@ -122,9 +121,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Initialize analytics service
    */
   useEffect(() => {
-    const userId = getUserId();
     if (userId) {
-      analyticsService.initialize(userId);
+      analyticsService.initialize();
     }
 
     return () => {
@@ -236,8 +234,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         data = mockRecommendationsData;
       } else {
         const planParam = activePlan?.backendId ? `&plan_id=${activePlan.backendId}` : '';
-        const response = await fetch(
-          `${API_BASE_URL}/api/feed/recommended?user_id=${effectiveUserId}&city=${city}&travel_date=${travelDate}${planParam}`
+        const response = await apiFetch(
+          `${API_BASE_URL}/api/feed/recommended?city=${city}&travel_date=${travelDate}${planParam}`
         );
         
         if (!response.ok) {
@@ -318,13 +316,12 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     setIsLoadingSmartRecs(true);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/tripbag/smart_recommend`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/tripbag/smart_recommend`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          user_id: getUserId(),
           saved_places: savedPlaceIds,
           ...(activePlan?.backendId && { plan_id: activePlan.backendId }),
         }),
@@ -344,7 +341,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       const recommendationsWithDetails = await Promise.all(
         (data.recommendations || []).map(async (rec) => {
           try {
-            const detailsResponse = await fetch(
+            const detailsResponse = await apiFetch(
               `${API_BASE_URL}/api/destination/details?id=${rec.place_id}`
             );
             

@@ -22,7 +22,7 @@ export async function recommendedHandler(req, res) {
 
     if (!city || !travel_date) {
       return res.status(400).json({
-        error: "Missing required query params: user_id, city, travel_date",
+        error: "Missing required query params: city, travel_date",
       });
     }
 

@@ -5,6 +5,9 @@
  */ 
 import { useAuth } from '../contexts/AuthContext';
 
+export const useApiClient = () => {
+    const { token } = useAuth();
+  
 /**
  * This makes an API request with automatic JWT being injected in.
  * @param {string} url  - the full endpoint url
@@ -13,19 +16,20 @@ import { useAuth } from '../contexts/AuthContext';
  * @throws {error} throws if the response is not okay
  * @author Elizabeth Hickmott (psyeh8)
  */
-export const apiFetch = async (url, options = {}) => {
-  const { token } = useAuth();
-  const headers = {
-    'Content-Type': 'application/json',
-    ...options.headers,
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
+    const apiFetch = async (url, options = {}) => {
+        const headers = {
+            'Content-Type': 'application/json',
+            ...options.headers,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        };
 
-  const res = await fetch(url, { ...options, headers });
-  
-  if (!res.ok) {
-    throw new Error(`Network error: ${res.status}`);
-  }
+        const res = await fetch(url, { ...options, headers });
 
-  return res.json();
-};
+        if (!res.ok) {
+            throw new Error(`Network error: ${res.status}`);
+        }
+
+        return res.json();
+        };
+        return {apiFetch};
+    };
