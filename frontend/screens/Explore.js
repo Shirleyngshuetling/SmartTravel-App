@@ -121,15 +121,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Initialize analytics service
    */
   useEffect(() => {
-    if (userId) {
-      analyticsService.initialize();
-    }
-
-    return () => {
-      // Cleanup on unmount
-      analyticsService.shutdown();
-    };
-  }, [getUserId]);
+    analyticsService.initialize();
+    return () => analyticsService.shutdown(); // Cleanup on unmount
+  },[]);
 
   /**
    * Sync active plan to analytics service.
@@ -221,7 +215,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Fetches recommended places from backend API or use mock data
    */
   const fetchRecommendations = async (city, userId = null, travelDate = '2025-12-10') => {
-    const effectiveUserId = userId || getUserId();
+    const effectiveUserId = userId;
     setIsLoading(true);
     setError(null);
     
