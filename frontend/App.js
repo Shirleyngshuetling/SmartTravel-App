@@ -34,7 +34,8 @@ import TindercardPage from './screens/TindercardPage';
 
 // Services
 import analyticsService from './utils/AnalyticsService';
-import { NavigationContainer } from '@react-navigation/native'
+
+import { useAuth } from './contexts/AuthContext';
 
 const Stack = createNativeStackNavigator();
 

@@ -106,7 +106,7 @@ export const FavoritesProvider = ({ children }) => {
     } finally {
       setIsLoading(false);
     }
-  }, [getUserId]);
+  });
 
   /**
    * Add a place to the backend tripbag
@@ -140,7 +140,7 @@ export const FavoritesProvider = ({ children }) => {
       setFavorites(prev => prev.filter(item => item.id !== placeId));
       return false;
     }
-  }, [getUserId]);
+  });
 
   /**
    * Remove a place from the backend tripbag
@@ -173,7 +173,7 @@ export const FavoritesProvider = ({ children }) => {
       }
       return false;
     }
-  }, [getUserId]);
+  });
 
   const value = {
     favorites,
