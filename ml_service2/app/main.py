@@ -508,7 +508,7 @@ def apply_learned_features(user_info: dict, user_id: str, plan_id: str = None) -
 def get_recommended(
     user_id: str,
     city: str,
-    travel_date: str,
+    travel_date: str = Query(None, description="ISO date for destination context; defaults to today for general browsing"),
     plan_id: str = Query(None, description="Active travel plan ID; null for general exploration"),
 ):
     """
@@ -517,6 +517,10 @@ def get_recommended(
 
     When *plan_id* is provided, per-plan learned preferences take priority.
     When absent, falls back to user-level general preferences.
+
+    Context rules:
+      - With travel_date:  destination city on the planned trip date (Planning Phase)
+      - Without travel_date: destination city today (In-Destination / general browsing)
     """
 
     print("🍉"*100) # EMOJI FOR DEBUGGING 
@@ -553,9 +557,10 @@ def get_recommended(
     print(f"  home_city: {user_info.get('home_city')} | preference: {user_info.get('preference')}")
     print("="*80 + "\n")
 
-    # --- Convert travel date ---
+    # --- Convert travel date (default to today for general / in-destination browsing) ---
+    effective_travel_date = travel_date or datetime.now().date().isoformat()
     try:
-        date_obj = datetime.fromisoformat(travel_date)
+        date_obj = datetime.fromisoformat(effective_travel_date)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid travel_date format")
 
@@ -566,13 +571,13 @@ def get_recommended(
 
     # --- Weather ---
     try:
-        weather, temp = get_weather_for_date(city, travel_date)
+        weather, temp = get_weather_for_date(city, effective_travel_date)
     except Exception:
         weather, temp = "Clear", 16.0
 
     # --- Events ---
     try:
-        events = fetch_events_with_fallback(city, travel_date)
+        events = fetch_events_with_fallback(city, effective_travel_date)
     except Exception:
         events = pd.DataFrame()
 
@@ -751,6 +756,7 @@ def get_recommended(
         "timestamp": datetime.now().isoformat(),
         "user_id": user_id,
         "city": city,
+        "travel_date": effective_travel_date,   # resolved date (today if none supplied)
         "context_used": context,
         "user_features": user_features_snapshot,  # for recommendation_logs
         "recommendations": minimal_results,
@@ -840,7 +846,11 @@ def get_related_destinations(category: str, city: str):
 #  DESTINATION SCORE
 # ==========================================================
 @app.get("/api/destination/recommendation_score")
-def get_recommendation_score(user_id: str, place_id: str):
+def get_recommendation_score(
+    user_id: str,
+    place_id: str,
+    travel_date: str = Query(None, description="ISO date for destination context (e.g. '2026-07-15'); defaults to today"),
+):
     # Load user from PostgreSQL with CSV fallback
     user_info = load_user_for_recommendation(user_id)
     places = load_places()
@@ -850,16 +860,41 @@ def get_recommendation_score(user_id: str, place_id: str):
     if user_info is None or p.empty:
         raise HTTPException(404, "User or place not found")
 
+    # --- Derive destination context from travel_date + place city ---
+    # Context must reflect the DESTINATION on the planned trip date,
+    # not the server's current location or time.
+    try:
+        date_obj = datetime.fromisoformat(travel_date) if travel_date else datetime.now()
+    except ValueError:
+        date_obj = datetime.now()
+
+    place_city = p.iloc[0].get("city", "London")
+    season = determine_season(date_obj)
+    hour = 14  # planning-phase default
+    time_of_day = determine_time_of_day(hour)
+
+    try:
+        weather_condition, temperature = get_weather_for_date(place_city, date_obj.date().isoformat())
+    except Exception:
+        weather_condition, temperature = "Clear", 16.0
+
+    try:
+        events = fetch_events_with_fallback(place_city, date_obj.date().isoformat())
+        event_count = len(events)
+        event_rank = events["rank"].mean() if event_count > 0 and "rank" in events else 0.0
+    except Exception:
+        event_count, event_rank = 0, 0.0
+
     row = {
         **user_info,
         **p.iloc[0].to_dict(),
-        "temperature": 15.0,
-        "weather_condition": "Clear",
-        "season": "summer",
-        "hour": 14,
-        "time_of_day": "afternoon",
-        "event_count": 0,
-        "event_rank": 0,
+        "temperature": temperature,
+        "weather_condition": weather_condition,
+        "season": season,
+        "hour": hour,
+        "time_of_day": time_of_day,
+        "event_count": float(event_count),
+        "event_rank": float(event_rank),
     }
 
     score = predictor.predict_score(row)
@@ -943,7 +978,10 @@ def smart_recommend(data: dict = Body(...)):
         date_obj = datetime.now()
 
     season = determine_season(date_obj)
-    hour = datetime.now().hour
+    # Use 14:00 as the planning-phase default — context must reflect the
+    # DESTINATION trip date, not the server's live clock (which would leak
+    # the user's home-city current time into a future-trip prediction).
+    hour = 14
     time_of_day = determine_time_of_day(hour)
 
     # Weather
@@ -1202,7 +1240,9 @@ def also_added(data: dict = Body(...)):
         date_obj = datetime.now()
 
     season = determine_season(date_obj)
-    hour = datetime.now().hour
+    # Use 14:00 as the planning-phase default — context must reflect the
+    # DESTINATION trip date, not the server's live clock.
+    hour = 14
 
     try:
         weather_condition, temperature = get_weather_for_date(
