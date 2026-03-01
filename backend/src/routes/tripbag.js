@@ -1,4 +1,5 @@
 import express from "express";
+import { authenticateToken } from "../middleware/authMiddleware.js";
 import {
     getSmartRecommendationsHandler,
     getTripbagHandler,
@@ -15,7 +16,7 @@ const router = express.Router();
  * @query {string} [city_id] - Optional city ID to filter places by
  * @query {string} [city_name] - Optional city name to filter places by (will be resolved to city_id)
  */
-router.get("/:userId", getTripbagHandler);
+router.get("/:userId", authenticateToken, getTripbagHandler);
 
 /**
  * POST /api/tripbag
@@ -24,7 +25,7 @@ router.get("/:userId", getTripbagHandler);
  * @body {string} place_id - The place ID to add
  * @body {string} [notes] - Optional notes
  */
-router.post("/", addToTripbagHandler);
+router.post("/", authenticateToken, addToTripbagHandler);
 
 /**
  * PUT /api/tripbag/:userId/:placeId
@@ -32,19 +33,19 @@ router.post("/", addToTripbagHandler);
  * @body {string} [notes] - Optional new notes
  * @body {number} [user_rating] - Optional rating (1-5)
  */
-router.put("/:userId/:placeId", updateTripbagItemHandler);
+router.put("/:userId/:placeId", authenticateToken, updateTripbagItemHandler);
 
 /**
  * DELETE /api/tripbag/:userId/:placeId
  * Soft delete a place from the user's tripbag (sets removed_at for ML tracking)
  */
-router.delete("/:userId/:placeId", removeFromTripbagHandler);
+router.delete("/:userId/:placeId", authenticateToken, removeFromTripbagHandler);
 
 /**
  * POST /api/tripbag/smart_recommend
  * Get smart recommendations based on places saved in the user's tripbag
  * @author Ethan Williamson (logic and docs) and Elizabeth Hickmott (docs)
  */
-router.post("/smart_recommend", getSmartRecommendationsHandler);
+router.post("/smart_recommend", authenticateToken, getSmartRecommendationsHandler);
 
 export default router;
