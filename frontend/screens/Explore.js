@@ -40,7 +40,7 @@ import {
 } from '../GlobalStyles';
 import mockRecommendationsData from '../mockData/recommendationsResponse.json';
 import analyticsService from '../utils/AnalyticsService';
-import { apiFetch } from '../utils/apiClient';
+import { useApiClient } from '../utils/apiClient';
 
 // Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -87,6 +87,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   // Context hooks
   const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag } = useFavorites();
   const { currentCity, selectCity, startDate, endDate, updatePlanDates, activePlan } = useTripContext();
+  const { apiFetch } = useApiClient();
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
