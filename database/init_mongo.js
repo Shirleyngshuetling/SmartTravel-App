@@ -138,13 +138,13 @@ db.createCollection("user_events", {
         context: {
           bsonType: "object",
           properties: {
-            weather_condition: { bsonType: "string" },        // "Clear", "Cloudy", "Rain", etc.
-            temperature:       { bsonType: "double" },        // Celsius
-            season:            { bsonType: "string" },        // "winter", "spring", "summer", "autumn"
-            time_of_day:       { bsonType: "string" },        // "morning", "afternoon", "evening"
-            hour:              { bsonType: ["int", "double"] }, // 0-23
-            event_count:       { bsonType: ["int", "double"] }, // local events happening
-            event_rank:        { bsonType: "double" }         // avg event rank
+            weather_condition: { bsonType: ["string", "null"] },  // "Clear", "Cloudy", "Rain", etc.
+            temperature:       { bsonType: ["double", "null"] },  // Celsius
+            season:            { bsonType: ["string", "null"] },  // "winter", "spring", "summer", "autumn"
+            time_of_day:       { bsonType: ["string", "null"] },  // "morning", "afternoon", "evening"
+            hour:              { bsonType: ["int", "double", "null"] }, // 0-23
+            event_count:       { bsonType: ["int", "double", "null"] }, // local events happening
+            event_rank:        { bsonType: ["int", "double", "null"] } // avg event rank
           }
         },
 
