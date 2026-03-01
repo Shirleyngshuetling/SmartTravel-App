@@ -84,7 +84,7 @@ def get_google_place_id(name: str, latitude: float, longitude: float, radius: in
         headers = {
             'Content-Type': 'application/json',
             'X-Goog-Api-Key': GOOGLE_API_KEY,
-            'X-Goog-FieldMask': 'places.displayName,places.id,places.location'
+            'X-Goog-FieldMask': 'places.id'
         }
         
         payload = {
