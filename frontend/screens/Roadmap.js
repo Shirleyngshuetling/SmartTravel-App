@@ -280,7 +280,7 @@ const Roadmap = () => {
       .map((place, index) => ({
         id: place.id,
         name: place.title || place.name,
-        coordinates: { latitude: place.lat, longitude: place.lon },
+        coordinates: { latitude: Number(place.lat), longitude: Number(place.lon) },
         type: 'poi',
         category: place.displayCategory || place.category,
         rating: place.rating,

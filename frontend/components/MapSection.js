@@ -107,7 +107,7 @@ export default function MapSection({
   const poiLocations = recommendations.map(poi => ({
     id: poi.id,
     name: poi.title,
-    coordinates: { latitude: poi.lat, longitude: poi.lon },
+    coordinates: { latitude: Number(poi.lat), longitude: Number(poi.lon) },
     type: 'poi',
     category: poi.displayCategory || poi.category,
     rating: poi.rating,
