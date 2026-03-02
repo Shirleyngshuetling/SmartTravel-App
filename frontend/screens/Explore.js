@@ -220,8 +220,18 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   /**
    * Fetches recommended places from backend API or use mock data
    */
-  const fetchRecommendations = async (city, userId = null, travelDate = '2025-12-10') => {
+  const fetchRecommendations = async (city, userId = null) => {
     const effectiveUserId = userId;
+
+    // Determine the correct travel date for context:
+    //   - Planning phase (active plan with a start date): use the plan's start
+    //     date so the model sees the destination city on the planned trip date.
+    //   - General / in-destination browsing (no plan): use today so the model
+    //     sees the destination's live current context
+    const travelDate = activePlan?.startDate
+      ? activePlan.startDate.split('T')[0]   // strip time component if present
+      : new Date().toISOString().split('T')[0];
+
     setIsLoading(true);
     setError(null);
     
@@ -238,6 +248,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         data = await apiFetch(
           `${API_BASE_URL}/api/feed/recommended?city=${city}&travel_date=${travelDate}${planParam}`
         );
+        
       }
       
       if (data.category_list && Array.isArray(data.category_list)) {

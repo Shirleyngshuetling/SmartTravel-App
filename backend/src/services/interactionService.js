@@ -279,6 +279,9 @@ export const recordUserEvent = async (raw) => {
         if (raw.ui.card_visible_pct != null) {
             doc.ui.card_visible_pct = parseFloat(raw.ui.card_visible_pct); // ensure double (parseFloat avoids int32 serialization)
         }
+        if (raw.ui.rec_id) {
+            doc.ui.rec_id = String(raw.ui.rec_id);
+        }
     }
 
     // metrics (optional, varies by event type)
@@ -307,6 +310,52 @@ export const recordUserEvent = async (raw) => {
             model:    raw.device.model    || '',
             screen:   raw.device.screen   || {},
         };
+    }
+
+    // --- Attach destination context ---
+    // Primary: context stamped directly on the event by AnalyticsService
+    // (always present when the event was fired during a recommendation session).
+    // Fallback: look up recommendation_logs by ui.rec_id.
+    if (raw.context && typeof raw.context === 'object') {
+        doc.context = {
+            weather_condition: raw.context.weather_condition || null,
+            temperature:       typeof raw.context.temperature === 'number' ? raw.context.temperature : null,
+            season:            raw.context.season            || null,
+            time_of_day:       raw.context.time_of_day       || null,
+            hour:              typeof raw.context.hour === 'number' ? Math.floor(raw.context.hour) : null,
+            event_count:       typeof raw.context.event_count === 'number' ? raw.context.event_count : null,
+            event_rank:        typeof raw.context.event_rank  === 'number' ? parseFloat(raw.context.event_rank)  : null,
+        };
+    } else {
+        // Fallback: back-fill from recommendation_logs via rec_id
+        const recId = raw.ui?.rec_id;
+        if (recId) {
+            try {
+                const mongo = await getMongo();
+                const recLog = await mongo.collection('recommendation_logs').findOne(
+                    { rec_id: recId },
+                    { projection: { context: 1 } }
+                );
+                logger.info('[context-backfill] fallback lookup', {
+                    rec_id: recId,
+                    found: !!recLog,
+                    has_context: !!(recLog?.context),
+                });
+                if (recLog?.context) {
+                    doc.context = {
+                        weather_condition: recLog.context.weather_condition  || null,
+                        temperature:       typeof recLog.context.temperature === 'number' ? recLog.context.temperature : null,
+                        season:            recLog.context.season             || null,
+                        time_of_day:       recLog.context.time_of_day        || null,
+                        hour:              typeof recLog.context.hour === 'number' ? Math.floor(recLog.context.hour) : null,
+                        event_count:       typeof recLog.context.event_count === 'number' ? recLog.context.event_count : null,
+                        event_rank:        typeof recLog.context.event_rank  === 'number' ? parseFloat(recLog.context.event_rank)  : null,
+                    };
+                }
+            } catch (ctxErr) {
+                logger.warn('Could not back-fill context from recommendation_logs', { rec_id: recId, error: ctxErr && ctxErr.message });
+            }
+        }
     }
 
     // --- Insert into MongoDB ---
