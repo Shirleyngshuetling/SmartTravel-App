@@ -13,6 +13,12 @@ import { TripProvider } from './contexts/TripContext';
 import CurrencySettings from './settings/CurrencySettings';
 import DistanceSettings from './settings/DistanceSettings';
 import TemperatureSettings from './settings/TemperatureSettings';
+import LanguageSettings from './settings/LanguageSettings';
+import PersonalSettings from './settings/PersonalSettings';
+import SecuritySettings from './settings/SecuritySettings';
+import ContactSupport from './settings/ContactSupport';
+import PrivacySettings from './settings/PrivacySettings';
+
 
 // Main Screens
 import ExploreScreen from './screens/Explore';
@@ -186,6 +192,47 @@ const App = () => {
                   animationDuration: 350,
                 }}
               />
+              <Stack.Screen
+                name="LanguageSettings"
+                component={LanguageSettings}
+                options={{
+                  animation: 'slide_from_right',
+                  animationDuration: 350,
+                }}
+              />
+              <Stack.Screen
+                name="PersonalSettings"
+                component={PersonalSettings}  
+                options={{
+                  animation: 'slide_from_right',
+                  animationDuration: 350,
+                }}
+              />
+              <Stack.Screen
+                name="SecuritySettings"
+                component={SecuritySettings}
+                options={{
+                  animation: 'slide_from_right',
+                  animationDuration: 350,
+                }}
+              />
+              <Stack.Screen 
+                name="ContactSupport"
+                component={ContactSupport}
+                options={{
+                  animation: 'slide_from_right',  
+                  animationDuration: 350,
+                }}
+              />
+              <Stack.Screen
+                name="PrivacySettings"
+                component={PrivacySettings}
+                options={{
+                  animation: 'slide_from_right',
+                  animationDuration: 350,
+                }}
+              />
+
             </Stack.Navigator>
           ) : (
             // Display LoginPage as the fallback during the initial delay

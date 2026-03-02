@@ -1,17 +1,20 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Image,
+  Alert
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import BottomBar from '../components/BottomBar';
 import { FontFamily, Color } from '../GlobalStyles';
-
+import * as ImagePicker from 'expo-image-picker';
+import AsyncStorage from '@react-native-async-storage/async-storage'; 
 /**
  * Profile screen component displaying user profile information and settings menu
  * @component
@@ -20,6 +23,105 @@ import { FontFamily, Color } from '../GlobalStyles';
  * @returns {JSX.Element} Profile screen UI
  */
 const Profile = ({ navigation }) => {
+  const [profileImage, setProfileImage] = useState(null);
+  const [userId, setUserId] = useState(null);
+  
+  const serverUrl = "http://192.168.1.104:5000";
+
+  // 1. Initial Load: Get User ID and then their Image
+  useEffect(() => {
+    const initializeProfile = async () => {
+      try {
+        // Retrieve the unique ID saved during the Login process
+        const savedId = await AsyncStorage.getItem('user_id');
+        
+        if (savedId) {
+          setUserId(savedId);
+          await loadSavedImage(savedId);
+        } else {
+          // Fallback for testing if login isn't implemented yet
+          const testId = "5550422f-dcb9-43c1-985c-f0027b9fce56";
+          setUserId(testId);
+          await loadSavedImage(testId);
+        }
+      } catch (error) {
+        console.error("Initialization error:", error);
+      }
+    };
+    initializeProfile();
+  }, []);
+
+  /**
+   * Fetches image from DB for the specific logged-in user
+   */
+  const loadSavedImage = async (id) => {
+    try {
+      const response = await fetch(`${serverUrl}/get_profile_image/${id}`);
+      const data = await response.json();
+      
+      if (data && data.image_data) {
+        // Ensure the base64 string has the correct URI prefix
+        const formatted = data.image_data.startsWith('data:') 
+          ? data.image_data 
+          : `data:image/jpeg;base64,${data.image_data}`;
+        setProfileImage(formatted);
+      }
+    } catch (error) {
+      console.log("No image found in database for this user.");
+    }
+  };
+
+  /**
+   * Opens image library and handles selection
+   */
+  const pickImage = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission Denied', 'Sorry, we need camera roll permissions to make this work!');
+      return;
+    }
+
+    let result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaType.IMAGES,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.3, // Optimized for DB storage
+      base64: true,
+    });
+
+    if (!result.canceled) {
+      const base64Image = `data:image/jpeg;base64,${result.assets[0].base64}`;
+      setProfileImage(base64Image); // Update UI immediately
+      saveImageToDB(base64Image);   // Persist to Postgres
+    }
+  };
+
+  /**
+   * Sends base64 image data to the backend
+   * @param {string} base64Data - Formatted base64 string
+   */
+  const saveImageToDB = async (base64Data) => {
+    try {
+      const response = await fetch(`${serverUrl}/upload_profile_image`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: currentUserId,
+          image: base64Data
+        }),
+      });
+      
+      if (response.ok) {
+        Alert.alert('Success', 'Profile picture saved to database!');
+      } else {
+        Alert.alert('Upload Failed', 'Server accepted the request but failed to save.');
+      }
+    } catch (error) {
+      console.error(error);
+      Alert.alert('Error', 'Server unreachable. Image only saved locally.');
+    }
+  };
+
   // Menu items configuration
   const manageAccountItems = [
     { id: 1, title: 'Personal details', icon: 'person-outline', screen: 'PersonalSettings' },
@@ -42,12 +144,9 @@ const Profile = ({ navigation }) => {
   /**
    * Handles menu item press events
    * @param {Object} item - Menu item object
-   * @param {string} item.screen - Target screen name for navigation
-   * @param {string} item.title - Menu item title for logging
    */
   const handleMenuPress = (item) => {
     if (item.screen) {
-      // Navigate to specified screen if defined
       navigation.navigate(item.screen);
     } else {
       console.log(`Maps to ${item.title}`);
@@ -93,9 +192,13 @@ const Profile = ({ navigation }) => {
         {/* Profile Section */}
         <View style={styles.profileSection}>
           <View style={styles.profileImageContainer}>
-            <View style={styles.profileImageWrapper}>
-              <Ionicons name="person" size={60} color="#6b4c9a" />
-            </View>
+            <TouchableOpacity onPress={pickImage} style={styles.profileImageWrapper}>
+              {profileImage ? (
+                <Image source={{ uri: profileImage }} style={styles.profileImage} />
+              ) : (
+                <Ionicons name="camera-outline" size={40} color="#6b4c9a" />
+              )}
+            </TouchableOpacity>
           </View>
           <View style={styles.profileInfo}>
             <Text style={styles.username}>user1</Text>
@@ -131,10 +234,6 @@ const Profile = ({ navigation }) => {
   );
 };
 
-/**
- * Stylesheet for Profile component
- * @type {Object}
- */
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -160,7 +259,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 100, // Space for bottom nav
+    paddingBottom: 100,
   },
   profileSection: {
     alignItems: 'flex-start',
@@ -178,6 +277,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#d9c4f0',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   profileImage: {
     width: 120,
