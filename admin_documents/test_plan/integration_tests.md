@@ -39,5 +39,30 @@ This document outlines the test plan for the integration of SmartTravelApp. Inte
 | i25   | User dislikes all tinder card options | Valid | Recommendations still shown | Shows popular choices and builds recommendations from there. | | 
 
 ## Test allocations:
-|Issue number|Test id|Who created item in test plan|Who is assigned|
-|------------|-------|-----------------------------|---------------|
+| Test id|Who created item in test plan|Who is assigned|
+| -------|-----------------------------|---------------|
+| i1    |
+| i2    |
+| i3    |
+| i4    |
+| i5    |
+| i6    |
+| i7    |
+| i8    |
+| i9    |
+| i10   |
+| i11   |
+| i12   |
+| i13   |
+| i14   |
+| i14   |
+| i15   |
+| i16   |
+| i17   |
+| i18   |
+| i19   |
+| i20   |
+| i21   |
+| i22   |
+| i23   |
+| i24   |
