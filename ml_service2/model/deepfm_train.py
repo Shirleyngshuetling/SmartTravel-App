@@ -159,14 +159,17 @@ def train_multilabel(args):
     seed_everything(42)
 
     # 1 - Load dataset
-    if not CSV_PATH.exists():
-        print(f"[ERROR] {CSV_PATH} not found!")
+    csv_path = Path(args.data_path) if args.data_path else CSV_PATH
+    if not csv_path.exists():
+        print(f"[ERROR] {csv_path} not found!")
         print("   Please run the merge pipeline first:")
         print("   python data/merge_user_place_context.py")
+        print("   Or build from production data:")
+        print("   python -m data.build_training_data")
         return
-    
-    df = pd.read_csv(CSV_PATH)
-    print(f"[SUCCESS] Loaded dataset: {df.shape[0]} rows, {df.shape[1]} columns")
+
+    df = pd.read_csv(csv_path)
+    print(f"[SUCCESS] Loaded dataset from {csv_path}: {df.shape[0]} rows, {df.shape[1]} columns")
     
     # 2 - Identify feature types from DataFrame columns
 
@@ -336,6 +339,10 @@ def train_multilabel(args):
         df[feat] = le.fit_transform(df[feat])
         label_encoders[feat] = le
         vocab_sizes[feat] = len(le.classes_)
+
+        # Overwrite season vocab size to prevent error when synthetic data does not cover all seasons
+        if (feat == "season") :
+            vocab_sizes[feat] = 4
     
     # Process binary features (legacy only)
     if not has_varlen:
@@ -388,7 +395,8 @@ def train_multilabel(args):
     rating_bins = {
         'Low (<2.0)': len(train_df[train_df[target] < 2.0]),
         'Med-Low (2.0-3.0)': len(train_df[(train_df[target] >= 2.0) & (train_df[target] < 3.0)]),
-        'Medium (3.0-4.0)': len(train_df[(train_df[target] >= 3.0) & (train_df[target] < 4.0)]),
+        'Medium (3.0-3.5)': len(train_df[(train_df[target] >= 3.0) & (train_df[target] < 3.5)]),
+        'Med-High (3.5-4.0)': len(train_df[(train_df[target] >= 3.5) & (train_df[target] < 4.0)]),
         'High (4.0-5.0)': len(train_df[(train_df[target] >= 4.0) & (train_df[target] <= 5.0)]),
     }
 
@@ -396,33 +404,65 @@ def train_multilabel(args):
         percentage = (count / len(train_df)) * 100
         print(f"   {bin_name}: {count} samples ({percentage:.1f}%)")
 
-    # Simple Downsampling Strategy
-    # 1. Keep ALL high ratings (>= 4.0) as they are the signal we care about.
-    # 2. Downsample low/medium ratings to match the count of high ratings * 2 (approx).
-    
-    high_signal_mask = train_df[target] >= 4.0
+    # Intelligent Downsampling + Oversampling Strategy
+    # 1. Keep ALL high-signal ratings (>= 3.5) — these represent genuine interest.
+    # 2. Downsample 2-star ratings aggressively (they are over-represented noise).
+    # 3. Oversample rare high ratings (4.5, 5.0) so they aren't drowned out.
+
+    high_signal_mask = train_df[target] >= 3.5
     high_signal_df = train_df[high_signal_mask]
     n_high = len(high_signal_df)
-    
+
     low_signal_df = train_df[~high_signal_mask]
-    
-    # We allow the negative class to be 2x the positive class to act as background
-    target_low_count = min(len(low_signal_df), n_high * 2)
-    
-    print(f"\n[INFO] Applying safe balancing strategy:")
-    print(f"   High signal samples (>=4.0): {n_high} (Kept 100%)")
-    
-    low_signal_balanced = resample(low_signal_df, 
-                                 replace=False, 
-                                 n_samples=target_low_count, 
-                                 random_state=42)
-    print(f"   Low signal samples (<4.0):  {target_low_count} (Downsampled from {len(low_signal_df)})")
-    
-    train_df_balanced = pd.concat([high_signal_df, low_signal_balanced], ignore_index=True)
+
+    # Aggressive downsampling of 2-star ratings (keep only 50%)
+    two_star_mask = (low_signal_df[target] >= 1.5) & (low_signal_df[target] < 2.5)
+    two_star_df = low_signal_df[two_star_mask]
+    other_low_df = low_signal_df[~two_star_mask]
+
+    n_two_star_keep = max(1, len(two_star_df) // 2)
+    two_star_downsampled = resample(two_star_df,
+                                   replace=False,
+                                   n_samples=n_two_star_keep,
+                                   random_state=42)
+
+    # Recombine non-high signals after 2-star reduction
+    low_signal_reduced = pd.concat([other_low_df, two_star_downsampled], ignore_index=True)
+
+    # Cap the remaining low-signal samples at 2x high-signal count
+    target_low_count = min(len(low_signal_reduced), n_high * 2)
+    low_signal_balanced = resample(low_signal_reduced,
+                                  replace=False,
+                                  n_samples=target_low_count,
+                                  random_state=42)
+
+    # Oversample rare high ratings (4.5+ and 5.0) so the model sees them enough
+    rare_high_mask = high_signal_df[target] >= 4.5
+    rare_high_df = high_signal_df[rare_high_mask]
+    n_rare = len(rare_high_df)
+    if n_rare > 0:
+        # Duplicate rare high ratings so they represent ~15-20% of high signal
+        target_rare = max(n_rare, int(n_high * 0.2))
+        rare_oversampled = resample(rare_high_df,
+                                    replace=True,
+                                    n_samples=target_rare,
+                                    random_state=42)
+        # Combine: original high + extra copies of rare high + balanced low
+        train_df_balanced = pd.concat([high_signal_df, rare_oversampled, low_signal_balanced], ignore_index=True)
+    else:
+        train_df_balanced = pd.concat([high_signal_df, low_signal_balanced], ignore_index=True)
+
     train_df_balanced = train_df_balanced.sample(frac=1, random_state=42).reset_index(drop=True)
-    
+
+    print(f"\n[INFO] Applying intelligent balancing strategy:")
+    print(f"   High signal samples (>=3.5): {n_high} (Kept 100%)")
+    print(f"   2-star samples: {len(two_star_df)} → {n_two_star_keep} (50% downsample)")
+    print(f"   Low signal samples (<3.5):  {target_low_count} (capped at 2x high)")
+    if n_rare > 0:
+        print(f"   Rare high ratings (>=4.5): {n_rare} → {target_rare} (oversampled)")
+
     train_df = train_df_balanced
-    
+
     print(f"\n[INFO] Final balanced dataset size: {len(train_df)}")
 
     # Scale using only training data
@@ -1102,6 +1142,8 @@ def train_multilabel(args):
 # ==========================================================
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Train DeepFM model with specified hyperparameters.')
+    parser.add_argument('--data_path', type=str, default=None,
+                        help='Path to training CSV (default: data/processed/user_feedback_place.csv).')
     parser.add_argument('--n_layers', type=int, default=2, help='Number of DNN layers.')
     parser.add_argument('--n_units_l0', type=int, default=64, help='Number of units in DNN layer 0.')
     parser.add_argument('--n_units_l1', type=int, default=32, help='Number of units in DNN layer 1.')
