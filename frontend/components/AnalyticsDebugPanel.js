@@ -16,6 +16,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import analyticsService from '../utils/AnalyticsService';
 import { FontFamily } from '../GlobalStyles';
+import { useAuth } from '../contexts/AuthContext';
 
 // ── Event-type metadata (icon, colour, label) ───────────────────────────────
 const EVENT_META = {
@@ -31,6 +32,7 @@ const EVENT_META = {
 };
 
 const AnalyticsDebugPanel = ({ visible = true }) => {
+  const { user, token } = useAuth();
   const [stats, setStats] = useState(analyticsService.getStats());
   const [isExpanded, setIsExpanded] = useState(false);
   const [recentEvents, setRecentEvents] = useState([]);
