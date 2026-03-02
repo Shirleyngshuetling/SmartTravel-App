@@ -34,7 +34,7 @@ evidence-based scoring system to produce more reliable learned preferences:
      from soft actions (clicks, dwells, impressions)
    - Excludes post-commitment actions (roadmap_dwell, ai_sort_used, manual_reorder)
      from intent calculation as they happen after tripbag commitment
-   - Tags can only exceed 0.8 if ≥30% of points come from hard actions
+   - Tags can only exceed 0.65 if ≥50% of points come from hard actions
    - Ensures high scores reflect genuine interest, not just passive browsing
 
 **3. Impression Dampening (The "Ignored" Penalty)**
@@ -117,8 +117,8 @@ CURVE_STEEPNESS = 0.15  # k in 1 - e^(-kx), controls approach rate
 
 # 2. High-Intent Overrides: Require hard actions for high scores
 #    Tags need strong intent signals to exceed this threshold
-HIGH_INTENT_THRESHOLD = 0.8  # Score above which we require hard actions
-MIN_HARD_ACTION_RATIO = 0.3  # At least 30% of points from hard actions for >0.8
+HIGH_INTENT_THRESHOLD = 0.65  # Score above which we require hard actions
+MIN_HARD_ACTION_RATIO = 0.5 # At least 50% of points from hard actions for >0.65
 
 # Event classification by intent strength
 HARD_INTENT_EVENTS = {"tripbag_add", "navigate_click", "itinerary_add", "feedback_submitted"}
@@ -218,11 +218,11 @@ def _apply_evidence_based_scoring(
        - Requires substantial evidence to approach 1.0
        - Applied to normalized points (activity-adjusted)
     
-    2. **High-Intent Override**: Require hard actions for scores > 0.8
-       - At least 30% of points must be from hard actions
+    2. **High-Intent Override**: Require hard actions for scores > 0.65
+       - At least 50% of points must be from hard actions
        - Excludes post-commitment events from denominator (roadmap_dwell, ai_sort, manual_reorder)
        - These post-commitment actions still contribute to total score but don't dilute intent ratio
-       - Caps score at 0.8 if only soft engagement exists
+       - Caps score at 0.65 if only soft engagement exists
     
     3. **Impression Dampening**: Penalize frequently ignored tags
        - If engagement_rate < 10% and seen 5+ times → penalty
@@ -247,7 +247,7 @@ def _apply_evidence_based_scoring(
     # 2. High-Intent Override: Cap score if insufficient hard actions
     #    Exclude post-commitment events from denominator (they happen after tripbag add)
     #    This prevents dilution from roadmap_dwell, ai_sort_used, manual_reorder
-    #    Tags exceeding 0.8 need at least 30% of points from hard actions
+    #    Tags exceeding 65 need at least 50% of points from hard actions
     if base_score > HIGH_INTENT_THRESHOLD:
         # Calculate intent-relevant points (exclude post-commitment actions)
         intent_relevant_points = total_points - ignore_intent_points
@@ -488,7 +488,7 @@ def aggregate_user(
     #      active users from saturating all categories
     #   1. Absolute Thresholding: Asymptotic curve (1 - e^(-kx)) on normalized points
     #   2. High-Intent Override: Tags need hard actions (tripbag_add, navigate)
-    #      to exceed 0.8. Post-commitment actions (roadmap_dwell, ai_sort, manual_reorder)
+    #      to exceed 0.65. Post-commitment actions (roadmap_dwell, ai_sort, manual_reorder)
     #      are excluded from intent ratio calculation.
     #   3. Impression Dampening: Penalize tags frequently seen but rarely engaged
     # ---------------------------------------------------------------------------

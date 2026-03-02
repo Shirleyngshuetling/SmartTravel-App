@@ -30,7 +30,9 @@ class AnalyticsService {
   constructor() {
     this.sessionId = null;
     this.userId = null; // Set via initialize() from AuthContext
-    this.planId = null; // active travel plan ID — null when exploring without a plan
+    this.planId = null;    // active travel plan ID — null when exploring without a plan
+    this.recId = null;     // current recommendation batch ID
+    this.currentContext = null; // destination context from last feed response (season, weather, etc.)
     this.eventQueue = [];
     this.batchTimer = null;
     this.isInitialized = false;
@@ -89,6 +91,22 @@ class AnalyticsService {
   setPlanId(planId) {
     this.planId = planId || null;
     console.log(`Analytics plan context: ${this.planId || '(no plan)'}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Recommendation batch context
+  // Called by Explore screen each time a new feed response arrives.
+  // rec_id and context are both stamped directly onto every subsequent event
+  // so the backend never needs a MongoDB lookup to know destination context.
+  // ---------------------------------------------------------------------------
+  setRecId(recId) {
+    this.recId = recId || null;
+    console.log(`Analytics rec context: ${this.recId || '(none)'}`);
+  }
+
+  setContext(context) {
+    this.currentContext = context || null;
+    console.log(`Analytics destination context set:`, context ? Object.keys(context) : null);
   }
 
   // ---------------------------------------------------------------------------
@@ -233,7 +251,11 @@ class AnalyticsService {
         rank: ui?.rank ?? 0,
         scroll_depth: this.currentScrollDepth,
         card_visible_pct: ui?.card_visible_pct ?? null,
+        ...(this.recId && { rec_id: this.recId }),
       },
+      // Stamp destination context directly on the event — the backend reads
+      // this without needing a MongoDB lookup, eliminating all race conditions.
+      ...(this.currentContext && { context: this.currentContext }),
       ...(metrics && { metrics }),
       device: this.getDeviceInfo(),
     };
