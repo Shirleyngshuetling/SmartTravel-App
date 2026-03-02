@@ -249,11 +249,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           `${API_BASE_URL}/api/feed/recommended?city=${city}&travel_date=${travelDate}${planParam}`
         );
         
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        
-        data = await response.json();
       }
       
       if (data.category_list && Array.isArray(data.category_list)) {
