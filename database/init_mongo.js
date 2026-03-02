@@ -129,7 +129,7 @@ db.createCollection("user_events", {
             sort_mode:     { bsonType: "string" },            // ai_sort_used: "auto_arrange" | "optimize_day"
             origin_id:     { bsonType: "string" },            // navigate_click: origin place ID
             destination_id:{ bsonType: "string" },            // navigate_click: destination place ID
-            feedback_tags: { bsonType: "array" }              // feedback_submitted: selected tags
+            feedback_tags:        { bsonType: "array" },             // feedback_submitted: selected tags
           }
         },
 
@@ -237,7 +237,7 @@ db.createCollection("recommendation_logs", {
             weather_condition: { bsonType: ["string", "null"] },
             temperature:       { bsonType: ["double", "null"] },
             event_count:       { bsonType: ["int", "double", "null"] },
-            event_rank:        { bsonType: ["double", "null"] }
+            event_rank:        { bsonType: ["int", "double", "null"] }
           }
         },
 
@@ -419,7 +419,16 @@ db.createCollection("feature_store", {
         total_sessions:          { bsonType: ["int", "double"] },
         avg_session_duration_ms: { bsonType: "double" },
         last_active_at:          { bsonType: "date" },
-        first_active_at:         { bsonType: "date" }
+        first_active_at:         { bsonType: "date" },
+
+        // New behavioural & contextual features
+        user_ctr_last_week:        { bsonType: "double",          description: "Click-through rate over the past 7 days" },
+        last_modal_dwell_ms:       { bsonType: "double",          description: "Most recent modal dwell duration from modal_dwell event" },
+        avg_clicks_per_session:    { bsonType: "double",          description: "Average number of card clicks per session" },
+        user_click_count_session:  { bsonType: ["int", "double"], description: "Card click count in the most recent session" },
+        user_age:                  { bsonType: ["int", "double"], description: "User age at aggregation time (from recommendation_logs)" },
+        hour_sin:                  { bsonType: "double",          description: "Cyclical hour encoding: sin(2\u03c0\u00b7h/24)" },
+        hour_cos:                  { bsonType: "double",          description: "Cyclical hour encoding: cos(2\u03c0\u00b7h/24)" }
       }
     }
   }
