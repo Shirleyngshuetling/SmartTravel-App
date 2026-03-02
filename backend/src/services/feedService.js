@@ -66,33 +66,71 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id }
     const mongo = await getMongo();
     const logs = mongo.collection("recommendation_logs");
 
-    await logs.insertOne({
+    // Build item objects with explicit type handling
+    const items = enrichedRecommendations.map((item, idx) => ({
+      place_id: String(item.place_id || ""),
+      rank: idx + 1,
+      prediction: item.prediction != null ? Number(item.prediction) : (item.score != null ? Number(item.score) : null),
+      poi_name: String(item.place_name || "Unknown"),
+      poi_category: String(item.category || "unknown"),
+      poi_city: String(city),
+      poi_tags: Array.isArray(item.tags) ? item.tags.join("|") : String(item.tags || ""),
+      poi_cuisines: String(item.cuisine || ""),
+      poi_popularity_score: Number(item.popularity_score || 0.5),
+      tag_match_ratio: Number(item.tag_match_ratio || 0),
+      weighted_match_score: Number(item.weighted_match_score || 0),
+    }));
+
+    const doc = {
       rec_id: recId,
       ts: new Date(),
-      user_id,
-      city,
-      travel_date,
-      plan_id: plan_id || null,
-      algo: { name: algo, version: "v2" },
-      // User features snapshot (for fine-tuning)
+      user_id: String(user_id),
+      city: String(city),
+      travel_date: String(travel_date),
+      plan_id: plan_id ? String(plan_id) : null,
+      algo: { name: String(algo), version: "v2" },
       user_features: mlResponse.user_features || {},
-      // Context at recommendation time
-      context: mlResponse.context_used || mlResponse.context,
-      // Recommendations with enriched POI features from PostgreSQL
-      items: enrichedRecommendations.map((item, idx) => ({
-        place_id: item.place_id,
-        rank: idx + 1,
-        prediction: item.prediction || item.score,
-        poi_name: item.place_name || "Unknown",
-        poi_category: item.category || "unknown",
-        poi_city: city,
-        poi_tags: Array.isArray(item.tags) ? item.tags.join("|") : (item.tags || ""),
-        poi_cuisines: item.cuisine || "",
-        poi_popularity_score: item.popularity_score || 0.5,
-        tag_match_ratio: item.tag_match_ratio || 0,
-        weighted_match_score: item.weighted_match_score || 0,
-      })),
+      context: mlResponse.context_used || mlResponse.context || {},
+      items,
+    };
+
+    // DEBUG: Log document structure and types
+    logger.silly('Mongo insert DEBUG - top level fields', {
+      rec_id: { value: doc.rec_id, type: typeof doc.rec_id },
+      ts: { value: doc.ts, type: typeof doc.ts, isDate: doc.ts instanceof Date },
+      user_id: { value: doc.user_id, type: typeof doc.user_id },
+      city: { value: doc.city, type: typeof doc.city },
+      travel_date: { value: doc.travel_date, type: typeof doc.travel_date },
+      plan_id: { value: doc.plan_id, type: typeof doc.plan_id },
+      algo: { value: doc.algo, type: typeof doc.algo },
+      user_features_type: typeof doc.user_features,
+      context_type: typeof doc.context,
+      items_length: doc.items.length,
     });
+
+    // DEBUG: Log first item's field types
+    if (doc.items.length > 0) {
+      const firstItem = doc.items[0];
+      logger.silly('Mongo insert DEBUG - first item fields', {
+        place_id: { value: firstItem.place_id, type: typeof firstItem.place_id },
+        rank: { value: firstItem.rank, type: typeof firstItem.rank },
+        prediction: { value: firstItem.prediction, type: typeof firstItem.prediction },
+        poi_name: { value: firstItem.poi_name, type: typeof firstItem.poi_name },
+        poi_category: { value: firstItem.poi_category, type: typeof firstItem.poi_category },
+        poi_city: { value: firstItem.poi_city, type: typeof firstItem.poi_city },
+        poi_tags: { value: firstItem.poi_tags, type: typeof firstItem.poi_tags },
+        poi_cuisines: { value: firstItem.poi_cuisines, type: typeof firstItem.poi_cuisines },
+        poi_popularity_score: { value: firstItem.poi_popularity_score, type: typeof firstItem.poi_popularity_score },
+        tag_match_ratio: { value: firstItem.tag_match_ratio, type: typeof firstItem.tag_match_ratio },
+        weighted_match_score: { value: firstItem.weighted_match_score, type: typeof firstItem.weighted_match_score },
+      });
+    }
+
+    // DEBUG: Log user_features and context
+    logger.silly('Mongo insert DEBUG - user_features', { user_features: doc.user_features });
+    logger.silly('Mongo insert DEBUG - context', { context: doc.context });
+
+    await logs.insertOne(doc);
   } catch (err) {
     logger.error('Mongo insert error', { error: err && err.message, stack: err && err.stack });
   }

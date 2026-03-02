@@ -14,9 +14,11 @@ import logger from '../utils/logger.js';
  */
 export async function recommendedHandler(req, res) {
   try {
-    const { user_id, city, plan_id } = req.query;
+    const { city, plan_id } = req.query;
+    const user_id = req.user.user_id;
     // travel_date is optional — defaults to today for general / in-destination browsing
     const travel_date = req.query.travel_date || new Date().toISOString().split('T')[0];
+
 
     // Log incoming request
     logger.info('/api/feed/recommended - request', { query: req.query });
