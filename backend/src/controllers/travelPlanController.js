@@ -18,7 +18,7 @@ import {
  */
 export async function getUserPlansHandler(req, res) {
     try {
-        const userId = req.query.user_id || req.params.userId;
+        const userId = req.user?.user_id || req.query.user_id || req.params.userId;
 
         if (!userId) {
             return res.status(400).json({ error: "user_id is required" });

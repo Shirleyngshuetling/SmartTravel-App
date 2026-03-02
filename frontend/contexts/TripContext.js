@@ -8,7 +8,7 @@
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import { Alert } from 'react-native';
 import Constants from 'expo-constants';
-import { useAuth } from './AuthContext';
+import { useApiClient } from '../utils/apiClient';
 
 const TripContext = createContext();
 
@@ -35,11 +35,8 @@ export const useTripContext = () => {
  * @returns {JSX.Element} Provider component
  */
 export const TripProvider = ({ children }) => {
-
-  const authHeaders = {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
+  // API client with automatic JWT injection
+  const { apiFetch } = useApiClient();
 
   // ============================================
   // PLAN STATE (formerly from PlanContext)
@@ -77,9 +74,6 @@ export const TripProvider = ({ children }) => {
   const dayAssignmentsRef = useRef(dayAssignments);
   dayAssignmentsRef.current = dayAssignments;
 
-  // Auth context for user ID
-  const { token } = useAuth();
-
   // ============================================
   // PLAN FUNCTIONS (formerly from PlanContext)
   // ============================================
@@ -92,16 +86,9 @@ export const TripProvider = ({ children }) => {
   const fetchUserPlans = useCallback(async () => {
     setIsLoadingPlans(true);
     try {  
-      const response = await fetch(`${API_BASE_URL}/api/travelplan`, {
+      const backendPlans = await apiFetch(`${API_BASE_URL}/api/travelplan`, {
         method: 'GET',
-        headers: authHeaders,
       });
-
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
-
-      const backendPlans = await response.json();
       console.log('[SUCCESS] Fetched', backendPlans.length, 'plans from backend');
 
       // Transform backend plans to local format
@@ -141,7 +128,7 @@ export const TripProvider = ({ children }) => {
     } finally {
       setIsLoadingPlans(false);
     }
-  });
+  }, [apiFetch]);
 
   /**
    * Get plans for a specific city
@@ -161,16 +148,9 @@ export const TripProvider = ({ children }) => {
     try {
       console.log('[FETCH] Fetching complete plan details for:', planId);
       
-      const response = await fetch(`${API_BASE_URL}/api/travelplan/${planId}`, {
+      const planData = await apiFetch(`${API_BASE_URL}/api/travelplan/${planId}`, {
         method: 'GET',
-        headers: authHeaders,
       });
-
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
-
-      const planData = await response.json();
       console.log('[SUCCESS] Fetched complete plan data');
       console.log('Trip days:', planData.trip_days?.length || 0);
       console.log('Schedule entries:', planData.schedule_entries?.length || 0);
@@ -180,7 +160,7 @@ export const TripProvider = ({ children }) => {
       console.error('[FAIL] Failed to fetch plan details:', error);
       throw error;
     }
-  }, []);
+  }, [apiFetch]);
 
   /**
    * Create a new travel plan (both locally and on the backend)
@@ -229,17 +209,10 @@ export const TripProvider = ({ children }) => {
 
       console.log('Syncing plan to backend...', backendData);
 
-      const response = await fetch(`${API_BASE_URL}/api/travelplan`, {
+      const backendPlan = await apiFetch(`${API_BASE_URL}/api/travelplan`, {
         method: 'POST',
-        headers: authHeaders,
         body: JSON.stringify(backendData),
       });
-
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
-
-      const backendPlan = await response.json();
       console.log('[SUCCESS] Plan synced to backend:', backendPlan);
 
       // Update local plan with backend ID
@@ -260,7 +233,7 @@ export const TripProvider = ({ children }) => {
       console.warn('[WARNING] Plan exists locally only');
       return localPlan;
     }
-  });
+  }, [apiFetch]);
 
   /**
    * Update vibes/preferences for the active plan (sync to backend)
@@ -300,17 +273,10 @@ export const TripProvider = ({ children }) => {
 
         console.log('Syncing vibes to backend...', updates);
 
-        const response = await fetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
+        const backendPlan = await apiFetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
           method: 'PATCH',
-          headers: authHeaders,
           body: JSON.stringify(updates),
         });
-
-        if (!response.ok) {
-          throw new Error(`Backend responded with ${response.status}`);
-        }
-
-        const backendPlan = await response.json();
         console.log('[SUCCESS] Vibes synced to backend successfully!', backendPlan);
       } catch (error) {
         console.error('[FAIL] Failed to sync vibes to backend:', error);
@@ -319,7 +285,7 @@ export const TripProvider = ({ children }) => {
     } else {
       console.warn('[WARNING] No backendId found - vibes not synced to backend');
     }
-  }, [activePlan]);
+  }, [activePlan, apiFetch]);
 
   /**
    * Update plan dates both locally and in the backend
@@ -451,20 +417,13 @@ export const TripProvider = ({ children }) => {
           console.log('[UPDATE] Syncing dates to backend:', activePlan.backendId);
           
           // Update plan dates
-          const response = await fetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
+          const updatedBackendPlan = await apiFetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
             method: 'PATCH',
-            headers: authHeaders,
             body: JSON.stringify({
               start_date: formatDate(newStartDate),
               end_date: formatDate(newEndDate)
             })
           });
-
-          if (!response.ok) {
-            throw new Error(`Backend responded with ${response.status}`);
-          }
-
-          const updatedBackendPlan = await response.json();
           console.log('[SUCCESS] Dates synced to backend');
 
           // Delete removed schedule entries from backend
@@ -473,16 +432,10 @@ export const TripProvider = ({ children }) => {
             
             for (const scheduleId of removedScheduleIds) {
               try {
-                const deleteResponse = await fetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
+                await apiFetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
                   method: 'DELETE',
-                  headers: authHeaders,
                 });
-                
-                if (deleteResponse.ok) {
-                  console.log('[SUCCESS] Deleted schedule entry:', scheduleId);
-                } else {
-                  console.warn('[WARNING] Failed to delete schedule entry:', scheduleId);
-                }
+                console.log('[SUCCESS] Deleted schedule entry:', scheduleId);
               } catch (deleteError) {
                 console.warn('[WARNING] Error deleting schedule entry:', scheduleId, deleteError);
               }
@@ -506,7 +459,7 @@ export const TripProvider = ({ children }) => {
     }
 
     console.log('[SUCCESS] Dates updated:', newStartDate.toDateString(), '-', newEndDate.toDateString());
-  }, [activePlan]);
+  }, [activePlan, apiFetch]);
 
   /**
    * Load schedule data from a backend plan into dayAssignments
@@ -734,7 +687,7 @@ export const TripProvider = ({ children }) => {
           method: 'POST',
           headers: {
             'Accept': 'application/json',
-            authHeaders,
+            'Content-Type': 'application/json',
             'Authorization': apiKey,
           },
           body: JSON.stringify({
@@ -747,7 +700,7 @@ export const TripProvider = ({ children }) => {
           method: 'POST',
           headers: {
             'Accept': 'application/json',
-            authHeaders,
+            'Content-Type': 'application/json',
             'Authorization': apiKey,
           },
           body: JSON.stringify({
@@ -1102,7 +1055,7 @@ export const TripProvider = ({ children }) => {
           method: 'POST',
           headers: {
             'Accept': 'application/json',
-            authHeaders,
+            'Content-Type': 'application/json',
             'Authorization': apiKey,
           },
           body: JSON.stringify({
@@ -1215,7 +1168,7 @@ export const TripProvider = ({ children }) => {
     };
 
     try {
-      let response;
+      let savedPlan;
       
       if (planInfo.planId) {
         // Update existing plan
@@ -1238,9 +1191,8 @@ export const TripProvider = ({ children }) => {
         console.log('[SAVE] Updating travel plan:', planInfo.planId);
         console.log('[SAVE] Entries:', entries.length, 'places across', currentAssignments.days.length, 'days');
 
-        response = await fetch(`${API_BASE_URL}/api/travelplan/${planInfo.planId}`, {
+        savedPlan = await apiFetch(`${API_BASE_URL}/api/travelplan/${planInfo.planId}`, {
           method: 'PATCH',
-          headers: authHeaders,
           body: JSON.stringify(updateData)
         });
       } else {
@@ -1264,19 +1216,12 @@ export const TripProvider = ({ children }) => {
         console.log('[SAVE] Creating new travel plan');
         console.log('[SAVE] Entries:', entries.length, 'places across', currentAssignments.days.length, 'days');
 
-        response = await fetch(`${API_BASE_URL}/api/travelplan`, {
+        savedPlan = await apiFetch(`${API_BASE_URL}/api/travelplan`, {
           method: 'POST',
-          headers: authHeaders,
           body: JSON.stringify(createData)
         });
       }
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || `Backend responded with ${response.status}`);
-      }
-
-      const savedPlan = await response.json();
       console.log('[SUCCESS] Trip saved to backend:', savedPlan.plan_id);
       
       // Update activePlan with new backend data
@@ -1297,7 +1242,7 @@ export const TripProvider = ({ children }) => {
       console.error('[FAIL] Failed to save trip to backend:', error);
       throw error;
     }
-  }, [startDate, endDate, activePlan]);
+  }, [startDate, endDate, activePlan, apiFetch]);
 
   // ============================================
   // CONTEXT VALUE
