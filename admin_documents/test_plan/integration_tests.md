@@ -40,29 +40,30 @@ This document outlines the test plan for the integration of SmartTravelApp. Inte
 
 ## Test allocations:
 | Test id|Who created item in test plan|Who is assigned|
-| -------|-----------------------------|---------------|
-| i1    |
-| i2    |
-| i3    |
-| i4    |
-| i5    |
-| i6    |
-| i7    |
-| i8    |
-| i9    |
-| i10   |
-| i11   |
-| i12   |
-| i13   |
-| i14   |
-| i14   |
-| i15   |
-| i16   |
-| i17   |
-| i18   |
-| i19   |
-| i20   |
-| i21   |
-| i22   |
-| i23   |
-| i24   |
+| ------|-----------------------------|---------------|
+| i1    | @psyeh8 | @psyeh8 |
+| i2    | @psyeh8 | @psyeh8 |
+| i3    | @psyeh8 | @psyeh8 |
+| i4    | @psyeh8 | @psybt4 | 
+| i5    | @psyeh8 | @psybt4 | 
+| i6    | @psyeh8 | @psybt4 | 
+| i7    | @psyeh8 | @psybt4 | 
+| i8    | @psyeh8 | @psybt4 | 
+| i9    | @psyeh8 | @psybt4 | 
+| i10   | @psyeh8 | @psybt4 | 
+| i11   | @psyeh8 | @psybt4 | 
+| i12   | @psyeh8 | @psybt4 | 
+| i13   | @psyeh8 | @psybt4 | 
+| i14   | @psyeh8 | @psybt4 | 
+| i14   | @psyeh8 | @psybt4 | 
+| i15   | @psyeh8 | @psybt4 | 
+| i16   | @psyeh8 | @psybt4 | 
+| i17   | @psyeh8 | @psybt4 | 
+| i18   | @psyeh8 | @psybt4 | 
+| i19   | @psyeh8 | @psybt4 | 
+| i20   | @psyeh8 | @psybt4 | 
+| i21   | @psyeh8 | @psybt4 | 
+| i22   | @psyeh8 | @psybt4 | 
+| i23   | @psyeh8 | @psybt4 | 
+| i24   | @psyeh8 | @psybt4 | 
+| i25   | @psyeh8 | @psybt4 | 
