@@ -14,7 +14,7 @@ This document outlines the test plan for the integration of SmartTravelApp. Inte
 | i1    | Login Correct User |  Valid | username = hh, password = h | Welcome back, hh! User should be authenticated | |
 | i2    | Login With Wrong Credentials | Invalid | username = hh, password = no | Error shown, user stays on login. |
 | i3    | Login With Wrong Credentials | Invalid | username = no, password = h | error shown, user stays on login. | | 
-| i4    | Update a new travel preference | Valid | Change Interest | Backend updates preferences and stored in database. |
+| i4    | Update a new travel preference | Valid | Change Interest | Backend updates preferences and stored in database. | | 
 | i5    | Add a new travel preference  | Valid | User clicks a lot of cafes | Preference saved in DB, appears in user profile. More cafe's shown on feed. | | 
 | i6    | Modify existing preferences. | Valid | Change budget | Preferences recorded in backend, saved in database, new preferences shown. | | 
 | i7    | Modify existing preferences | Valid | Change destination | Preferences recorded in backend, saved in database, new preferences shown whilst using old preferences. | 
@@ -25,7 +25,7 @@ This document outlines the test plan for the integration of SmartTravelApp. Inte
 | i12   | Generate personalised recommendations. | Valid | Like chill cafe on tindercards in start up | App should recommend cafes depending on location, weather, time, etc... | |
 | i13   | Update recommendations after user action | Valid | User clicks on places. | Recommendations update to show similar experiences. | | 
 | i14   | Update recommendations after user action | Valid | User ignores places. | Recommendations update to not show similar experiences and save in database. | | 
-| i14   | Update recommendations after user action | Valid | User spends a long time browsing, e.g. 20 seconds on one place | Recommendations update to not show similar experiences and save in database | Handle ambiguous trips | User only inputs some ideas/incompelete travel plan | system generates relevant suggestions without crashing | | 
+| i14   | Update recommendations after user action | Valid | User spends a long time browsing, e.g. 20 seconds on one place | Recommendations update to not show similar experiences and save in database | 
 | i15   | Handle trip itinerary | Valid | User presses AI tool to generate itinerary | AI should create the perfect itinerary in terms of distance, time and user productivity. | 
 | i16   | Handle trip itinerary | Valid | User chooses intinerary | AI should not change the itinerary and save trip in database. | |
 | i17   | Learns user behaviour | Valid | User provided with a rating | Rating reflected on how much they would enjoy a place based on popularity, recent browses and contextual factors. |
@@ -37,6 +37,7 @@ This document outlines the test plan for the integration of SmartTravelApp. Inte
 | i23   | Booking outcome | Valid | User books trip | Recommendation engine learns from outcome. | |
 | i24   | User wants to look at route | Valid | Route displayed on a map | Opens google/apple maps to view travel options other than car or walk. | | 
 | i25   | User dislikes all tinder card options | Valid | Recommendations still shown | Shows popular choices and builds recommendations from there. | | 
+| i26 | Handle ambiguous trips | Valid | User only inputs some ideas/incompelete travel plan | System generates relevant suggestions without crashing | | 
 
 ## Test allocations:
 | Test id|Who created item in test plan|Who is assigned|
@@ -67,3 +68,4 @@ This document outlines the test plan for the integration of SmartTravelApp. Inte
 | i23   | @psyeh8 | @psybt4 | 
 | i24   | @psyeh8 | @psybt4 | 
 | i25   | @psyeh8 | @psybt4 | 
+| i26   | @psyeh8 | @psybt4 | 
