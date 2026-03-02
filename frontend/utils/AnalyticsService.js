@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { Platform, Dimensions } from 'react-native';
+import { useAuth } from '../contexts/AuthContext';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.82.158:5000';
 const BATCH_SIZE = 10;
@@ -101,18 +102,45 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // Initialisation & Session
   // ---------------------------------------------------------------------------
-  async initialize(userId) {
-    if (this.isInitialized) return;
-    if (!userId) {
-      console.warn('📊 Analytics: No user ID provided, skipping initialization');
+
+  /**
+   * Decode JWT payload to extract user_id
+   * @param {string} token - JWT token
+   * @returns {string|null} User ID from token or null
+   */
+  decodeJwtUserId(token) {
+    try {
+      if (!token) return null;
+      const parts = token.split('.');
+      if (parts.length !== 3) return null;
+      const payload = JSON.parse(atob(parts[1]));
+      return payload.user_id || payload.userId || payload.sub || null;
+    } catch (error) {
+      console.warn('Analytics: Failed to decode JWT:', error.message);
+      return null;
+    }
+  }
+
+  async initialize(userId = null) {
+    if (this.isInitialized) return;    
+    // If no userId provided, try to extract from JWT token
+    let resolvedUserId = userId;
+    if (!resolvedUserId && this.userToken) {
+      resolvedUserId = this.decodeJwtUserId(this.userToken);
+      console.log('Analytics: Extracted user_id from JWT:', resolvedUserId);
+    }
+    
+    if (!resolvedUserId) {
+      console.warn('Analytics: No user ID provided and no JWT token set, skipping initialization');
       return;
     }
-    this.userId = userId;
+    
+    this.userId = resolvedUserId;
     await this.restoreOrCreateSession();
     await this.loadPendingEvents();
     this.startBatchTimer();
     this.isInitialized = true;
-    console.log(`📊 Analytics initialized – Session: ${this.sessionId}`);
+    console.log(`Analytics initialized – Session: ${this.sessionId}, User: ${this.userId}`);
     this.notifyDebugListeners();
   }
 
@@ -609,7 +637,10 @@ class AnalyticsService {
         batch.map((evt) =>
           fetch(`${API_BASE_URL}/api/interactions/event`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(this.userToken ? { 'Authorization': `Bearer ${this.userToken}` } : {}),
+            },
             body: JSON.stringify(evt),
           })
         )
@@ -633,6 +664,10 @@ class AnalyticsService {
     this.notifyDebugListeners();
   }
 
+  setAuthToken(token) {
+    this.userToken = token; //method to set the JWT
+  }
+  
   async flush() { await this.sendBatch(); }
 
   // ---------------------------------------------------------------------------

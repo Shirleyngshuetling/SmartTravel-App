@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import BottomBar from '../components/BottomBar';
 import { FontFamily, Color } from '../GlobalStyles';
+import { useAuth } from '../contexts/AuthContext';
 
 /**
  * Profile screen component displaying user profile information and settings menu
@@ -20,6 +21,8 @@ import { FontFamily, Color } from '../GlobalStyles';
  * @returns {JSX.Element} Profile screen UI
  */
 const Profile = ({ navigation }) => {
+  const{user, isLoading} = useAuth();
+
   // Menu items configuration
   const manageAccountItems = [
     { id: 1, title: 'Personal details', icon: 'person-outline', screen: null },
@@ -99,8 +102,12 @@ const Profile = ({ navigation }) => {
             </View>
           </View>
           <View style={styles.profileInfo}>
-            <Text style={styles.username}>user1</Text>
-            <Text style={styles.email}>user1@travel.com</Text>
+            <Text style={styles.username}>
+              {isLoading ? 'Loading...' : user?.username ?? 'User'}
+            </Text>
+            <Text style={styles.email}>
+              {isLoading ? '' : user?.email ?? ''}
+            </Text>
           </View>
         </View>
 

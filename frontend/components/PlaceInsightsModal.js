@@ -20,6 +20,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
 import { Color, FontFamily } from '../GlobalStyles';
 import analyticsService from '../utils/AnalyticsService';
+import { useAuth } from '../contexts/AuthContext';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
@@ -120,6 +121,7 @@ const PlaceInsightsModal = ({
   planId,
   onNavigateToPlace, // Callback to navigate to a combined place
 }) => {
+  const { token } = useAuth();
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState(null);
@@ -181,6 +183,7 @@ const PlaceInsightsModal = ({
       const response = await fetch(url, {
         headers: {
           'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         cache: 'no-store', // Disable HTTP caching completely
       });
@@ -204,6 +207,7 @@ const PlaceInsightsModal = ({
       const response = await fetch(`${API_BASE_URL}/api/insights/${placeId}/feedback`, {
         headers: {
           'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
       
@@ -232,6 +236,7 @@ const PlaceInsightsModal = ({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           preVisitInterest: preVisitInterest || null,

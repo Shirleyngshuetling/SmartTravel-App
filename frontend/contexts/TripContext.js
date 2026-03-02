@@ -8,7 +8,7 @@
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import { Alert } from 'react-native';
 import Constants from 'expo-constants';
-import { useAuth } from './AuthContext';
+import { useApiClient } from '../utils/apiClient';
 
 const TripContext = createContext();
 
@@ -35,6 +35,9 @@ export const useTripContext = () => {
  * @returns {JSX.Element} Provider component
  */
 export const TripProvider = ({ children }) => {
+  // API client with automatic JWT injection
+  const { apiFetch } = useApiClient();
+
   // ============================================
   // PLAN STATE (formerly from PlanContext)
   // ============================================
@@ -71,9 +74,6 @@ export const TripProvider = ({ children }) => {
   const dayAssignmentsRef = useRef(dayAssignments);
   dayAssignmentsRef.current = dayAssignments;
 
-  // Auth context for user ID
-  const { getUserId } = useAuth();
-
   // ============================================
   // PLAN FUNCTIONS (formerly from PlanContext)
   // ============================================
@@ -83,28 +83,12 @@ export const TripProvider = ({ children }) => {
    * @param {string} userId - The user ID to fetch plans for (uses logged-in user if not provided)
    * @returns {Promise<Array>} Array of travel plans
    */
-  const fetchUserPlans = useCallback(async (userId = null) => {
-    const effectiveUserId = userId || getUserId();
-    if (!effectiveUserId) {
-      console.error('[FETCH] No user ID available');
-      return [];
-    }
+  const fetchUserPlans = useCallback(async () => {
     setIsLoadingPlans(true);
-    try {
-      console.log('[FETCH] Fetching travel plans for user:', effectiveUserId);
-      
-      const response = await fetch(`${API_BASE_URL}/api/travelplan/user/${effectiveUserId}`, {
+    try {  
+      const backendPlans = await apiFetch(`${API_BASE_URL}/api/travelplan`, {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
       });
-
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
-
-      const backendPlans = await response.json();
       console.log('[SUCCESS] Fetched', backendPlans.length, 'plans from backend');
 
       // Transform backend plans to local format
@@ -144,7 +128,7 @@ export const TripProvider = ({ children }) => {
     } finally {
       setIsLoadingPlans(false);
     }
-  }, [getUserId]);
+  }, [apiFetch]);
 
   /**
    * Get plans for a specific city
@@ -164,18 +148,9 @@ export const TripProvider = ({ children }) => {
     try {
       console.log('[FETCH] Fetching complete plan details for:', planId);
       
-      const response = await fetch(`${API_BASE_URL}/api/travelplan/${planId}`, {
+      const planData = await apiFetch(`${API_BASE_URL}/api/travelplan/${planId}`, {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
       });
-
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
-
-      const planData = await response.json();
       console.log('[SUCCESS] Fetched complete plan data');
       console.log('Trip days:', planData.trip_days?.length || 0);
       console.log('Schedule entries:', planData.schedule_entries?.length || 0);
@@ -185,7 +160,7 @@ export const TripProvider = ({ children }) => {
       console.error('[FAIL] Failed to fetch plan details:', error);
       throw error;
     }
-  }, []);
+  }, [apiFetch]);
 
   /**
    * Create a new travel plan (both locally and on the backend)
@@ -217,7 +192,6 @@ export const TripProvider = ({ children }) => {
     // Sync with backend
     try {
       const backendData = {
-        user_id: planData.userId || getUserId(),
         plan_name: planData.name,
         ...(planData.cityId ? { city_id: planData.cityId } : { city: planData.city }),
         start_date: planData.startDate || null,
@@ -235,19 +209,10 @@ export const TripProvider = ({ children }) => {
 
       console.log('Syncing plan to backend...', backendData);
 
-      const response = await fetch(`${API_BASE_URL}/api/travelplan`, {
+      const backendPlan = await apiFetch(`${API_BASE_URL}/api/travelplan`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify(backendData),
       });
-
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
-
-      const backendPlan = await response.json();
       console.log('[SUCCESS] Plan synced to backend:', backendPlan);
 
       // Update local plan with backend ID
@@ -268,7 +233,7 @@ export const TripProvider = ({ children }) => {
       console.warn('[WARNING] Plan exists locally only');
       return localPlan;
     }
-  }, [getUserId]);
+  }, [apiFetch]);
 
   /**
    * Update vibes/preferences for the active plan (sync to backend)
@@ -308,19 +273,10 @@ export const TripProvider = ({ children }) => {
 
         console.log('Syncing vibes to backend...', updates);
 
-        const response = await fetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
+        const backendPlan = await apiFetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
           method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-          },
           body: JSON.stringify(updates),
         });
-
-        if (!response.ok) {
-          throw new Error(`Backend responded with ${response.status}`);
-        }
-
-        const backendPlan = await response.json();
         console.log('[SUCCESS] Vibes synced to backend successfully!', backendPlan);
       } catch (error) {
         console.error('[FAIL] Failed to sync vibes to backend:', error);
@@ -329,7 +285,7 @@ export const TripProvider = ({ children }) => {
     } else {
       console.warn('[WARNING] No backendId found - vibes not synced to backend');
     }
-  }, [activePlan]);
+  }, [activePlan, apiFetch]);
 
   /**
    * Update plan dates both locally and in the backend
@@ -461,20 +417,13 @@ export const TripProvider = ({ children }) => {
           console.log('[UPDATE] Syncing dates to backend:', activePlan.backendId);
           
           // Update plan dates
-          const response = await fetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
+          const updatedBackendPlan = await apiFetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               start_date: formatDate(newStartDate),
               end_date: formatDate(newEndDate)
             })
           });
-
-          if (!response.ok) {
-            throw new Error(`Backend responded with ${response.status}`);
-          }
-
-          const updatedBackendPlan = await response.json();
           console.log('[SUCCESS] Dates synced to backend');
 
           // Delete removed schedule entries from backend
@@ -483,16 +432,10 @@ export const TripProvider = ({ children }) => {
             
             for (const scheduleId of removedScheduleIds) {
               try {
-                const deleteResponse = await fetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
+                await apiFetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
                   method: 'DELETE',
-                  headers: { 'Content-Type': 'application/json' }
                 });
-                
-                if (deleteResponse.ok) {
-                  console.log('[SUCCESS] Deleted schedule entry:', scheduleId);
-                } else {
-                  console.warn('[WARNING] Failed to delete schedule entry:', scheduleId);
-                }
+                console.log('[SUCCESS] Deleted schedule entry:', scheduleId);
               } catch (deleteError) {
                 console.warn('[WARNING] Error deleting schedule entry:', scheduleId, deleteError);
               }
@@ -516,7 +459,7 @@ export const TripProvider = ({ children }) => {
     }
 
     console.log('[SUCCESS] Dates updated:', newStartDate.toDateString(), '-', newEndDate.toDateString());
-  }, [activePlan]);
+  }, [activePlan, apiFetch]);
 
   /**
    * Load schedule data from a backend plan into dayAssignments
@@ -1225,7 +1168,7 @@ export const TripProvider = ({ children }) => {
     };
 
     try {
-      let response;
+      let savedPlan;
       
       if (planInfo.planId) {
         // Update existing plan
@@ -1248,15 +1191,13 @@ export const TripProvider = ({ children }) => {
         console.log('[SAVE] Updating travel plan:', planInfo.planId);
         console.log('[SAVE] Entries:', entries.length, 'places across', currentAssignments.days.length, 'days');
 
-        response = await fetch(`${API_BASE_URL}/api/travelplan/${planInfo.planId}`, {
+        savedPlan = await apiFetch(`${API_BASE_URL}/api/travelplan/${planInfo.planId}`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(updateData)
         });
       } else {
         // Create new plan
         const createData = {
-          user_id: planInfo.userId || getUserId(),
           plan_name: planInfo.planName,
           ...(planInfo.cityId ? { city_id: planInfo.cityId } : { city: planInfo.city }),
           start_date: formatDate(planInfo.startDate || startDate),
@@ -1275,19 +1216,12 @@ export const TripProvider = ({ children }) => {
         console.log('[SAVE] Creating new travel plan');
         console.log('[SAVE] Entries:', entries.length, 'places across', currentAssignments.days.length, 'days');
 
-        response = await fetch(`${API_BASE_URL}/api/travelplan`, {
+        savedPlan = await apiFetch(`${API_BASE_URL}/api/travelplan`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(createData)
         });
       }
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || `Backend responded with ${response.status}`);
-      }
-
-      const savedPlan = await response.json();
       console.log('[SUCCESS] Trip saved to backend:', savedPlan.plan_id);
       
       // Update activePlan with new backend data
@@ -1308,7 +1242,7 @@ export const TripProvider = ({ children }) => {
       console.error('[FAIL] Failed to save trip to backend:', error);
       throw error;
     }
-  }, [startDate, endDate, activePlan, getUserId]);
+  }, [startDate, endDate, activePlan, apiFetch]);
 
   // ============================================
   // CONTEXT VALUE

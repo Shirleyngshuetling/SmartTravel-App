@@ -14,14 +14,15 @@ import logger from '../utils/logger.js';
  */
 export async function recommendedHandler(req, res) {
   try {
-    const { user_id, city, travel_date, plan_id } = req.query;
+    const { city, travel_date, plan_id } = req.query;
+    const user_id = req.user.user_id;
 
     // Log incoming request
     logger.info('/api/feed/recommended - request', { query: req.query });
 
-    if (!user_id || !city || !travel_date) {
+    if (!city || !travel_date) {
       return res.status(400).json({
-        error: "Missing required query params: user_id, city, travel_date",
+        error: "Missing required query params: city, travel_date",
       });
     }
 

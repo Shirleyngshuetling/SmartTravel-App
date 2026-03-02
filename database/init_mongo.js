@@ -209,11 +209,12 @@ db.createCollection("recommendation_logs", {
         // These are the exact features passed to the model
         user_features: {
           bsonType: "object",
+          additionalProperties: true,
           properties: {
             user_id:             { bsonType: "string" },
             age:                 { bsonType: ["int", "double"] },
-            home_city:           { bsonType: "string" },
-            preference:          { bsonType: "string" },      // travel_style
+            home_city:           { bsonType: ["string", "null"] },
+            preference:          { bsonType: ["string", "null"] },      // travel_style
             price_sensitivity:   { bsonType: ["int", "double"] },
 
             // VarLen preference features (pipe-separated)
@@ -228,14 +229,15 @@ db.createCollection("recommendation_logs", {
         // ---- Context features snapshot (DeepFM input) ----
         context: {
           bsonType: "object",
+          additionalProperties: true,
           properties: {
-            season:            { bsonType: "string" },
-            hour:              { bsonType: ["int", "double"] },
-            time_of_day:       { bsonType: "string" },
-            weather_condition: { bsonType: "string" },
-            temperature:       { bsonType: "double" },
-            event_count:       { bsonType: ["int", "double"] },
-            event_rank:        { bsonType: "double" }
+            season:            { bsonType: ["string", "null"] },
+            hour:              { bsonType: ["int", "double", "null"] },
+            time_of_day:       { bsonType: ["string", "null"] },
+            weather_condition: { bsonType: ["string", "null"] },
+            temperature:       { bsonType: ["double", "null"] },
+            event_count:       { bsonType: ["int", "double", "null"] },
+            event_rank:        { bsonType: ["double", "null"] }
           }
         },
 
@@ -247,8 +249,8 @@ db.createCollection("recommendation_logs", {
             bsonType: "object",
             properties: {
               place_id:   { bsonType: "string" },   // osm_id
-              rank:       { bsonType: "int" },
-              prediction: { bsonType: "double" },   // model output (1-5 scale)
+              rank:       { bsonType: ["int", "double"] },
+              prediction: { bsonType: ["double", "null"] },   // model output (1-5 scale)
 
               // POI features for training alignment
               poi_name:     { bsonType: "string" },

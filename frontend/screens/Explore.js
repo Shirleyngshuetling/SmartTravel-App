@@ -41,6 +41,7 @@ import {
 } from '../GlobalStyles';
 import mockRecommendationsData from '../mockData/recommendationsResponse.json';
 import analyticsService from '../utils/AnalyticsService';
+import { useApiClient } from '../utils/apiClient';
 
 // Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -87,7 +88,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   // Context hooks
   const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag } = useFavorites();
   const { currentCity, selectCity, startDate, endDate, updatePlanDates, activePlan } = useTripContext();
-  const { getUserId } = useAuth();
+  const { apiFetch } = useApiClient();
+  const { token } = useAuth();
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
@@ -119,19 +121,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const lastVisibilityCheck = useRef(0);
 
   /**
-   * Initialize analytics service
+   * Initialize analytics service with JWT token
    */
   useEffect(() => {
-    const userId = getUserId();
-    if (userId) {
-      analyticsService.initialize(userId);
+    if (token) {
+      analyticsService.setAuthToken(token);
+      analyticsService.initialize(); // Will extract user_id from JWT
     }
-
-    return () => {
-      // Cleanup on unmount
-      analyticsService.shutdown();
-    };
-  }, [getUserId]);
+    return () => analyticsService.shutdown(); // Cleanup on unmount
+  }, [token]);
 
   /**
    * Sync active plan to analytics service.
@@ -223,7 +221,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Fetches recommended places from backend API or use mock data
    */
   const fetchRecommendations = async (city, userId = null, travelDate = '2025-12-10') => {
-    const effectiveUserId = userId || getUserId();
+    const effectiveUserId = userId;
     setIsLoading(true);
     setError(null);
     
@@ -236,15 +234,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         data = mockRecommendationsData;
       } else {
         const planParam = activePlan?.backendId ? `&plan_id=${activePlan.backendId}` : '';
-        const response = await fetch(
-          `${API_BASE_URL}/api/feed/recommended?user_id=${effectiveUserId}&city=${city}&travel_date=${travelDate}${planParam}`
+        // apiFetch returns parsed JSON directly (not a Response object)
+        data = await apiFetch(
+          `${API_BASE_URL}/api/feed/recommended?city=${city}&travel_date=${travelDate}${planParam}`
         );
-        
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        
-        data = await response.json();
       }
       
       if (data.category_list && Array.isArray(data.category_list)) {
@@ -318,23 +311,17 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     setIsLoadingSmartRecs(true);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/tripbag/smart_recommend`, {
+      // apiFetch returns parsed JSON directly (not a Response object)
+      const data = await apiFetch(`${API_BASE_URL}/api/tripbag/smart_recommend`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          user_id: getUserId(),
           saved_places: savedPlaceIds,
           ...(activePlan?.backendId && { plan_id: activePlan.backendId }),
         }),
       });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const data = await response.json();
       
       setRecommendationContext({
         contextUsed: data.context_used,
@@ -344,51 +331,29 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       const recommendationsWithDetails = await Promise.all(
         (data.recommendations || []).map(async (rec) => {
           try {
-            const detailsResponse = await fetch(
+            // apiFetch returns parsed JSON directly
+            const details = await apiFetch(
               `${API_BASE_URL}/api/destination/details?id=${rec.place_id}`
             );
             
-            if (detailsResponse.ok) {
-              const details = await detailsResponse.json();
-              
-              return {
-                id: rec.place_id,
-                title: details.name || rec.name,
-                category: details.category || rec.category,
-                tag: formatCategoryType(details.category_type || rec.category_type),
-                categoryType: formatCategoryType(details.category_type || rec.category_type),
-                location: details.city || rec.city,
-                city: details.city || rec.city,
-                prediction: rec.prediction,
-                image: details.images?.[0] || details.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
-                rating: details.rating || null,
-                cuisine: details.cuisine || null,
-                openTime: details.opening_hours || null,
-                price: details.price || null,
-                // POI metadata for analytics
-                tags: details.tags || null,
-                popularity_score: details.popularity_score || null,
-              };
-            } else {
-              return {
-                id: rec.place_id,
-                title: rec.name,
-                category: rec.category,
-                tag: formatCategoryType(rec.category_type),
-                categoryType: formatCategoryType(rec.category_type),
-                location: rec.city,
-                city: rec.city,
-                prediction: rec.prediction,
-                image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
-                rating: null,
-                cuisine: null,
-                openTime: null,
-                price: null,
-                // POI metadata for analytics (fallback)
-                tags: null,
-                popularity_score: null,
-              };
-            }
+            return {
+              id: rec.place_id,
+              title: details.name || rec.name,
+              category: details.category || rec.category,
+              tag: formatCategoryType(details.category_type || rec.category_type),
+              categoryType: formatCategoryType(details.category_type || rec.category_type),
+              location: details.city || rec.city,
+              city: details.city || rec.city,
+              prediction: rec.prediction,
+              image: details.images?.[0] || details.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+              rating: details.rating || null,
+              cuisine: details.cuisine || null,
+              openTime: details.opening_hours || null,
+              price: details.price || null,
+              // POI metadata for analytics
+              tags: details.tags || null,
+              popularity_score: details.popularity_score || null,
+            };
           } catch (error) {
             console.error(`Error fetching details for ${rec.place_id}:`, error);
             return {
@@ -585,13 +550,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
     if (isCurrentlyFavorite) {
       analyticsService.trackTripbagRemove(placeData || { id: placeId });
-      const success = await removeFromTripbag(null, placeId);
+      const success = await removeFromTripbag(placeId);
       if (!success) {
         Alert.alert('Error', 'Failed to remove from tripbag');
       }
     } else {
       analyticsService.trackTripbagAdd(placeData || { id: placeId });
-      const success = await addToTripbag(null, placeId, placeData);
+      const success = await addToTripbag(placeId, placeData);
       if (!success) {
         Alert.alert('Error', 'Failed to add to tripbag');
       }

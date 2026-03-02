@@ -3,6 +3,7 @@ import {
   recommendedHandler,
   trendingHandler,
 } from "../controllers/feedController.js";
+import { authenticateToken } from "../middleware/authMiddleware.js";
 
 /**
  * This is the feed.js.
@@ -11,7 +12,7 @@ import {
 const router = express.Router();
 
 // /api/feed/recommended
-router.get("/recommended", recommendedHandler); //fetches personalised list of recommended destinations
+router.get("/recommended", authenticateToken, recommendedHandler); //fetches personalised list of recommended destinations
 
 // /api/feed/trending
 router.get("/trending", trendingHandler); // fetch the current trending destinations
