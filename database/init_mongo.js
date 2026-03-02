@@ -218,11 +218,11 @@ db.createCollection("recommendation_logs", {
             price_sensitivity:   { bsonType: ["int", "double"] },
 
             // VarLen preference features (pipe-separated)
-            travel_plan_onboarding_wants: { bsonType: "string" },  // "museum|cafe|park" (swipe card prefs, uniform weights)
-            learned_general_wants:   { bsonType: "string" },       // from feature_store user_features
-            learned_general_weights: { bsonType: "string" },       // weights for learned_general_wants
-            learned_plan_wants:      { bsonType: "string" },       // from feature_store plan_features
-            learned_plan_weights:    { bsonType: "string" }        // weights for learned_plan_wants
+            travel_plan_onboarding_wants: { bsonType: ["string", "null"] },  // "museum|cafe|park" (swipe card prefs, uniform weights)
+            learned_general_wants:   { bsonType: ["string", "null"] },       // from feature_store user_features
+            learned_general_weights: { bsonType: ["string", "null"] },       // weights for learned_general_wants
+            learned_plan_wants:      { bsonType: ["string", "null"] },       // from feature_store plan_features
+            learned_plan_weights:    { bsonType: ["string", "null"] }        // weights for learned_plan_wants
           }
         },
 
@@ -250,7 +250,7 @@ db.createCollection("recommendation_logs", {
             properties: {
               place_id:   { bsonType: "string" },   // osm_id
               rank:       { bsonType: ["int", "double"] },
-              prediction: { bsonType: ["double", "null"] },   // model output (1-5 scale)
+              prediction: { bsonType: ["int", "double", "null"] },   // model output (1-5 scale)
 
               // POI features for training alignment
               poi_name:     { bsonType: "string" },
@@ -260,14 +260,14 @@ db.createCollection("recommendation_logs", {
               poi_cuisines: { bsonType: "string" },     // VarLen: "italian|pizza"
 
               // POI quality features
-              poi_popularity_score:    { bsonType: "double" },
-              poi_destination_quality: { bsonType: "double" },
+              poi_popularity_score:    { bsonType: ["int", "double"] },
+              poi_destination_quality: { bsonType: ["int", "double"] },
               poi_has_wikipedia:       { bsonType: ["int", "double"] },
               poi_is_destination:      { bsonType: ["int", "double"] },
 
               // Computed match features (for debugging)
-              tag_match_ratio:       { bsonType: "double" },
-              weighted_match_score:  { bsonType: "double" }
+              tag_match_ratio:       { bsonType: ["int", "double"] },
+              weighted_match_score:  { bsonType: ["int", "double"] }
             }
           }
         },
