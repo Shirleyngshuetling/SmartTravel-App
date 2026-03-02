@@ -3,7 +3,7 @@
 This document outlines the test plan for the integration of SmartTravelApp. Integration tests include checking that the system works together rather than on its own. 
 
 
-## Quick Navigation
+## Quick Navigation:
 - [Test Plan](#test-plan)
 - [Test allocations](#test-allocations)
 
@@ -14,6 +14,6 @@ This document outlines the test plan for the integration of SmartTravelApp. Inte
 
 
 
-## Test allocations
-|Issue number|Test numbers|Who created item in test plan|Who is assigned|
+## Test allocations:
+|Issue number|Test id|Who created item in test plan|Who is assigned|
 |---|---------------|-----------------------|-----------|
