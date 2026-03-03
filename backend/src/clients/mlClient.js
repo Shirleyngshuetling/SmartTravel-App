@@ -140,3 +140,17 @@ export async function mlGetSmartRecommendations({ user_id, saved_places, travel_
   });
   return res.data;
 }
+
+/**
+ * Trigger feature aggregation for a specific user in the ML service.
+ * Called after hard-intent events (tripbag_add, navigate_click, itinerary_add,
+ * feedback_submitted) to keep the feature_store up to date.
+ * Fire-and-forget — callers should NOT await this.
+ * @param {string} user_id - The user whose features should be re-aggregated
+ * @returns {Promise<any>} - the ML service's response data.
+ */
+export async function mlTriggerAggregation({ user_id }) {
+  // POST /api/features/aggregate
+  const res = await mlClient.post("/api/features/aggregate", { user_id });
+  return res.data;
+}

@@ -69,7 +69,7 @@ import sys
 import logging
 import numpy as np
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -348,12 +348,47 @@ def aggregate_user(
 
     session_ids = set()
 
+    # -- New feature accumulators --
+    one_week_ago = now - timedelta(days=7)
+    last_week_clicks: int = 0
+    last_week_impressions: int = 0
+    last_modal_dwell_ms: float = 0.0
+    session_clicks: Dict[str, int] = {}
+    last_session_id: str = ""           # most recent session seen in event loop
+    event_hours: List[float] = []
+
+    # Resolve user age from recommendation_logs (ML service stores it there
+    # from Postgres on every recommendation call — single indexed lookup).
+    user_age: Optional[int] = None
+    try:
+        rec_log = db["recommendation_logs"].find_one(
+            {"user_id": user_id},
+            sort=[("ts", -1)],
+            projection={"user_features.age": 1},
+        )
+        if rec_log:
+            age_val = (rec_log.get("user_features") or {}).get("age")
+            if age_val is not None:
+                user_age = int(age_val)
+    except Exception:
+        pass  # age is optional — aggregation continues without it
+
     for ev in events:
         event_type = ev.get("event", "")
         raw_category = (ev.get("entity") or {}).get("category", "")
         metrics = ev.get("metrics") or {}
         event_ts = ev.get("ts")
         session_ids.add(ev.get("session_id"))
+
+        # --- Collect hour for cyclical encoding ---
+        ctx_hour = (ev.get("context") or {}).get("hour")
+        if ctx_hour is not None:
+            event_hours.append(float(ctx_hour))
+
+        # --- Track most recent session & prev_modal_dwell_ms context field ---
+        sid = ev.get("session_id", "")
+        if sid:
+            last_session_id = sid
 
         # Normalise category: handles spaces→underscores and compound "a;b" types
         category = normalise_category(raw_category)
@@ -372,11 +407,17 @@ def aggregate_user(
             total_impressions += 1
             if category:
                 cat_stats[category]["impressions"] += 1
+            if event_ts and event_ts >= one_week_ago:
+                last_week_impressions += 1
 
         elif event_type == "card_click":
             total_clicks += 1
             if category:
                 cat_stats[category]["clicks"] += 1
+            if event_ts and event_ts >= one_week_ago:
+                last_week_clicks += 1
+            if sid:
+                session_clicks[sid] = session_clicks.get(sid, 0) + 1
 
         elif event_type == "card_dwell":
             dwell = metrics.get("dwell_ms", 0)
@@ -391,6 +432,7 @@ def aggregate_user(
             dwell = metrics.get("dwell_ms", 0)
             if dwell:
                 modal_dwell_ms_list.append(float(dwell))
+                last_modal_dwell_ms = float(dwell)  # track most recent modal dwell
                 if category:
                     cat_key = category
                     cat_stats[cat_key]["dwell_total_ms"] += float(dwell)
@@ -592,6 +634,32 @@ def aggregate_user(
         avg_session_duration_ms = 0.0
 
     # ---------------------------------------------------------------------------
+    # Compute new behavioural / contextual features
+    # ---------------------------------------------------------------------------
+    # user_ctr_last_week: click-through rate over the past 7 days
+    user_ctr_last_week = _safe_div(last_week_clicks, last_week_impressions)
+
+    # avg_clicks_per_session: mean card clicks across sessions
+    avg_clicks_per_session = _safe_div(
+        sum(session_clicks.values()), len(session_clicks)
+    ) if session_clicks else 0.0
+
+    # user_click_count_session: card clicks in the most recent session
+    user_click_count_session: int = session_clicks.get(last_session_id, 0) if last_session_id else 0
+
+    # hour_sin / hour_cos: circular mean of activity hours
+    if event_hours:
+        sum_sin = sum(math.sin(2.0 * math.pi * h / 24.0) for h in event_hours)
+        sum_cos = sum(math.cos(2.0 * math.pi * h / 24.0) for h in event_hours)
+        hour_sin = round(sum_sin / len(event_hours), 6)
+        hour_cos = round(sum_cos / len(event_hours), 6)
+    else:
+        # Fall back to hour of the most recent event
+        h = float(last_ts.hour) if last_ts and hasattr(last_ts, "hour") else 0.0
+        hour_sin = round(math.sin(2.0 * math.pi * h / 24.0), 6)
+        hour_cos = round(math.cos(2.0 * math.pi * h / 24.0), 6)
+
+    # ---------------------------------------------------------------------------
     # Build the feature_store document
     # ---------------------------------------------------------------------------
     doc_type = "plan_features" if plan_id else "user_features"
@@ -645,7 +713,19 @@ def aggregate_user(
         "avg_session_duration_ms": round(avg_session_duration_ms, 2),
         "first_active_at": first_ts or now,
         "last_active_at": last_ts or now,
+
+        # New features
+        "user_ctr_last_week":        round(user_ctr_last_week, 4),
+        "last_modal_dwell_ms":       round(last_modal_dwell_ms, 2),
+        "avg_clicks_per_session":    round(avg_clicks_per_session, 2),
+        "user_click_count_session":  user_click_count_session,
+        "hour_sin":                  hour_sin,
+        "hour_cos":                  hour_cos,
     }
+
+    # user_age is optional — only include when at least one event had it
+    if user_age is not None:
+        doc["user_age"] = user_age
 
     # Add VarLen fields with the correct names per doc type
     if doc_type == "user_features":
@@ -679,7 +759,7 @@ def upsert_user_features(doc: Dict[str, Any], db=None) -> None:
         upsert=True,
     )
     plan_label = doc.get("plan_id") or "(general)"
-    logger.info("feature_store upserted for user %s plan %s", doc["user_id"], plan_label)
+    #logger.info("feature_store upserted for user %s plan %s", doc["user_id"], plan_label)
 
 
 # ---------------------------------------------------------------------------
@@ -740,7 +820,7 @@ def aggregate_all_users() -> int:
     for uid in user_ids:
         aggregate_single_user(uid)
         count += 1
-        logger.info("Aggregated user %s (%d/%d)", uid, count, len(user_ids))
+        #logger.info("Aggregated user %s (%d/%d)", uid, count, len(user_ids))
 
     # Recompute global place co-occurrence after all users are processed
     compute_place_cooccurrence(db)
@@ -815,7 +895,7 @@ def compute_place_cooccurrence(
         {"$set": doc},
         upsert=True,
     )
-    logger.info("place_cooccurrence updated: %d places tracked", len(trimmed))
+    #logger.info("place_cooccurrence updated: %d places tracked", len(trimmed))
     return trimmed
 
 
@@ -842,5 +922,6 @@ if __name__ == "__main__":
             print(f"No events found for {label}")
     else:
         print("Aggregating features for ALL users (user-level + per-plan)...")
+
         n = aggregate_all_users()
         print(f"Done. Processed {n} users.")
