@@ -1,0 +1,47 @@
+XGBoost Behavioral Model — Training Report
+==================================================
+
+Train samples:   80
+Val samples:     20
+Best iteration:  1
+
+Train RMSE: 0.3900
+Val RMSE:   0.1561
+Train MAE:  0.1752
+Val MAE:    0.1257
+Train R²:   0.0418
+Val R²:     -0.0823
+
+Feature Importance (descending)
+--------------------------------------------------
+  global_poi_ctr                 0.2995
+  avg_card_dwell_ms              0.2232
+  avg_modal_dwell_ms             0.1711
+  poi_popularity_score           0.1614
+  avg_dwell_ms                   0.1416
+  cat_avg_dwell_ms               0.0033
+  avg_roadmap_dwell_ms           0.0000
+  click_through_rate             0.0000
+  total_clicks                   0.0000
+  total_impressions              0.0000
+  tripbag_retention_rate         0.0000
+  navigate_count                 0.0000
+  manual_reorder_count           0.0000
+  ai_sort_count                  0.0000
+  avg_session_duration_ms        0.0000
+  total_sessions                 0.0000
+  user_ctr_last_week             0.0000
+  last_modal_dwell_ms            0.0000
+  user_click_count_session       0.0000
+  user_age                       0.0000
+  hour_sin                       0.0000
+  hour_cos                       0.0000
+  total_events                   0.0000
+  navigate_rate                  0.0000
+  planning_intensity_ratio       0.0000
+  user_session_ctr               0.0000
+  cat_clicks                     0.0000
+  cat_impressions                0.0000
+  cat_adds                       0.0000
+  cat_removes                    0.0000
+  cat_ctr                        0.0000
