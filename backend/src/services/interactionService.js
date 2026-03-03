@@ -1,6 +1,12 @@
 import pool from "../utils/pgClient.js";
 import getMongo from "../utils/mongoClient.js";
 import logger from '../utils/logger.js';
+import { mlTriggerAggregation } from '../clients/mlClient.js';
+
+// Hard-intent events that warrant an immediate feature re-aggregation
+const HARD_INTENT_EVENTS = new Set([
+    'tripbag_add', 'navigate_click', 'itinerary_add', 'feedback_submitted', 'modal_dwell'
+]);
 
 /**
  * Insert or update a tripbag (wishlist) item for a user.
@@ -366,5 +372,16 @@ export const recordUserEvent = async (raw) => {
     } catch (err) {
         logger.error('user_events insert error', { error: err && err.message, doc: JSON.stringify(doc), stack: err && err.stack });
         throw err;
+    }
+
+    // --- Trigger feature re-aggregation for hard-intent events (fire-and-forget) ---
+    if (HARD_INTENT_EVENTS.has(raw.event)) {
+        mlTriggerAggregation({ user_id: raw.user_id }).catch(err =>
+            logger.warn('Feature aggregation trigger failed', {
+                event: raw.event,
+                user_id: raw.user_id,
+                error: err && err.message,
+            })
+        );
     }
 };
