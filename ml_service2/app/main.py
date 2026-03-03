@@ -296,6 +296,58 @@ def load_user_for_recommendation(user_id: str, plan_id: str = None) -> dict | No
     return user_info
 
 
+def load_excluded_place_ids(user_id: str, plan_id: str = None) -> set:
+    """Fetch place IDs already in the user's tripbag or travel plan.
+
+    Queries PostgreSQL for:
+    - ``tripbag_items`` where user_id matches and the item has not been removed
+    - ``schedule_entries`` joined through ``trip_days`` for the given plan_id
+
+    Parameters
+    ----------
+    user_id : str
+        User UUID.
+    plan_id : str, optional
+        Travel plan UUID.  When provided, places already scheduled in any day
+        of that plan are also excluded.
+
+    Returns
+    -------
+    set
+        Set of place_id strings to exclude from recommendations.
+    """
+    excluded = set()
+    try:
+        conn = get_postgres_conn()
+        cur = conn.cursor()
+
+        # 1) Places actively in the user's tripbag (not removed)
+        cur.execute("""
+            SELECT place_id
+            FROM tripbag_items
+            WHERE user_id = %s AND removed_at IS NULL
+        """, (user_id,))
+        excluded.update(row[0] for row in cur.fetchall())
+
+        # 2) Places already scheduled in the travel plan
+        if plan_id:
+            cur.execute("""
+                SELECT DISTINCT se.place_id
+                FROM schedule_entries se
+                JOIN trip_days td ON se.day_id = td.day_id
+                WHERE td.plan_id = %s AND se.place_id IS NOT NULL
+            """, (plan_id,))
+            excluded.update(row[0] for row in cur.fetchall())
+
+        cur.close()
+        conn.close()
+        print(f"[FILTER] Loaded {len(excluded)} excluded place IDs for user={user_id}, plan_id={plan_id}")
+    except Exception as e:
+        print(f"[WARN] Could not load excluded place IDs for {user_id}: {e}")
+
+    return excluded
+
+
 # ==========================================================
 #  UTILITY HELPERS
 # ==========================================================
@@ -606,6 +658,13 @@ def get_recommended(
     candidates = places[places["city"].str.lower() == city.lower()].copy()
     if candidates.empty:
         raise HTTPException(status_code=404, detail=f"No places found in {city}")
+
+    # Filter out places already in the user's tripbag or scheduled in the plan
+    excluded_ids = load_excluded_place_ids(user_id, plan_id=plan_id)
+    if excluded_ids:
+        before = len(candidates)
+        candidates = candidates[~candidates["osm_id"].isin(excluded_ids)]
+        print(f"[FILTER] Removed {before - len(candidates)} already-saved/scheduled places. {len(candidates)} candidates remain.")
 
     # Add distance feature
     user_city = user_info["home_city"]
