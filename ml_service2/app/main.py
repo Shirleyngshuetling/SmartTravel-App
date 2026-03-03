@@ -715,11 +715,6 @@ def get_recommended(
         user_info.get("learned_general_wants", "").strip() != ""
         or user_info.get("learned_plan_wants", "").strip() != ""
     )
-
-    print ("🚦")
-    print (has_learned_prefs)
-    print(user_info)
-    print (user_info.get("learned_general_wants", "").strip())
     
     is_cold_start = not has_learned and not has_plan_prefs and not has_learned_prefs
     
