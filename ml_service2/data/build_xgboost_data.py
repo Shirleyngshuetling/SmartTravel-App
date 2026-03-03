@@ -245,7 +245,20 @@ _BEHAVIORAL_KEYS = [
     "user_session_ctr",
 ]
 
-# CSV column order — what xgboost_train.py expects
+# DeepFM features extracted from recommendation_logs (user_features, context, items)
+DEEPFM_KEYS = [
+    # User Profile
+    "age", "home_city", "price_sensitivity",
+    # User Preferences (VarLen strings)
+    "travel_plan_onboarding_wants", "learned_general_wants",
+    "learned_general_weights", "learned_plan_wants", "learned_plan_weights",
+    # Context
+    "season", "hour", "time_of_day", "weather_condition", "temperature",
+    # POI Metadata
+    "poi_name", "poi_category", "poi_city", "poi_tags", "poi_cuisines",
+]
+
+# CSV column order — what xgboost_train.py and tune_alpha.py expect
 CSV_COLUMNS = [
     "user_id", "place_id", "rec_id", "time_window",
     # User behavioural features
@@ -255,6 +268,8 @@ CSV_COLUMNS = [
     "cat_adds", "cat_removes", "cat_ctr",
     # POI-level features
     "poi_popularity_score", "global_poi_ctr",
+    # DeepFM features (user profile, preferences, context, POI metadata)
+    *DEEPFM_KEYS,
     # Label
     "feedback_score",
 ]
@@ -295,6 +310,36 @@ def _build_row(
         if item.get("global_poi_ctr") is not None
         else poi_ctr_lookup.get(place_id, 0.0)
     )
+
+    # --- DeepFM features (from user_features, context, and item metadata) ---
+    user_feats = rec.get("user_features") or {}
+    ctx = rec.get("context") or {}
+
+    # User profile
+    row["age"] = user_feats.get("age", 30)
+    row["home_city"] = user_feats.get("home_city", "")
+    row["price_sensitivity"] = user_feats.get("price_sensitivity", 3)
+
+    # User preferences (VarLen pipe-separated strings)
+    row["travel_plan_onboarding_wants"] = user_feats.get("travel_plan_onboarding_wants", "")
+    row["learned_general_wants"] = user_feats.get("learned_general_wants", "")
+    row["learned_general_weights"] = user_feats.get("learned_general_weights", "")
+    row["learned_plan_wants"] = user_feats.get("learned_plan_wants", "")
+    row["learned_plan_weights"] = user_feats.get("learned_plan_weights", "")
+
+    # Context at recommendation time
+    row["season"] = ctx.get("season", "")
+    row["hour"] = ctx.get("hour", 14)
+    row["time_of_day"] = ctx.get("time_of_day", "")
+    row["weather_condition"] = ctx.get("weather_condition", "")
+    row["temperature"] = ctx.get("temperature", 15.0)
+
+    # POI metadata (from the item in recommendation_logs)
+    row["poi_name"] = item.get("poi_name", "")
+    row["poi_category"] = poi_category
+    row["poi_city"] = item.get("poi_city", "")
+    row["poi_tags"] = item.get("poi_tags", "")
+    row["poi_cuisines"] = item.get("poi_cuisines", "")
 
     # Label
     row["feedback_score"] = label
@@ -358,7 +403,7 @@ def build_xgboost_dataset(output_path: str | Path, limit: int | None = None) -> 
             # Derive label from user interactions within the same 24h window
             events = interaction_lookup.get((uid, pid, time_window), [])
 
-        
+
 
             label = _derive_label(events) if events else 2.0
 
