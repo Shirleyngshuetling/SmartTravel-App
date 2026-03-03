@@ -262,7 +262,13 @@ db.createCollection("recommendation_logs", {
             // User demographics & time encoding
             user_age:                 { bsonType: ["int", "double", "null"] },
             hour_sin:                 { bsonType: ["int", "double", "null"] },   // cyclical hour: sin(2π·h/24)
-            hour_cos:                 { bsonType: ["int", "double", "null"] }    // cyclical hour: cos(2π·h/24)
+            hour_cos:                 { bsonType: ["int", "double", "null"] },   // cyclical hour: cos(2π·h/24)
+
+            // Derived engagement & planning features
+            total_events:              { bsonType: ["int", "double", "null"] },   // total raw event count for the user
+            navigate_rate:             { bsonType: ["int", "double", "null"] },   // navigate_count / total_events
+            planning_intensity_ratio:  { bsonType: ["int", "double", "null"] },   // (manual_reorder + ai_sort) / net tripbag items
+            user_session_ctr:          { bsonType: ["int", "double", "null"] }    // clicks / impressions in most recent session
           }
         },
 
@@ -307,7 +313,10 @@ db.createCollection("recommendation_logs", {
 
               // Computed match features (for debugging)
               tag_match_ratio:       { bsonType: ["int", "double"] },
-              weighted_match_score:  { bsonType: ["int", "double"] }
+              weighted_match_score:  { bsonType: ["int", "double"] },
+
+              // Global engagement signal from poi_behavioral_stats
+              global_poi_ctr:        { bsonType: ["int", "double", "null"] }
             }
           }
         },
@@ -468,7 +477,13 @@ db.createCollection("feature_store", {
         user_click_count_session:  { bsonType: ["int", "double"], description: "Card click count in the most recent session" },
         user_age:                  { bsonType: ["int", "double"], description: "User age at aggregation time (from recommendation_logs)" },
         hour_sin:                  { bsonType: "double",          description: "Cyclical hour encoding: sin(2\u03c0\u00b7h/24)" },
-        hour_cos:                  { bsonType: "double",          description: "Cyclical hour encoding: cos(2\u03c0\u00b7h/24)" }
+        hour_cos:                  { bsonType: "double",          description: "Cyclical hour encoding: cos(2\u03c0\u00b7h/24)" },
+
+        // Derived engagement & planning features
+        total_events:              { bsonType: ["int", "double"], description: "Total raw event count for the user" },
+        navigate_rate:             { bsonType: "double",          description: "navigate_count / total_events" },
+        planning_intensity_ratio:  { bsonType: "double",          description: "(manual_reorder_count + ai_sort_count) / net tripbag items" },
+        user_session_ctr:          { bsonType: "double",          description: "Click-through rate in the most recent session" }
       }
     }
   }
@@ -655,4 +670,43 @@ db.location_interactions.createIndex(
 // -----------------------------------------------------------------------------
 db.createCollection("place_cooccurrence");
 db.place_cooccurrence.createIndex({ type: 1 }, { unique: true });
+
+// -----------------------------------------------------------------------------
+// 8. poi_behavioral_stats
+//
+// Per-POI behavioral statistics aggregated across all users.
+// Computed by feature_aggregator.compute_poi_behavioral_stats() during
+// aggregate_all_users().
+//
+// Document structure:
+//   {
+//     place_id: "<osm_id>",
+//     global_poi_ctr: 0.045,           // card_click / card_impression across all users
+//     total_impressions: 1200,
+//     total_clicks: 54,
+//     updated_at: <date>
+//   }
+//
+// Used at inference time to provide a global popularity/engagement signal
+// per POI (complementary to poi_popularity_score from PostgreSQL).
+// -----------------------------------------------------------------------------
+db.createCollection("poi_behavioral_stats", {
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["place_id", "global_poi_ctr", "updated_at"],
+      properties: {
+        place_id:          { bsonType: "string" },
+        global_poi_ctr:    { bsonType: "double",          description: "card_click / card_impression across all users" },
+        total_impressions: { bsonType: ["int", "double"], description: "Total card_impression events for this POI" },
+        total_clicks:      { bsonType: ["int", "double"], description: "Total card_click events for this POI" },
+        updated_at:        { bsonType: "date" }
+      }
+    }
+  }
+});
+
+// --- poi_behavioral_stats indexes ---
+db.poi_behavioral_stats.createIndex({ place_id: 1 }, { unique: true });
+db.poi_behavioral_stats.createIndex({ global_poi_ctr: -1 });  // lookup by engagement
 
