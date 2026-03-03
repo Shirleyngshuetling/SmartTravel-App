@@ -232,22 +232,22 @@ db.createCollection("recommendation_logs", {
           additionalProperties: true,
           properties: {
             // Dwell signals
-            avg_dwell_ms:             { bsonType: ["double", "null"] },   // global average dwell (fast vs slow browser)
-            avg_card_dwell_ms:        { bsonType: ["double", "null"] },   // average pause on recommendation cards
-            avg_modal_dwell_ms:       { bsonType: ["double", "null"] },   // average time reading POI detail modal
-            avg_roadmap_dwell_ms:     { bsonType: ["double", "null"] },   // time spent organising trip timeline
+            avg_dwell_ms:             { bsonType: ["int", "double", "null"] },   // global average dwell (fast vs slow browser)
+            avg_card_dwell_ms:        { bsonType: ["int", "double", "null"] },   // average pause on recommendation cards
+            avg_modal_dwell_ms:       { bsonType: ["int", "double", "null"] },   // average time reading POI detail modal
+            avg_roadmap_dwell_ms:     { bsonType: ["int", "double", "null"] },   // time spent organising trip timeline
             avg_dwell_ms_by_category: { bsonType: ["object", "null"], additionalProperties: true }, // { category: avg_ms }
 
             // Engagement signals
-            click_through_rate:       { bsonType: ["double", "null"] },   // total_clicks / total_impressions
+            click_through_rate:       { bsonType: ["int", "double", "null"] },   // total_clicks / total_impressions
             total_clicks:             { bsonType: ["int", "double", "null"] },
             total_impressions:        { bsonType: ["int", "double", "null"] },
-            user_ctr_last_week:       { bsonType: ["double", "null"] },   // CTR over the past 7 days
+            user_ctr_last_week:       { bsonType: ["int", "double", "null"] },   // CTR over the past 7 days
             user_click_count_session: { bsonType: ["int", "double", "null"] }, // clicks in most recent session
-            last_modal_dwell_ms:      { bsonType: ["double", "null"] },   // most recent modal dwell duration
+            last_modal_dwell_ms:      { bsonType: ["int", "double", "null"] },   // most recent modal dwell duration
 
             // Tripbag / commitment signals
-            tripbag_retention_rate:   { bsonType: ["double", "null"] },   // (adds - removes) / adds
+            tripbag_retention_rate:   { bsonType: ["int", "double", "null"] },   // (adds - removes) / adds
             navigate_count:           { bsonType: ["int", "double", "null"] }, // strongest positive signal
             manual_reorder_count:     { bsonType: ["int", "double", "null"] }, // deep planning investment
             ai_sort_count:            { bsonType: ["int", "double", "null"] },
@@ -256,13 +256,13 @@ db.createCollection("recommendation_logs", {
             category_interactions:    { bsonType: ["object", "null"], additionalProperties: true }, // { category: { clicks, impressions, adds, removes } }
 
             // Session signals
-            avg_session_duration_ms:  { bsonType: ["double", "null"] },   // glance vs deep-planning session
+            avg_session_duration_ms:  { bsonType: ["int", "double", "null"] },   // glance vs deep-planning session
             total_sessions:           { bsonType: ["int", "double", "null"] }, // new vs power user
 
             // User demographics & time encoding
             user_age:                 { bsonType: ["int", "double", "null"] },
-            hour_sin:                 { bsonType: ["double", "null"] },   // cyclical hour: sin(2π·h/24)
-            hour_cos:                 { bsonType: ["double", "null"] }    // cyclical hour: cos(2π·h/24)
+            hour_sin:                 { bsonType: ["int", "double", "null"] },   // cyclical hour: sin(2π·h/24)
+            hour_cos:                 { bsonType: ["int", "double", "null"] }    // cyclical hour: cos(2π·h/24)
           }
         },
 
