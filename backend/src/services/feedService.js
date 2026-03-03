@@ -30,6 +30,83 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id }
   // 3. Generate recommendation ID for tracking
   const recId = `rec_${user_id}_${Date.now()}_${Math.random().toString(36).substring(7)}`;
 
+  // 3.5. Fetch behavioral features from feature_store (null for first-time / cold-start users)
+  const mongo = await getMongo();
+  let behavioralFeatures = {
+    avg_dwell_ms:             null,
+    avg_card_dwell_ms:        null,
+    avg_modal_dwell_ms:       null,
+    avg_roadmap_dwell_ms:     null,
+    click_through_rate:       null,
+    total_clicks:             null,
+    total_impressions:        null,
+    tripbag_retention_rate:   null,
+    navigate_count:           null,
+    manual_reorder_count:     null,
+    ai_sort_count:            null,
+    avg_session_duration_ms:  null,
+    total_sessions:           null,
+    avg_dwell_ms_by_category: null,
+    category_interactions:    null,
+    user_ctr_last_week:       null,
+    last_modal_dwell_ms:      null,
+    user_click_count_session: null,
+    user_age:                 null,
+    hour_sin:                 null,
+    hour_cos:                 null,
+  };
+  try {
+    const fs = mongo.collection("feature_store");
+
+    // Always fetch user-level features (null-plan general browsing)
+    const userFeatDoc = await fs.findOne({
+      type: "user_features",
+      user_id: String(user_id),
+      plan_id: null,
+    });
+
+    // When inside a plan, also check plan-specific features
+    const planFeatDoc = plan_id
+      ? await fs.findOne({ type: "plan_features", user_id: String(user_id), plan_id: String(plan_id) })
+      : null;
+
+    // Prefer user-level doc (richer session history); plan doc fills any gaps
+    const featDoc = userFeatDoc || planFeatDoc;
+    if (featDoc) {
+      behavioralFeatures = {
+        avg_dwell_ms:             featDoc.avg_dwell_ms             ?? null,
+        avg_card_dwell_ms:        featDoc.avg_card_dwell_ms        ?? null,
+        avg_modal_dwell_ms:       featDoc.avg_modal_dwell_ms       ?? null,
+        avg_roadmap_dwell_ms:     featDoc.avg_roadmap_dwell_ms     ?? null,
+        click_through_rate:       featDoc.click_through_rate       ?? null,
+        total_clicks:             featDoc.total_clicks        != null ? Number(featDoc.total_clicks)        : null,
+        total_impressions:        featDoc.total_impressions   != null ? Number(featDoc.total_impressions)   : null,
+        tripbag_retention_rate:   featDoc.tripbag_retention_rate   ?? null,
+        navigate_count:           featDoc.navigate_count      != null ? Number(featDoc.navigate_count)      : null,
+        manual_reorder_count:     featDoc.manual_reorder_count!= null ? Number(featDoc.manual_reorder_count): null,
+        ai_sort_count:            featDoc.ai_sort_count       != null ? Number(featDoc.ai_sort_count)       : null,
+        avg_session_duration_ms:  featDoc.avg_session_duration_ms  ?? null,
+        total_sessions:           featDoc.total_sessions      != null ? Number(featDoc.total_sessions)      : null,
+        avg_dwell_ms_by_category: featDoc.avg_dwell_ms_by_category ?? null,
+        category_interactions:    featDoc.category_interactions    ?? null,
+        user_ctr_last_week:       featDoc.user_ctr_last_week       ?? null,
+        last_modal_dwell_ms:      featDoc.last_modal_dwell_ms      ?? null,
+        user_click_count_session: featDoc.user_click_count_session != null ? Number(featDoc.user_click_count_session) : null,
+        user_age:                 featDoc.user_age           != null ? Number(featDoc.user_age)             : null,
+        hour_sin:                 featDoc.hour_sin                 ?? null,
+        hour_cos:                 featDoc.hour_cos                 ?? null,
+      };
+      logger.debug('Loaded behavioral features from feature_store', { user_id, plan_id, source: userFeatDoc ? 'user_features' : 'plan_features' });
+    } else {
+      logger.debug('No feature_store doc found — cold-start user, behavioral features will be null', { user_id, plan_id });
+    }
+  } catch (err) {
+    logger.warn('Could not fetch behavioral features from feature_store', { error: err && err.message });
+  }
+
+  // Resolve age: prefer feature_store (computed at aggregation) then ML snapshot
+  const userAge = behavioralFeatures.user_age ?? mlResponse.user_features?.age ?? null;
+
   // 4. Enrich recommendations with place details from PostgreSQL
   const placeIds = mlResponse.recommendations.map(item => item.place_id);
   
@@ -63,7 +140,6 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id }
 
   // 5. Insert into Mongo with enriched data (for fine-tuning)
   try {
-    const mongo = await getMongo();
     const logs = mongo.collection("recommendation_logs");
 
     // Build item objects with explicit type handling
@@ -89,7 +165,33 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id }
       travel_date: String(travel_date),
       plan_id: plan_id ? String(plan_id) : null,
       algo: { name: String(algo), version: "v2" },
-      user_features: mlResponse.user_features || {},
+      user_features: {
+        ...(mlResponse.user_features || {}),
+      },
+      // ---- Behavioral features from feature_store (null for cold-start users) ----
+      behavioral_features: {
+        avg_dwell_ms:             behavioralFeatures.avg_dwell_ms,
+        avg_card_dwell_ms:        behavioralFeatures.avg_card_dwell_ms,
+        avg_modal_dwell_ms:       behavioralFeatures.avg_modal_dwell_ms,
+        avg_roadmap_dwell_ms:     behavioralFeatures.avg_roadmap_dwell_ms,
+        click_through_rate:       behavioralFeatures.click_through_rate,
+        total_clicks:             behavioralFeatures.total_clicks,
+        total_impressions:        behavioralFeatures.total_impressions,
+        tripbag_retention_rate:   behavioralFeatures.tripbag_retention_rate,
+        navigate_count:           behavioralFeatures.navigate_count,
+        manual_reorder_count:     behavioralFeatures.manual_reorder_count,
+        ai_sort_count:            behavioralFeatures.ai_sort_count,
+        avg_session_duration_ms:  behavioralFeatures.avg_session_duration_ms,
+        total_sessions:           behavioralFeatures.total_sessions,
+        avg_dwell_ms_by_category: behavioralFeatures.avg_dwell_ms_by_category,
+        category_interactions:    behavioralFeatures.category_interactions,
+        user_ctr_last_week:       behavioralFeatures.user_ctr_last_week,
+        last_modal_dwell_ms:      behavioralFeatures.last_modal_dwell_ms,
+        user_click_count_session: behavioralFeatures.user_click_count_session,
+        user_age:                 userAge,
+        hour_sin:                 behavioralFeatures.hour_sin,
+        hour_cos:                 behavioralFeatures.hour_cos,
+      },
       context: mlResponse.context_used || mlResponse.context || {},
       items,
     };
@@ -187,6 +289,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id }
     rec_id: recId,
     timestamp: mlResponse.timestamp,
     user: user_id,
+    user_age: userAge,
     city,
     // ML service returns context_used — store under both keys
     context_used: mlResponse.context_used || mlResponse.context || null,
