@@ -2,9 +2,8 @@
 ======================
 
 Extracts real user interaction data from production databases (MongoDB +
-PostgreSQL), derives training labels from behavior, writes labelled rows to
-MongoDB ``training_feedback``, and outputs a CSV compatible with
-``deepfm_train.py``.
+PostgreSQL), derives training labels from behavior, and outputs a CSV
+compatible with ``deepfm_train.py``.
 
 Data sources
 ------------
@@ -19,7 +18,6 @@ Data sources
 Output
 ------
 - ``data/processed/retrain_data.csv`` (default, configurable via ``--output``)
-- MongoDB ``training_feedback`` collection (upserted)
 
 Usage::
 
@@ -37,7 +35,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pymongo import UpdateOne
 
 # ---------------------------------------------------------------------------
 # Path setup
@@ -752,77 +749,8 @@ def _build_row(
         "poi_tag_weights": poi_tag_weights,
         "poi_cuisines": poi_cuisines,
         "poi_cuisine_weights": poi_cuisine_weights,
-        # Extra metadata (not in CSV but used for training_feedback)
-        "_label_source": label_info["label_source"],
-        "_interaction_details": interaction_details,
-        "_event_ts": event_ts,
-        "_rec_id": rec_id,
     }
     return row
-
-
-# ===================================================================
-#  MongoDB training_feedback writer
-# ===================================================================
-
-def write_to_training_feedback(db, rows: list):
-    """Bulk upsert labelled rows to the ``training_feedback`` collection."""
-    col = db["training_feedback"]
-    ops = []
-    for r in rows:
-        doc = {
-            "user_id": r["user_id"],
-            "place_id": r["osm_id"],
-            "feedback_rating": r["feedback_rating"],
-            "label_source": r["_label_source"],
-            "created_at": datetime.utcnow(),
-            "event_ts": r.get("_event_ts"),
-            "rec_id": r.get("_rec_id", ""),
-            # User features snapshot
-            "age": r.get("age"),
-            "home_city": r.get("home_city"),
-            "price_sensitivity": r.get("price_sensitivity"),
-            "travel_plan_onboarding_wants": r.get("travel_plan_onboarding_wants", ""),
-            "learned_general_wants": r.get("learned_general_wants", ""),
-            "learned_general_weights": r.get("learned_general_weights", ""),
-            "learned_plan_wants": r.get("learned_plan_wants", ""),
-            "learned_plan_weights": r.get("learned_plan_weights", ""),
-            # POI features
-            "osm_id": r["osm_id"],
-            "poi_name": r.get("poi_name", ""),
-            "poi_category": r.get("poi_category", "unknown"),
-            "poi_city": r.get("poi_city", ""),
-            "poi_tags": r.get("poi_tags", ""),
-            "poi_tag_weights": r.get("poi_tag_weights", ""),
-            "poi_cuisines": r.get("poi_cuisines", ""),
-            "poi_cuisine_weights": r.get("poi_cuisine_weights", ""),
-            "poi_popularity_score": r.get("poi_popularity_score", 0.0),
-            # Context
-            "season": r.get("season", ""),
-            "hour": r.get("hour", 14),
-            "time_of_day": r.get("time_of_day", "afternoon"),
-            "weather_condition": r.get("weather_condition", "Clear"),
-            "temperature": r.get("temperature", 15.0),
-            "event_count": r.get("event_count", 0),
-            "event_rank": r.get("event_rank", 0.0),
-            # Interaction details
-            "interaction_details": r.get("_interaction_details", {}),
-        }
-        ops.append(
-            UpdateOne(
-                {"user_id": r["user_id"], "place_id": r["osm_id"]},
-                {"$set": doc},
-                upsert=True,
-            )
-        )
-
-    if ops:
-        result = col.bulk_write(ops)
-        logger.info(
-            "training_feedback: %d upserted, %d modified",
-            result.upserted_count,
-            result.modified_count,
-        )
 
 
 # ===================================================================
@@ -883,14 +811,6 @@ def main():
     parser.add_argument(
         "--synthetic_ratio", type=float, default=0.0,
         help="Ratio of synthetic rows to mix in (0=none, 1.0=equal amount)",
-    )
-    parser.add_argument(
-        "--write_mongo", action="store_true", default=True,
-        help="Write derived labels to training_feedback collection (default: True)",
-    )
-    parser.add_argument(
-        "--no_write_mongo", dest="write_mongo", action="store_false",
-        help="Skip writing to training_feedback",
     )
     parser.add_argument(
         "--limit_users", type=int, default=None,
@@ -1114,24 +1034,11 @@ def main():
         return
 
     # ------------------------------------------------------------------
-    # Step 6: Write to MongoDB training_feedback
+    # Step 6: Build DataFrame and save CSV
     # ------------------------------------------------------------------
-    if args.write_mongo:
-        logger.info("\n--- Step 6: Writing to training_feedback ---")
-        write_to_training_feedback(db, rows)
+    logger.info("\n--- Step 6: Building CSV ---")
 
-    # ------------------------------------------------------------------
-    # Step 7: Build DataFrame and save CSV
-    # ------------------------------------------------------------------
-    logger.info("\n--- Step 7: Building CSV ---")
-
-    # Remove internal metadata columns before CSV output
-    csv_rows = []
-    for r in rows:
-        csv_row = {k: v for k, v in r.items() if not k.startswith("_")}
-        csv_rows.append(csv_row)
-
-    real_df = pd.DataFrame(csv_rows)
+    real_df = pd.DataFrame(rows)
 
     # Ensure all required columns exist
     for col in CSV_COLUMNS:
@@ -1155,16 +1062,16 @@ def main():
     real_df = real_df[CSV_COLUMNS]
 
     # ------------------------------------------------------------------
-    # Step 8: Optionally merge with synthetic data
+    # Step 7: Optionally merge with synthetic data
     # ------------------------------------------------------------------
     if args.synthetic_ratio > 0:
-        logger.info("\n--- Step 8: Merging with synthetic data ---")
+        logger.info("\n--- Step 7: Merging with synthetic data ---")
         real_df = merge_with_synthetic(real_df, args.synthetic_ratio)
         
     real_df = real_df.drop_duplicates(subset=["user_id", "osm_id"], keep="first")
 
     # ------------------------------------------------------------------
-    # Step 9: Save
+    # Step 8: Save
     # ------------------------------------------------------------------
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
