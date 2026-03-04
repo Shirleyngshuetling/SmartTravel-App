@@ -47,6 +47,10 @@ DATA_DIR = PROJECT_ROOT / "data" / "processed"
 # [OPTIMIZATION] Global singleton predictor (loaded once at startup)
 predictor = None
 
+# [CONFIG] Number of extra randomly-sampled POIs appended to the recommended feed
+# for exploration / serendipity.  Set to 0 to disable.
+DEFAULT_RANDOM_SAMPLE_COUNT = 5
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -562,6 +566,7 @@ def get_recommended(
     city: str,
     travel_date: str = Query(None, description="ISO date for destination context; defaults to today for general browsing"),
     plan_id: str = Query(None, description="Active travel plan ID; null for general exploration"),
+    random_sample_count: int = Query(None, description="Extra random POIs to append for exploration; defaults to DEFAULT_RANDOM_SAMPLE_COUNT"),
 ):
     """
     Fully context-aware, DeepFM-compatible recommendation endpoint.
@@ -772,6 +777,34 @@ def get_recommended(
         )
 
     # ======================================================
+    # SATURATE WITH RANDOM SAMPLES FOR EXPLORATION
+    # Append a few randomly-sampled city POIs that are not
+    # already in the ranked results to add serendipity.
+    # ======================================================
+    n_random = random_sample_count if random_sample_count is not None else DEFAULT_RANDOM_SAMPLE_COUNT
+    ranked_ids = {item["place_id"] for item in results}
+    pool = candidates[~candidates["osm_id"].isin(ranked_ids)]
+
+    if n_random > 0 and not pool.empty:
+        sampled = pool.sample(n=min(n_random, len(pool)))
+        for _, row in sampled.iterrows():
+            results.append({
+                "place_id": row["osm_id"],
+                "name": row["name"],
+                "category": row["category"],
+                "category_type": row.get("category_type", "unknown"),
+                "city": row["city"],
+                "prediction": 0.0,
+                "poi_tags": row.get("poi_tags", ""),
+                "poi_cuisines": row.get("poi_cuisines", ""),
+                "popularity_score": row.get("popularity_score", 0),
+                "tag_match_ratio": 0.0,
+                "weighted_match_score": 0.0,
+                "is_random_sample": True,
+            })
+        print(f"[RANDOM] Appended {len(sampled)} randomly-sampled POIs for exploration")
+
+    # ======================================================
     # MINIMAL RESPONSE: Only return place_id and scores
     # Backend will fetch all POI details from PostgreSQL
     # ======================================================
@@ -782,6 +815,7 @@ def get_recommended(
             "score": item["prediction"],  # alias for prediction
             "tag_match_ratio": item.get("tag_match_ratio", 0.0),
             "weighted_match_score": item.get("weighted_match_score", 0.0),
+            "is_random_sample": item.get("is_random_sample", False),
         }
         for item in results
     ]
