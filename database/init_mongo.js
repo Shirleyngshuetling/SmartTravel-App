@@ -95,7 +95,7 @@ db.createCollection("user_events", {
             // These enable training data generation without DB lookups
             poi_tags:       { bsonType: "string" },  // VarLen: "museum|historic|cultural"
             poi_cuisines:   { bsonType: "string" },  // VarLen: "italian|pizza"
-            poi_popularity: { bsonType: "double" },  // 0-1 popularity score
+            poi_popularity: { bsonType: ["int", "double"] },  // 0-1 popularity score (int32 or double)
             poi_city:       { bsonType: "string" }   // city name
           }
         },
