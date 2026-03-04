@@ -2,6 +2,7 @@ import pool from "../utils/pgClient.js";
 import getMongo from "../utils/mongoClient.js";
 import logger from '../utils/logger.js';
 import { mlTriggerAggregation } from '../clients/mlClient.js';
+import { Double } from 'mongodb';
 
 // Hard-intent events that warrant an immediate feature re-aggregation
 const HARD_INTENT_EVENTS = new Set([
@@ -263,7 +264,9 @@ export const recordUserEvent = async (raw) => {
             doc.entity.poi_cuisines = String(raw.entity.poi_cuisines);
         }
         if (raw.entity.poi_popularity != null) {
-            doc.entity.poi_popularity = Number(raw.entity.poi_popularity);
+            // Use BSON Double explicitly: the driver encodes integer JS numbers as Int32
+            // but the schema requires a numeric (double) type.
+            doc.entity.poi_popularity = new Double(Number(raw.entity.poi_popularity));
         }
         if (raw.entity.poi_city != null) {
             doc.entity.poi_city = String(raw.entity.poi_city);
