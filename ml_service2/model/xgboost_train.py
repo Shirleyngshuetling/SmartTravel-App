@@ -54,7 +54,7 @@ PROJECT_ROOT = CURRENT_DIR.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from model.utils import DATA_DIR, MODEL_DIR, seed_everything
+from model.utils import DATA_DIR, MODEL_DIR, seed_everything, chronological_user_split
 
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -119,7 +119,12 @@ LABEL_COL = "feedback_score"
 # Data loading
 # ---------------------------------------------------------------------------
 def load_data(csv_path: Path, rebuild: bool = False) -> pd.DataFrame:
-    """Load XGBoost training CSV.  Optionally rebuild from MongoDB first."""
+    """Load XGBoost training CSV (train split only).
+
+    The full CSV is split per-user chronologically: the first 80 % of
+    each user's interactions are returned for training; the last 20 %
+    are reserved for alpha tuning (see ``tune_alpha.py``).
+    """
     if rebuild or not csv_path.exists():
         logger.info("Building XGBoost training data from MongoDB ...")
         from data.build_xgboost_data import build_xgboost_dataset
@@ -133,7 +138,13 @@ def load_data(csv_path: Path, rebuild: bool = False) -> pd.DataFrame:
 
     df = pd.read_csv(csv_path)
     logger.info("Loaded %d rows, %d columns from %s", len(df), len(df.columns), csv_path)
-    return df
+
+    train_df, tune_df = chronological_user_split(df, train_frac=0.8)
+    logger.info(
+        "Using train split: %d rows (held out %d for alpha tuning)",
+        len(train_df), len(tune_df),
+    )
+    return train_df
 
 
 # ---------------------------------------------------------------------------

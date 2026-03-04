@@ -52,7 +52,7 @@ PROJECT_ROOT = CURRENT_DIR.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from model.utils import DATA_DIR, MODEL_DIR, seed_everything
+from model.utils import DATA_DIR, MODEL_DIR, seed_everything, chronological_user_split
 from model.xgboost_train import ALL_FEATURES, LABEL_COL
 
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
@@ -220,8 +220,19 @@ def main():
         logger.error("Training CSV not found at %s", csv_path)
         sys.exit(1)
 
-    df = pd.read_csv(csv_path)
-    logger.info("Loaded %d rows from %s", len(df), csv_path)
+    full_df = pd.read_csv(csv_path)
+    logger.info("Loaded %d rows from %s", len(full_df), csv_path)
+
+    # Use only the held-out tune split (last 20% of each user's
+    # chronological interactions) so XGBoost scores are evaluated on
+    # data it was NOT trained on — prevents memorised labels from
+    # artificially driving alpha toward 0.
+    _, df = chronological_user_split(full_df, train_frac=0.8)
+    logger.info("Using tune split: %d rows", len(df))
+
+    if len(df) < 2:
+        logger.error("Tune split too small (%d rows). Need more interaction data.", len(df))
+        sys.exit(1)
 
     if LABEL_COL not in df.columns:
         logger.error("Label column '%s' missing from CSV", LABEL_COL)
