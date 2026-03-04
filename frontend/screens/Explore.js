@@ -229,9 +229,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     //   - General / in-destination browsing (no plan): use today so the model
     //     sees the destination's live current context
     const travelDate = activePlan?.startDate
-      ? activePlan.startDate.split('T')[0]   // strip time component if present
+      ? (typeof activePlan.startDate === 'string'
+          ? activePlan.startDate.split('T')[0]
+          : activePlan.startDate.toISOString().split('T')[0])
       : new Date().toISOString().split('T')[0];
-
+      
     setIsLoading(true);
     setError(null);
     
