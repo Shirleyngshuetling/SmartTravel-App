@@ -1,5 +1,5 @@
-"""build_training_data
-======================
+"""build_deepfm_data
+===================
 
 Extracts real user interaction data from production databases (MongoDB +
 PostgreSQL), derives training labels from behavior, and outputs a CSV
@@ -21,9 +21,9 @@ Output
 
 Usage::
 
-    python -m data.build_training_data
-    python -m data.build_training_data --synthetic_ratio 0.5
-    python -m data.build_training_data --output data/processed/custom.csv
+    python -m data.build_deepfm_data
+    python -m data.build_deepfm_data --synthetic_ratio 0.5
+    python -m data.build_deepfm_data --output data/processed/custom.csv
 """
 
 import argparse
@@ -1067,7 +1067,7 @@ def main():
     if args.synthetic_ratio > 0:
         logger.info("\n--- Step 7: Merging with synthetic data ---")
         real_df = merge_with_synthetic(real_df, args.synthetic_ratio)
-        
+
     real_df = real_df.drop_duplicates(subset=["user_id", "osm_id"], keep="first")
 
     # ------------------------------------------------------------------
