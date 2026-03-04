@@ -54,6 +54,10 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id }
     user_age:                 null,
     hour_sin:                 null,
     hour_cos:                 null,
+    total_events:             null,
+    navigate_rate:            null,
+    planning_intensity_ratio: null,
+    user_session_ctr:         null,
   };
   try {
     const fs = mongo.collection("feature_store");
@@ -95,6 +99,10 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id }
         user_age:                 featDoc.user_age           != null ? Number(featDoc.user_age)             : null,
         hour_sin:                 featDoc.hour_sin                 ?? null,
         hour_cos:                 featDoc.hour_cos                 ?? null,
+        total_events:             featDoc.total_events        != null ? Number(featDoc.total_events)        : null,
+        navigate_rate:            featDoc.navigate_rate            ?? null,
+        planning_intensity_ratio: featDoc.planning_intensity_ratio ?? null,
+        user_session_ctr:         featDoc.user_session_ctr         ?? null,
       };
       logger.debug('Loaded behavioral features from feature_store', { user_id, plan_id, source: userFeatDoc ? 'user_features' : 'plan_features' });
     } else {
@@ -142,6 +150,21 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id }
   try {
     const logs = mongo.collection("recommendation_logs");
 
+    // Fetch global POI CTR for each recommended place from poi_behavioral_stats
+    const poiCtrMap = new Map();
+    try {
+      const poiBehavCol = mongo.collection("poi_behavioral_stats");
+      const poiStats = await poiBehavCol.find(
+        { place_id: { $in: placeIds } },
+        { projection: { place_id: 1, global_poi_ctr: 1 } }
+      ).toArray();
+      for (const stat of poiStats) {
+        poiCtrMap.set(stat.place_id, stat.global_poi_ctr ?? null);
+      }
+    } catch (poiErr) {
+      logger.warn('Could not fetch poi_behavioral_stats', { error: poiErr && poiErr.message });
+    }
+
     // Build item objects with explicit type handling
     const items = enrichedRecommendations.map((item, idx) => ({
       place_id: String(item.place_id || ""),
@@ -155,6 +178,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id }
       poi_popularity_score: Number(item.popularity_score || 0.5),
       tag_match_ratio: Number(item.tag_match_ratio || 0),
       weighted_match_score: Number(item.weighted_match_score || 0),
+      global_poi_ctr: poiCtrMap.get(String(item.place_id)) ?? null,
     }));
 
     const doc = {
@@ -191,6 +215,10 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id }
         user_age:                 userAge,
         hour_sin:                 behavioralFeatures.hour_sin,
         hour_cos:                 behavioralFeatures.hour_cos,
+        total_events:             behavioralFeatures.total_events,
+        navigate_rate:            behavioralFeatures.navigate_rate,
+        planning_intensity_ratio: behavioralFeatures.planning_intensity_ratio,
+        user_session_ctr:         behavioralFeatures.user_session_ctr,
       },
       context: mlResponse.context_used || mlResponse.context || {},
       items,

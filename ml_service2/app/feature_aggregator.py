@@ -354,6 +354,7 @@ def aggregate_user(
     last_week_impressions: int = 0
     last_modal_dwell_ms: float = 0.0
     session_clicks: Dict[str, int] = {}
+    session_impressions: Dict[str, int] = {}  # impressions per session (for session CTR)
     last_session_id: str = ""           # most recent session seen in event loop
     event_hours: List[float] = []
 
@@ -409,6 +410,8 @@ def aggregate_user(
                 cat_stats[category]["impressions"] += 1
             if event_ts and event_ts >= one_week_ago:
                 last_week_impressions += 1
+            if sid:
+                session_impressions[sid] = session_impressions.get(sid, 0) + 1
 
         elif event_type == "card_click":
             total_clicks += 1
@@ -647,6 +650,22 @@ def aggregate_user(
     # user_click_count_session: card clicks in the most recent session
     user_click_count_session: int = session_clicks.get(last_session_id, 0) if last_session_id else 0
 
+    # total_events: total number of raw events for this user
+    total_events = len(events)
+
+    # navigate_rate: navigate_count / total_events
+    navigate_rate = _safe_div(navigate_count, total_events)
+
+    # planning_intensity_ratio: (manual_reorder_count + ai_sort_count) / tripbag_net_items
+    tripbag_net_items = max(tripbag_adds - tripbag_removes, 0)
+    planning_intensity_ratio = _safe_div(
+        manual_reorder_count + ai_sort_count, tripbag_net_items
+    )
+
+    # user_session_ctr: click-through rate in the most recent session
+    session_imps = session_impressions.get(last_session_id, 0) if last_session_id else 0
+    user_session_ctr = _safe_div(user_click_count_session, session_imps)
+
     # hour_sin / hour_cos: circular mean of activity hours
     if event_hours:
         sum_sin = sum(math.sin(2.0 * math.pi * h / 24.0) for h in event_hours)
@@ -721,6 +740,10 @@ def aggregate_user(
         "user_click_count_session":  user_click_count_session,
         "hour_sin":                  hour_sin,
         "hour_cos":                  hour_cos,
+        "total_events":              total_events,
+        "navigate_rate":             round(navigate_rate, 4),
+        "planning_intensity_ratio":  round(planning_intensity_ratio, 4),
+        "user_session_ctr":          round(user_session_ctr, 4),
     }
 
     # user_age is optional — only include when at least one event had it
@@ -825,6 +848,9 @@ def aggregate_all_users() -> int:
     # Recompute global place co-occurrence after all users are processed
     compute_place_cooccurrence(db)
 
+    # Recompute global POI behavioral stats (e.g. global CTR per POI)
+    compute_poi_behavioral_stats(db)
+
     return count
 
 
@@ -897,6 +923,76 @@ def compute_place_cooccurrence(
     )
     #logger.info("place_cooccurrence updated: %d places tracked", len(trimmed))
     return trimmed
+
+
+# ---------------------------------------------------------------------------
+# Global POI behavioral stats (cross-user)
+# ---------------------------------------------------------------------------
+def compute_poi_behavioral_stats(db=None) -> int:
+    """Compute global behavioral stats for each POI and store in ``poi_behavioral_stats``.
+
+    Currently computes:
+    - **global_poi_ctr**: click-through rate across all users and events
+      ``card_click`` count / ``card_impression`` count per ``entity.id``.
+
+    Returns the number of POIs with stats written.
+    """
+    if db is None:
+        db = get_mongo_db()
+
+    # Aggregate impressions and clicks per POI across all users
+    pipeline = [
+        {"$match": {
+            "event": {"$in": ["card_impression", "card_click"]},
+            "entity.id": {"$exists": True, "$ne": ""},
+        }},
+        {"$group": {
+            "_id": {
+                "place_id": "$entity.id",
+                "event": "$event",
+            },
+            "count": {"$sum": 1},
+        }},
+    ]
+
+    raw = list(db["user_events"].aggregate(pipeline))
+
+    # Pivot into {place_id: {impressions, clicks}}
+    poi_counts: Dict[str, Dict[str, int]] = {}
+    for row in raw:
+        pid = row["_id"]["place_id"]
+        evt = row["_id"]["event"]
+        if pid not in poi_counts:
+            poi_counts[pid] = {"impressions": 0, "clicks": 0}
+        if evt == "card_impression":
+            poi_counts[pid]["impressions"] = row["count"]
+        elif evt == "card_click":
+            poi_counts[pid]["clicks"] = row["count"]
+
+    # Upsert per-POI documents
+    col = db["poi_behavioral_stats"]
+    now = datetime.utcnow()
+    written = 0
+    for place_id, counts in poi_counts.items():
+        imps = counts["impressions"]
+        clicks = counts["clicks"]
+        global_poi_ctr = clicks / imps if imps > 0 else 0.0
+
+        col.update_one(
+            {"place_id": place_id},
+            {"$set": {
+                "place_id": place_id,
+                "global_poi_ctr": round(global_poi_ctr, 6),
+                "total_impressions": imps,
+                "total_clicks": clicks,
+                "updated_at": now,
+            }},
+            upsert=True,
+        )
+        written += 1
+
+    logger.info("poi_behavioral_stats updated: %d POIs", written)
+    return written
 
 
 # ---------------------------------------------------------------------------

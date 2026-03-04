@@ -33,6 +33,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from model.deepfm_predict import DeepFMPredictor
+from model.ensemble_predict import EnsemblePredictor
 from data.data_fetch.runtime.fetch_weather_forecast import get_weather_for_date, get_openweather_forecast
 from data.data_fetch.runtime.fetch_events import fetch_events_with_fallback
 from app.feature_aggregator import aggregate_single_user, aggregate_all_users
@@ -45,15 +46,22 @@ from database.db_connect import get_mongo_db, get_postgres_conn
 DATA_DIR = PROJECT_ROOT / "data" / "processed"
 
 # [OPTIMIZATION] Global singleton predictor (loaded once at startup)
-predictor = None
+predictor = None      # EnsemblePredictor (DeepFM + XGBoost)
+deepfm_only = None    # Standalone DeepFM fallback
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """FastAPI lifespan handler - loads DeepFM model singleton on startup."""
-    global predictor
-    predictor = DeepFMPredictor()
-    print("[SUCCESS] SmartTravel DeepFM model loaded and ready.")
+    """FastAPI lifespan handler - loads ensemble model singleton on startup."""
+    global predictor, deepfm_only
+    try:
+        predictor = EnsemblePredictor(alpha=0.85)
+        print("[SUCCESS] SmartTravel Ensemble (DeepFM + XGBoost) loaded and ready.")
+    except FileNotFoundError as e:
+        print(f"[WARN] XGBoost model not available ({e}). Falling back to DeepFM only.")
+        deepfm_only = DeepFMPredictor()
+        predictor = None
+        print("[SUCCESS] SmartTravel DeepFM model loaded (no ensemble).")
     yield
     # Cleanup on shutdown (if needed)
     print("[INFO] Shutting down ML service...")
@@ -749,27 +757,79 @@ def get_recommended(
             })
     else:
         # ======================================================
-        # RANK CANDIDATES USING DEEPFM
+        # RANK CANDIDATES USING ENSEMBLE (DeepFM + XGBoost)
         # ======================================================
-        print("\n" + "="*80)
-        print("[DEEPFM RANKING]")
-        print("="*80)
-        print(f"Using DeepFM with:")
-        if has_plan_prefs:
-            print(f"  ✓ Onboarding preferences (PostgreSQL): {len(user_info['travel_plan_onboarding_wants'].split('|'))} tags")
-        if user_info.get("learned_general_wants", "").strip():
-            print(f"  ✓ Learned general preferences (MongoDB): {len(user_info['learned_general_wants'].split('|'))} tags")
-        if user_info.get("learned_plan_wants", "").strip():
-            print(f"  ✓ Learned plan preferences (MongoDB): {len(user_info['learned_plan_wants'].split('|'))} tags")
-        print("="*80 + "\n")
-        
-        results = predictor.rank_candidates(
-            user_info=user_info,
-            candidates_df=candidates,
-            context=context,
-            top_k=50,
-            compute_tag_matching=True,
-        )
+        if predictor is not None:
+            # --- Ensemble mode: fetch behavioral features for XGBoost ---
+            print("\n" + "="*80)
+            print("[ENSEMBLE RANKING] DeepFM + XGBoost")
+            print("="*80)
+            print(f"Alpha = {predictor.alpha:.2f} (DeepFM={predictor.alpha:.0%}, XGBoost={1-predictor.alpha:.0%})")
+            if has_plan_prefs:
+                print(f"  DeepFM: Onboarding preferences: {len(user_info['travel_plan_onboarding_wants'].split('|'))} tags")
+            if user_info.get("learned_general_wants", "").strip():
+                print(f"  DeepFM: Learned general preferences: {len(user_info['learned_general_wants'].split('|'))} tags")
+            if user_info.get("learned_plan_wants", "").strip():
+                print(f"  DeepFM: Learned plan preferences: {len(user_info['learned_plan_wants'].split('|'))} tags")
+            print("="*80 + "\n")
+
+            # Fetch user behavioral snapshot from feature_store for XGBoost
+            behavioral = {}
+            poi_ctr_lookup = {}
+            try:
+                db = get_mongo_db()
+                fs_doc = db["feature_store"].find_one({
+                    "type": "user_features",
+                    "user_id": user_id,
+                    "plan_id": None,
+                })
+                if fs_doc:
+                    behavioral = fs_doc
+                    print(f"[XGB] Loaded behavioral features for user {user_id}")
+                else:
+                    print(f"[XGB] No behavioral features for user {user_id} — using defaults")
+
+                # Load global POI CTR
+                place_ids = candidates["osm_id"].astype(str).tolist()
+                poi_stats = db["poi_behavioral_stats"].find(
+                    {"place_id": {"$in": place_ids}},
+                    {"place_id": 1, "global_poi_ctr": 1},
+                )
+                for stat in poi_stats:
+                    poi_ctr_lookup[stat["place_id"]] = stat.get("global_poi_ctr", 0.0)
+                print(f"[XGB] Loaded POI CTR for {len(poi_ctr_lookup)} places")
+            except Exception as e:
+                print(f"[WARN] Failed to load behavioral/POI features: {e}")
+
+            results = predictor.rank_candidates(
+                user_info=user_info,
+                candidates_df=candidates,
+                behavioral=behavioral,
+                context=context,
+                poi_ctr_lookup=poi_ctr_lookup,
+                top_k=50,
+                compute_tag_matching=True,
+            )
+        else:
+            # --- DeepFM-only fallback ---
+            print("\n" + "="*80)
+            print("[DEEPFM RANKING] (no XGBoost available)")
+            print("="*80)
+            if has_plan_prefs:
+                print(f"  Onboarding preferences (PostgreSQL): {len(user_info['travel_plan_onboarding_wants'].split('|'))} tags")
+            if user_info.get("learned_general_wants", "").strip():
+                print(f"  Learned general preferences (MongoDB): {len(user_info['learned_general_wants'].split('|'))} tags")
+            if user_info.get("learned_plan_wants", "").strip():
+                print(f"  Learned plan preferences (MongoDB): {len(user_info['learned_plan_wants'].split('|'))} tags")
+            print("="*80 + "\n")
+
+            results = deepfm_only.rank_candidates(
+                user_info=user_info,
+                candidates_df=candidates,
+                context=context,
+                top_k=50,
+                compute_tag_matching=True,
+            )
 
     # ======================================================
     # MINIMAL RESPONSE: Only return place_id and scores
@@ -805,7 +865,7 @@ def get_recommended(
         # Metadata
         "has_learned_features": user_info.get("has_learned_features", False),
         "is_cold_start": is_cold_start,
-        "ranking_method": "popularity" if is_cold_start else "deepfm",
+        "ranking_method": "popularity" if is_cold_start else ("ensemble" if predictor is not None else "deepfm"),
     }
 
     # ======================================================
@@ -956,7 +1016,8 @@ def get_recommendation_score(
         "event_rank": float(event_rank),
     }
 
-    score = predictor.predict_score(row)
+    deepfm = predictor.deepfm if predictor is not None else deepfm_only
+    score = deepfm.predict_score(row)
     return {"user_id": user_id, "osm_id": place_id, "prediction": score}
 
 
@@ -1169,7 +1230,8 @@ def smart_recommend(data: dict = Body(...)):
         raise HTTPException(404, "No suitable recommendations found")
 
     # Stage 2: Re-rank with DeepFM using real-time context
-    ranked = predictor.rank_candidates(
+    deepfm = predictor.deepfm if predictor is not None else deepfm_only
+    ranked = deepfm.rank_candidates(
         user_info=user_info,
         candidates_df=top_candidates,
         context=context,
@@ -1333,8 +1395,9 @@ def also_added(data: dict = Body(...)):
     }
 
     # --- Re-rank top co-occurring candidates with DeepFM ---
+    deepfm = predictor.deepfm if predictor is not None else deepfm_only
     top_cooc = cooc_hits.nlargest(10, "cooc_score")
-    ranked = predictor.rank_candidates(
+    ranked = deepfm.rank_candidates(
         user_info=user_info,
         candidates_df=top_cooc,
         context=context,
