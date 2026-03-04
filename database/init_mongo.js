@@ -496,133 +496,7 @@ db.feature_store.createIndex({ user_id: 1, plan_id: 1 });
 db.feature_store.createIndex({ updated_at: -1 });  // find stale docs
 
 // -----------------------------------------------------------------------------
-// 4. training_feedback  (labeled examples for fine-tuning)
-//
-// Each document represents a user-POI interaction that can be used as a
-// training example for fine-tuning the DeepFM model.
-//
-// Label derivation from behavior:
-//   - feedback_submitted with rating    → use rating directly (1-5)
-//   - tripbag_add + navigate_click      → 5.0 (strongest positive)
-//   - tripbag_add only                  → 4.5
-//   - itinerary_add                     → 4.5
-//   - card_click + high modal_dwell     → 4.0
-//   - card_click only                   → 3.5
-//   - card_impression + dwell < 2s      → 2.5 (weak negative)
-//   - tripbag_remove                    → 1.5 (explicit negative)
-//   - shown but no interaction          → 2.0 (implicit negative)
-//
-// Features are stored in EXACT DeepFM input format for seamless training.
-// This collection is populated by a batch job that processes user_events
-// and recommendation_logs.
-// -----------------------------------------------------------------------------
-db.createCollection("training_feedback", {
-  validator: {
-    $jsonSchema: {
-      bsonType: "object",
-      required: ["user_id", "place_id", "feedback_rating", "created_at"],
-      properties: {
-        // ---- Primary key ----
-        user_id:   { bsonType: "string" },
-        place_id:  { bsonType: "string" },   // osm_id
-
-        // ---- Training label ----
-        feedback_rating: {
-          bsonType: "double",
-          description: "Derived rating 1-5 for training. See label derivation above."
-        },
-        label_source: {
-          bsonType: "string",
-          enum: ["explicit_rating", "tripbag_navigate", "tripbag_add", "itinerary_add",
-                 "click_high_dwell", "click_only", "impression_low_dwell",
-                 "tripbag_remove", "no_interaction"],
-          description: "How the label was derived"
-        },
-
-        // ---- Timestamps ----
-        created_at:  { bsonType: "date" },
-        event_ts:    { bsonType: "date" },    // when the interaction happened
-        rec_id:      { bsonType: "string" },  // which recommendation batch (if any)
-
-        // =====================================================================
-        // User features (snapshot at interaction time)
-        // =====================================================================
-        user_id_enc:         { bsonType: "string" },   // encoded user_id
-        age:                 { bsonType: ["int", "double"] },
-        home_city:           { bsonType: "string" },
-        preference:          { bsonType: "string" },
-        price_sensitivity:   { bsonType: ["int", "double"] },
-
-        // VarLen user preferences
-        travel_plan_onboarding_wants: { bsonType: "string" },  // swipe card prefs (uniform weights)
-        learned_general_wants:   { bsonType: "string" },       // from null-plan browsing
-        learned_general_weights: { bsonType: "string" },
-        learned_plan_wants:      { bsonType: "string" },       // from in-plan browsing
-        learned_plan_weights:    { bsonType: "string" },
-
-        // =====================================================================
-        // POI features
-        // =====================================================================
-        osm_id:              { bsonType: "string" },
-        poi_name:            { bsonType: "string" },
-        poi_category:        { bsonType: "string" },
-        poi_city:            { bsonType: "string" },
-
-        // VarLen POI tags
-        poi_tags:            { bsonType: "string" },
-        poi_tag_weights:     { bsonType: "string" },
-        poi_cuisines:        { bsonType: "string" },
-        poi_cuisine_weights: { bsonType: "string" },
-
-        // POI quality features
-        poi_popularity_score:       { bsonType: "double" },
-        poi_destination_quality:    { bsonType: "double" },
-        poi_has_wikipedia:          { bsonType: ["int", "double"] },
-        poi_wikipedia_pageviews_log: { bsonType: "double" },
-        poi_osm_completeness:       { bsonType: "double" },
-        poi_is_destination:         { bsonType: ["int", "double"] },
-
-        // =====================================================================
-        // Context features (at interaction time)
-        // =====================================================================
-        season:            { bsonType: "string" },
-        hour:              { bsonType: ["int", "double"] },
-        time_of_day:       { bsonType: "string" },
-        weather_condition: { bsonType: "string" },
-        temperature:       { bsonType: "double" },
-        event_count:       { bsonType: ["int", "double"] },
-        event_rank:        { bsonType: "double" },
-
-        // =====================================================================
-        // Interaction details (for debugging / label refinement)
-        // =====================================================================
-        interaction_details: {
-          bsonType: "object",
-          properties: {
-            clicked:        { bsonType: "bool" },
-            dwell_ms:       { bsonType: ["int", "double"] },
-            modal_dwell_ms: { bsonType: ["int", "double"] },
-            added_to_tripbag: { bsonType: "bool" },
-            removed_from_tripbag: { bsonType: "bool" },
-            navigated:      { bsonType: "bool" },
-            explicit_rating: { bsonType: ["int", "double", "null"] },
-            ui_rank:        { bsonType: ["int", "double"] }  // position when shown
-          }
-        }
-      }
-    }
-  }
-});
-
-// --- training_feedback indexes ---
-db.training_feedback.createIndex({ user_id: 1, place_id: 1 }, { unique: true });  // one example per user-place pair
-db.training_feedback.createIndex({ created_at: -1 });
-db.training_feedback.createIndex({ label_source: 1 });
-db.training_feedback.createIndex({ feedback_rating: 1 });   // sample by rating bin
-db.training_feedback.createIndex({ rec_id: 1 });            // attribution
-
-// -----------------------------------------------------------------------------
-// 5. external_cache
+// 4. external_cache
 // -----------------------------------------------------------------------------
 db.createCollection("external_cache");
 db.external_cache.createIndex(
@@ -635,7 +509,7 @@ db.external_cache.createIndex(
 );
 
 // -----------------------------------------------------------------------------
-// 6. location_interactions
+// 5. location_interactions
 // -----------------------------------------------------------------------------
 db.createCollection("location_interactions");
 db.location_interactions.createIndex({ user_id: 1, ts: -1 });
@@ -649,7 +523,7 @@ db.location_interactions.createIndex(
 );
 
 // -----------------------------------------------------------------------------
-// 7. place_cooccurrence
+// 6. place_cooccurrence
 //
 // Stores a single document tracking which places are frequently saved
 // together in tripbags across all users.  Computed by
