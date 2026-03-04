@@ -1,10 +1,13 @@
-"""build_training_data
-======================
+"""build_deepfm_data
+===================
 
 Extracts real user interaction data from production databases (MongoDB +
-PostgreSQL), derives training labels from behavior, writes labelled rows to
+PostgreSQL), derives training labels from behaviour, writes labelled rows to
 MongoDB ``training_feedback``, and outputs a CSV compatible with
-``deepfm_train.py``.
+``deepfm_train.py`` and ``deepfm_finetune.py``.
+
+See also: ``data/build_xgboost_data.py`` for the equivalent pipeline that
+produces the flat behavioural CSV used by the XGBoost tower.
 
 Data sources
 ------------
@@ -23,9 +26,9 @@ Output
 
 Usage::
 
-    python -m data.build_training_data
-    python -m data.build_training_data --synthetic_ratio 0.5
-    python -m data.build_training_data --output data/processed/custom.csv
+    python -m data.build_deepfm_data
+    python -m data.build_deepfm_data --synthetic_ratio 0.5
+    python -m data.build_deepfm_data --output data/processed/custom.csv
 """
 
 import argparse
@@ -885,7 +888,7 @@ def main():
         help="Ratio of synthetic rows to mix in (0=none, 1.0=equal amount)",
     )
     parser.add_argument(
-        "--write_mongo", action="store_true", default=True,
+        "--write_mongo", action="store_true", default=False,
         help="Write derived labels to training_feedback collection (default: True)",
     )
     parser.add_argument(
@@ -1160,7 +1163,7 @@ def main():
     if args.synthetic_ratio > 0:
         logger.info("\n--- Step 8: Merging with synthetic data ---")
         real_df = merge_with_synthetic(real_df, args.synthetic_ratio)
-        
+
     real_df = real_df.drop_duplicates(subset=["user_id", "osm_id"], keep="first")
 
     # ------------------------------------------------------------------

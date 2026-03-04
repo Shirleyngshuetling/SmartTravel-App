@@ -165,7 +165,7 @@ def train_multilabel(args):
         print("   Please run the merge pipeline first:")
         print("   python data/merge_user_place_context.py")
         print("   Or build from production data:")
-        print("   python -m data.build_training_data")
+        print("   python -m data.build_deepfm_data")
         return
 
     df = pd.read_csv(csv_path)
