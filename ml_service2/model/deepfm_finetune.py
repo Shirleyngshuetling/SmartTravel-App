@@ -193,7 +193,7 @@ def finetune(args):
     if not csv_path.exists():
         print(f"[ERROR] {csv_path} not found!")
         print("   Please build training data first:")
-        print("   python -m data.build_training_data")
+        print("   python -m data.build_deepfm_data")
         return
 
     df = pd.read_csv(csv_path)

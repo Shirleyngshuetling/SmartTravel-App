@@ -57,7 +57,7 @@ PROCESSED_DIR = DATA_DIR / "processed"
 DEFAULT_OUTPUT = PROCESSED_DIR / "xgboost_training_data.csv"
 
 # ---------------------------------------------------------------------------
-# Label derivation (mirrors build_training_data.py logic)
+# Label derivation (mirrors build_deepfm_data.py logic)
 # ---------------------------------------------------------------------------
 HIGH_DWELL_THRESHOLD_MS = 10_000
 LOW_DWELL_THRESHOLD_MS = 2_000
@@ -72,7 +72,7 @@ SIGNAL_EVENTS = {
 def _derive_label(events: list) -> float:
     """Derive a feedback score from raw events for one (user, place) pair.
 
-    Label scale matches DeepFM's build_training_data.py:
+    Label scale matches DeepFM's build_deepfm_data.py:
         5.0 – tripbag_add + navigate_click
         4.5 – tripbag_add / itinerary_add
         4.0 – card_click + high modal dwell (>10 s)
