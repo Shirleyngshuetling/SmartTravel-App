@@ -41,9 +41,10 @@ export async function recommendedHandler(req, res) {
       if (!url) return '';
       
       try {
-        // Convert Wikimedia URLs to use our proxy endpoint
+        const baseUrl = process.env.BACKEND_URL || 'http://10.249.94.128:5000';
+
+        // Direct upload.wikimedia.org links — de-thumb and proxy
         if (url.includes('upload.wikimedia.org')) {
-          // Remove /thumb/ URLs and convert to direct links first
           let cleanUrl = url;
           if (url.includes('/thumb/')) {
             const thumbMatch = url.match(/\/wikipedia\/commons\/thumb\/([^/]+\/[^/]+\/[^/]+)\/\d+px-.+$/);
@@ -51,12 +52,15 @@ export async function recommendedHandler(req, res) {
               cleanUrl = `https://upload.wikimedia.org/wikipedia/commons/${thumbMatch[1]}`;
             }
           }
-          // Encode the URL to pass as query parameter
-          const encodedUrl = encodeURIComponent(cleanUrl);
-          // Use environment variable or default to the network IP
-          const baseUrl = process.env.BACKEND_URL || 'http://10.249.94.128:5000';
-          return `${baseUrl}/api/proxy/image?url=${encodedUrl}`;
+          return `${baseUrl}/api/proxy/image?url=${encodeURIComponent(cleanUrl)}`;
         }
+
+        // commons.wikimedia.org Special:FilePath links — proxy directly
+        // (the proxy will follow the redirect to the real upload URL)
+        if (url.includes('commons.wikimedia.org')) {
+          return `${baseUrl}/api/proxy/image?url=${encodeURIComponent(url)}`;
+        }
+
         return url;
       } catch (e) {
         logger.warn('Error normalizing URL', { error: e && e.message });

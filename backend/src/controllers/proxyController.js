@@ -21,9 +21,11 @@ import logger from '../utils/logger.js';
  * 
  * @description
  * Security measures:
- * - Only allows URLs from upload.wikimedia.org domain
+ * - Only allows URLs from upload.wikimedia.org or commons.wikimedia.org domains
  * - Sets appropriate User-Agent and Referer headers
  * - Implements 10-second timeout for requests
+ * - Limits concurrent outgoing Wikimedia requests to avoid 429 rate limiting
+ * - Retries up to 3 times with exponential backoff on 429 responses
  * 
  * Response headers:
  * - Content-Type: Forwarded from the original image
@@ -31,6 +33,52 @@ import logger from '../utils/logger.js';
  *
  * @author Ethan Williamson (logic and documentation)
  */
+
+// Concurrency limiter: cap simultaneous outgoing Wikimedia fetches to avoid 429s
+const MAX_CONCURRENT_WIKIMEDIA = 4;
+let _activeWikimediaRequests = 0;
+const _wikimediaQueue = [];
+
+function _acquireWikimediaSlot() {
+  return new Promise((resolve) => {
+    if (_activeWikimediaRequests < MAX_CONCURRENT_WIKIMEDIA) {
+      _activeWikimediaRequests++;
+      resolve();
+    } else {
+      _wikimediaQueue.push(resolve);
+    }
+  });
+}
+
+function _releaseWikimediaSlot() {
+  if (_wikimediaQueue.length > 0) {
+    const next = _wikimediaQueue.shift();
+    next(); // hand the slot to the next waiter (no increment needed)
+  } else {
+    _activeWikimediaRequests--;
+  }
+}
+
+/**
+ * Fetch a URL from Wikimedia with automatic retry on 429 (rate limit).
+ * Retries up to maxRetries times with exponential backoff (1s, 2s, 4s).
+ */
+async function _fetchWithRetry(url, options, maxRetries = 5) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await axios.get(url, options);
+    } catch (error) {
+      const status = error.response && error.response.status;
+      if (status === 429 && attempt < maxRetries) {
+        const delay = Math.pow(2, attempt) * 1000; // 1s, 2s, 4s
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        continue;
+      }
+      throw error;
+    }
+  }
+}
+
 export async function proxyHandler(req, res) {
   try {
     const { url } = req.query;
@@ -40,19 +88,29 @@ export async function proxyHandler(req, res) {
     }
 
     // Only allow Wikimedia URLs for security
-    if (!url.includes('upload.wikimedia.org')) {
+    if (!url.includes('upload.wikimedia.org') && !url.includes('commons.wikimedia.org')) {
       return res.status(403).json({ error: "Only Wikimedia URLs are allowed" });
     }
 
-    // Fetch the image with proper headers
-    const response = await axios.get(url, {
-      responseType: 'arraybuffer',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-        'Referer': 'https://commons.wikimedia.org/',
-      },
-      timeout: 10000,
-    });
+    // Wait for a concurrency slot before hitting Wikimedia
+    await _acquireWikimediaSlot();
+
+    let response;
+    try {
+      // Fetch the image with proper headers.
+      // maxRedirects: 5 ensures Special:FilePath redirects are followed.
+      response = await _fetchWithRetry(url, {
+        responseType: 'arraybuffer',
+        maxRedirects: 5,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+          'Referer': 'https://commons.wikimedia.org/',
+        },
+        timeout: 15000,
+      });
+    } finally {
+      _releaseWikimediaSlot();
+    }
 
     // Forward the content type
     const contentType = response.headers['content-type'];
@@ -62,7 +120,7 @@ export async function proxyHandler(req, res) {
     res.send(response.data);
   } catch (error) {
     const log = (req && req.log) ? req.log : logger;
-    log.error('Image proxy error', { error: error && error.message, stack: error && error.stack });
+    log.error('Image proxy error', { error: error && error.message });
     res.status(500).json({ error: 'Failed to fetch image' });
   }
 }
