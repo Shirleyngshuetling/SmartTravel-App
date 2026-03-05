@@ -11,8 +11,9 @@ import { authenticateToken } from "../middleware/authMiddleware.js";
  */
 const router = express.Router();
 
-// /api/feed/recommended
-router.get("/recommended", authenticateToken, recommendedHandler); //fetches personalised list of recommended destinations
+// /api/feed/recommended  (GET for first load, POST for paginated requests with large exclude_ids)
+router.get("/recommended", authenticateToken, recommendedHandler);
+router.post("/recommended", authenticateToken, recommendedHandler);
 
 // /api/feed/trending
 router.get("/trending", trendingHandler); // fetch the current trending destinations

@@ -18,11 +18,12 @@ const mlClient = axios.create({
  * @returns {Promise<any>} - the ML service's response data.
  * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
  */
-export async function mlGetRecommended({ user_id, city, travel_date, plan_id }) {
-    // GET /api/feed/recommended?user_id=...&city=...&travel_date=...&plan_id=...
-    const res = await mlClient.get("/api/feed/recommended", {
-    params: { user_id, city, travel_date, plan_id: plan_id || null },
-  });
+export async function mlGetRecommended({ user_id, city, travel_date, plan_id, exclude_ids, limit }) {
+    // Use POST to avoid URL-length limits when exclude_ids list is large
+    const body = {
+      user_id, city, travel_date, plan_id: plan_id || null, exclude_ids: exclude_ids || null, limit: limit || null,
+    };
+    const res = await mlClient.post("/api/feed/recommended", body);
   return res.data;
 }
 
