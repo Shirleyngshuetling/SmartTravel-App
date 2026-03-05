@@ -28,8 +28,8 @@ import BottomBar from "../components/BottomBar";
 import RoadmapOverview from "../components/RoadmapOverview";
 import RoadmapDay from "../components/RoadmapDay";
 import MapSection from "../components/MapSection";
+import AutoSaveIndicator from "../components/AutoSaveIndicator";
 import { useTripContext } from '../contexts/TripContext';
-import { useAuth } from '../contexts/AuthContext';
 import { FontFamily, Color } from "../GlobalStyles";
 import analyticsService from '../utils/AnalyticsService';
 
@@ -47,13 +47,11 @@ const { width, height } = Dimensions.get('window');
  */
 const Roadmap = () => {
   const navigation = useNavigation();
-  const { startDate, endDate, initializeTrip, updatePlanDates, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule, getActivePlanName, currentCity, activePlan, fetchPlanDetails, saveTripToBackend, fetchUserPlans, savedPlans, isLoadingPlans, switchToPlan } = useTripContext();
-  const { getUserId } = useAuth();
-  
+  const { startDate, endDate, initializeTrip, updatePlanDates, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule, getActivePlanName, currentCity, activePlan, fetchPlanDetails, fetchUserPlans, savedPlans, isLoadingPlans, switchToPlan, saveStatus, retrySave } = useTripContext();
+
   const [activeTab, setActiveTab] = useState("Overview");
   const [showCalendar, setShowCalendar] = useState(false);
   const [mapHeight, setMapHeight] = useState(280);
-  const [isSaving, setIsSaving] = useState(false);
 
   // Fetch user plans when there's no active plan
   useEffect(() => {
@@ -221,47 +219,6 @@ const Roadmap = () => {
     return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
   };
 
-  /**
-   * Handles saving the entire trip schedule to the backend
-   */
-  const handleSaveAll = async () => {
-    if (!activePlan) {
-      Alert.alert("No Active Plan", "Please create or select a plan first.");
-      return;
-    }
-
-    // Check if there's anything to save
-    const totalPlaces = dayAssignments.days.reduce((sum, day) => sum + day.length, 0) + dayAssignments.unscheduled.length;
-    if (totalPlaces === 0) {
-      Alert.alert("Nothing to Save", "Add some places to your trip first.");
-      return;
-    }
-
-    setIsSaving(true);
-    try {
-      const planInfo = {
-        planId: activePlan.backendId || null,
-        userId: activePlan.userId || getUserId(),
-        planName: activePlan.name,
-        city: activePlan.city || currentCity,
-        cityId: activePlan.cityId || null,
-        startDate: activePlan.startDate || startDate,
-        endDate: activePlan.endDate || endDate,
-        vibes: activePlan.vibes || {}
-      };
-
-      const savedPlan = await saveTripToBackend(planInfo);
-      Alert.alert('Trip Saved!', 'All your days\' plan have been saved successfully.', [{ text: 'OK' }]);
-      console.log('[SUCCESS] Full trip saved:', savedPlan);
-    } catch (error) {
-      Alert.alert('Save Failed', error.message || 'Could not save trip. Please try again.');
-      console.error('[FAIL] Save error:', error);
-    } finally {
-      setIsSaving(false);
-    }
-  };
-  // -----------------------------
-
   // Generate tabs: Overview + Day 1, Day 2, etc.
   const tabs = ["Overview", ...dayAssignments.days.map((_, i) => `Day ${i + 1}`)];
 
@@ -409,45 +366,48 @@ const Roadmap = () => {
         </View>
       </View>
 
-      {/* 2. Tabs Navigation */}
+      {/* 2. Tabs Navigation + Auto-save indicator */}
       <View style={styles.tabsContainer}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContent}>
-          {tabs.map((tab) => (
+        <View style={styles.tabsRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContent} style={styles.tabsScroll}>
+            {tabs.map((tab) => (
+              <TouchableOpacity
+                key={tab}
+                style={[styles.tabPill, activeTab === tab && styles.activeTabPill]}
+                onPress={() => setActiveTab(tab)}
+              >
+                <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>
+                  {tab}
+                </Text>
+              </TouchableOpacity>
+            ))}
             <TouchableOpacity
-              key={tab}
-              style={[styles.tabPill, activeTab === tab && styles.activeTabPill]}
-              onPress={() => setActiveTab(tab)}
+              style={styles.addDayButton}
+              onPress={async () => {
+                const result = await addDay();
+                if (result && result.needsDateSelection) {
+                  Alert.alert(
+                    "Select Dates First",
+                    "Please select start and end dates for your trip before adding days.",
+                    [
+                      {
+                        text: "Select Dates",
+                        onPress: () => setShowCalendar(true)
+                      },
+                      {
+                        text: "Cancel",
+                        style: "cancel"
+                      }
+                    ]
+                  );
+                }
+              }}
             >
-              <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>
-                {tab}
-              </Text>
+              <Ionicons name="add" size={18} color="#666" />
             </TouchableOpacity>
-          ))}
-          <TouchableOpacity 
-            style={styles.addDayButton} 
-            onPress={async () => {
-              const result = await addDay();
-              if (result && result.needsDateSelection) {
-                Alert.alert(
-                  "Select Dates First",
-                  "Please select start and end dates for your trip before adding days.",
-                  [
-                    {
-                      text: "Select Dates",
-                      onPress: () => setShowCalendar(true)
-                    },
-                    {
-                      text: "Cancel",
-                      style: "cancel"
-                    }
-                  ]
-                );
-              }
-            }}
-          >
-            <Ionicons name="add" size={18} color="#666" />
-          </TouchableOpacity>
-        </ScrollView>
+          </ScrollView>
+          <AutoSaveIndicator status={saveStatus} onRetry={retrySave} />
+        </View>
       </View>
 
       {/* 3. Main Content Area */}
@@ -461,20 +421,8 @@ const Roadmap = () => {
         )}
       </View>
 
-      {/* 4. GLOBAL FLOATING BUTTONS (Fixed & Working) */}
+      {/* 4. GLOBAL FLOATING BUTTONS */}
       <View style={styles.fabContainer}>
-        <TouchableOpacity 
-            style={styles.fabSave} 
-            onPress={handleSaveAll}
-            disabled={isSaving}
-        >
-           {isSaving ? (
-             <ActivityIndicator size="small" color="#5aa8bc" />
-           ) : (
-             <Ionicons name="save" size={22} color="#4cadaf" />
-           )}
-        </TouchableOpacity>
-        
         <TouchableOpacity 
             style={styles.fabAI} 
             onPress={async () => {
@@ -648,6 +596,8 @@ const styles = StyleSheet.create({
 
   // Tabs
   tabsContainer: { backgroundColor: 'white', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f0f0f0', shadowColor: "#000", shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.03, elevation: 2, zIndex: 5 },
+  tabsRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 12 },
+  tabsScroll: { flex: 1 },
   tabsContent: { paddingHorizontal: 16 },
   tabPill: { paddingVertical: 8, paddingHorizontal: 18, borderRadius: 20, backgroundColor: "#F5F5F5", marginRight: 10 },
   activeTabPill: { backgroundColor: "#333" },
@@ -659,8 +609,6 @@ const styles = StyleSheet.create({
 
   // FABs (Global)
   fabContainer: { position: 'absolute', bottom: 100, right: 20, alignItems: 'center', gap: 16, zIndex: 999 },
-  // Save Button
-  fabSave: { width: 48, height: 48, borderRadius: 24, backgroundColor: "white", alignItems: 'center', justifyContent: 'center', shadowColor: "#4CAF50", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6 },
   // AI Button (Standard Small Size)
   fabAI: { width: 48, height: 48, borderRadius: 24, backgroundColor: "white", alignItems: 'center', justifyContent: 'center', shadowColor: "#ae3cff", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6 },
   aiText: { color: "#ae3cff", fontWeight: "900", fontSize: 16, fontFamily: FontFamily.interSemiBold },
