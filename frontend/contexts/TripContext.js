@@ -1308,7 +1308,7 @@ export const TripProvider = ({ children }) => {
     }
   }, [activePlan, startDate, endDate, saveTripToBackend]);
 
-  // Debounced auto-save: triggers 1.5s after any dayAssignments change
+  // Debounced auto-save: triggers 0.5s after any dayAssignments change
   useEffect(() => {
     if (skipNextAutoSave.current) {
       skipNextAutoSave.current = false;
