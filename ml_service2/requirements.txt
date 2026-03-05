@@ -12,6 +12,7 @@ google-auth-oauthlib
 geopy
 scikit-fuzzy
 psycopg2-binary
+pydantic
 pymongo
 seaborn
 scipy

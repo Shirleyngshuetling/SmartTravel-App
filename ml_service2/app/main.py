@@ -13,6 +13,7 @@ from pathlib import Path
 from datetime import datetime
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query, Body
+from pydantic import BaseModel
 import pandas as pd
 from geopy.distance import geodesic
 import numpy as np
@@ -568,6 +569,29 @@ def apply_learned_features(user_info: dict, user_id: str, plan_id: str = None) -
 # ==========================================================
 #  RECOMMENDED FEED (FIXED)
 # ==========================================================
+class RecommendedRequest(BaseModel):
+    """Body model for POST /api/feed/recommended — avoids URL-length limits for exclude_ids."""
+    user_id: str
+    city: str
+    travel_date: str | None = None
+    plan_id: str | None = None
+    random_sample_count: int | None = None
+    limit: int | None = 50
+    exclude_ids: str | None = None
+
+@app.post("/api/feed/recommended")
+def post_recommended(body: RecommendedRequest):
+    """POST variant — reads all params from JSON body to avoid URL-length limits."""
+    return get_recommended(
+        user_id=body.user_id,
+        city=body.city,
+        travel_date=body.travel_date,
+        plan_id=body.plan_id,
+        random_sample_count=body.random_sample_count,
+        limit=body.limit if body.limit is not None else 50,
+        exclude_ids=body.exclude_ids,
+    )
+
 @app.get("/api/feed/recommended")
 def get_recommended(
     user_id: str,
@@ -575,6 +599,8 @@ def get_recommended(
     travel_date: str = Query(None, description="ISO date for destination context; defaults to today for general browsing"),
     plan_id: str = Query(None, description="Active travel plan ID; null for general exploration"),
     random_sample_count: int = Query(None, description="Extra random POIs to append for exploration; defaults to DEFAULT_RANDOM_SAMPLE_COUNT"),
+    limit: int = Query(50, description="Max number of ranked POIs to return"),
+    exclude_ids: str = Query(None, description="Comma-separated place IDs to exclude (already seen by client)"),
 ):
     """
     Fully context-aware, DeepFM-compatible recommendation endpoint.
@@ -679,6 +705,17 @@ def get_recommended(
         candidates = candidates[~candidates["osm_id"].isin(excluded_ids)]
         print(f"[FILTER] Removed {before - len(candidates)} already-saved/scheduled places. {len(candidates)} candidates remain.")
 
+    # Filter out client-supplied exclude_ids (already-seen POIs for infinite scroll)
+    if exclude_ids:
+        client_exclude = [eid.strip() for eid in exclude_ids.split(",") if eid.strip()]
+        if client_exclude:
+            before = len(candidates)
+            # Check how many of the exclude IDs actually exist in candidates
+            matching = candidates[candidates["osm_id"].isin(client_exclude)]
+            candidates = candidates[~candidates["osm_id"].isin(client_exclude)]
+    else:
+        pass
+
     # Add distance feature
     user_city = user_info["home_city"]
     if user_city in places["city"].unique():
@@ -730,7 +767,11 @@ def get_recommended(
     )
     
     is_cold_start = not has_learned and not has_plan_prefs and not has_learned_prefs
-    
+
+    # Pre-compute random sample budget so ranked results + random = limit
+    n_random = random_sample_count if random_sample_count is not None else DEFAULT_RANDOM_SAMPLE_COUNT
+    ranked_limit = max(limit - n_random, 1)  # at least 1 ranked result
+
     if is_cold_start:
         print("\n" + "!"*80)
         print("[COLD START DETECTED]")
@@ -742,7 +783,7 @@ def get_recommended(
         # Sort by popularity_score instead of using DeepFM
         candidates_sorted = candidates.sort_values(
             "popularity_score", ascending=False
-        ).head(50)
+        ).head(ranked_limit)
         
         # Build results in same format as DeepFM output
         results = []
@@ -812,7 +853,7 @@ def get_recommended(
                 behavioral=behavioral,
                 context=context,
                 poi_ctr_lookup=poi_ctr_lookup,
-                top_k=50,
+                top_k=ranked_limit,
                 compute_tag_matching=True,
             )
         else:
@@ -832,7 +873,7 @@ def get_recommended(
                 user_info=user_info,
                 candidates_df=candidates,
                 context=context,
-                top_k=50,
+                top_k=ranked_limit,
                 compute_tag_matching=True,
             )
 
@@ -840,8 +881,8 @@ def get_recommended(
     # SATURATE WITH RANDOM SAMPLES FOR EXPLORATION
     # Append a few randomly-sampled city POIs that are not
     # already in the ranked results to add serendipity.
+    # Total output = ranked_limit + n_random = limit
     # ======================================================
-    n_random = random_sample_count if random_sample_count is not None else DEFAULT_RANDOM_SAMPLE_COUNT
     ranked_ids = {item["place_id"] for item in results}
     pool = candidates[~candidates["osm_id"].isin(ranked_ids)]
 

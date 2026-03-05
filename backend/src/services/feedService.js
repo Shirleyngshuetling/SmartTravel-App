@@ -11,18 +11,20 @@ function buildCtxHash({ city, travel_date, plan_id }) {
   return crypto.createHash("md5").update(raw).digest("hex").slice(0, 8);
 }
 
-export async function getRecommendedFeed({ user_id, city, travel_date, plan_id }) {
+export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, exclude_ids, page_size }) {
   const algo = "deepfm";
   const ctx_hash = buildCtxHash({ city, travel_date, plan_id });
 
-  const cacheKey = `rcache:rec:${user_id}:${city}:${travel_date}:${plan_id || 'no-plan'}:${algo}:${ctx_hash}`;
+  // Include exclude_ids hash in cache key so paginated requests get separate caches
+  const excludeHash = exclude_ids ? crypto.createHash("md5").update(exclude_ids).digest("hex").slice(0, 8) : 'none';
+  const cacheKey = `rcache:rec:${user_id}:${city}:${travel_date}:${plan_id || 'no-plan'}:${algo}:${ctx_hash}:ex${excludeHash}`;
 
   // 1. Redis
   const cached = await redis.get(cacheKey);
   if (cached) return { source: "cache", ...JSON.parse(cached) };
 
   // 2. Call ML
-  const mlResponse = await mlGetRecommended({ user_id, city, travel_date, plan_id });
+  const mlResponse = await mlGetRecommended({ user_id, city, travel_date, plan_id, exclude_ids, limit: page_size });
 
   if (!mlResponse.recommendations?.length)
     throw new Error("ML service returned no recommendations");
