@@ -186,6 +186,11 @@ export const TripProvider = ({ children }) => {
     setActivePlan(localPlan);
     setCurrentCity(planData.city);
     setCurrentCityId(planData.cityId || null);
+
+    // Reset dates and schedule for the new plan
+    setStartDate(planData.startDate ? new Date(planData.startDate) : null);
+    setEndDate(planData.endDate ? new Date(planData.endDate) : null);
+    setDayAssignments({ unscheduled: [], days: [] });
     
     console.log('[SUCCESS] Plan created locally:', localPlan.name);
 
@@ -512,13 +517,9 @@ export const TripProvider = ({ children }) => {
       days: newDays
     });
 
-    // Set trip dates if available
-    if (plan.start_date) {
-      setStartDate(new Date(plan.start_date));
-    }
-    if (plan.end_date) {
-      setEndDate(new Date(plan.end_date));
-    }
+    // Always sync trip dates from the plan (reset to null if not set)
+    setStartDate(plan.start_date ? new Date(plan.start_date) : null);
+    setEndDate(plan.end_date ? new Date(plan.end_date) : null);
 
     console.log('[SUCCESS] Schedule loaded:', newDays.map((day, i) => `Day ${i + 1}: ${day.length} places`).join(', '));
     console.log('[SUCCESS] Preserved', dayAssignmentsRef.current.unscheduled.length, 'unscheduled places');
@@ -535,6 +536,12 @@ export const TripProvider = ({ children }) => {
       setActivePlan(plan);
       setCurrentCity(plan.city);
       setCurrentCityId(plan.cityId || null);
+
+      // Immediately reset dates and schedule to avoid showing stale data
+      setStartDate(plan.startDate ? new Date(plan.startDate) : null);
+      setEndDate(plan.endDate ? new Date(plan.endDate) : null);
+      setDayAssignments({ unscheduled: [], days: [] });
+
       console.log('[SWITCH] Switched to plan:', plan.name, 'City:', plan.city, 'CityId:', plan.cityId);
       
       // Fetch complete plan data from backend and load schedule
