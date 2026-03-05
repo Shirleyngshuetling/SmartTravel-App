@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useCallback } from 'react';
 import Constants from 'expo-constants';
 import { useAuth } from './AuthContext';
 import { useApiClient } from '../utils/apiClient';
+import { resolveImageUrl } from '../utils/imageUtils';
 
 const FavoritesContext = createContext();
 
@@ -88,7 +89,7 @@ export const FavoritesProvider = ({ children }) => {
         category: item.category,
         displayCategory: item.category_type,
         rating: item.popularity_score,
-        image: item.image_urls ? { uri: item.image_urls.split(',')[0] } : require('../assets/tindercards/placeholder.png'),
+        image: item.image_urls ? { uri: resolveImageUrl(item.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
         duration: item.typical_duration_minutes,
         tags: item.tags || [],
         cuisine: item.cuisine,

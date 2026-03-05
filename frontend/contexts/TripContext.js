@@ -9,6 +9,7 @@ import React, { createContext, useContext, useState, useCallback, useRef, useEff
 import { Alert } from 'react-native';
 import Constants from 'expo-constants';
 import { useApiClient } from '../utils/apiClient';
+import { resolveImageUrl } from '../utils/imageUtils';
 
 const TripContext = createContext();
 
@@ -513,7 +514,7 @@ export const TripProvider = ({ children }) => {
           title: entry.place_name,
           lat: entry.lat,
           lon: entry.lon,
-          image: entry.image_urls ? { uri: entry.image_urls.split(',')[0] } : require('../assets/tindercards/placeholder.png'),
+          image: entry.image_urls ? { uri: resolveImageUrl(entry.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
           category: entry.category,
           duration: entry.typical_duration_minutes,
           tripbag_id: entry.tripbag_id,
