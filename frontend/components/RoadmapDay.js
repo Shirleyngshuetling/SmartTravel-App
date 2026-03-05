@@ -15,7 +15,7 @@ import analyticsService from '../utils/AnalyticsService';
  * @returns {JSX.Element} Daily roadmap UI
  */
 const RoadmapDay = ({ dayIndex }) => {
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, saveTripToBackend, loadPlanSchedule, activePlan, savedPlans, isLoadingPlans, fetchUserPlans, switchToPlan } = useTripContext();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, saveTripToBackend, activePlan, savedPlans, isLoadingPlans, fetchUserPlans, switchToPlan } = useTripContext();
   const { getUserId } = useAuth();
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
@@ -189,7 +189,7 @@ const RoadmapDay = ({ dayIndex }) => {
    * Handle selecting a plan from the list
    */
   const handleSelectPlan = (plan) => {
-    switchToPlan(plan.id, loadPlanSchedule);
+    switchToPlan(plan.id);
     setShowPlanSelector(false);
     Alert.alert('Plan Selected', `Now using: ${plan.name}`);
   };
