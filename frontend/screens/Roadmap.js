@@ -47,13 +47,20 @@ const { width, height } = Dimensions.get('window');
  */
 const Roadmap = () => {
   const navigation = useNavigation();
-  const { startDate, endDate, initializeTrip, updatePlanDates, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule, getActivePlanName, currentCity, activePlan, fetchPlanDetails, saveTripToBackend } = useTripContext();
+  const { startDate, endDate, initializeTrip, updatePlanDates, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule, getActivePlanName, currentCity, activePlan, fetchPlanDetails, saveTripToBackend, fetchUserPlans, savedPlans, isLoadingPlans, switchToPlan } = useTripContext();
   const { getUserId } = useAuth();
   
   const [activeTab, setActiveTab] = useState("Overview");
   const [showCalendar, setShowCalendar] = useState(false);
   const [mapHeight, setMapHeight] = useState(280);
   const [isSaving, setIsSaving] = useState(false);
+
+  // Fetch user plans when there's no active plan
+  useEffect(() => {
+    if (!activePlan) {
+      fetchUserPlans();
+    }
+  }, [activePlan]);
 
   // Track roadmap dwell time (mount/unmount)
   useEffect(() => {
@@ -288,6 +295,71 @@ const Roadmap = () => {
         order: index + 1
       }));
   }, [activeTab, dayAssignments]);
+
+  // If no active plan, show plan selection or prompt to create one
+  if (!activePlan) {
+    return (
+      <View style={styles.container}>
+        <StatusBar barStyle="dark-content" />
+        <SafeAreaView style={styles.noPlanContainer}>
+          <Ionicons name="map-outline" size={80} color="#ae3cff" />
+          <Text style={styles.noPlanTitle}>No Travel Plan Selected</Text>
+
+          {isLoadingPlans ? (
+            <ActivityIndicator size="large" color="#ae3cff" style={{ marginTop: 30 }} />
+          ) : savedPlans.length > 0 ? (
+            <>
+              <Text style={styles.noPlanSubtitle}>
+                Select an existing plan or create a new one to start planning.
+              </Text>
+              <ScrollView style={styles.planListContainer} contentContainerStyle={styles.planListContent}>
+                {savedPlans.map((plan) => (
+                  <TouchableOpacity
+                    key={plan.id}
+                    style={styles.planCard}
+                    onPress={() => switchToPlan(plan.id)}
+                  >
+                    <View style={styles.planCardIcon}>
+                      <Ionicons name={plan.icon || 'airplane'} size={22} color={plan.iconColor || '#ae3cff'} />
+                    </View>
+                    <View style={styles.planCardInfo}>
+                      <Text style={styles.planCardName} numberOfLines={1}>{plan.name}</Text>
+                      <Text style={styles.planCardCity}>{plan.city}</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={20} color="#ccc" />
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+              <View style={styles.noPlanDivider}>
+                <View style={styles.noPlanDividerLine} />
+                <Text style={styles.noPlanDividerText}>or</Text>
+                <View style={styles.noPlanDividerLine} />
+              </View>
+            </>
+          ) : (
+            <Text style={styles.noPlanSubtitle}>
+              Create a travel plan to start building your itinerary and organizing your trip.
+            </Text>
+          )}
+
+          <TouchableOpacity
+            style={styles.createPlanButton}
+            onPress={() => navigation.navigate('WherePage')}
+          >
+            <Ionicons name="add-circle-outline" size={20} color="white" />
+            <Text style={styles.createPlanButtonText}>Create a Travel Plan</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.goBackButton}
+            onPress={() => navigation.navigate('Explore')}
+          >
+            <Text style={styles.goBackButtonText}>Back To Explore</Text>
+          </TouchableOpacity>
+        </SafeAreaView>
+        <BottomBar activeTab="Roadmap" />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -621,7 +693,26 @@ const styles = StyleSheet.create({
 
   modalFooter: { marginTop: 20, paddingHorizontal: 20 },
   confirmButtonFull: { backgroundColor: '#ae3cff', paddingVertical: 16, borderRadius: 30, alignItems: 'center', shadowColor: "#ae3cff", shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.3, elevation: 5 },
-  confirmButtonText: { color: 'white', fontWeight: 'bold', fontSize: 16 }
+  confirmButtonText: { color: 'white', fontWeight: 'bold', fontSize: 16 },
+
+  // No Active Plan screen
+  noPlanContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 30 },
+  noPlanTitle: { fontSize: 22, fontWeight: '700', color: '#333', marginTop: 20, textAlign: 'center' },
+  noPlanSubtitle: { fontSize: 15, color: '#888', marginTop: 10, textAlign: 'center', lineHeight: 22, marginBottom: 10 },
+  planListContainer: { width: '100%', maxHeight: 260, marginTop: 16 },
+  planListContent: { paddingBottom: 4 },
+  planCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'white', borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2 },
+  planCardIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#F3E5FF', alignItems: 'center', justifyContent: 'center', marginRight: 14 },
+  planCardInfo: { flex: 1 },
+  planCardName: { fontSize: 15, fontWeight: '600', color: '#333' },
+  planCardCity: { fontSize: 13, color: '#999', marginTop: 2 },
+  noPlanDivider: { flexDirection: 'row', alignItems: 'center', width: '100%', marginVertical: 16 },
+  noPlanDividerLine: { flex: 1, height: 1, backgroundColor: '#e0e0e0' },
+  noPlanDividerText: { marginHorizontal: 12, fontSize: 13, color: '#aaa', fontWeight: '500' },
+  createPlanButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ae3cff', paddingVertical: 14, paddingHorizontal: 28, borderRadius: 30, marginTop: 10, gap: 8, shadowColor: '#ae3cff', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 5 },
+  createPlanButtonText: { color: 'white', fontSize: 16, fontWeight: '700' },
+  goBackButton: { marginTop: 16, paddingVertical: 10, paddingHorizontal: 20 },
+  goBackButtonText: { color: '#888', fontSize: 14, fontWeight: '600' },
 });
 
 export default Roadmap;
