@@ -11,29 +11,43 @@ export const normalizePriceRange = (price_range) => {
 };
 
 /**
- * Convert Wikimedia URLs to proxied URLs
+ * Convert Wikimedia URLs to proxied thumbnail URLs
+ * Requests 400px thumbnails instead of full-size originals to avoid
+ * timeouts and improve mobile load times.
  * @param {string} url - Image URL to normalize
- * @returns {string} Normalized image URL
+ * @returns {string} Normalized image URL (relative proxy path)
  */
+const WIKI_THUMB_WIDTH = 400;
+
 export const normalizeImageUrl = (url) => {
   if (!url) return '';
-  
+
   try {
-    // Convert Wikimedia URLs to use our proxy endpoint
+    // Convert Wikimedia URLs to a relative proxy path.
+    // Returning a relative path avoids baking a specific host IP into the URL;
+    // the frontend resolveImageUrl() will prepend the correct API_BASE_URL.
     if (url.includes('upload.wikimedia.org')) {
-      // Remove /thumb/ URLs and convert to direct links first
       let cleanUrl = url;
       if (url.includes('/thumb/')) {
-        const thumbMatch = url.match(/\/wikipedia\/commons\/thumb\/([^/]+\/[^/]+\/[^/]+)\/\d+px-.+$/);
-        if (thumbMatch) {
-          cleanUrl = `https://upload.wikimedia.org/wikipedia/commons/${thumbMatch[1]}`;
+        // Already a thumbnail — use as-is
+      } else {
+        // Convert original to thumbnail:
+        //   .../commons/a/ab/File.jpg  →  .../commons/thumb/a/ab/File.jpg/400px-File.jpg
+        const filename = url.split('/').pop();
+        if (filename && url.includes('/wikipedia/commons/')) {
+          cleanUrl = url.replace('/wikipedia/commons/', '/wikipedia/commons/thumb/')
+            + `/${WIKI_THUMB_WIDTH}px-${filename}`;
         }
       }
-      // Encode the URL to pass as query parameter
-      const encodedUrl = encodeURIComponent(cleanUrl);
-      // Use environment variable or default to the network IP
-      const baseUrl = process.env.BACKEND_URL || 'http://10.249.94.128:5000';
-      return `${baseUrl}/api/proxy/image?url=${encodedUrl}`;
+      return `/api/proxy/image?url=${encodeURIComponent(cleanUrl)}`;
+    }
+    if (url.includes('commons.wikimedia.org')) {
+      let thumbUrl = url;
+      if (url.includes('Special:FilePath') && !url.includes('width=')) {
+        const separator = url.includes('?') ? '&' : '?';
+        thumbUrl = `${url}${separator}width=${WIKI_THUMB_WIDTH}`;
+      }
+      return `/api/proxy/image?url=${encodeURIComponent(thumbUrl)}`;
     }
     return url;
   } catch (e) {
