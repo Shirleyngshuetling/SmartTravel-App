@@ -1,15 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
-  Image,
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
 
 const IMAGE_HEIGHT = 160;
+const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
 
 /**
  * RecommendationCard component for displaying recommended places
@@ -45,6 +46,7 @@ export default function RecommendationCard({
   style,
   showPrice = true, // New property, default true
 }) {
+  const [imageError, setImageError] = useState(false);
 
   const isFood = category === 'Food & Drinks';
   const isHotel = category === 'Hotels';
@@ -187,7 +189,14 @@ export default function RecommendationCard({
     <View style={[styles.cardContainer, style]}>
       
       <View style={styles.imageWrapper}>
-        <Image source={{ uri: image }} style={styles.image} />
+        <Image 
+          source={imageError ? FALLBACK_IMAGE : image}
+          style={styles.image}
+          contentFit="cover"
+          cachePolicy="disk"
+          recyclingKey={image}
+          onError={() => setImageError(true)}
+        />
 
         <TouchableOpacity style={styles.favoriteButton} onPress={onToggleFavorite}>
           <Ionicons

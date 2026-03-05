@@ -37,29 +37,42 @@ export async function recommendedHandler(req, res) {
       return `${price_range.startPrice.units}-${price_range.endPrice.units}`;
     }
 
-    // Helper to convert Wikimedia URLs to proxied URLs
+    // Helper to convert Wikimedia URLs to relative proxy paths.
+    // Returning relative paths keeps the host out of the response so the
+    // frontend can prepend the correct API_BASE_URL via resolveImageUrl().
+    // Requests thumbnails (400px) instead of full-size originals to avoid
+    // timeouts on large images and improve mobile load times.
+    const WIKI_THUMB_WIDTH = 400;
+
     const normalizeImageUrl = (url) => {
       if (!url) return '';
-      
-      try {
-        const baseUrl = process.env.BACKEND_URL || 'http://10.249.94.128:5000';
 
-        // Direct upload.wikimedia.org links — de-thumb and proxy
+      try {
+        // Direct upload.wikimedia.org links — request a thumbnail for faster loading
         if (url.includes('upload.wikimedia.org')) {
           let cleanUrl = url;
           if (url.includes('/thumb/')) {
-            const thumbMatch = url.match(/\/wikipedia\/commons\/thumb\/([^/]+\/[^/]+\/[^/]+)\/\d+px-.+$/);
-            if (thumbMatch) {
-              cleanUrl = `https://upload.wikimedia.org/wikipedia/commons/${thumbMatch[1]}`;
+            // Already a thumbnail — use as-is
+          } else {
+            // Convert original to thumbnail:
+            //   .../commons/a/ab/File.jpg  →  .../commons/thumb/a/ab/File.jpg/400px-File.jpg
+            const filename = url.split('/').pop();
+            if (filename && url.includes('/wikipedia/commons/')) {
+              cleanUrl = url.replace('/wikipedia/commons/', '/wikipedia/commons/thumb/')
+                + `/${WIKI_THUMB_WIDTH}px-${filename}`;
             }
           }
-          return `${baseUrl}/api/proxy/image?url=${encodeURIComponent(cleanUrl)}`;
+          return `/api/proxy/image?url=${encodeURIComponent(cleanUrl)}`;
         }
 
-        // commons.wikimedia.org Special:FilePath links — proxy directly
-        // (the proxy will follow the redirect to the real upload URL)
+        // commons.wikimedia.org Special:FilePath links — add width param for thumbnail
         if (url.includes('commons.wikimedia.org')) {
-          return `${baseUrl}/api/proxy/image?url=${encodeURIComponent(url)}`;
+          let thumbUrl = url;
+          if (url.includes('Special:FilePath') && !url.includes('width=')) {
+            const separator = url.includes('?') ? '&' : '?';
+            thumbUrl = `${url}${separator}width=${WIKI_THUMB_WIDTH}`;
+          }
+          return `/api/proxy/image?url=${encodeURIComponent(thumbUrl)}`;
         }
 
         return url;

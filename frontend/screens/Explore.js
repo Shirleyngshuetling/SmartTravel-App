@@ -42,6 +42,7 @@ import {
 import mockRecommendationsData from '../mockData/recommendationsResponse.json';
 import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
+import { resolveImageUrl } from '../utils/imageUtils';
 
 // Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -243,7 +244,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Transform a raw recommendation item from the API into the frontend format
    */
   const transformRecommendation = (item) => {
-    const imageUrl = item.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
+    const imageUrl = resolveImageUrl(item.image) || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
     
     const primaryCategoryType = item.category_type && item.category_type.length > 0 
       ? formatCategoryType(item.category_type[0]) 
@@ -447,7 +448,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               location: details.city || rec.city,
               city: details.city || rec.city,
               prediction: rec.prediction,
-              image: details.images?.[0] || details.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+              image: resolveImageUrl(details.images?.[0] || details.image) || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
               rating: details.rating || null,
               cuisine: details.cuisine || null,
               openTime: details.opening_hours || null,
