@@ -5,7 +5,7 @@
  * @description Manages travel plans, trip scheduling, and route optimization
  */
 
-import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import { Alert } from 'react-native';
 import Constants from 'expo-constants';
 import { useApiClient } from '../utils/apiClient';
@@ -73,6 +73,12 @@ export const TripProvider = ({ children }) => {
   // Ref to always have latest dayAssignments (avoids stale closures in async callbacks)
   const dayAssignmentsRef = useRef(dayAssignments);
   dayAssignmentsRef.current = dayAssignments;
+
+  // Auto-save state
+  const [saveStatus, setSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+  const saveTimeoutRef = useRef(null);
+  const saveStatusTimeoutRef = useRef(null);
+  const skipNextAutoSave = useRef(true); // Skip on initial load
 
   // ============================================
   // PLAN FUNCTIONS (formerly from PlanContext)
@@ -186,6 +192,11 @@ export const TripProvider = ({ children }) => {
     setActivePlan(localPlan);
     setCurrentCity(planData.city);
     setCurrentCityId(planData.cityId || null);
+
+    // Reset dates and schedule for the new plan
+    setStartDate(planData.startDate ? new Date(planData.startDate) : null);
+    setEndDate(planData.endDate ? new Date(planData.endDate) : null);
+    setDayAssignments({ unscheduled: [], days: [] });
     
     console.log('[SUCCESS] Plan created locally:', localPlan.name);
 
@@ -477,8 +488,16 @@ export const TripProvider = ({ children }) => {
     console.log('[LOAD] Schedule entries:', plan.schedule_entries.length);
     console.log('[LOAD] Current unscheduled places:', dayAssignmentsRef.current.unscheduled.length);
 
-    // Initialize days array based on trip_days
-    const numDays = plan.trip_days.length;
+    // Calculate numDays from the date range so empty days are preserved.
+    // Fallback to trip_days.length if dates are missing.
+    let numDays = plan.trip_days.length;
+    if (plan.start_date && plan.end_date) {
+      const start = new Date(plan.start_date);
+      const end = new Date(plan.end_date);
+      const diffTime = Math.abs(end - start);
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+      numDays = Math.max(diffDays, numDays);
+    }
     const newDays = Array.from({ length: numDays }, () => []);
 
     // Group schedule entries by day_number and populate days
@@ -507,18 +526,16 @@ export const TripProvider = ({ children }) => {
     });
 
     // Update state - PRESERVE existing unscheduled places
+    // Skip auto-save since this is loading from backend, not a user change
+    skipNextAutoSave.current = true;
     setDayAssignments({
       unscheduled: dayAssignmentsRef.current.unscheduled,
       days: newDays
     });
 
-    // Set trip dates if available
-    if (plan.start_date) {
-      setStartDate(new Date(plan.start_date));
-    }
-    if (plan.end_date) {
-      setEndDate(new Date(plan.end_date));
-    }
+    // Always sync trip dates from the plan (reset to null if not set)
+    setStartDate(plan.start_date ? new Date(plan.start_date) : null);
+    setEndDate(plan.end_date ? new Date(plan.end_date) : null);
 
     console.log('[SUCCESS] Schedule loaded:', newDays.map((day, i) => `Day ${i + 1}: ${day.length} places`).join(', '));
     console.log('[SUCCESS] Preserved', dayAssignmentsRef.current.unscheduled.length, 'unscheduled places');
@@ -535,6 +552,13 @@ export const TripProvider = ({ children }) => {
       setActivePlan(plan);
       setCurrentCity(plan.city);
       setCurrentCityId(plan.cityId || null);
+
+      // Immediately reset dates and schedule to avoid showing stale data
+      skipNextAutoSave.current = true;
+      setStartDate(plan.startDate ? new Date(plan.startDate) : null);
+      setEndDate(plan.endDate ? new Date(plan.endDate) : null);
+      setDayAssignments({ unscheduled: [], days: [] });
+
       console.log('[SWITCH] Switched to plan:', plan.name, 'City:', plan.city, 'CityId:', plan.cityId);
       
       // Fetch complete plan data from backend and load schedule
@@ -873,7 +897,8 @@ export const TripProvider = ({ children }) => {
     });
   }, []);
 
-  // Delete place (as per requirement: disappears completely, doesn't go back to Unscheduled)
+  // Remove place from a day and move it back to unscheduled (auto-saved)
+  // Removing from unscheduled deletes it completely
   const removePlaceFromTrip = useCallback((placeId, location) => {
     setDayAssignments(prev => {
       if (location === 'unscheduled') {
@@ -884,7 +909,12 @@ export const TripProvider = ({ children }) => {
       } else {
         const dayIndex = parseInt(location.replace('day', ''));
         const newDays = [...prev.days];
+        const place = newDays[dayIndex].find(p => p.id === placeId);
         newDays[dayIndex] = newDays[dayIndex].filter(p => p.id !== placeId);
+        // Move to unscheduled if not already there
+        if (place && !prev.unscheduled.find(p => p.id === placeId)) {
+          return { unscheduled: [...prev.unscheduled, place], days: newDays };
+        }
         return { ...prev, days: newDays };
       }
     });
@@ -1245,6 +1275,66 @@ export const TripProvider = ({ children }) => {
   }, [startDate, endDate, activePlan, apiFetch]);
 
   // ============================================
+  // AUTO-SAVE EFFECT
+  // ============================================
+
+  // Helper to perform the actual save
+  const performAutoSave = useCallback(async () => {
+    const plan = activePlan;
+    if (!plan?.backendId) return;
+
+    setSaveStatus('saving');
+    try {
+      const planInfo = {
+        planId: plan.backendId,
+        userId: plan.userId || null,
+        planName: plan.name,
+        city: plan.city,
+        cityId: plan.cityId || null,
+        startDate: plan.startDate || startDate,
+        endDate: plan.endDate || endDate,
+        vibes: plan.vibes || {}
+      };
+
+      await saveTripToBackend(planInfo);
+      setSaveStatus('saved');
+      // Clear 'saved' indicator after 2s
+      if (saveStatusTimeoutRef.current) clearTimeout(saveStatusTimeoutRef.current);
+      saveStatusTimeoutRef.current = setTimeout(() => setSaveStatus('idle'), 2000);
+      console.log('[AUTO-SAVE] Saved successfully');
+    } catch (error) {
+      console.error('[AUTO-SAVE] Failed:', error);
+      setSaveStatus('error');
+    }
+  }, [activePlan, startDate, endDate, saveTripToBackend]);
+
+  // Debounced auto-save: triggers 0.5s after any dayAssignments change
+  useEffect(() => {
+    if (skipNextAutoSave.current) {
+      skipNextAutoSave.current = false;
+      return;
+    }
+    if (!activePlan?.backendId) return;
+    if (dayAssignments.days.length === 0) return;
+
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    if (saveStatusTimeoutRef.current) clearTimeout(saveStatusTimeoutRef.current);
+
+    saveTimeoutRef.current = setTimeout(() => {
+      performAutoSave();
+    }, 500);
+
+    return () => {
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    };
+  }, [dayAssignments]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Retry save (for error state)
+  const retrySave = useCallback(() => {
+    performAutoSave();
+  }, [performAutoSave]);
+
+  // ============================================
   // CONTEXT VALUE
   // ============================================
 
@@ -1292,7 +1382,11 @@ export const TripProvider = ({ children }) => {
     sortDay,
     calculateLegStats,
     saveTripToBackend,
-    loadPlanSchedule
+    loadPlanSchedule,
+
+    // Auto-save
+    saveStatus,
+    retrySave
   };
 
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
