@@ -713,6 +713,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     setHasMorePages(true);
     seenPlaceIdsRef.current = new Set();
     setSeenPlaceIds(new Set());
+    // Clear smart recommendations from previous city
+    setSmartRecommendations([]);
+    setRecommendationContext(null);
     if (scrollViewRef.current) {
       scrollViewRef.current.scrollTo({ y: 0, animated: false });
     }
