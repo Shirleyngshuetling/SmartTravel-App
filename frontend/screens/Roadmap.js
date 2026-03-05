@@ -176,13 +176,14 @@ const Roadmap = () => {
    */
   const isSelected = (date) => {
     if (!date) return null;
-    const dTime = date.getTime();
-    const sTime = selectedStartDate?.setHours(0,0,0,0);
-    const eTime = selectedEndDate?.setHours(0,0,0,0);
+    // Clone before calling setHours so we never mutate the state Date objects
+    const dTime = new Date(date).setHours(0, 0, 0, 0);
+    const sTime = selectedStartDate ? new Date(selectedStartDate).setHours(0, 0, 0, 0) : null;
+    const eTime = selectedEndDate  ? new Date(selectedEndDate).setHours(0, 0, 0, 0)  : null;
 
     if (sTime === dTime) return "start";
     if (eTime === dTime) return "end";
-    if (selectedStartDate && selectedEndDate && dTime > sTime && dTime < eTime) return "middle";
+    if (sTime && eTime && dTime > sTime && dTime < eTime) return "middle";
     return null;
   };
 
@@ -487,29 +488,42 @@ const Roadmap = () => {
             </View>
 
             <View style={styles.calendarGrid}>
-              {generateCalendarGrid().map((date, index) => {
-                const status = isSelected(date);
-                if (!date) return <View key={index} style={styles.dayCell} />;
-                
-                return (
-                  <TouchableOpacity 
-                    key={index} 
-                    style={[
-                      styles.dayCell,
-                      status === "start" && styles.startDay,
-                      status === "end" && styles.endDay,
-                      status === "middle" && styles.middleDay
-                    ]}
-                    onPress={() => handleDatePress(date)}
-                  >
-                    <Text style={[
-                      styles.dayText, 
-                      (status === "start" || status === "end") && styles.selectedDayText,
-                      status === "middle" && styles.middleDayText
-                    ]}>{date.getDate()}</Text>
-                  </TouchableOpacity>
-                );
-              })}
+              {(() => {
+                // Chunk the flat 42-cell array into 6 rows of 7 so each row is
+                // a flex container — this guarantees perfect column alignment
+                // regardless of screen width (no fractional-pixel drift).
+                const grid = generateCalendarGrid();
+                const rows = [];
+                for (let r = 0; r < 6; r++) {
+                  rows.push(grid.slice(r * 7, r * 7 + 7));
+                }
+                return rows.map((row, rowIndex) => (
+                  <View key={rowIndex} style={styles.calendarRow}>
+                    {row.map((date, colIndex) => {
+                      const status = isSelected(date);
+                      if (!date) return <View key={colIndex} style={styles.dayCell} />;
+                      return (
+                        <TouchableOpacity
+                          key={colIndex}
+                          style={[
+                            styles.dayCell,
+                            status === "start" && styles.startDay,
+                            status === "end"   && styles.endDay,
+                            status === "middle" && styles.middleDay,
+                          ]}
+                          onPress={() => handleDatePress(date)}
+                        >
+                          <Text style={[
+                            styles.dayText,
+                            (status === "start" || status === "end") && styles.selectedDayText,
+                            status === "middle" && styles.middleDayText,
+                          ]}>{date.getDate()}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                ));
+              })()}
             </View>
             
             <View style={styles.modalFooter}>
@@ -591,10 +605,11 @@ const styles = StyleSheet.create({
   navArrow: { padding: 8 },
   
   weekHeaderRow: { flexDirection: 'row', paddingHorizontal: 10, marginBottom: 10 },
-  weekHeader: { width: (width - 20) / 7, textAlign: 'center', color: '#999', fontSize: 12, fontWeight: '600' },
+  weekHeader: { flex: 1, textAlign: 'center', color: '#999', fontSize: 12, fontWeight: '600' },
   
-  calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10 },
-  dayCell: { width: (width - 20) / 7, height: 44, alignItems: 'center', justifyContent: 'center', marginVertical: 2 },
+  calendarGrid: { paddingHorizontal: 10 },
+  calendarRow: { flexDirection: 'row' },
+  dayCell: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', marginVertical: 2 },
   
   startDay: { backgroundColor: '#ae3cff', borderTopLeftRadius: 22, borderBottomLeftRadius: 22 },
   endDay: { backgroundColor: '#ae3cff', borderTopRightRadius: 22, borderBottomRightRadius: 22 },
