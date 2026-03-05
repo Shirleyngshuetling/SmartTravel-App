@@ -35,9 +35,16 @@ import logger from '../utils/logger.js';
  */
 
 // Concurrency limiter: cap simultaneous outgoing Wikimedia fetches to avoid 429s
+// Thumbnails are small (~20-50KB) so we can afford more concurrency than with originals
 const MAX_CONCURRENT_WIKIMEDIA = 4;
 let _activeWikimediaRequests = 0;
 const _wikimediaQueue = [];
+
+// In-memory LRU cache — avoids re-fetching the same thumbnail from Wikimedia
+// on every scroll / screen revisit. Entries expire after 10 minutes.
+const IMAGE_CACHE_MAX = 20000;
+const IMAGE_CACHE_TTL_MS = 600 * 60 * 1000;
+const _imageCache = new Map(); // url → { data: Buffer, contentType: string, ts: number }
 
 function _acquireWikimediaSlot() {
   return new Promise((resolve) => {
@@ -92,6 +99,15 @@ export async function proxyHandler(req, res) {
       return res.status(403).json({ error: "Only Wikimedia URLs are allowed" });
     }
 
+    // Check in-memory cache first
+    const cached = _imageCache.get(url);
+    if (cached && (Date.now() - cached.ts) < IMAGE_CACHE_TTL_MS) {
+      res.setHeader('Content-Type', cached.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Cache', 'HIT');
+      return res.send(cached.data);
+    }
+
     // Wait for a concurrency slot before hitting Wikimedia
     await _acquireWikimediaSlot();
 
@@ -116,7 +132,15 @@ export async function proxyHandler(req, res) {
     const contentType = response.headers['content-type'];
     res.setHeader('Content-Type', contentType);
     res.setHeader('Cache-Control', 'public, max-age=86400'); // Cache for 24 hours
-    
+    res.setHeader('X-Cache', 'MISS');
+
+    // Store in memory cache (evict oldest if at capacity)
+    if (_imageCache.size >= IMAGE_CACHE_MAX) {
+      const oldest = _imageCache.keys().next().value;
+      _imageCache.delete(oldest);
+    }
+    _imageCache.set(url, { data: response.data, contentType, ts: Date.now() });
+
     res.send(response.data);
   } catch (error) {
     const log = (req && req.log) ? req.log : logger;
