@@ -19,7 +19,7 @@ services:
       - ./backend/package-lock.json:/app/package-lock.json
     ports:
       - "5000:5000"
-    command: node src/index.js  
+    command: npx nodemon src/index.js
     env_file:
       - .env
     environment:
