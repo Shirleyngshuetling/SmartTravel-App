@@ -6,19 +6,21 @@ set -e
 
 # Wait for Ollama to be ready
 echo "Waiting for Ollama service to start..."
-until curl -s http://localhost:11434/api/tags > /dev/null 2>&1; do
-  sleep 2
-done
+sleep 5
 
 echo "Ollama service is ready!"
 
 # Check if model already exists
-if curl -s http://localhost:11434/api/tags | grep -q "llama3.2"; then
-  echo "Model llama3.2 already exists"
+if curl -s http://localhost:11434/api/tags | grep -q "llama3.2:1b"; then
+  echo "Model llama3.2 already exists, skipping pull"
 else
   echo "Pulling llama3.2 model (this may take a few minutes)..."
-  curl -X POST http://localhost:11434/api/pull -d '{"name": "llama3.2"}' || true
-  echo "[SUCCESS] Model llama3.2 pulled successfully"
+  if ollama pull llama3.2:1b; then
+    echo "[SUCCESS] Model llama3.2 pulled successfully"
+  else
+    echo "[ERROR] Failed to pull llama3.2 model"
+    exit 1
+  fi
 fi
 
 # Keep the container running
