@@ -15,6 +15,7 @@ import BottomBar from '../components/BottomBar';
 import { FontFamily, Color } from '../GlobalStyles';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage'; 
+import Constants from 'expo-constants';
 /**
  * Profile screen component displaying user profile information and settings menu
  * @component
@@ -26,7 +27,7 @@ const Profile = ({ navigation }) => {
   const [profileImage, setProfileImage] = useState(null);
   const [userId, setUserId] = useState(null);
   
-  const serverUrl = "http://192.168.1.104:5000";
+  const serverUrl = Constants.expoConfig?.extra?.backendUrl || "http://localhost:5000";
 
   // 1. Initial Load: Get User ID and then their Image
   useEffect(() => {
@@ -54,22 +55,34 @@ const Profile = ({ navigation }) => {
   /**
    * Fetches image from DB for the specific logged-in user
    */
-  const loadSavedImage = async (id) => {
-    try {
-      const response = await fetch(`${serverUrl}/get_profile_image/${id}`);
+const loadSavedImage = async (id) => {
+  try {
+    // Note the /api/profile-image/get/ prefix
+    const timestamp = new Date().getTime();
+    const response = await fetch(`${serverUrl}/api/profile-image/get/${id}`);
+    
+    // Log the status to see if it's 200 (OK) or 404 (Not Found)
+    console.log("Response Status:", response.status);
+
+    if (response.ok) {
       const data = await response.json();
-      
-      if (data && data.image_data) {
-        // Ensure the base64 string has the correct URI prefix
+      console.log("Data received from DB:", !!data.image_data); // Should be true
+
+      if (data.image_data) {
+        // Ensure prefix is there for the <Image> component
         const formatted = data.image_data.startsWith('data:') 
           ? data.image_data 
           : `data:image/jpeg;base64,${data.image_data}`;
+          
         setProfileImage(formatted);
       }
-    } catch (error) {
-      console.log("No image found in database for this user.");
+    } else {
+      console.log("No image found for this user in DB (404)");
     }
-  };
+  } catch (error) {
+    console.log("Fetch error:", error);
+  }
+};
 
   /**
    * Opens image library and handles selection
@@ -100,27 +113,29 @@ const Profile = ({ navigation }) => {
    * Sends base64 image data to the backend
    * @param {string} base64Data - Formatted base64 string
    */
-  const saveImageToDB = async (base64Data) => {
-    try {
-      const response = await fetch(`${serverUrl}/upload_profile_image`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: currentUserId,
-          image: base64Data
-        }),
-      });
-      
-      if (response.ok) {
-        Alert.alert('Success', 'Profile picture saved to database!');
-      } else {
-        Alert.alert('Upload Failed', 'Server accepted the request but failed to save.');
-      }
-    } catch (error) {
-      console.error(error);
-      Alert.alert('Error', 'Server unreachable. Image only saved locally.');
+const saveImageToDB = async (base64Data) => {
+  if (!userId) return;
+
+  try {
+    // Note the new path: /api/profile-image/upload
+    const response = await fetch(`${serverUrl}/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: userId,
+        image: base64Data // This should already have the prefix from pickImage
+      }),
+    });
+    
+    if (response.ok) {
+      Alert.alert('Success', 'Profile picture synced!');
     }
-  };
+  } catch (error) {
+    console.error("Upload error:", error);
+    Alert.alert('Error', 'Server unreachable');
+  }
+};
+
 
   // Menu items configuration
   const manageAccountItems = [
@@ -148,7 +163,15 @@ const Profile = ({ navigation }) => {
   const handleMenuPress = (item) => {
     if (item.screen) {
       navigation.navigate(item.screen);
-    } else {
+    } 
+    if (item.screen === 'PersonalSettings') {
+    navigation.navigate('PersonalSettings', {
+      userId: userData.id, // <--- Adaptive ID
+      onPhotoUpdate: (newPhoto) => setProfileImage(newPhoto)
+    });
+  } else if (item.screen) {
+    navigation.navigate(item.screen);
+  }else {
       console.log(`Maps to ${item.title}`);
     }
   };
@@ -188,23 +211,33 @@ const Profile = ({ navigation }) => {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled" // Crucial for making clicks work inside a ScrollView
       >
         {/* Profile Section */}
-        <View style={styles.profileSection}>
-          <View style={styles.profileImageContainer}>
-            <TouchableOpacity onPress={pickImage} style={styles.profileImageWrapper}>
-              {profileImage ? (
-                <Image source={{ uri: profileImage }} style={styles.profileImage} />
-              ) : (
+      <View style={styles.profileSection}>
+        <View style={styles.profileImageContainer}>
+          {/* 1. The TouchableOpacity MUST have the dimensions and borderRadius */}
+          <TouchableOpacity 
+            onPress={pickImage} 
+            style={styles.profileImageWrapper} 
+            activeOpacity={0.8}
+          >
+            {profileImage ? (
+              <Image 
+                source={{ uri: profileImage }} 
+                style={styles.profileImage} 
+                pointerEvents="none" // 2. This tells the image to ignore touches so they pass to the button
+              />
+            ) : (
+              <View style={styles.placeholder}>
                 <Ionicons name="camera-outline" size={40} color="#6b4c9a" />
-              )}
-            </TouchableOpacity>
-          </View>
-          <View style={styles.profileInfo}>
-            <Text style={styles.username}>user1</Text>
-            <Text style={styles.email}>user1@travel.com</Text>
-          </View>
+              </View>
+            )}
+
+
+          </TouchableOpacity>
         </View>
+      </View>
 
         {/* Manage Account Section */}
         <View style={styles.section}>
@@ -261,44 +294,56 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: 100,
   },
-  profileSection: {
-    alignItems: 'flex-start',
-    paddingHorizontal: 20,
-    paddingTop: 32,
-    paddingBottom: 24,
+profileSection: {
+    alignItems: 'center',
+    paddingVertical: 30,
+    backgroundColor: '#fff',
   },
   profileImageContainer: {
-    marginBottom: 16,
+    marginBottom: 15,
   },
   profileImageWrapper: {
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: '#d9c4f0',
-    alignItems: 'center',
+    backgroundColor: '#f3e8ff',
     justifyContent: 'center',
-    overflow: 'hidden',
+    alignItems: 'center',
+    borderWidth: 3,
+    borderColor: '#ae3cff',
+    overflow: 'hidden', // Ensures the image stays round
   },
   profileImage: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+    width: '100%',
+    height: '100%',
   },
   profileInfo: {
-    alignItems: 'flex-start',
+    alignItems: 'center',
   },
   username: {
-    fontSize: 24,
+    fontSize: 22,
     fontFamily: FontFamily.interSemiBold,
-    fontWeight: '600',
-    color: Color.colorBlack,
-    marginBottom: 4,
+    color: '#333',
   },
   email: {
-    fontSize: 16,
-    fontFamily: FontFamily.interRegular,
+    fontSize: 14,
     color: '#666',
+    marginTop: 4,
   },
+  editBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 5,
+    backgroundColor: '#6b4c9a',
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: 'white',
+  },
+ 
   section: {
     paddingHorizontal: 20,
     marginBottom: 20,
