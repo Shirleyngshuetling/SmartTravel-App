@@ -37,6 +37,15 @@ const StarRating = ({ rating, onRate, label }) => {
 const TripFeedbackModal = ({visible, onClose, tripID}) => {
     const[rating, setRating] = useState(0);
     const[submitting, setSubmitting] =setState(false);
+
+    const submitTripFeedback = async() => {
+        
+        //no rating, close as the user will not be able to rate
+        if(!rating) {
+            onClose();
+            return;
+        }
+    }
 }
 
   
