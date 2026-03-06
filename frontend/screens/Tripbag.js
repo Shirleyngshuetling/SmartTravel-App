@@ -805,6 +805,20 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     textAlign: "center",
   },
+  completeTripButton: {
+    backgroundColor: "#4CAF50",
+    borderRadius: 25,
+    paddingVertical: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 10,
+  },
+  completeTripText: {
+    color: "#fff",
+    fontSize: 14,
+    fontFamily: FontFamily.interSemiBold,
+    testAlign: "center",
+  },
   filterContainer: {
     paddingVertical: 12,
     backgroundColor: Color.colorWhite,
@@ -1000,20 +1014,6 @@ const styles = StyleSheet.create({
   },
   plansList: {
     maxHeight: 250,
-  },
-  completeTripButton: {
-    backgroundColor: "#4CAF50",
-    borderRadius: 25,
-    paddingVertical: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 10,
-  },
-  
-  completeTripText: {
-    color: "#fff",
-    fontSize: 14,
-    fontFamily: FontFamily.interSemiBold,
   },
 });
 
