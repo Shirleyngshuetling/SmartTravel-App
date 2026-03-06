@@ -64,7 +64,34 @@ const TripFeedbackModal = ({visible, onClose, tripID}) => {
 
     setSubmitting(false);
     onClose();
-    
+    };
+
+    return (
+        <Modal visible ={visible} transparent animationType="fade">
+        
+        <View style = {styles.overlay}>
+            <View style = {styles.container}>
+                <Text style={styles.title}>Trip Completed!</Text>    
+
+                <Text style={styles.subtitle}>How was your trip itinerary?</Text> 
+
+                <StarRating rating={rating} onRate={setRating} />
+
+                <TouchableOpacity style ={styles.submitButton} onPress={submitTripFeedback} disabled={submitting} >
+                    {submitting
+                        ? <ActivityIndicator color="#fff" />
+                        : <Text style={styles.submitText}>Submit</Text>
+                    }
+                </TouchableOpacity>
+
+                <TouchableOpacity onPress={onClose}>
+                    <Text style={styles.skip}>Skip</Text>
+                </TouchableOpacity>
+
+            </View>
+        </View>
+        </Modal>
+    )
 }
 
   
