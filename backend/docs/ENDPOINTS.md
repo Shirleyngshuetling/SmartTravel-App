@@ -32,6 +32,7 @@ Notes: the tables below reflect the current `backend/src/routes` definitions. Wh
 | PUT | /api/interactions/wishlist | Add or update a wishlist (tripbag) item for a user | JSON body: { user_id, place_id, user_rating? } | { message } |
 | DELETE | /api/interactions/wishlist | Remove a wishlist item for a user | JSON body: { user_id, place_id } | { message } |
 | PUT | /api/interactions/view | Record view/click interaction and related context | JSON body: { rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface } | { message } (records interaction) |
+| PUT | /api/interactions/event | Record Explore-page user behaviour event (analytics) | JSON body: { ts, user_id, session_id, event, page, entity?, ui?, metrics?, device? } | { message } (see [ANALYTICS_EVENT_ENDPOINT.md](./ANALYTICS_EVENT_ENDPOINT.md)) |
 | PUT | /api/interactions/like | Like a recommendation (handler currently unimplemented) | JSON body: { ... } | Unimplemented |
 | PUT | /api/interactions/dislike | Dislike a recommendation (handler currently unimplemented) | JSON body: { ... } | Unimplemented |
 
@@ -69,6 +70,16 @@ Notes: the tables below reflect the current `backend/src/routes` definitions. Wh
 | POST | /api/travelplan/create | Create a new travel plan | JSON body: travel plan details | Created travel plan / confirmation |
 | DELETE | /api/travelplan/delete | Delete a travel plan by id | JSON body: plan id | { success: boolean } |
 | PATCH | /api/travelplan/update | Update an existing travel plan | JSON body: updates | Updated travel plan |
+
+### AI Insights
+
+| Method | Path | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- |
+| GET | /api/insights/:placeId | Get AI-generated insights for a place | Params: placeId; Query: planId? | Insights object (match_percentage, dynamic_tags, pro_tips, combine_with, etc.) |
+| POST | /api/insights/:placeId/feedback | Record user feedback for a place | Params: placeId; JSON body: { preVisitInterest?, postVisitRating?, feedbackTags?, feedbackNotes? } | { success: true, message } |
+| GET | /api/insights/:placeId/feedback | Get user's existing feedback for a place | Params: placeId | Feedback object or { message: "No feedback found" } |
+
+**Required PostgreSQL tables**: `ai_insights_cache` (caching), `user_place_interactions` (feedback). These are created automatically if missing — see migration notes below.
 
 ### Notes about ML backend
 

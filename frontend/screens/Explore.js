@@ -1,11 +1,11 @@
 /**
  * ExploreScreen component - Main exploration screen for discovering places
+ * Updated with SearchModal integration
  * @file ExploreScreen.js
  * @module screens/ExploreScreen
- * @description Main screen for exploring recommended places with filtering, search, and map integration
  */
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import {
   Modal,
   TouchableWithoutFeedback,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,45 +26,61 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import WeatherEveningHot1 from '../assets/Weather-Evening-Hot-1.svg';
 import MapSection from '../components/MapSection';
-import RecommendationCard from '../components/RecommendationCard';
+import TrackableCard from '../components/TrackableCard';
+import AnalyticsDebugPanel from '../components/AnalyticsDebugPanel';
 import BottomBar from '../components/BottomBar';
+import SearchModal from '../components/SearchModal';
+import DatePickerModal from '../components/DatePickerModal';
+import PlaceInsightsModal from '../components/PlaceInsightsModal';
 import { useFavorites } from '../contexts/FavoritesContext';
+import { useTripContext } from '../contexts/TripContext';
+import { useAuth } from '../contexts/AuthContext';
 import {
   FontFamily,
   Color,
 } from '../GlobalStyles';
 import mockRecommendationsData from '../mockData/recommendationsResponse.json';
+import analyticsService from '../utils/AnalyticsService';
+import { useApiClient } from '../utils/apiClient';
+import { resolveImageUrl } from '../utils/imageUtils';
 
 // Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const SIDE_PADDING = 20;
 const GAP = 15;
 
+// Configurable display limits
+const ITEMS_PER_SECTION = 6;          // Max items shown per category section on the "All" tab
+const INFINITE_SCROLL_PAGE_SIZE = 20;  // POIs fetched per infinite-scroll page
+const SCROLL_THRESHOLD = 400;          // px from bottom to trigger next page load
+
 // API configuration
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 const TEST_MODE = Constants.expoConfig?.extra?.testModeFrontend === 'true';
-const USER_ID = 'u0001'; // Fixed user ID
+
+/**
+ * Convert popularity score (0-1) to 5-star rating rounded to nearest 0.5
+ * Only for backend popularity scores, not Google API ratings
+ */
+const convertPopularityToRating = (score) => {
+  if (score == null || isNaN(score)) return 0;
+  const parsed = parseFloat(score);
+  return Math.round(parsed * 5 * 2) / 2;
+};
 
 /**
  * Helper function to format category_type strings for display
- * @param {string|Array} categoryType - Raw category type (e.g., "historical_landmarks" or ["attraction", "museum"])
- * @returns {string} Formatted category type (e.g., "Historical Landmarks" or "Attraction")
- * @example
- * formatCategoryType("historical_landmarks"); // Returns "Historical Landmarks"
- * formatCategoryType(["attraction", "museum"]); // Returns "Attraction"
  */
 const formatCategoryType = (categoryType) => {
   if (!categoryType) return 'Other';
-
-  // If it's an array, take the first element
+  
   if (Array.isArray(categoryType)) {
     if (categoryType.length === 0) return 'Other';
     categoryType = categoryType[0];
   }
-
-  // Must be a string at this point
+  
   if (typeof categoryType !== 'string') return 'Other';
-
+  
   return categoryType
     .split('_')
     .map(word => word.charAt(0).toUpperCase() + word.slice(1))
@@ -72,21 +89,19 @@ const formatCategoryType = (categoryType) => {
 
 /**
  * ExploreScreen component - Main exploration interface
- * @component
- * @param {Object} props - Component props
- * @param {Object} props.navigation - React Navigation object for screen transitions
- * @param {Object} props.route - Route object containing parameters
- * @param {Object} props.route.params - Route parameters including targetFilter
- * @returns {JSX.Element} Explore screen UI
- * @example
- * // Basic usage
- * <ExploreScreen navigation={navigation} route={route} />
  */
 const ExploreScreen = ({ navigation, route = {} }) => {
+  // Context hooks
+  const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag } = useFavorites();
+  const { currentCity, selectCity, startDate, endDate, updatePlanDates, activePlan } = useTripContext();
+  const { apiFetch } = useApiClient();
+  const { token } = useAuth();
+  
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
-  const [currentCity, setCurrentCity] = useState('London');
   const [isCityModalVisible, setCityModalVisible] = useState(false);
+  const [isSearchModalVisible, setSearchModalVisible] = useState(false);
+  const [isDatePickerVisible, setDatePickerVisible] = useState(false);
   const [recommendedPlaces, setRecommendedPlaces] = useState([]);
   const [categoryFilters, setCategoryFilters] = useState(['All']);
   const [isLoading, setIsLoading] = useState(false);
@@ -97,103 +112,226 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [recommendationContext, setRecommendationContext] = useState(null);
   const [isLoadingSmartRecs, setIsLoadingSmartRecs] = useState(false);
 
-  // Favorites context
-  const { toggleFavorite, isFavorite, favoritePlaces } = useFavorites();
+  // Infinite scroll state
+  const [infiniteScrollPlaces, setInfiniteScrollPlaces] = useState([]);
+  const [seenPlaceIds, setSeenPlaceIds] = useState(new Set());
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMorePages, setHasMorePages] = useState(true);
 
+  // Refs for synchronous guards (prevents race conditions in scroll handler)
+  const isLoadingMoreRef = useRef(false);
+  const seenPlaceIdsRef = useRef(new Set());
+  const hasMorePagesRef = useRef(true);
+  
   // Map visibility and animation
   const [isMapVisible, setIsMapVisible] = useState(true);
   const mapHeight = useRef(new Animated.Value(280)).current;
   const scrollViewRef = useRef(null);
 
+  // AI Insights modal state
+  const [insightsModalVisible, setInsightsModalVisible] = useState(false);
+  const [selectedPlaceForInsights, setSelectedPlaceForInsights] = useState(null);
+
+  // Analytics tracking
+  const [showDebugPanel, setShowDebugPanel] = useState(true); // Set to true for testing
+  const visibilityCheckers = useRef(new Map());
+  const lastVisibilityCheck = useRef(0);
+
+  /**
+   * Initialize analytics service with JWT token
+   */
+  useEffect(() => {
+    if (token) {
+      analyticsService.setAuthToken(token);
+      analyticsService.initialize(); // Will extract user_id from JWT
+    }
+    return () => analyticsService.shutdown(); // Cleanup on unmount
+  }, [token]);
+
+  /**
+   * Sync active plan to analytics service.
+   * When a plan is selected, events are tagged with its backendId.
+   * When no plan is active (user just exploring by city), plan_id is null
+   * and those events contribute to the user's general learned preferences.
+   */
+  useEffect(() => {
+    analyticsService.setPlanId(activePlan?.backendId || null);
+  }, [activePlan]);
+
+  /**
+   * Trigger visibility checks for all registered cards (throttled to 250ms)
+   */
+  const triggerVisibilityChecks = useCallback(() => {
+    const now = Date.now();
+    if (now - lastVisibilityCheck.current < 250) return;
+    lastVisibilityCheck.current = now;
+
+    visibilityCheckers.current.forEach((checker) => {
+      if (checker) checker();
+    });
+  }, []);
+
+  /**
+   * Handle ScrollView layout - sets the actual visible viewport bounds
+   * using measureInWindow for absolute screen coordinates (matching the
+   * coordinate system used by useCardTracker's measureInWindow calls).
+   * The 80px bottom inset accounts for the absolute-positioned BottomBar (~70px)
+   * and the collapsed AnalyticsDebugPanel (~60px) which overlap the ScrollView.
+   */
+  const handleScrollViewLayout = useCallback(() => {
+    if (!scrollViewRef.current) return;
+
+    scrollViewRef.current.measureInWindow((x, y, width, height) => {
+      if (width === 0 || height === 0) return;
+      const BOTTOM_OVERLAY = 80;
+      analyticsService.setViewportBounds(y, y + height - BOTTOM_OVERLAY);
+
+      // After layout update (e.g. map toggle), re-check all cards
+      lastVisibilityCheck.current = 0;
+      setTimeout(() => {
+        triggerVisibilityChecks();
+      }, 300);
+    });
+  }, [triggerVisibilityChecks]);
+
+  /**
+   * Handle vertical scroll events for analytics and infinite scroll
+   */
+  const handleScroll = useCallback((event) => {
+    const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
+    const scrollY = contentOffset.y;
+    const viewportHeight = layoutMeasurement.height;
+    const contentHeight = contentSize.height;
+
+    // Calculate and track scroll depth (0 to 1)
+    const scrollDepth = Math.min(
+      (scrollY + viewportHeight) / contentHeight,
+      1
+    );
+    analyticsService.trackScroll(scrollDepth);
+
+    // Check visibility of all cards
+    triggerVisibilityChecks();
+
+    // Infinite scroll: load more when near the bottom (only on "All" tab)
+    const distanceFromBottom = contentHeight - (scrollY + viewportHeight);
+    if (distanceFromBottom < SCROLL_THRESHOLD && selectedFilter === 'All') {
+      fetchMoreRecommendations();
+    }
+  }, [triggerVisibilityChecks, fetchMoreRecommendations, selectedFilter]);
+
+  /**
+   * Handle horizontal scroll events - triggers visibility checks for
+   * cards that scroll into/out of view within horizontal ScrollViews
+   */
+  const handleHorizontalScroll = useCallback(() => {
+    triggerVisibilityChecks();
+  }, [triggerVisibilityChecks]);
+
+  /**
+   * Register or unregister a visibility checker for a card.
+   * Pass null as checker to unregister (used on unmount).
+   */
+  const registerVisibilityChecker = useCallback((cardId, checker) => {
+    if (checker) {
+      visibilityCheckers.current.set(cardId, checker);
+    } else {
+      visibilityCheckers.current.delete(cardId);
+    }
+  }, []);
+
+  /**
+   * Transform a raw recommendation item from the API into the frontend format
+   */
+  const transformRecommendation = (item) => {
+    const imageUrl = resolveImageUrl(item.image) || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
+    
+    const primaryCategoryType = item.category_type && item.category_type.length > 0 
+      ? formatCategoryType(item.category_type[0]) 
+      : 'Other';
+    
+    return {
+      id: item.id,
+      title: item.title,
+      location: item.location,
+      rating: convertPopularityToRating(item.rating),
+      price: item.price && item.price !== 'None' ? item.price : 'NULL',
+      image: imageUrl,
+      category: item.category,
+      categoryTypes: item.category_type || [],
+      displayCategory: primaryCategoryType,
+      tag: primaryCategoryType,
+      cuisine: 'NULL',
+      openTime: item.currentOpeningHours && item.currentOpeningHours !== 'None' ? item.currentOpeningHours : null,
+      confidence: item.confidence,
+      date: item.date,
+      lat: parseFloat(item.lat) || 0,
+      lon: parseFloat(item.lon) || 0,
+      // POI metadata for analytics
+      poi_tags: item.poi_tags || null,
+      poi_cuisines: item.poi_cuisines || null,
+      popularity_score: item.popularity_score || null,
+      city: item.city || item.location || null,
+    };
+  };
+
   /**
    * Fetches recommended places from backend API or use mock data
-   * @async
-   * @param {string} city - City to fetch recommendations for
-   * @param {string} [userId='u0001'] - User ID for personalized recommendations
-   * @param {string} [travelDate='2025-12-10'] - Travel date for recommendations
-   * @returns {Promise<void>}
-   * @throws {Error} If API request fails
    */
-  const fetchRecommendations = async (city, userId = 'u0001', travelDate = '2025-12-10') => {
+  const fetchRecommendations = async (city, userId = null) => {
+    const effectiveUserId = userId;
+
+    // Determine the correct travel date for context:
+    //   - Planning phase (active plan with a start date): use the plan's start
+    //     date so the model sees the destination city on the planned trip date.
+    //   - General / in-destination browsing (no plan): use today so the model
+    //     sees the destination's live current context
+    const travelDate = activePlan?.startDate
+      ? (typeof activePlan.startDate === 'string'
+          ? activePlan.startDate.split('T')[0]
+          : activePlan.startDate.toISOString().split('T')[0])
+      : new Date().toISOString().split('T')[0];
+      
     setIsLoading(true);
     setError(null);
 
+    // Reset infinite scroll state for fresh load
+    setInfiniteScrollPlaces([]);
+    hasMorePagesRef.current = true;
+    setHasMorePages(true);
+    seenPlaceIdsRef.current = new Set();
+    setSeenPlaceIds(new Set());
+    
     try {
       let data;
-
-      // Check if test mode is enabled
+      
       if (TEST_MODE) {
-        console.log('🧪 Test Mode: Using mock data for recommendations');
-        // Simulate network delay
+        console.log('Test Mode: Using mock data for recommendations');
         await new Promise(resolve => setTimeout(resolve, 500));
-        // Use mock data
         data = mockRecommendationsData;
       } else {
-        // Fetch from real API
-        const response = await fetch(
-          `${API_BASE_URL}/api/feed/recommended?user_id=${userId}&city=${city}&travel_date=${travelDate}`
+        const planParam = activePlan?.backendId ? `&plan_id=${activePlan.backendId}` : '';
+        // apiFetch returns parsed JSON directly (not a Response object)
+        data = await apiFetch(
+          `${API_BASE_URL}/api/feed/recommended?city=${city}&travel_date=${travelDate}${planParam}`
         );
-
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-
-        data = await response.json();
-
+        
       }
-
       
-      // Extract category filters from category_list
       if (data.category_list && Array.isArray(data.category_list)) {
         const filters = ['All', ...data.category_list.map(cat => formatCategoryType(cat.category))];
         setCategoryFilters(filters);
-      } else {
-        setCategoryFilters(['All']);
       }
-
-
-      // Transform API data to match component format
-      const recs = Array.isArray(data.recommendations) ? data.recommendations : [];
-      if (!Array.isArray(data.recommendations)) {
-        console.warn('No recommendations array returned from API, falling back to empty list');
-      }
-
-      const transformedData = recs.map(item => {
-        const imageUrl = item.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
-        
-        // Log image URLs for debugging
-        if (item.image && item.image !== '') {
-          console.log(`Image for ${item.title}:`, item.image);
-        }
-
-
-
-        // Get primary category_type for display
-        const primaryCategoryType = item.category_type && item.category_type.length > 0
-          ? formatCategoryType(item.category_type[0])
-          : 'Other';
-
-        return {
-          id: item.id,
-          title: item.title,
-          location: item.location,
-          rating: parseFloat(item.rating) || 0,
-          price: item.price && item.price !== 'None' ? item.price : 'NULL',
-          image: imageUrl,
-          category: item.category,
-          categoryTypes: item.category_type || [],
-          displayCategory: primaryCategoryType,
-          tag: primaryCategoryType,
-          cuisine: 'NULL',
-          openTime: item.currentOpeningHours && item.currentOpeningHours !== 'None' ? item.currentOpeningHours : null,
-          confidence: item.confidence,
-          date: item.date,
-          lat: item.lat,
-          lon: item.lon,
-        };
-      });
+      
+      const transformedData = data.recommendations.map(transformRecommendation);
+      
+      // Track all initial place IDs so infinite scroll can exclude them
+      const initialIds = new Set(transformedData.map(p => p.id));
+      seenPlaceIdsRef.current = initialIds;
+      setSeenPlaceIds(initialIds);
 
       setRecommendedPlaces(transformedData);
+    } catch (err) {
       console.error('Error fetching recommendations:', err);
       setError(err.message);
       setRecommendedPlaces([]);
@@ -203,6 +341,60 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
   };
 
+  /**
+   * Fetches the next page of recommendations for infinite scroll.
+   * Sends already-seen place IDs so the backend returns completely new POIs.
+   */
+  const fetchMoreRecommendations = useCallback(async () => {
+    // Use refs for guards — state updates are async and can't prevent concurrent calls
+    if (isLoadingMoreRef.current || !hasMorePagesRef.current || isLoading) {
+      return;
+    }
+
+    isLoadingMoreRef.current = true;
+    setIsLoadingMore(true);
+
+    const travelDate = activePlan?.startDate
+      ? (typeof activePlan.startDate === 'string'
+          ? activePlan.startDate.split('T')[0]
+          : activePlan.startDate.toISOString().split('T')[0])
+      : new Date().toISOString().split('T')[0];
+
+    try {
+      const excludeIds = Array.from(seenPlaceIdsRef.current).join(',');
+      // Use POST to send exclude_ids in body — avoids URL-length limits as the list grows
+      const url = `${API_BASE_URL}/api/feed/recommended`;
+      const data = await apiFetch(url, {
+        method: 'POST',
+        body: JSON.stringify({
+          city: currentCity,
+          travel_date: travelDate,
+          plan_id: activePlan?.backendId || null,
+          exclude_ids: excludeIds,
+          page_size: INFINITE_SCROLL_PAGE_SIZE,
+        }),
+      });
+
+      const newPlaces = (data.recommendations || []).map(transformRecommendation);
+
+      if (newPlaces.length === 0) {
+        hasMorePagesRef.current = false;
+        setHasMorePages(false);
+      } else {
+        // Update ref immediately so next call sees updated IDs
+        newPlaces.forEach(p => seenPlaceIdsRef.current.add(p.id));
+        setSeenPlaceIds(new Set(seenPlaceIdsRef.current));
+        setInfiniteScrollPlaces(prev => [...prev, ...newPlaces]);
+      }
+    } catch (err) {
+      console.error('Error fetching more recommendations:', err);
+      // Don't set hasMorePages to false on error — user can retry by scrolling again
+    } finally {
+      isLoadingMoreRef.current = false;
+      setIsLoadingMore(false);
+    }
+  }, [isLoading, activePlan, currentCity, apiFetch]);
+
   // Fetch data when city changes
   useEffect(() => {
     fetchRecommendations(currentCity);
@@ -210,93 +402,63 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   /**
    * Fetches smart recommendations based on places in tripbag
-   * @async
-   * @returns {Promise<void>}
    */
   const fetchSmartRecommendations = async () => {
-    // Only fetch if we have places in the tripbag
     if (!favoritePlaces || favoritePlaces.length === 0) {
       setSmartRecommendations([]);
       setRecommendationContext(null);
       return;
     }
 
-    // Extract place IDs from favorite places
     const savedPlaceIds = favoritePlaces.map(place => place.id);
-
     setIsLoadingSmartRecs(true);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/tripbag/smart_recommend`, {
+      // apiFetch returns parsed JSON directly (not a Response object)
+      const data = await apiFetch(`${API_BASE_URL}/api/tripbag/smart_recommend`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          user_id: USER_ID,
           saved_places: savedPlaceIds,
+          ...(activePlan?.backendId && { plan_id: activePlan.backendId }),
         }),
       });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const data = await response.json();
-
-      // Store context information
+      
       setRecommendationContext({
         contextUsed: data.context_used,
         tripbagWeights: data.tripbag_weights,
       });
-
-      // Fetch full details for each recommendation
+      
       const recommendationsWithDetails = await Promise.all(
         (data.recommendations || []).map(async (rec) => {
           try {
-            const detailsResponse = await fetch(
+            // apiFetch returns parsed JSON directly
+            const details = await apiFetch(
               `${API_BASE_URL}/api/destination/details?id=${rec.place_id}`
             );
-
-            if (detailsResponse.ok) {
-              const details = await detailsResponse.json();
-
-              return {
-                id: rec.place_id,
-                title: details.name || rec.name,
-                category: details.category || rec.category,
-                tag: formatCategoryType(details.category_type || rec.category_type),
-                categoryType: formatCategoryType(details.category_type || rec.category_type),
-                location: details.city || rec.city,
-                city: details.city || rec.city,
-                prediction: rec.prediction,
-                image: details.images?.[0] || details.image || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
-                rating: details.rating || null,
-                cuisine: details.cuisine || null,
-                openTime: details.opening_hours || null,
-                price: details.price || null,
-              };
-            } else {
-              // Fallback if details fetch fails
-              return {
-                id: rec.place_id,
-                title: rec.name,
-                category: rec.category,
-                tag: formatCategoryType(rec.category_type),
-                categoryType: formatCategoryType(rec.category_type),
-                location: rec.city,
-                city: rec.city,
-                prediction: rec.prediction,
-                image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
-                rating: null,
-                cuisine: null,
-                openTime: null,
-                price: null,
-              };
-            }
+            
+            return {
+              id: rec.place_id,
+              title: details.name || rec.name,
+              category: details.category || rec.category,
+              tag: formatCategoryType(details.category_type || rec.category_type),
+              categoryType: formatCategoryType(details.category_type || rec.category_type),
+              location: details.city || rec.city,
+              city: details.city || rec.city,
+              prediction: rec.prediction,
+              image: resolveImageUrl(details.images?.[0] || details.image) || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+              rating: details.rating || null,
+              cuisine: details.cuisine || null,
+              openTime: details.opening_hours || null,
+              price: details.price || null,
+              // POI metadata for analytics
+              tags: details.tags || null,
+              popularity_score: details.popularity_score || null,
+            };
           } catch (error) {
             console.error(`Error fetching details for ${rec.place_id}:`, error);
-            // Return basic info on error
             return {
               id: rec.place_id,
               title: rec.name,
@@ -311,6 +473,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               cuisine: null,
               openTime: null,
               price: null,
+              // POI metadata for analytics (fallback)
+              tags: null,
+              popularity_score: null,
             };
           }
         })
@@ -339,18 +504,62 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     const targetFilter = route?.params?.targetFilter;
     if (targetFilter) {
       setSelectedFilter(targetFilter);
-      // Optional: scroll to top
       if (scrollViewRef.current) {
         scrollViewRef.current.scrollTo({ y: 0, animated: true });
       }
     }
-  }, [route]); // Dependency only needs to watch route changes
+  }, [route]);
 
   /**
-   * Groups data by specified field (tag, category, etc.)
-   * @param {Array} data - Array of place objects to group
-   * @param {string} [groupByField='tag'] - Field to group by
-   * @returns {Array} Array of grouped sections
+   * Handle date range selection from DatePickerModal
+   */
+  const handleDateChange = useCallback(async (start, end) => {
+    if (start && end && updatePlanDates) {
+      try {
+        await updatePlanDates(start, end);
+        setDatePickerVisible(false);
+      } catch (error) {
+        console.error('Failed to update dates:', error);
+        Alert.alert('Date Update Failed', 'Could not update the travel dates. Please try again.');
+      }
+    }
+  }, [updatePlanDates]);
+
+  /**
+   * Handle search from SearchModal
+   */
+  const handleSearch = (searchData) => {
+    console.log('Search data:', searchData);
+    // Update city if destination was selected
+    if (searchData.destination) {
+      selectCity(searchData.destination);
+    }
+    // You can add more logic here to filter by dates, guests, etc.
+  };
+
+  /**
+   * Handle card press - fires card_click analytics, opens AI Insights modal
+   */
+  const handleCardPress = useCallback((cardData) => {
+    // Fire card_click event
+    analyticsService.trackCardClick(cardData);
+
+    const placeInfo = {
+      id: cardData.id || cardData.place_id,
+      name: cardData.title || cardData.name,
+      displayCategory: cardData.displayCategory,
+      tag: cardData.tag,
+      surface: cardData.surface,
+    };
+    setSelectedPlaceForInsights(placeInfo);
+
+    // Start modal dwell tracking
+    analyticsService.trackModalOpen(placeInfo);
+    setInsightsModalVisible(true);
+  }, []);
+
+  /**
+   * Groups data by specified field
    */
   const groupDataByTag = (data, groupByField = 'tag') => {
     const groups = {};
@@ -367,7 +576,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   /**
    * Gets filtered sections based on selected filter
-   * @returns {Array} Array of section objects for rendering
    */
   const getFilteredSections = () => {
     if (recommendedPlaces.length === 0) {
@@ -375,10 +583,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
 
     if (selectedFilter === 'All') {
-      // Group all places by their display category
       const byCategory = {};
-
-      // Initialize categories based on available filters
+      
       categoryFilters.forEach(filter => {
         if (filter !== 'All') {
           byCategory[filter] = [];
@@ -386,7 +592,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       });
 
       recommendedPlaces.forEach(place => {
-        // Add place to all its applicable category types
         if (place.categoryTypes && Array.isArray(place.categoryTypes)) {
           place.categoryTypes.forEach(catType => {
             const formattedCat = formatCategoryType(catType);
@@ -395,21 +600,19 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             }
           });
         }
-
-        // Also add to display category if not already added
-        if (byCategory[place.displayCategory] &&
-          !byCategory[place.displayCategory].some(p => p.id === place.id)) {
+        
+        if (byCategory[place.displayCategory] && 
+            !byCategory[place.displayCategory].some(p => p.id === place.id)) {
           byCategory[place.displayCategory].push(place);
         }
       });
 
       const sections = [];
-
-      // Add a mixed popular section with first item from each category
+      
       const popularMix = Object.values(byCategory)
         .filter(arr => arr.length > 0)
         .map(arr => arr[0]);
-
+      
       if (popularMix.length > 0) {
         sections.push({
           title: `See what is popular in ${currentCity}!`,
@@ -417,12 +620,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         });
       }
 
-      // Add category sections for categories that have items
       Object.keys(byCategory).forEach(category => {
         if (byCategory[category].length > 0) {
-          sections.push({
-            title: `Explore ${category}`,
-            data: byCategory[category].slice(0, 3),
+          sections.push({ 
+            title: `Explore ${category}`, 
+            data: byCategory[category].slice(0, ITEMS_PER_SECTION), 
             targetFilter: category
           });
         }
@@ -430,13 +632,12 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       return sections;
     } else {
-      // Filter by selected category - match against category_type array
       const filtered = recommendedPlaces.filter(place => {
-        return place.categoryTypes.some(catType =>
+        return place.categoryTypes.some(catType => 
           formatCategoryType(catType) === selectedFilter
         ) || place.displayCategory === selectedFilter;
       });
-
+      
       if (filtered.length === 0) {
         return [];
       }
@@ -446,45 +647,41 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   /**
    * Handles toggling favorite status for a place
-   * @param {string} placeId - ID of the place
-   * @param {Object} placeData - Full place data object
    */
-  const handleToggleFavorite = (placeId, placeData) => {
-    toggleFavorite(placeId, placeData);
-  };
+  const handleToggleFavorite = async (placeId, placeData) => {
+    const isCurrentlyFavorite = isFavorite(placeId);
 
-  /**
-   * Helper function to extract matched tags for a specific place
-   * @param {Object} place - Place object
-   * @returns {Array<string>} Array of matching tag names
-   */
-  const getMatchingTagsForPlace = (place) => {
-    if (!recommendationContext || !recommendationContext.tripbagWeights) return [];
-
-    const matchedTags = Object.keys(recommendationContext.tripbagWeights)
-      .filter(key => key.startsWith('tag_'))
-      .map(key => key.replace('tag_', ''));
-
-    const placeCategoryType = place.categoryType?.toLowerCase() || '';
-
-    // Filter tags that match this place's category_type
-    return matchedTags.filter(tag => {
-      const tagLower = tag.toLowerCase();
-      return placeCategoryType === tagLower || placeCategoryType.includes(tagLower);
-    }).map(tag => {
-      // Capitalize for display
-      return tag.charAt(0).toUpperCase() + tag.slice(1);
-    });
+    if (isCurrentlyFavorite) {
+      analyticsService.trackTripbagRemove(placeData || { id: placeId });
+      const success = await removeFromTripbag(placeId);
+      if (!success) {
+        Alert.alert('Error', 'Failed to remove from tripbag');
+      }
+    } else {
+      analyticsService.trackTripbagAdd(placeData || { id: placeId });
+      const success = await addToTripbag(placeId, placeData);
+      if (!success) {
+        Alert.alert('Error', 'Failed to add to tripbag');
+      }
+    }
   };
 
   /**
    * Handles filter change and scrolls to top
-   * @param {string} filter - New filter to apply
    */
   const handleFilterChange = (filter) => {
+    if (filter !== selectedFilter) {
+      analyticsService.trackFilterClick(selectedFilter, filter);
+    }
     setSelectedFilter(filter);
+    // Reset infinite scroll when filter changes
+    setInfiniteScrollPlaces([]);
+    hasMorePagesRef.current = true;
+    setHasMorePages(true);
+    seenPlaceIdsRef.current = new Set();
+    setSeenPlaceIds(new Set());
     if (scrollViewRef.current) {
-      scrollViewRef.current.scrollTo({ y: 0, animated: true });
+        scrollViewRef.current.scrollTo({ y: 0, animated: true });
     }
   };
 
@@ -506,12 +703,20 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   /**
    * Handles city change and resets UI state
-   * @param {string} city - New city to set
    */
   const handleCityChange = (city) => {
-    setCurrentCity(city);
+    selectCity(city); // Use TripContext to sync city across app
     setCityModalVisible(false);
     setSelectedFilter('All');
+    // Reset infinite scroll on city change (fetchRecommendations will also reset)
+    setInfiniteScrollPlaces([]);
+    hasMorePagesRef.current = true;
+    setHasMorePages(true);
+    seenPlaceIdsRef.current = new Set();
+    setSeenPlaceIds(new Set());
+    // Clear smart recommendations from previous city
+    setSmartRecommendations([]);
+    setRecommendationContext(null);
     if (scrollViewRef.current) {
       scrollViewRef.current.scrollTo({ y: 0, animated: false });
     }
@@ -521,6 +726,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   return (
     <View style={styles.container}>
+      {/* Search Modal */}
+      <SearchModal
+        visible={isSearchModalVisible}
+        onClose={() => setSearchModalVisible(false)}
+        onSearch={handleSearch}
+      />
+
       {/* Top Gradient Bar */}
       <LinearGradient
         style={styles.topBar}
@@ -533,15 +745,33 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
         {/* Location, Weather, and Search Bar */}
         <View style={styles.upperBar}>
+          {/* Outer container: location/date row + weather row */}
           <View style={styles.locationWeatherContainer}>
-            <TouchableOpacity
-              style={styles.locationRow}
-              onPress={() => setCityModalVisible(true)}
-            >
-              <Text style={styles.locationText}>{currentCity}</Text>
-              <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
-            </TouchableOpacity>
+            {/* Row 1: Location + Date selector */}
+            <View style={styles.locationDateRow}>
+              <TouchableOpacity 
+                style={styles.locationRow} 
+                onPress={() => setCityModalVisible(true)}
+              >
+                <Text style={styles.locationText}>{currentCity}</Text>
+                <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
+              </TouchableOpacity>
 
+              <TouchableOpacity
+                onPress={() => setDatePickerVisible(true)}
+                style={styles.dateRangeButtonTop}
+              >
+                <Ionicons name="calendar-outline" size={14} color="#fbfbfb" />
+                <Text style={styles.dateRangeTextTop} numberOfLines={1}>
+                  {startDate && endDate 
+                    ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                    : 'Dates'
+                  }
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Row 2: Weather */}
             <View style={styles.weatherRow}>
               <WeatherEveningHot1 width={12} height={12} />
               <Text style={styles.weatherText}>25c</Text>
@@ -552,14 +782,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             </View>
           </View>
 
-          <View style={styles.searchContainer}>
+          {/* Clickable Search Container */}
+          <TouchableOpacity 
+            style={styles.searchContainer}
+            onPress={() => setSearchModalVisible(true)}
+            activeOpacity={0.7}
+          >
             <Ionicons name="search" size={18} color="#ccc" />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Where you want to go?"
-              placeholderTextColor="#ccc"
-            />
-          </View>
+            <Text style={styles.searchPlaceholder}>Search...</Text>
+          </TouchableOpacity>
         </View>
 
         {/* Filter Scroll Bar */}
@@ -631,12 +862,16 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       {/* Animated Map Section */}
       <Animated.View style={[styles.mapWrapper, { height: mapHeight }]}>
-        <MapSection city={currentCity} />
+        <MapSection
+          city={currentCity}
+          recommendations={recommendedPlaces}
+          onMarkerPress={(location) => analyticsService.trackMarkerClick(location)}
+        />
       </Animated.View>
 
       {/* Map Toggle Handle */}
       <View style={styles.swipeHandleContainer}>
-        <TouchableOpacity
+        <TouchableOpacity 
           onPress={toggleMapVisibility}
           style={styles.swipeHandleTouchable}
         >
@@ -650,6 +885,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        onScroll={handleScroll}
+        onLayout={handleScrollViewLayout}
+        scrollEventThrottle={16}
       >
         {isLoading ? (
           <View style={styles.loadingContainer}>
@@ -661,7 +899,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             <Ionicons name="alert-circle-outline" size={48} color="#ff6b6b" />
             <Text style={styles.errorText}>Failed to load recommendations</Text>
             <Text style={styles.errorSubtext}>{error}</Text>
-            <TouchableOpacity
+            <TouchableOpacity 
               style={styles.retryButton}
               onPress={() => fetchRecommendations(currentCity)}
             >
@@ -676,7 +914,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           </View>
         ) : (
           <>
-            {/* Smart Recommendations Section - Based on Tripbag */}
+            {/* Smart Recommendations Section */}
             {smartRecommendations.length > 0 && selectedFilter === 'All' && (
               <View style={styles.section}>
                 <View style={styles.tripbagHeader}>
@@ -687,18 +925,22 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.cardsContainerHorizontal}
+                  onScroll={handleHorizontalScroll}
+                  scrollEventThrottle={250}
                 >
                   {smartRecommendations.map((item, itemIndex) => (
                     <View key={`smart-${item.id}-${itemIndex}`} style={styles.smartCardContainer}>
                       <View style={styles.smartCardWrapper}>
-                        <RecommendationCard
-                          {...item}
-                          showPrice={true}
+                        <TrackableCard
+                          cardData={item}
+                          surface="smart_recommendations"
+                          rank={itemIndex}
                           isFavorite={isFavorite(item.id)}
                           onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                          onVisibilityCheck={registerVisibilityChecker}
+                          onPress={handleCardPress}
                         />
                       </View>
-                      {/* AI Match Score - Below the card */}
                       <View style={styles.aiScoreBadge}>
                         <Ionicons name="analytics" size={12} color="#ae3cff" />
                         <Text style={styles.aiScoreText}>AI Match: {item.prediction.toFixed(1)}</Text>
@@ -711,80 +953,178 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
             {/* Regular Filtered Sections */}
             {filteredSections.map((section, sectionIndex) => (
-              <View key={sectionIndex} style={styles.section}>
+            <View key={sectionIndex} style={styles.section}>
+              
+              <TouchableOpacity 
+                style={styles.sectionHeaderTouchable}
+                disabled={!section.targetFilter}
+                onPress={() => handleFilterChange(section.targetFilter)}
+              >
+                <Text style={styles.sectionTitle}>
+                  {section.title}
+                </Text>
+                {section.targetFilter && (
+                  <Ionicons 
+                    name="chevron-forward" 
+                    size={20} 
+                    color="#333" 
+                    style={{ marginLeft: 4, marginTop: 2 }} 
+                  />
+                )}
+              </TouchableOpacity>
 
-                {/* Section Header */}
-                <TouchableOpacity
-                  style={styles.sectionHeaderTouchable}
-                  disabled={!section.targetFilter}
-                  onPress={() => handleFilterChange(section.targetFilter)}
+              {selectedFilter === 'All' ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.cardsContainerHorizontal}
+                  onScroll={handleHorizontalScroll}
+                  scrollEventThrottle={250}
                 >
-                  <Text style={styles.sectionTitle}>
-                    {section.title}
-                  </Text>
-                  {section.targetFilter && (
-                    <Ionicons
-                      name="chevron-forward"
-                      size={20}
-                      color="#333"
-                      style={{ marginLeft: 4, marginTop: 2 }}
+                  {section.data.map((item, itemIndex) => (
+                    <TrackableCard
+                      key={`${sectionIndex}-${item.id}-${itemIndex}`}
+                      cardData={item}
+                      surface={section.targetFilter || 'explore'}
+                      rank={itemIndex}
+                      isFavorite={isFavorite(item.id)}
+                      onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                      onVisibilityCheck={registerVisibilityChecker}
+                      onPress={handleCardPress}
                     />
-                  )}
-                </TouchableOpacity>
-
-                {/* Horizontal Scroll for "All" filter, Grid for specific filters */}
-                {selectedFilter === 'All' ? (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.cardsContainerHorizontal}
-                  >
-                    {section.data.map((item, itemIndex) => (
-                      <RecommendationCard
-                        key={`${sectionIndex}-${item.id}-${itemIndex}`}
-                        {...item}
-                        showPrice={true}
-                        isFavorite={isFavorite(item.id)}
-                        onToggleFavorite={() => handleToggleFavorite(item.id, item)}
-                      />
-                    ))}
-                  </ScrollView>
-                ) : (
-                  <View style={styles.gridContainer}>
-                    {section.data.map((item, itemIndex) => (
-                      <RecommendationCard
-                        key={`${sectionIndex}-${item.id}-${itemIndex}`}
-                        {...item}
-                        style={{
+                  ))}
+                </ScrollView>
+              ) : (
+                <View style={styles.gridContainer}>
+                  {section.data.map((item, itemIndex) => (
+                    <TrackableCard
+                      key={`${sectionIndex}-${item.id}-${itemIndex}`}
+                      cardData={item}
+                      surface={selectedFilter}
+                      rank={itemIndex}
+                      isFavorite={isFavorite(item.id)}
+                      onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                      onVisibilityCheck={registerVisibilityChecker}
+                      onPress={handleCardPress}
+                      style={{
                           width: gridCardWidth,
                           marginBottom: 20,
                           marginRight: 0
-                        }}
-                        isFavorite={isFavorite(item.id)}
-                        onToggleFavorite={() => handleToggleFavorite(item.id, item)}
-                      />
-                    ))}
-                  </View>
-                )}
+                      }}
+                    />
+                  ))}
+                </View>
+              )}
 
-              </View>
+            </View>
             ))}
+
+            {/* Infinite Scroll Grid — new POIs loaded on demand (only on "All" tab) */}
+            {selectedFilter === 'All' && infiniteScrollPlaces.length > 0 && (
+              <View style={styles.section}>
+                <View style={styles.sectionHeaderTouchable}>
+                  <Text style={styles.sectionTitle}>More to explore</Text>
+                </View>
+                <View style={styles.gridContainer}>
+                  {infiniteScrollPlaces.map((item, itemIndex) => (
+                    <TrackableCard
+                      key={`inf-${item.id}-${itemIndex}`}
+                      cardData={item}
+                      surface="infinite_scroll"
+                      rank={recommendedPlaces.length + itemIndex}
+                      isFavorite={isFavorite(item.id)}
+                      onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                      onVisibilityCheck={registerVisibilityChecker}
+                      onPress={handleCardPress}
+                      style={{
+                        width: gridCardWidth,
+                        marginBottom: 20,
+                        marginRight: 0,
+                      }}
+                    />
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {/* Loading indicator for infinite scroll */}
+            {selectedFilter === 'All' && isLoadingMore && (
+              <View style={styles.loadingMoreContainer}>
+                <ActivityIndicator size="small" color={Color.colorPlum} />
+                <Text style={styles.loadingMoreText}>Loading more places...</Text>
+              </View>
+            )}
+
+            {/* End-of-feed indicator */}
+            {selectedFilter === 'All' && !hasMorePages && infiniteScrollPlaces.length > 0 && (
+              <View style={styles.endOfFeedContainer}>
+                <Text style={styles.endOfFeedText}>You've seen all the places!</Text>
+              </View>
+            )}
           </>
         )}
 
-        {/* Bottom spacing for scroll */}
         <View style={styles.bottomSpacer} />
       </ScrollView>
 
       {/* Bottom Navigation Bar */}
       <BottomBar activeTab="Explore" />
+
+      {/* Analytics Debug Panel */}
+      <AnalyticsDebugPanel visible={showDebugPanel} />
+
+      {/* Date Picker Modal */}
+      <DatePickerModal
+        visible={isDatePickerVisible}
+        onClose={() => setDatePickerVisible(false)}
+        onSelect={handleDateChange}
+        initialStartDate={startDate}
+        initialEndDate={endDate}
+      />
+
+      {/* AI Insights Modal */}
+      <PlaceInsightsModal
+        visible={insightsModalVisible}
+        onClose={() => {
+          // Fire modal_dwell event before closing
+          analyticsService.trackModalClose();
+          setInsightsModalVisible(false);
+          setSelectedPlaceForInsights(null);
+        }}
+        placeId={selectedPlaceForInsights?.id}
+        placeName={selectedPlaceForInsights?.name}
+        placeCategory={selectedPlaceForInsights?.displayCategory || selectedPlaceForInsights?.tag || ''}
+        planId={activePlan?.backendId}
+        onNavigateToPlace={(placeId) => {
+          // Close current modal (fires modal_dwell for previous place)
+          analyticsService.trackModalClose();
+          setInsightsModalVisible(false);
+          // Find the place from recommendations
+          const allPlaces = [...recommendedPlaces, ...smartRecommendations];
+          const place = allPlaces.find(p => p.id === placeId || p.place_id === placeId);
+          if (place) {
+            setTimeout(() => {
+              const newPlaceInfo = {
+                id: placeId,
+                name: place.title || place.name,
+                displayCategory: place.displayCategory,
+                tag: place.tag,
+                surface: place.surface,
+              };
+              setSelectedPlaceForInsights(newPlaceInfo);
+              // Start modal dwell tracking for new place
+              analyticsService.trackModalOpen(newPlaceInfo);
+              setInsightsModalVisible(true);
+            }, 300);
+          }
+        }}
+      />
     </View>
   );
 };
 
 /**
  * Stylesheet for ExploreScreen component
- * @type {Object}
  */
 const styles = StyleSheet.create({
   container: {
@@ -816,16 +1156,21 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   locationWeatherContainer: {
-    flex: 0.8,
+    flex: 1,
     marginRight: 12,
+  },
+  locationDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 6,
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 6,
   },
   locationText: {
-    fontSize: 16,
+    fontSize: 16, 
     fontFamily: FontFamily.interSemiBold,
     fontWeight: '700',
     color: Color.colorLemonchiffon,
@@ -845,20 +1190,37 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
+  dateRangeButtonTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    gap: 5,
+    minWidth: 85,
+    maxWidth: 120,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 14,
+  },
+  dateRangeTextTop: {
+    fontSize: 10,
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '700',
+    color: Color.colorLemonchiffon,
+    flexShrink: 1,
+  },
   searchContainer: {
-    flex: 1.4,
+    flex: 1,
     backgroundColor: Color.colorWhite,
     borderRadius: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'center'
   },
-  searchInput: {
+  searchPlaceholder: {
     fontSize: 13,
     fontFamily: FontFamily.interRegular,
-    color: Color.colorBlack,
-    flex: 1,
+    color: '#ccc',
     marginLeft: 8,
   },
   filterScrollView: {
@@ -868,6 +1230,21 @@ const styles = StyleSheet.create({
   filterScrollContent: {
     gap: 8,
     paddingRight: 16,
+  },
+  dateRangeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    marginRight: 8,
+  },
+  dateRangeText: {
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '600',
+    fontSize: 12,
   },
   filterButton: {
     backgroundColor: 'rgba(255, 255, 255, 0.3)',
@@ -944,7 +1321,27 @@ const styles = StyleSheet.create({
   bottomSpacer: {
     height: 100,
   },
-  // Smart Recommendations from Tripbag
+  loadingMoreContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 20,
+    gap: 10,
+  },
+  loadingMoreText: {
+    fontSize: 14,
+    color: '#999',
+    fontFamily: FontFamily.interMedium,
+  },
+  endOfFeedContainer: {
+    alignItems: 'center',
+    paddingVertical: 20,
+  },
+  endOfFeedText: {
+    fontSize: 14,
+    color: '#bbb',
+    fontFamily: FontFamily.interMedium,
+  },
   tripbagHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -981,7 +1378,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontFamily: FontFamily.interSemiBold,
   },
-  // Loading, Error, and Empty States
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -1048,12 +1444,11 @@ const styles = StyleSheet.create({
     color: '#bbb',
     fontFamily: FontFamily.interRegular,
   },
-  // Modal Styles
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-start',
-    paddingTop: 100,
+    paddingTop: 100, 
     paddingLeft: 20,
   },
   modalContent: {

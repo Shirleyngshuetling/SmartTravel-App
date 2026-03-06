@@ -2,6 +2,7 @@ import {
     addToWishlist,
     removeFromWishlist,
     recordViewDetails,
+    recordUserEvent,
 } from "../services/interactionService.js";
 import logger from '../utils/logger.js';
 
@@ -14,7 +15,8 @@ import logger from '../utils/logger.js';
  */
 export async function addToWishlistHandler(req, res) {
   try {
-    const { user_id, place_id } = req.body;
+    const user_id = req.user.user_id;
+    const { place_id } = req.body;
     if (!user_id || !place_id) {
         return res.status(400).json({ error: "Missing user_id or place_id" });
     }
@@ -98,7 +100,8 @@ export async function removeFromWishlistHandler(req, res) {
  */
 export async function recordViewDetailsHandler(req, res) {
     try {
-        const { rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface } = req.body;
+      const user_id = req.user.user_id;
+      const { rec_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface } = req.body;
         if (!user_id || !place_id || !view_duration || !rec_id || !session_id || !event || !entity_type || !entity_id || !city_id || !metrics || !device || !ab || !surface) {
             return res.status(400).json({ error: "Missing required fields" });
         }
@@ -131,4 +134,28 @@ export async function likeRecommendationHandler(req, res) {
  */
 export async function dislikeRecommendationHandler(req, res) {
   // Implementation for disliking a recommendation
+}
+
+/**
+ * Record a user-behaviour event (Explore page analytics) into MongoDB user_events.
+ * Accepts the document format produced by the frontend AnalyticsService.
+ * @param {Object} req - Express request (body = full event document)
+ * @param {Object} res - Express response
+ * @returns {Promise<void>} 200 on success
+ */
+export async function recordUserEventHandler(req, res) {
+    try {
+        await recordUserEvent(req.body);
+        return res.status(200).json({ message: "Event recorded" });
+    } catch (err) {
+        const log = (req && req.log) ? req.log : logger;
+        if (err.message && err.message.startsWith('Missing required fields')) {
+            return res.status(400).json({ error: err.message });
+        }
+        if (err.message && err.message.startsWith('Invalid event type')) {
+            return res.status(400).json({ error: err.message });
+        }
+        log.error('/api/interactions/event error', { error: err && err.message, stack: err && err.stack });
+        return res.status(500).json({ error: "Internal server error" });
+    }
 }

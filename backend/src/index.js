@@ -18,6 +18,8 @@ import userRoutes from "./routes/user.js";
 import travelPlanRoutes from "./routes/travelPlan.js";
 import proxyRoutes from "./routes/proxy.js";
 import tripbagRoutes from "./routes/tripbag.js";
+import aiInsightsRoutes from "./routes/aiInsights.js";
+import otpRoutes from "./routes/otp.js";
 
 // Mongo client
 export const mongoClient = new MongoClient("mongodb://mongo:27017");
@@ -72,6 +74,12 @@ app.use("/api/weather", weatherRoutes);
 
 // Tripbag endpoints (specialized wishlist/tripbag)
 app.use("/api/tripbag", tripbagRoutes);
+
+// AI Insights endpoints (LLM-powered place insights)
+app.use("/api/insights", aiInsightsRoutes);
+
+// OTP endpoints (password recovery)
+app.use("/api/otp", otpRoutes);
 
 // Health check 
 app.get('/', (req, res) => res.send('Backend running!'));

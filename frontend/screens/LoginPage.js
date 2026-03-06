@@ -4,8 +4,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 const LoginPage = ({ navigation }) => {
   
+  // [Modified] Navigate to Real Login Page
   const handleLogin = () => {
-    navigation.navigate('StartPage');
+    if (navigation?.navigate) {
+      navigation.navigate('RealLogin');
+    }
+  };
+
+  // [Modified] Navigate to Real Signup Page
+  const handleSignup = () => {
+    if (navigation?.navigate) {
+      navigation.navigate('RealSignup');
+    }
   };
 
   return (
@@ -43,7 +53,7 @@ const LoginPage = ({ navigation }) => {
             <Text style={styles.loginText}>Login</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.signupButton} onPress={handleLogin}>
+          <TouchableOpacity style={styles.signupButton} onPress={handleSignup}>
             <Text style={styles.signupText}>Sign up</Text>
           </TouchableOpacity>
         </View>
@@ -52,6 +62,7 @@ const LoginPage = ({ navigation }) => {
   );
 };
 
+// ... Styles keep unchanged ...
 const styles = StyleSheet.create({
   background: {
     flex: 1,
@@ -79,7 +90,7 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: 0, 
     marginTop: -15, 
-    paddingTop: -40, // Visually align with the top solid part of the Logo
+    paddingTop: -40, 
   },
   appName: {
     fontFamily: 'Poppins-Bold', 
@@ -87,19 +98,15 @@ const styles = StyleSheet.create({
     color: '#b467d1ff', 
     marginBottom: 0, 
     lineHeight: 38, 
-    
-    // [Requirement 2] Simulate stroke effect
-    // On iOS, this hard shadow can simulate a 3D stroke effect, making text "pop" from the background
-    textShadowColor: 'rgba(255, 255, 255, 1.0)', // White hard edge, increases contrast
-    textShadowOffset: { width: 1.5, height: 1.5 }, // Offset slightly to the bottom right
-    textShadowRadius: 0, // Key: 0 radius means no blur, creating a hard edge
+    textShadowColor: 'rgba(255, 255, 255, 1.0)', 
+    textShadowOffset: { width: 1.5, height: 1.5 }, 
+    textShadowRadius: 0, 
   },
   tagline: {
     fontFamily: 'Inter-SemiBold',
     fontSize: 16,
     color: '#ffffff', 
     letterSpacing: 0.5,
-   // Add a slight shadow to the tagline to ensure readability
     textShadowColor: 'rgba(0,0,0,0.3)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
@@ -107,18 +114,16 @@ const styles = StyleSheet.create({
   buttonSection: {
     marginBottom: 60,
     width: '100%',
-    gap: 30, // Slightly reduce the gap between buttons
-    alignItems: 'center', // [Requirement 1] Center the buttons
+    gap: 30, 
+    alignItems: 'center', 
   },
   loginButton: {
-    // [Requirement 1] Instagram style: Does not fill the full screen, leave margins on sides
     width: '85%', 
-    height: 48, // Slightly reduced height for a more refined look
+    height: 48, 
     backgroundColor: 'rgba(255, 255, 255, 0.9)',
-    borderRadius: 12, // Instagram style usually has smaller border radius (6-10px) rather than fully rounded 25px
+    borderRadius: 12, 
     justifyContent: 'center',
     alignItems: 'center',
-    // Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -126,16 +131,15 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   loginText: {
-    fontFamily: 'Inter-SemiBold', // Or Inter-SemiBold
-    fontSize: 16, // Font size fine-tuned to match button height
+    fontFamily: 'Inter-SemiBold', 
+    fontSize: 16, 
     color: '#000',
   },
   signupButton: {
     width: '85%',
     height: 48,
-    // Transparent background, or very dark black background
     backgroundColor: 'rgba(0, 0, 0, 0.9)', 
-    borderRadius: 12, // Keep border radius consistent
+    borderRadius: 12, 
     justifyContent: 'center',
     alignItems: 'center',
   },

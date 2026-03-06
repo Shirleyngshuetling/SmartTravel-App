@@ -5,6 +5,7 @@ import { useFonts } from 'expo-font';
 import { View, Text, StyleSheet } from 'react-native';
 
 // Contexts
+import { AuthProvider } from './contexts/AuthContext';
 import { FavoritesProvider } from './contexts/FavoritesContext';
 import { TripProvider } from './contexts/TripContext';
 
@@ -21,12 +22,65 @@ import ProfileScreen from './screens/Profile';
 
 // New Onboarding Screens
 import LoginPage from './screens/LoginPage';
+import RealLoginPage from './screens/RealLoginPage';
+import RealSignupPage from './screens/RealSignupPage';
+import ForgotPassword from './screens/ForgotPassword';
+import OTPVerificationPage from './screens/OTPVerificationPage';
+import NewPassword from './screens/NewPassword';
 import StartPage from './screens/StartPage';
 import WherePage from './screens/WherePage.js';
 import NamePage from './screens/NamePage';
 import TindercardPage from './screens/TindercardPage';
 
+// Services
+import analyticsService from './utils/AnalyticsService';
+
+import { useAuth } from './contexts/AuthContext';
+
 const Stack = createNativeStackNavigator();
+
+const AppNavigator = () => {
+  const { getUserId, token, isAuthenticated } = useAuth();
+
+  React.useEffect(() => {
+    if (isAuthenticated) {
+      const userId = getUserId();
+      if (userId) {
+        analyticsService.setAuthToken(token);  
+        analyticsService.initialize(userId);    // initialize session
+      }
+    }
+  }, [isAuthenticated, token, getUserId]);
+
+  return (
+    <NavigationContainer>
+    <Stack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>
+      {/* Onboarding Screens */}
+      <Stack.Screen name="Login" component={LoginPage} />
+      <Stack.Screen name="RealLogin" component={RealLoginPage} />
+      <Stack.Screen name="RealSignup" component={RealSignupPage} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPassword} />
+      <Stack.Screen name="OTPVerificationPage" component={OTPVerificationPage} />
+      <Stack.Screen name="NewPassword" component={NewPassword} />
+      <Stack.Screen name="StartPage" component={StartPage} />
+      <Stack.Screen name="WherePage" component={WherePage} />
+      <Stack.Screen name="NamePage" component={NamePage} />
+      <Stack.Screen name="TindercardPage" component={TindercardPage} />
+
+      {/* Main App Screens */}
+      <Stack.Screen name="Explore" component={ExploreScreen} />
+      <Stack.Screen name="Tripbag" component={Tripbag} />
+      <Stack.Screen name="Roadmap" component={Roadmap} />
+      <Stack.Screen name="Profile" component={ProfileScreen} />
+
+      {/* Settings */}
+      <Stack.Screen name="CurrencySettings" component={CurrencySettings} />
+      <Stack.Screen name="DistanceSettings" component={DistanceSettings} />
+      <Stack.Screen name="TemperatureSettings" component={TemperatureSettings} />
+    </Stack.Navigator>
+  </NavigationContainer>
+);
+};
 
 const App = () => {
   const [hideSplashScreen, setHideSplashScreen] = React.useState(false);
@@ -51,117 +105,20 @@ const App = () => {
     }, 1000);
   }, []);
 
+  
+
   if (!fontsLoaded && !error) {
     return null;
   }
 
   return (
-    <FavoritesProvider>
-      <TripProvider>
-        <NavigationContainer>
-          {hideSplashScreen ? (
-            <Stack.Navigator
-              initialRouteName="Login" // Set Login as the entry point
-              screenOptions={{
-                headerShown: false,
-                animation: 'none',
-                animationDuration: 0,
-              }}
-            >
-              {/* --- New Onboarding Flow --- */}
-              <Stack.Screen
-                name="Login"
-                component={LoginPage}
-                options={{ animation: 'fade' }} 
-              />
-              <Stack.Screen
-                name="StartPage"
-                component={StartPage}
-                options={{ animation: 'fade' }}
-              />
-              <Stack.Screen
-                name="WherePage" 
-                component={WherePage} 
-                options={{ animation: 'slide_from_right' }} 
-              />
-              <Stack.Screen
-                name="NamePage"
-                component={NamePage}
-                options={{ animation: 'slide_from_right' }}
-              />
-              <Stack.Screen 
-                name="TindercardPage" 
-                component={TindercardPage} 
-                options={{ animation: 'slide_from_right' }} 
-              />
-
-              {/* --- Main App Screens --- */}
-              <Stack.Screen
-                name="Explore"
-                component={ExploreScreen}
-                options={{
-                  headerShown: false,
-                  animation: 'none',
-                }}
-              />
-              <Stack.Screen
-                name="Tripbag"
-                component={Tripbag}
-                options={{
-                  headerShown: false,
-                  animation: 'none',
-                }}
-              />
-              <Stack.Screen
-                name="Roadmap"
-                component={Roadmap}
-                options={{
-                  headerShown: false,
-                  animation: 'none',
-                }}
-              />
-              <Stack.Screen
-                name="Profile"
-                component={ProfileScreen}
-                options={{
-                  headerShown: false,
-                  animation: 'none',
-                }}
-              />
-
-              {/* --- Settings Screens --- */}
-              <Stack.Screen
-                name="CurrencySettings"
-                component={CurrencySettings}
-                options={{
-                  animation: 'slide_from_right',
-                  animationDuration: 350,
-                }}
-              />
-              <Stack.Screen
-                name="DistanceSettings"
-                component={DistanceSettings}
-                options={{
-                  animation: 'slide_from_right',
-                  animationDuration: 350,
-                }}
-              />
-              <Stack.Screen
-                name="TemperatureSettings"
-                component={TemperatureSettings}
-                options={{
-                  animation: 'slide_from_right',
-                  animationDuration: 350,
-                }}
-              />
-            </Stack.Navigator>
-          ) : (
-            // Display LoginPage as the fallback during the initial delay
-            <LoginPage />
-          )}
-        </NavigationContainer>
-      </TripProvider>
-    </FavoritesProvider>
+    <AuthProvider>
+      <FavoritesProvider>
+        <TripProvider>
+          {hideSplashScreen ? <AppNavigator /> : <LoginPage />}
+        </TripProvider>
+      </FavoritesProvider>
+    </AuthProvider>
   );
 };
 
@@ -183,5 +140,6 @@ const styles = StyleSheet.create({
     color: '#666',
   },
 });
+
 
 export default App;

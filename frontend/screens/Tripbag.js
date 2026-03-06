@@ -19,6 +19,9 @@ import {
   KeyboardAvoidingView,
   TouchableOpacity,
   Alert,
+  Modal,
+  TouchableWithoutFeedback,
+  ActivityIndicator,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts } from 'expo-font'; 
@@ -27,8 +30,10 @@ import { useNavigation } from '@react-navigation/native';
 import BottomBar from "../components/BottomBar";
 import PlaceCard from "../components/PlaceCard";
 import SimilarPlacesSection from "../components/SimilarPlacesSection"; 
+import PlaceInsightsModal from "../components/PlaceInsightsModal";
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
+import analyticsService from '../utils/AnalyticsService';
 import {
   FontFamily,
   Color,
@@ -52,8 +57,19 @@ const Tripbag = () => {
   });
 
   // Context hooks for favorites and trip management
-  const { favoritePlaces, toggleFavorite } = useFavorites();
-  const { addPlaceToTrip } = useTripContext();
+  const { favoritePlaces, toggleFavorite, fetchTripbagByCity, isLoading: isTripbagLoading, removeFromTripbag } = useFavorites();
+  const { 
+    addPlaceToTrip,
+    currentCity,
+    currentCityId,
+    activePlan, 
+    savedPlans,
+    isLoadingPlans,
+    getActivePlanName, 
+    getPlansForCity,
+    switchToPlan,
+    fetchUserPlans,
+  } = useTripContext();
 
   // State management
   const [activeFilter, setActiveFilter] = useState("All");
@@ -61,6 +77,41 @@ const Tripbag = () => {
 
   // Track selected places for arrangement
   const [selectedForArrange, setSelectedForArrange] = useState({});
+  
+  // Plan switcher modal
+  const [isPlanModalVisible, setPlanModalVisible] = useState(false);
+
+  // AI Insights modal state
+  const [insightsModalVisible, setInsightsModalVisible] = useState(false);
+  const [selectedPlaceForInsights, setSelectedPlaceForInsights] = useState(null);
+
+  // Fetch plans when modal opens
+  useEffect(() => {
+    if (isPlanModalVisible) {
+      fetchUserPlans();
+    }
+  }, [isPlanModalVisible]);
+
+  // Fetch tripbag items when city or plan changes
+  // Priority 1: Use currentCityId from Explore if available (synced via TripContext)
+  // Priority 2: Use activePlan's cityId if no currentCityId but plan exists
+  // Priority 3: Use currentCity name if no city ID available (backend will resolve)
+  // Priority 4: Fetch all items if nothing is available
+  useEffect(() => {
+    const loadTripbag = async () => {
+      const cityIdToUse = currentCityId || activePlan?.cityId || currentCity;
+      
+      if (!cityIdToUse) {
+        console.log('[TRIPBAG] No city info available - skipping fetch');
+        return;
+      }
+      
+      console.log('[TRIPBAG] Loading items for city:', cityIdToUse);
+      await fetchTripbagByCity(cityIdToUse);
+    };
+    
+    loadTripbag();
+  }, [currentCityId, activePlan?.cityId, currentCity, fetchTripbagByCity]);
 
   // === 1. Data Transformation Logic ===
   
@@ -260,11 +311,20 @@ const Tripbag = () => {
    * Handles deletion/removal of a place from favorites
    * @param {string} placeId - ID of the place to delete
    */
-  const handleDelete = (placeId) => {
-    const placeData = favoritePlaces.find(p => p.id === placeId);
-    if (placeData) {
-      toggleFavorite(placeId, placeData);
-    }
+  const handleDelete = async (placeId) => {
+    Alert.alert('Remove from Tripbag', 'Are you sure?', [
+      { text: 'Cancel', style: 'cancel' },
+      { 
+        text: 'Remove', 
+        style: 'destructive', 
+        onPress: async () => {
+          const success = await removeFromTripbag(placeId);
+          if (!success) {
+            Alert.alert('Error', 'Failed to remove place from tripbag');
+          }
+        } 
+      },
+    ]);
   };
 
   /**
@@ -288,6 +348,16 @@ const Tripbag = () => {
   };
 
   /**
+   * Opens AI Insights modal for a place
+   * @param {number} placeId - Place ID
+   * @param {string} placeName - Place name for display
+   */
+  const handlePlacePress = (placeId, placeName, placeCategory) => {
+    setSelectedPlaceForInsights({ id: placeId, name: placeName, category: placeCategory });
+    setInsightsModalVisible(true);
+  };
+
+  /**
    * Handles arrangement of selected places and navigates to Roadmap
    */
   const handleArrangeMap = () => {
@@ -297,10 +367,24 @@ const Tripbag = () => {
       Alert.alert('No Places Selected', 'Please select places to arrange.');
       return;
     }
+    
+    // Get selected places from favoritePlaces (which has all data from backend)
     const selectedPlaces = favoritePlaces.filter(place => 
       selectedPlaceIds.includes(place.id)
     );
-    selectedPlaces.forEach(place => addPlaceToTrip(place));
+    
+    console.log('[TRIPBAG] Arranging', selectedPlaces.length, 'places for roadmap');
+
+    // Track arrange_click event
+    analyticsService.trackArrangeClick(selectedPlaceIds);
+
+    // Add each place to unscheduled section
+    selectedPlaces.forEach(place => {
+      console.log('[TRIPBAG] Adding place:', place.name || place.title, 'lat:', place.lat, 'lon:', place.lon);
+      addPlaceToTrip(place);
+    });
+
+    console.log('[TRIPBAG] Navigating to Roadmap...');
     navigation.navigate('Roadmap');
   };
 
@@ -329,7 +413,9 @@ const Tripbag = () => {
         colors={["#ae3cff", Color.colorPlum]}
       >
         <SafeAreaView edges={['top']} style={styles.safeArea}>
-          <Text style={styles.smarttravel}>SmartTravel</Text>
+          <View style={styles.headerRow}>
+            <Text style={styles.smarttravel}>SmartTravel</Text>
+          </View>
         </SafeAreaView>
 
         {/* Location and Search Bar */}
@@ -338,8 +424,19 @@ const Tripbag = () => {
             <View style={styles.locationRow}>
               <View style={styles.locationWithIcon}>
                 <Ionicons name="location" size={14} color={Color.colorLemonchiffon} />
-                <Text style={styles.locationText}>Nottingham</Text>
+                <Text style={styles.locationText}>{currentCity}</Text>
               </View>
+
+              {/* Active Plan Switcher placed beside the location */}
+              <TouchableOpacity
+                style={styles.planSwitcher}
+                onPress={() => setPlanModalVisible(true)}
+              >
+                <Text style={styles.planSwitcherText} numberOfLines={1}>
+                  {getActivePlanName()}
+                </Text>
+                <Ionicons name="chevron-down" size={14} color="#fff" />
+              </TouchableOpacity>
             </View>
           </View>
           
@@ -353,6 +450,98 @@ const Tripbag = () => {
           </View>
         </View>
       </LinearGradient>
+
+      {/* Plan Switcher Modal */}
+      <Modal
+        visible={isPlanModalVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setPlanModalVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setPlanModalVisible(false)}>
+          <View style={styles.modalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.planModalContent}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Your Travel Plans</Text>
+                  <TouchableOpacity onPress={() => fetchUserPlans()} style={styles.refreshButton}>
+                    <Ionicons name="refresh" size={18} color="#ae3cff" />
+                  </TouchableOpacity>
+                </View>
+                
+                {/* Loading State */}
+                {isLoadingPlans ? (
+                  <View style={styles.loadingContainer}>
+                    <ActivityIndicator size="small" color="#ae3cff" />
+                    <Text style={styles.loadingText}>Loading plans...</Text>
+                  </View>
+                ) : savedPlans.length === 0 ? (
+                  <View style={styles.emptyPlansContainer}>
+                    <Ionicons name="map-outline" size={40} color="#ccc" />
+                    <Text style={styles.emptyPlansText}>No plans found</Text>
+                    <Text style={styles.emptyPlansSubtext}>Create your first travel plan!</Text>
+                  </View>
+                ) : (
+                  /* List of all plans */
+                  <ScrollView style={styles.plansList} showsVerticalScrollIndicator={false}>
+                    {savedPlans.map((plan) => (
+                      <TouchableOpacity
+                        key={plan.id}
+                        style={[
+                          styles.planOption,
+                          activePlan?.id === plan.id && styles.planOptionSelected
+                        ]}
+                        onPress={() => {
+                          switchToPlan(plan.id);
+                          setPlanModalVisible(false);
+                        }}
+                      >
+                        <View style={[styles.planOptionIcon, { backgroundColor: (plan.iconColor || '#ae3cff') + '20' }]}>
+                          <Ionicons 
+                            name={plan.icon || 'airplane'} 
+                            size={18} 
+                            color={plan.iconColor || '#ae3cff'} 
+                          />
+                        </View>
+                        <View style={styles.planOptionContent}>
+                          <Text style={[
+                            styles.planOptionText,
+                            activePlan?.id === plan.id && styles.planOptionTextSelected
+                          ]} numberOfLines={1}>
+                            {plan.name}
+                          </Text>
+                          <Text style={styles.planOptionCity}>{plan.city}{plan.country ? `, ${plan.country}` : ''}</Text>
+                        </View>
+                        {activePlan?.id === plan.id && (
+                          <Ionicons name="checkmark-circle" size={20} color="#ae3cff" />
+                        )}
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                )}
+                
+                {/* Divider */}
+                <View style={styles.planModalDivider} />
+                
+                {/* Create New Plan */}
+                <TouchableOpacity
+                  style={styles.newPlanOption}
+                  onPress={() => {
+                    setPlanModalVisible(false);
+                    navigation.navigate('NamePage', { selectedCity: currentCity });
+                  }}
+                >
+                  <View style={[styles.planOptionIcon, { backgroundColor: '#e8f5e9' }]}>
+                    <Ionicons name="add" size={20} color="#4caf50" />
+                  </View>
+                  <Text style={styles.newPlanText}>Create New Plan</Text>
+                  <Ionicons name="chevron-forward" size={18} color="#999" />
+                </TouchableOpacity>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
 
       {/* Main Content Area */}
       <KeyboardAvoidingView
@@ -418,6 +607,7 @@ const Tripbag = () => {
                     onToggleCheckbox={toggleCheckbox}
                     onDelete={handleDelete}
                     onSeeMore={handleSeeMore}
+                    onPlacePress={handlePlacePress}
                  />
               ))}
 
@@ -431,6 +621,7 @@ const Tripbag = () => {
                         onToggleCheckbox={() => toggleCheckbox(place.id)}
                         onDelete={() => handleDelete(place.id)}
                         onSeeMore={handleSeeMore}
+                        onPress={handlePlacePress}
                       />
                     ))}
                  </View>
@@ -446,6 +637,7 @@ const Tripbag = () => {
                       onToggleCheckbox={() => toggleCheckbox(place.id)}
                       onDelete={() => handleDelete(place.id)}
                       onSeeMore={handleSeeMore}
+                      onPress={handlePlacePress}
                     />
                   ))}
                 </>
@@ -459,6 +651,31 @@ const Tripbag = () => {
 
         {/* Bottom Navigation Bar */}
         <BottomBar activeTab="Tripbag" />
+
+        {/* AI Insights Modal */}
+        <PlaceInsightsModal
+          visible={insightsModalVisible}
+          onClose={() => {
+            setInsightsModalVisible(false);
+            setSelectedPlaceForInsights(null);
+          }}
+          placeId={selectedPlaceForInsights?.id}
+          placeName={selectedPlaceForInsights?.name}
+          placeCategory={selectedPlaceForInsights?.category || ''}
+          planId={activePlan?.backendId}
+          onNavigateToPlace={(placeId) => {
+            // Navigate to another place's insights
+            setInsightsModalVisible(false);
+            // Find the place name from our data
+            const place = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
+            if (place) {
+              setTimeout(() => {
+                setSelectedPlaceForInsights({ id: placeId, name: place.name, category: place.category });
+                setInsightsModalVisible(true);
+              }, 300);
+            }
+          }}
+        />
       </KeyboardAvoidingView>
     </View>
   );
@@ -492,13 +709,18 @@ const styles = StyleSheet.create({
   upperBar: {
     width: "100%",
     paddingHorizontal: 16,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    justifyContent: 'flex-start',
   },
   locationWeatherContainer: {
-    marginBottom: 12,
+    marginBottom: 8,
   },
   locationRow: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: 'space-between',
+    width: '100%',
   },
   locationWithIcon: {
     flexDirection: "row",
@@ -518,6 +740,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     flexDirection: "row",
     alignItems: "center",
+    width: '100%',
+    marginTop: 8,
   },
   searchInput: {
     fontSize: 13,
@@ -619,6 +843,142 @@ const styles = StyleSheet.create({
   },
   bottomSpacer: {
     height: 20,
+  },
+  // Plan Switcher
+  planSwitcher: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 6,
+    maxWidth: 160,
+    marginLeft: 0,
+  },
+  planSwitcherText: {
+    color: '#fff',
+    fontSize: 12,
+    fontFamily: FontFamily.interMedium,
+    fontWeight: '500',
+  },
+  // Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-start',
+    paddingTop: 100,
+    alignItems: 'flex-end',
+    paddingRight: 20,
+  },
+  planModalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 16,
+    width: 280,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  modalTitle: {
+    fontSize: 14,
+    color: '#999',
+    marginBottom: 12,
+    fontFamily: FontFamily.interMedium,
+  },
+  planOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    marginBottom: 4,
+    gap: 12,
+  },
+  planOptionSelected: {
+    backgroundColor: '#f9f5ff',
+  },
+  planOptionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  planOptionContent: {
+    flex: 1,
+  },
+  planOptionText: {
+    fontSize: 15,
+    color: '#333',
+    fontFamily: FontFamily.interMedium,
+  },
+  planOptionCity: {
+    fontSize: 12,
+    color: '#999',
+    marginTop: 2,
+  },
+  planOptionTextSelected: {
+    color: '#ae3cff',
+    fontWeight: '600',
+  },
+  planModalDivider: {
+    height: 1,
+    backgroundColor: '#e0e0e0',
+    marginVertical: 12,
+  },
+  newPlanOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    gap: 12,
+  },
+  newPlanText: {
+    flex: 1,
+    fontSize: 15,
+    color: '#4caf50',
+    fontFamily: FontFamily.interMedium,
+    fontWeight: '500',
+  },
+  // New styles for loading and empty states
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  refreshButton: {
+    padding: 4,
+  },
+  loadingContainer: {
+    paddingVertical: 30,
+    alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 8,
+    fontSize: 13,
+    color: '#999',
+  },
+  emptyPlansContainer: {
+    paddingVertical: 30,
+    alignItems: 'center',
+  },
+  emptyPlansText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#333',
+    marginTop: 12,
+  },
+  emptyPlansSubtext: {
+    fontSize: 13,
+    color: '#999',
+    marginTop: 4,
+  },
+  plansList: {
+    maxHeight: 250,
   },
 });
 

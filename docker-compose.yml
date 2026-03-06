@@ -7,19 +7,15 @@ services:
       dockerfile: Dockerfile
     working_dir: /app
     volumes:
-      # # 1. Mounts your local source code into the container for development       
-      # - ./backend:/app       
-      # # 2. **FIX**: This line creates an anonymous volume that masks       
-      # #    the node_modules directory on the host, ensuring the dependencies       
-      # #    installed during the image build are preserved inside the container.       
-      # - /app/node_modules       
-      - ./backend/src:/app/src       
-      - /app/node_modules       
-      - ./backend/package.json:/app/package.json       
+      - ./backend/src:/app/src
+      - /app/node_modules
+      - ./backend/package.json:/app/package.json
       - ./backend/package-lock.json:/app/package-lock.json
     ports:
       - "5000:5000"
-    command: node src/index.js  
+    command: nodemon --legacy-watch src/index.js
+    stdin_open: true
+    tty: true
     env_file:
       - .env
     environment:
@@ -51,6 +47,28 @@ services:
       - PYTHONUNBUFFERED=1
     networks:
       - smarttravel
+
+  # Ollama LLM Service - Self-hosted Llama for AI Insights
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+      - ./scripts/ollama-init.sh:/usr/local/bin/ollama-init.sh
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    entrypoint: ["/bin/bash", "/usr/local/bin/ollama-init.sh"]
+    networks:
+      - smarttravel
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    # Fallback for non-GPU systems - comment out deploy section above if no GPU
 
   mongo:
     image: mongo:latest
@@ -97,3 +115,4 @@ networks:
 volumes:
   mongo_data:
   postgres_data:
+  ollama_data:

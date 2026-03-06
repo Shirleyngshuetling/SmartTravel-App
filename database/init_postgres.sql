@@ -19,19 +19,9 @@ CREATE TABLE users (
     password_hash VARCHAR(255) NOT NULL,
 
     age INTEGER,
-    preference VARCHAR(50) 
-        CHECK (preference IN (
-            'culture_history',
-            'foodie',
-            'nature_outdoor',
-            'entertainment',
-            'shopper',
-            'chill_relax'
-        )),
     price_sensitivity INTEGER,          -- 1–5
     home_city VARCHAR(255),             -- for distance & context
 
-    preferred_city_id TEXT REFERENCES cities(city_id),
     profile_image_url TEXT,
     signup_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     last_login TIMESTAMP WITH TIME ZONE,
@@ -67,9 +57,6 @@ CREATE TABLE travel_plans (
     city_id TEXT REFERENCES cities(city_id),
     start_date DATE,
     end_date DATE,
-    number_of_travelers INTEGER DEFAULT 1,
-    budget_range VARCHAR(50),
-    plan_status VARCHAR(50) DEFAULT 'planning',
 
     wants_chill_cafe BOOLEAN DEFAULT FALSE,
     wants_dining_nightlife BOOLEAN DEFAULT FALSE,
@@ -92,22 +79,6 @@ CREATE TABLE trip_days (
     UNIQUE(plan_id, day_number)
 );
 
-CREATE TABLE user_place_feedback (
-    user_id TEXT REFERENCES users(user_id),
-    place_id TEXT REFERENCES places_of_interest(place_id),
-
-    total_clicks INTEGER DEFAULT 0,
-    total_views INTEGER DEFAULT 0,
-    total_dwell_seconds INTEGER DEFAULT 0,
-    scroll_depth DECIMAL(4,2),
-
-    last_interaction TIMESTAMPTZ,
-
-    implicit_rating DECIMAL(3,2),    -- 1–5 rating used for DeepFM training
-
-    PRIMARY KEY (user_id, place_id)
-);
-
 CREATE TABLE tripbag_items (
     tripbag_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
@@ -115,7 +86,6 @@ CREATE TABLE tripbag_items (
     added_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     notes TEXT,
     user_rating INTEGER CHECK (user_rating BETWEEN 1 AND 5),
-    is_removed BOOLEAN DEFAULT FALSE,
     removed_at TIMESTAMP WITH TIME ZONE,
     UNIQUE(user_id, place_id)
 );
@@ -132,12 +102,6 @@ CREATE TABLE schedule_entries (
     place_id TEXT REFERENCES places_of_interest(place_id) ON DELETE SET NULL,
 
     sequence_order INTEGER NOT NULL,
-    scheduled_time TIME,
-    estimated_duration_minutes INTEGER,
-
-    transport_mode VARCHAR(50),
-    transport_duration_minutes INTEGER,
-    distance_km DECIMAL(10,2),
 
     notes TEXT,
     is_completed BOOLEAN DEFAULT FALSE,
@@ -151,11 +115,6 @@ CREATE TABLE schedule_links (
     from_schedule_id TEXT NOT NULL REFERENCES schedule_entries(schedule_id) ON DELETE CASCADE,
     to_schedule_id TEXT NOT NULL REFERENCES schedule_entries(schedule_id) ON DELETE CASCADE,
 
-    transport_mode VARCHAR(50),               -- walk, drive, bus, rail
-    transport_duration_minutes INTEGER,
-    distance_km DECIMAL(10, 2),
-    route_polyline TEXT,                      -- optional (map path)
-
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -168,54 +127,53 @@ CREATE TABLE search_history (
     searched_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE weather_context (
-    weather_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
-    city_id TEXT NOT NULL REFERENCES cities(city_id),
-    date DATE NOT NULL,
-    condition VARCHAR(100),
-    temp DECIMAL(5,2),
-    humidity INTEGER,
-    wind DECIMAL(5,2),
-    provider VARCHAR(100),
-    fetched_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+-- AI Insights Cache Table - stores LLM-generated content to avoid regeneration
+CREATE TABLE ai_insights_cache (
+    cache_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
+    place_id TEXT NOT NULL REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
+    -- Context keys for cache invalidation
+    context_hash TEXT NOT NULL,  -- Hash of: user_prefs + weather + nearby_pois + plan_context
+    -- LLM-generated content
+    dynamic_tags TEXT[],          -- ["Family Favorite", "Rainy Day Escape", "Hidden Gem"]
+    short_description TEXT,       -- Why this place fits the user's plan
+    pro_tips TEXT[],              -- Array of insider tips
+    perfect_for TEXT[],           -- ["solo", "couple", "family", "rainy day"]
+    perfect_pairings TEXT,        -- Suggested activity pairing
+    must_do_move TEXT,            -- Single punchy recommendation
+    crowd_vibe_guess TEXT,        -- Atmosphere prediction
+    -- Heuristic-based data (computed, not LLM)
+    walkability_score INTEGER,    -- 1-100 based on nearby POI density
+    area_vibe TEXT,               -- "High Energy / Evening Spot", "Relaxed / Cultural"
+    combine_with JSONB,           -- [{place_id, name, distance_m, walk_mins}]
+    -- Explainability
+    match_percentage INTEGER,     -- 0-100 vibe match score
+    match_reasons TEXT[],         -- Bullet point reasons
+    -- Metadata
+    model_version TEXT,           -- Track which LLM version generated this
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP + INTERVAL '24 hours',
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(place_id, context_hash)
 );
 
-CREATE TABLE recommendations (
-    rec_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
+-- User Place Interactions - Pre-visit interest and Post-visit feedback
+CREATE TABLE user_place_interactions (
+    interaction_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    city_id TEXT REFERENCES cities(city_id),
-    weather_id TEXT REFERENCES weather_context(weather_id),
-    generated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    travel_date DATE,
-    algorithm VARCHAR(100),
-    session_id TEXT
-);
-
-CREATE TABLE recommendation_places (
-    rec_id TEXT REFERENCES recommendations(rec_id) ON DELETE CASCADE,
-    place_id TEXT REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
-    rank INTEGER,
-    confidence_score DECIMAL(5,4),
-    viewed BOOLEAN DEFAULT FALSE,
-    clicked BOOLEAN DEFAULT FALSE,
-    clicked_at TIMESTAMPTZ,
-    dwell_time_seconds INTEGER,
-    scroll_depth DECIMAL(4,2),
-    impression_at TIMESTAMPTZ,
-    feedback_score DECIMAL(3,2),
-    PRIMARY KEY (rec_id, place_id)
-);
-
-CREATE TABLE local_events (
-    event_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
-    city_id TEXT NOT NULL REFERENCES cities(city_id),
-    event_name VARCHAR(255),
-    category VARCHAR(100),
-    start_date DATE,
-    end_date DATE,
-    event_rating DECIMAL(3,2),
-    source VARCHAR(255),
-    is_active BOOLEAN DEFAULT TRUE
+    place_id TEXT NOT NULL REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
+    -- Pre-visit feedback
+    pre_visit_interest INTEGER CHECK (pre_visit_interest BETWEEN 1 AND 5),
+    pre_visit_at TIMESTAMP WITH TIME ZONE,
+    -- Post-visit feedback
+    post_visit_rating INTEGER CHECK (post_visit_rating BETWEEN 1 AND 5),
+    post_visit_at TIMESTAMP WITH TIME ZONE,
+    -- Quick feedback tags
+    feedback_tags TEXT[],         -- ["Too Expensive", "Perfect Vibe", "Too Crowded", "Hidden Gem"]
+    feedback_notes TEXT,
+    -- Tracking
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(user_id, place_id)
 );
 
 -- Indexes
@@ -226,9 +184,10 @@ CREATE INDEX idx_poi_city ON places_of_interest(city_id);
 CREATE INDEX idx_tripbag_plan ON tripbag_items(user_id);
 CREATE INDEX idx_days_plan ON trip_days(plan_id);
 CREATE INDEX idx_schedule_day ON schedule_entries(day_id);
-CREATE INDEX idx_recommendations_user ON recommendations(user_id);
-CREATE INDEX idx_weather_city_date ON weather_context(city_id, date);
-CREATE INDEX idx_local_events_city ON local_events(city_id);
+CREATE INDEX idx_ai_cache_place ON ai_insights_cache(place_id);
+CREATE INDEX idx_ai_cache_expires ON ai_insights_cache(expires_at);
+CREATE INDEX idx_user_interactions ON user_place_interactions(user_id, place_id);
+CREATE INDEX idx_poi_location ON places_of_interest USING GIST(geom);
 
 -- Auto-update `updated_at
 -- Function to update 'updated_at' timestamp
@@ -255,4 +214,8 @@ FOR EACH ROW EXECUTE FUNCTION update_timestamp();
 
 CREATE TRIGGER update_schedule_t
 BEFORE UPDATE ON schedule_entries
+FOR EACH ROW EXECUTE FUNCTION update_timestamp();
+
+CREATE TRIGGER update_user_interactions_t
+BEFORE UPDATE ON user_place_interactions
 FOR EACH ROW EXECUTE FUNCTION update_timestamp();
