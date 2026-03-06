@@ -568,6 +568,15 @@ const Tripbag = () => {
                   Arrange your map ({selectedCount} places)
                 </Text>
               </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.completeTripButton}
+                onPress={() => setTripFeedbackVisible(true)}
+              >
+                <Text style={styles.completeTripText}>
+                  Mark Trip as Completed
+                </Text>
+              </TouchableOpacity>
             </View>
 
             {/* Filter Tabs */}
