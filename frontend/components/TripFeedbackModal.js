@@ -14,3 +14,26 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+//Fill the user's screen, depnding on their window length
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+//Star rating - shows the avliable ratings -> 1,2,3,4 or 5
+const StarRating = ({ rating, onRate, label }) => {
+    return (
+        <View style={styles.starsRow}>
+        {[1, 2, 3, 4, 5].map((star) => (
+          <TouchableOpacity key={star} onPress={() => onRate(star)}>
+            <Ionicons
+              name={star <= rating ? 'star' : 'star-outline'}
+              size={30}
+              color={star <= rating ? '#FFD700' : '#d4d4d8'}
+            />
+          </TouchableOpacity>
+        ))}
+      </View>
+    );
+};
+
+  
+
+  
