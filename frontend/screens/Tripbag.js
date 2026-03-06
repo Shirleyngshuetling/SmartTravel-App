@@ -31,6 +31,7 @@ import BottomBar from "../components/BottomBar";
 import PlaceCard from "../components/PlaceCard";
 import SimilarPlacesSection from "../components/SimilarPlacesSection"; 
 import PlaceInsightsModal from "../components/PlaceInsightsModal";
+import FeedbackModal from "../components/FeedbackModal";
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
@@ -84,6 +85,7 @@ const Tripbag = () => {
   // AI Insights modal state
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
   const [selectedPlaceForInsights, setSelectedPlaceForInsights] = useState(null);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   // Fetch plans when modal opens
   useEffect(() => {
@@ -358,7 +360,21 @@ const Tripbag = () => {
    * @param {string} placeName - Place name for display
    */
   const handlePlacePress = (placeId, placeName, placeCategory) => {
-    setSelectedPlaceForInsights({ id: placeId, name: placeName, category: placeCategory });
+    // Find full place data from favorites for image, rating, location, etc.
+    const fullPlace = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
+    setSelectedPlaceForInsights({
+      id: placeId,
+      name: placeName,
+      category: placeCategory,
+      image: typeof fullPlace?.image === 'string' ? fullPlace.image : fullPlace?.image?.uri,
+      rating: fullPlace?.rating,
+      location: fullPlace?.location,
+      openTime: fullPlace?.openTime,
+      lat: fullPlace?.lat,
+      lon: fullPlace?.lon,
+      tag: fullPlace?.tag,
+      displayCategory: placeCategory,
+    });
     setInsightsModalVisible(true);
   };
 
@@ -662,24 +678,47 @@ const Tripbag = () => {
           visible={insightsModalVisible}
           onClose={() => {
             setInsightsModalVisible(false);
+            setShowFeedbackModal(true);
+          }}
+          placeId={selectedPlaceForInsights?.id}
+          placeName={selectedPlaceForInsights?.name}
+          placeCategory={selectedPlaceForInsights?.category || selectedPlaceForInsights?.displayCategory || ''}
+          planId={activePlan?.backendId}
+          placeData={selectedPlaceForInsights || {}}
+          onNavigateToPlace={(placeId) => {
+            setInsightsModalVisible(false);
+            const place = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
+            if (place) {
+              setTimeout(() => {
+                setSelectedPlaceForInsights({
+                  id: placeId,
+                  name: place.name,
+                  category: place.category,
+                  image: typeof place.image === 'string' ? place.image : place.image?.uri,
+                  rating: place.rating,
+                  location: place.location,
+                  openTime: place.openTime,
+                  lat: place.lat,
+                  lon: place.lon,
+                  tag: place.tag,
+                  displayCategory: place.category,
+                });
+                setInsightsModalVisible(true);
+              }, 300);
+            }
+          }}
+        />
+
+        {/* Feedback Modal - auto-shows after insights modal closes */}
+        <FeedbackModal
+          visible={showFeedbackModal}
+          onClose={() => {
+            setShowFeedbackModal(false);
             setSelectedPlaceForInsights(null);
           }}
           placeId={selectedPlaceForInsights?.id}
           placeName={selectedPlaceForInsights?.name}
           placeCategory={selectedPlaceForInsights?.category || ''}
-          planId={activePlan?.backendId}
-          onNavigateToPlace={(placeId) => {
-            // Navigate to another place's insights
-            setInsightsModalVisible(false);
-            // Find the place name from our data
-            const place = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
-            if (place) {
-              setTimeout(() => {
-                setSelectedPlaceForInsights({ id: placeId, name: place.name, category: place.category });
-                setInsightsModalVisible(true);
-              }, 300);
-            }
-          }}
         />
       </KeyboardAvoidingView>
     </View>

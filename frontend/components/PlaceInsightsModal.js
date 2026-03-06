@@ -1,9 +1,9 @@
 /**
- * @fileoverview PlaceInsightsModal - AI-powered insights panel for places
- * Shows LLM-generated content, heuristics, explainability, and user feedback
+ * @fileoverview PlaceInsightsModal - Redesigned AI-powered place detail panel
+ * Matches Figma design: Hero image → Place info → Online Search → Nearby (all scrollable)
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -14,103 +14,129 @@ import {
   ActivityIndicator,
   Animated,
   Dimensions,
+  Image,
+  Platform,
+  Linking,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
-import { Color, FontFamily } from '../GlobalStyles';
-import analyticsService from '../utils/AnalyticsService';
+import { FontFamily } from '../GlobalStyles';
+import {
+  SEARCH_ENGINE_LIST,
+  CONTENT_CATEGORIES,
+  openExternalSearch,
+  buildSearchQuery,
+} from '../utils/ExternalSearchService';
+import MapSection from './MapSection';
+import NearbyPlaceCard from './NearbyPlaceCard';
+import { useFavorites } from '../contexts/FavoritesContext';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
+const HERO_HEIGHT = 250;
 
-/**
- * Star rating component for user feedback
- */
-const StarRating = ({ rating, onRate, label, readonly = false }) => {
-  return (
-    <View style={styles.starRatingContainer}>
-      <Text style={styles.starLabel}>{label}</Text>
-      <View style={styles.starsRow}>
-        {[1, 2, 3, 4, 5].map((star) => (
-          <TouchableOpacity
-            key={star}
-            onPress={() => !readonly && onRate(star)}
-            disabled={readonly}
-          >
-            <Ionicons
-              name={star <= rating ? 'star' : 'star-outline'}
-              size={24}
-              color={star <= rating ? '#FFD700' : '#d4d4d8'}
-              style={styles.star}
-            />
-          </TouchableOpacity>
-        ))}
-      </View>
-    </View>
-  );
+/* ─────────────── Category icon mapping for content cards ─────────────── */
+const CATEGORY_ICONS = {
+  Reviews: 'chatbubbles-outline',
+  Food: 'restaurant-outline',
+  Tips: 'bulb-outline',
+  Photos: 'images-outline',
+  Vlogs: 'videocam-outline',
+  History: 'library-outline',
+  Events: 'calendar-outline',
+  Transport: 'bus-outline',
+  Shopping: 'bag-handle-outline',
+  Nightlife: 'wine-outline',
 };
 
-/**
- * Tag chip component
- */
-const TagChip = ({ tag, selected, onPress, selectable = false }) => (
-  <TouchableOpacity
-    onPress={selectable ? onPress : undefined}
-    activeOpacity={selectable ? 0.7 : 1}
-  >
-    <View style={[styles.tagChip, selected && styles.tagChipSelected]}>
-      <Text style={[styles.tagText, selected && styles.tagTextSelected]}>
-        {tag}
-      </Text>
+/* ─────────────── Match Score Badge (frosted pill, top-right) ─────────────── */
+const MatchScoreBadge = ({ percentage }) => (
+  <View style={matchStyles.outer}>
+    <View style={matchStyles.pill}>
+      <Ionicons name="sparkles" size={12} color="#fff" />
+      <Text style={matchStyles.pct}>{percentage}%</Text>
+      <Text style={matchStyles.label}>match</Text>
     </View>
-  </TouchableOpacity>
+  </View>
 );
 
-/**
- * Combine-with suggestion card
- */
-const CombineWithCard = ({ suggestion, onPress }) => (
-  <TouchableOpacity style={styles.combineCard} onPress={onPress}>
-    <View style={styles.combineCardHeader}>
-      <Ionicons name="walk-outline" size={16} color="#ae3cff" />
-      <Text style={styles.combineDistance}>
-        {suggestion.walk_time_minutes} min walk
-      </Text>
-    </View>
-    <Text style={styles.combineName} numberOfLines={1}>
-      {suggestion.name}
-    </Text>
-    <Text style={styles.combineCategory}>{suggestion.category}</Text>
-    <Text style={styles.combineReason} numberOfLines={2}>
-      {suggestion.reason}
-    </Text>
-  </TouchableOpacity>
-);
+const matchStyles = StyleSheet.create({
+  outer: { position: 'absolute', top: 14, right: 14, zIndex: 5 },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(174,60,255,0.75)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+  },
+  pct: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#fff',
+    fontFamily: FontFamily.interSemiBold,
+  },
+  label: {
+    fontSize: 10,
+    fontWeight: '400',
+    color: 'rgba(255,255,255,0.85)',
+    fontFamily: FontFamily.interRegular,
+  },
+});
 
-/**
- * Match score circle component
- */
-const MatchScoreCircle = ({ percentage }) => {
-  const getColor = () => {
-    if (percentage >= 80) return '#ae3cff';
-    if (percentage >= 60) return '#FFD93D';
-    return '#FF6B6B';
-  };
+/* ─────────────── Opening Hours Parser ─────────────── */
+function parseOpeningHours(openingHours) {
+  if (!openingHours || openingHours === 'None' || openingHours === 'NULL') {
+    return { text: 'Whole day', isOpen: null };
+  }
+  if (typeof openingHours === 'string') {
+    const isOpen = openingHours.toLowerCase().includes('open');
+    return { text: openingHours, isOpen };
+  }
+  if (typeof openingHours === 'object') {
+    const { openNow, weekdayDescriptions } = openingHours;
+    if (!weekdayDescriptions || weekdayDescriptions.length === 0) {
+      return { text: 'Whole day', isOpen: openNow };
+    }
+    const today = new Date().getDay();
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const todayHours = weekdayDescriptions.find((d) => d.startsWith(dayNames[today]));
+    if (todayHours) {
+      const timeMatch = todayHours.match(/:\s*(.+)$/);
+      if (timeMatch) {
+        const t = timeMatch[1].trim();
+        if (t.toLowerCase() === 'closed') return { text: 'Closed', isOpen: false };
+        if (t.toLowerCase().includes('open 24 hours')) return { text: 'Open 24 hours', isOpen: true };
+        const simplified = t
+          .replace(/\s*AM/g, 'AM').replace(/\s*PM/g, 'PM')
+          .replace(/\s*–\s*/g, '-').replace(/\s*-\s*/g, '-')
+          .replace(/:00/g, '');
+        return { text: simplified, isOpen: openNow };
+      }
+    }
+  }
+  return { text: 'Whole day', isOpen: null };
+}
 
-  return (
-    <View style={[styles.matchCircle, { borderColor: getColor() }]}>
-      <Text style={[styles.matchPercentage, { color: getColor() }]}>
-        {percentage}%
-      </Text>
-      <Text style={styles.matchLabel}>Match</Text>
-    </View>
-  );
-};
+/* ─────────────── Map Navigation Helper ─────────────── */
+function openMapsNavigation(lat, lon, label) {
+  const encoded = encodeURIComponent(label || '');
+  const url = Platform.select({
+    ios: `maps:0,0?q=${encoded}&ll=${lat},${lon}`,
+    android: `geo:${lat},${lon}?q=${lat},${lon}(${encoded})`,
+    default: `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`,
+  });
+  Linking.openURL(url).catch((err) => console.error('Failed to open maps:', err));
+}
 
-/**
- * Main PlaceInsightsModal component
- */
+/* ═══════════════════════════════════════════════════════
+   MAIN COMPONENT
+   ═══════════════════════════════════════════════════════ */
 const PlaceInsightsModal = ({
   visible,
   onClose,
@@ -118,79 +144,103 @@ const PlaceInsightsModal = ({
   placeName,
   placeCategory,
   planId,
-  onNavigateToPlace, // Callback to navigate to a combined place
+  onNavigateToPlace,
+  placeData = {},
 }) => {
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState(null);
-  const [preVisitInterest, setPreVisitInterest] = useState(0);
-  const [postVisitRating, setPostVisitRating] = useState(0);
-  const [selectedFeedbackTags, setSelectedFeedbackTags] = useState([]);
-  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
-  const [activeTab, setActiveTab] = useState('insights'); // 'insights' | 'feedback'
+  const [details, setDetails] = useState(null);
+  const [functionTab, setFunctionTab] = useState('search'); // 'search' | 'nearby'
+  const [nearbyPlaces, setNearbyPlaces] = useState([]);
+  const [loadingNearby, setLoadingNearby] = useState(false);
+  const [selectedEngine, setSelectedEngine] = useState('google');
+  const [selectedCategory, setSelectedCategory] = useState('Reviews');
 
-  const slideAnim = useState(new Animated.Value(SCREEN_HEIGHT))[0];
+  // Internal navigation state — for opening a nearby place's insight
+  const [internalPlaceId, setInternalPlaceId] = useState(null);
+  const [internalPlaceName, setInternalPlaceName] = useState(null);
+  const [internalPlaceCategory, setInternalPlaceCategory] = useState(null);
+  const [internalPlaceData, setInternalPlaceData] = useState(null);
 
-  const FEEDBACK_TAG_OPTIONS = [
-    '👍 As Expected',
-    '😍 Better Than Expected',
-    '📸 Great Photos',
-    '🚶 Worth the Walk',
-    '💰 Good Value',
-    '👎 Disappointing',
-    '🚫 Skip It',
-    '⏰ Too Crowded',
-  ];
+  const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+  const nearbyFetched = useRef(false);
+  const scrollRef = useRef(null);
+  const searchSectionY = useRef(0);
+  const nearbySectionY = useRef(0);
+  const infoCardY = useRef(0);
 
-  // Fetch insights when modal opens
+  // Favorites hook for like button
+  const { isFavorite, addToTripbag, removeFromTripbag } = useFavorites();
+
+  // Use internal state if navigating to a nearby place, else use props
+  const activePlaceId = internalPlaceId || placeId;
+  const activePlaceName = internalPlaceName || placeName;
+  const activePlaceCategory = internalPlaceCategory || placeCategory;
+  const activeData = internalPlaceData || placeData;
+
+  const isLiked = isFavorite(activePlaceId);
+
+  // Derived data
+  const placeImage = activeData.image || activeData.image_urls || details?.image_urls || null;
+  const placeRating = activeData.rating || details?.rating || null;
+  const placeAddress = activeData.location || activeData.address || details?.address || null;
+  const placeOpenTime = activeData.openTime || activeData.opening_hours || details?.opening_hours || null;
+  const placeLat = activeData.lat || details?.lat || null;
+  const placeLon = activeData.lon || details?.lon || null;
+
+  // Reset internal nav state when modal opens/closes or placeId prop changes
   useEffect(() => {
     if (visible && placeId) {
-      fetchInsights();
-      fetchUserFeedback();
+      setInternalPlaceId(null);
+      setInternalPlaceName(null);
+      setInternalPlaceCategory(null);
+      setInternalPlaceData(null);
     }
   }, [visible, placeId]);
 
-  // Animate modal
+  // Effects — fetch data when active place changes
+  useEffect(() => {
+    if (visible && activePlaceId) {
+      setLoading(true);
+      setError(null);
+      setInsights(null);
+      nearbyFetched.current = false;
+      setNearbyPlaces([]);
+      setDetails(null);
+      setSelectedEngine('google');
+      setSelectedCategory('Reviews');
+      setFunctionTab('search');
+      fetchInsights();
+      fetchNearbyPlaces();
+      if (!activeData.image || !activeData.lat) {
+        fetchPlaceDetails();
+      }
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [visible, activePlaceId]);
+
   useEffect(() => {
     if (visible) {
-      Animated.spring(slideAnim, {
-        toValue: 0,
-        useNativeDriver: true,
-        tension: 65,
-        friction: 11,
-      }).start();
+      Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, tension: 65, friction: 11 }).start();
     } else {
-      Animated.timing(slideAnim, {
-        toValue: SCREEN_HEIGHT,
-        duration: 200,
-        useNativeDriver: true,
-      }).start();
+      Animated.timing(slideAnim, { toValue: SCREEN_HEIGHT, duration: 200, useNativeDriver: true }).start();
     }
   }, [visible]);
 
+  // Fetchers
   const fetchInsights = async () => {
-    setLoading(true);
-    setError(null);
-    
+    const pid = internalPlaceId || placeId;
     try {
-      console.log(`[AI INSIGHTS PLAN]: ${planId}`);
-      const url = planId 
-        ? `${API_BASE_URL}/api/insights/${placeId}?planId=${planId}`
-        : `${API_BASE_URL}/api/insights/${placeId}`;
-      
+      const url = planId
+        ? `${API_BASE_URL}/api/insights/${pid}?planId=${planId}`
+        : `${API_BASE_URL}/api/insights/${pid}`;
       const response = await fetch(url, {
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        cache: 'no-store', // Disable HTTP caching completely
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
       });
-      
-      if (!response.ok) {
-        throw new Error('Failed to fetch insights');
-      }
-      
-      const data = await response.json();
-      setInsights(data);
+      if (!response.ok) throw new Error('Failed to fetch insights');
+      setInsights(await response.json());
     } catch (err) {
       console.error('Error fetching insights:', err);
       setError('Unable to load insights. Please try again.');
@@ -199,790 +249,803 @@ const PlaceInsightsModal = ({
     }
   };
 
-  const fetchUserFeedback = async () => {
+  const fetchPlaceDetails = async () => {
+    const pid = internalPlaceId || placeId;
     try {
-      const response = await fetch(`${API_BASE_URL}/api/insights/${placeId}/feedback`, {
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-      
+      const response = await fetch(
+        `${API_BASE_URL}/api/destination/details?id=${pid}`,
+        { headers: { 'Content-Type': 'application/json' } }
+      );
+      if (response.ok) setDetails(await response.json());
+    } catch (err) {
+      console.error('Error fetching place details:', err);
+    }
+  };
+
+  const fetchNearbyPlaces = async () => {
+    if (nearbyFetched.current) return;
+    const pid = internalPlaceId || placeId;
+    setLoadingNearby(true);
+    nearbyFetched.current = true;
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/destination/nearby?id=${pid}`,
+        { headers: { 'Content-Type': 'application/json' } }
+      );
       if (response.ok) {
         const data = await response.json();
-        if (data.pre_visit_interest) {
-          setPreVisitInterest(data.pre_visit_interest);
-        }
-        if (data.post_visit_rating) {
-          setPostVisitRating(data.post_visit_rating);
-        }
-        if (data.feedback_tags) {
-          setSelectedFeedbackTags(data.feedback_tags);
-        }
+        setNearbyPlaces(Array.isArray(data) ? data : data.nearby || []);
       }
     } catch (err) {
-      console.error('Error fetching feedback:', err);
-    }
-  };
-
-  const submitFeedback = async () => {
-    setFeedbackSubmitting(true);
-    
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/insights/${placeId}/feedback`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          preVisitInterest: preVisitInterest || null,
-          postVisitRating: postVisitRating || null,
-          feedbackTags: selectedFeedbackTags.length > 0 ? selectedFeedbackTags : null,
-        }),
-      });
-      
-      if (!response.ok) {
-        throw new Error('Failed to submit feedback');
-      }
-    } catch (err) {
-      console.error('Error submitting feedback:', err);
+      console.error('Error fetching nearby places:', err);
     } finally {
-      setFeedbackSubmitting(false);
+      setLoadingNearby(false);
     }
   };
 
-  const toggleFeedbackTag = (tag) => {
-    setSelectedFeedbackTags(prev =>
-      prev.includes(tag)
-        ? prev.filter(t => t !== tag)
-        : [...prev, tag]
-    );
+  const handleToggleLike = async () => {
+    if (isLiked) {
+      const success = await removeFromTripbag(null, activePlaceId);
+      if (!success) Alert.alert('Error', 'Failed to remove from tripbag');
+    } else {
+      const success = await addToTripbag(null, activePlaceId, activeData);
+      if (!success) Alert.alert('Error', 'Failed to add to tripbag');
+    }
   };
 
-  const handlePreVisitRate = (rating) => {
-    setPreVisitInterest(rating);
-    analyticsService.trackFeedbackSubmitted(
-      { id: placeId, name: placeName, displayCategory: placeCategory },
-      rating,
-      'pre_visit'
-    );
-    // Auto-submit when rating changes
-    setTimeout(() => submitFeedback(), 500);
+  // Navigate to a nearby place's insight (internal re-render, no modal close/open)
+  const handleNearbyPress = (place) => {
+    setInternalPlaceId(place.id);
+    setInternalPlaceName(place.place_name || place.name || 'Place');
+    setInternalPlaceCategory(place.category || '');
+    setInternalPlaceData({
+      image: place.image_urls || place.image,
+      lat: place.lat,
+      lon: place.lon,
+      rating: place.place_rating || place.rating,
+    });
   };
 
-  const handlePostVisitRate = (rating) => {
-    setPostVisitRating(rating);
-    analyticsService.trackFeedbackSubmitted(
-      { id: placeId, name: placeName, displayCategory: placeCategory },
-      rating,
-      'post_visit'
-    );
-    setTimeout(() => submitFeedback(), 500);
-  };
+  const hours = parseOpeningHours(placeOpenTime);
 
-  const getWalkabilityIcon = (score) => {
-    // Score is now numeric 1-100
-    if (score >= 80) return { icon: 'walk', color: '#ae3cff', label: 'Excellent' };
-    if (score >= 60) return { icon: 'walk', color: '#90EE90', label: 'Good' };
-    if (score >= 40) return { icon: 'walk', color: '#FFD93D', label: 'Moderate' };
-    return { icon: 'car', color: '#FF6B6B', label: 'Limited' };
-  };
-
-  const renderInsightsTab = () => {
-    if (!insights) return null;
-
-    const walkability = getWalkabilityIcon(insights.walkability_score);
-
-    return (
-      <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Match Score Section */}
-        <View style={styles.section}>
-          <View style={styles.matchSection}>
-            <MatchScoreCircle percentage={insights.match_percentage || 75} />
-            <View style={styles.matchReasons}>
-              <Text style={styles.matchTitle}>Why This Fits You</Text>
-              {(insights.match_reasons || []).map((reason, idx) => (
-                <View key={idx} style={styles.reasonRow}>
-                  <Ionicons name="checkmark-circle" size={16} color="#ae3cff" />
-                  <Text style={styles.reasonText}>{reason}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        </View>
-
-        {/* Dynamic Tags */}
-        {insights.dynamic_tags && insights.dynamic_tags.length > 0 && (
-          <View style={styles.section}>
-            <View style={styles.tagsContainer}>
-              {insights.dynamic_tags.map((tag, idx) => (
-                <TagChip key={idx} tag={tag} />
-              ))}
-            </View>
-          </View>
-        )}
-
-        {/* Short Description */}
-        {insights.short_description && (
-          <View style={styles.section}>
-            <Text style={styles.shortDescription}>"{insights.short_description}"</Text>
-          </View>
-        )}
-
-        {/* Pro Tips */}
-        {insights.pro_tips && insights.pro_tips.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              <Ionicons name="bulb-outline" size={18} color="#FFD93D" /> Pro Tips
-            </Text>
-            {insights.pro_tips.map((tip, idx) => (
-              <View key={idx} style={styles.tipRow}>
-                <Text style={styles.tipText}>• {tip}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {/* Must-Do Move */}
-        {insights.must_do_move && (
-          <View style={styles.highlightBox}>
-            <Ionicons name="star" size={20} color="#FFD700" />
-            <View style={styles.highlightContent}>
-              <Text style={styles.highlightTitle}>Must-Do Move</Text>
-              <Text style={styles.highlightText}>{insights.must_do_move}</Text>
-            </View>
-          </View>
-        )}
-
-        {/* Perfect For */}
-        {insights.perfect_for && insights.perfect_for.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              <Ionicons name="people-outline" size={18} color="#ae3cff" /> Perfect For
-            </Text>
-            <View style={styles.tagsContainer}>
-              {insights.perfect_for.map((item, idx) => (
-                <TagChip key={idx} tag={item} />
-              ))}
-            </View>
-          </View>
-        )}
-
-        {/* Perfect Pairings */}
-        {insights.perfect_pairings && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              <Ionicons name="restaurant-outline" size={18} color="#FF6B6B" /> Perfect Pairings
-            </Text>
-            <Text style={styles.pairingsText}>{insights.perfect_pairings}</Text>
-          </View>
-        )}
-
-        {/* Crowd Vibe */}
-        {insights.crowd_vibe_guess && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              <Ionicons name="pulse-outline" size={18} color="#9B59B6" /> Crowd Vibe
-            </Text>
-            <Text style={styles.vibeText}>{insights.crowd_vibe_guess}</Text>
-          </View>
-        )}
-
-        {/* Walkability & Area */}
-        <View style={styles.section}>
-          <View style={styles.walkabilityRow}>
-            <View style={styles.walkabilityItem}>
-              <Ionicons name={walkability.icon} size={24} color={walkability.color} />
-              <Text style={styles.walkabilityText}>
-                Walkability: {walkability.label}
-              </Text>
-            </View>
-            {insights.area_vibe && (
-              <View style={styles.walkabilityItem}>
-                <Ionicons name="location" size={24} color="#ae3cff" />
-                <Text style={styles.walkabilityText}>{insights.area_vibe}</Text>
-              </View>
-            )}
-          </View>
-        </View>
-
-        {/* Combine With Suggestions */}
-        {insights.combine_with && insights.combine_with.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              <Ionicons name="git-merge-outline" size={18} color="#3498DB" /> Combine With
-            </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {insights.combine_with.map((suggestion, idx) => (
-                <CombineWithCard
-                  key={idx}
-                  suggestion={suggestion}
-                  onPress={() => onNavigateToPlace?.(suggestion.place_id)}
-                />
-              ))}
-            </ScrollView>
-          </View>
-        )}
-
-        <View style={{ height: 30 }} />
-      </ScrollView>
-    );
-  };
-
-  const renderFeedbackTab = () => (
-    <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
-      {/* Pre-Visit Interest */}
-      <View style={styles.feedbackSection}>
-        <Text style={styles.feedbackTitle}>
-          <Ionicons name="heart-outline" size={20} color="#FF6B6B" /> How interested are you?
-        </Text>
-        <Text style={styles.feedbackSubtitle}>Rate before your visit</Text>
-        <StarRating
-          rating={preVisitInterest}
-          onRate={handlePreVisitRate}
-          label="Interest Level"
-        />
-      </View>
-
-      {/* Post-Visit Rating */}
-      <View style={styles.feedbackSection}>
-        <Text style={styles.feedbackTitle}>
-          <Ionicons name="checkmark-circle-outline" size={20} color="#ae3cff" /> Already visited?
-        </Text>
-        <Text style={styles.feedbackSubtitle}>Rate your experience</Text>
-        <StarRating
-          rating={postVisitRating}
-          onRate={handlePostVisitRate}
-          label="Experience Rating"
-        />
-      </View>
-
-      {/* Quick Feedback Tags */}
-      <View style={styles.feedbackSection}>
-        <Text style={styles.feedbackTitle}>
-          <Ionicons name="pricetags-outline" size={20} color="#9B59B6" /> Quick Tags
-        </Text>
-        <Text style={styles.feedbackSubtitle}>Select all that apply</Text>
-        <View style={styles.feedbackTagsContainer}>
-          {FEEDBACK_TAG_OPTIONS.map((tag, idx) => (
-            <TagChip
-              key={idx}
-              tag={tag}
-              selected={selectedFeedbackTags.includes(tag)}
-              selectable
-              onPress={() => toggleFeedbackTag(tag)}
-            />
-          ))}
-        </View>
-        {selectedFeedbackTags.length > 0 && (
-          <TouchableOpacity
-            style={styles.submitButton}
-            onPress={() => {
-              analyticsService.trackFeedbackSubmitted(
-                { id: placeId, name: placeName, displayCategory: placeCategory },
-                postVisitRating || preVisitInterest || 0,
-                postVisitRating ? 'post_visit' : 'pre_visit',
-                selectedFeedbackTags
-              );
-              submitFeedback();
-            }}
-            disabled={feedbackSubmitting}
-          >
-            {feedbackSubmitting ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Text style={styles.submitButtonText}>Save Feedback</Text>
-            )}
-          </TouchableOpacity>
-        )}
-      </View>
-
-      <View style={{ height: 30 }} />
-    </ScrollView>
-  );
-
+  // ════════════════ RENDER ════════════════
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="none"
-      onRequestClose={onClose}
-    >
-      <View style={styles.overlay}>
-        <TouchableOpacity style={styles.backdrop} onPress={onClose} />
-        
-        <Animated.View
-          style={[
-            styles.modalContainer,
-            { transform: [{ translateY: slideAnim }] },
-          ]}
-        >
-          <LinearGradient
-            colors={['#ae3cff', Color.colorPlum, '#f3e8ff', '#ffffff']}
-            locations={[0, 0.07, 0.14, 0.28]}
-            style={styles.gradientBackground}
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+      <View style={s.overlay}>
+        <TouchableOpacity style={s.backdrop} onPress={onClose} />
+
+        <Animated.View style={[s.modalContainer, { transform: [{ translateY: slideAnim }] }]}>
+          {/* ── Drag handle bar ── */}
+          <TouchableOpacity style={s.handleBar} onPress={onClose} activeOpacity={0.6}>
+            <View style={s.handlePill} />
+          </TouchableOpacity>
+
+          <ScrollView
+            ref={scrollRef}
+            style={s.scrollView}
+            showsVerticalScrollIndicator={false}
+            bounces={false}
           >
-            {/* Header */}
-            <View style={styles.header}>
-              <View style={styles.dragHandle} />
-              <Text style={styles.headerTitle} numberOfLines={1}>
-                {placeName || 'Place Insights'}
-              </Text>
-              <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-                <Ionicons name="close" size={24} color="#fff" />
-              </TouchableOpacity>
-            </View>
+            {/* ════ HERO IMAGE ════ */}
+            <View style={s.heroWrap}>
+              {placeImage ? (
+                <Image
+                  source={{
+                    uri: typeof placeImage === 'string' && placeImage.includes(',')
+                      ? placeImage.split(',')[0].trim()
+                      : placeImage,
+                  }}
+                  style={s.heroImg}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={[s.heroImg, s.heroPlaceholder]}>
+                  <Ionicons name="image-outline" size={48} color="#ccc" />
+                </View>
+              )}
 
-            {/* Tabs */}
-            <View style={styles.tabsContainer}>
+              {/* Close button (top-left) */}
               <TouchableOpacity
-                style={[styles.tab, activeTab === 'insights' && styles.activeTab]}
-                onPress={() => setActiveTab('insights')}
+                style={s.closeBtn}
+                onPress={onClose}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close" size={22} color="#fff" />
+              </TouchableOpacity>
+
+              {/* Like button (top-left, next to close) */}
+              <TouchableOpacity
+                style={s.likeBtn}
+                onPress={handleToggleLike}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 <Ionicons
-                  name="sparkles-outline"
-                  size={18}
-                  color={activeTab === 'insights' ? '#ae3cff' : '#a1a1aa'}
+                  name={isLiked ? 'heart' : 'heart-outline'}
+                  size={22}
+                  color={isLiked ? '#ff6b6b' : '#fff'}
                 />
-                <Text
-                  style={[
-                    styles.tabText,
-                    activeTab === 'insights' && styles.activeTabText,
-                  ]}
-                >
-                  AI Insights
-                </Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.tab, activeTab === 'feedback' && styles.activeTab]}
-                onPress={() => setActiveTab('feedback')}
+
+              {/* Match badge */}
+              {insights?.match_percentage != null && (
+                <MatchScoreBadge percentage={insights.match_percentage} />
+              )}
+
+              {/* Bottom gradient + tags + AI description */}
+              <LinearGradient
+                colors={['transparent', 'rgba(0,0,0,0.55)']}
+                style={s.heroBottomGradient}
               >
-                <Ionicons
-                  name="chatbubble-outline"
-                  size={18}
-                  color={activeTab === 'feedback' ? '#ae3cff' : '#a1a1aa'}
-                />
-                <Text
-                  style={[
-                    styles.tabText,
-                    activeTab === 'feedback' && styles.activeTabText,
-                  ]}
-                >
-                  My Feedback
-                </Text>
-              </TouchableOpacity>
+                {/* Dynamic tags (bottom-left pills) */}
+                {insights?.dynamic_tags && insights.dynamic_tags.length > 0 && (
+                  <View style={s.heroTagsRow}>
+                    {insights.dynamic_tags.slice(0, 3).map((tag, idx) => (
+                      <View key={idx} style={s.heroTagPill}>
+                        <Text style={s.heroTagText}>{tag}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                {/* AI short description */}
+                {insights?.short_description && (
+                  <Text style={s.heroDescription} numberOfLines={2}>
+                    "{insights.short_description}"
+                  </Text>
+                )}
+              </LinearGradient>
             </View>
 
-            {/* Content */}
-            {loading ? (
-              <View style={styles.loadingContainer}>
-                <ActivityIndicator size="large" color="#ae3cff" />
-                <Text style={styles.loadingText}>Generating insights...</Text>
-              </View>
-            ) : error ? (
-              <View style={styles.errorContainer}>
-                <Ionicons name="alert-circle-outline" size={48} color="#FF6B6B" />
-                <Text style={styles.errorText}>{error}</Text>
-                <TouchableOpacity style={styles.retryButton} onPress={fetchInsights}>
-                  <Text style={styles.retryText}>Try Again</Text>
-                </TouchableOpacity>
-              </View>
-            ) : activeTab === 'insights' ? (
-              renderInsightsTab()
-            ) : (
-              renderFeedbackTab()
-            )}
-          </LinearGradient>
+            {/* ════ WHITE INFO CARD (overlaps hero) ════ */}
+            <View style={s.infoCard} onLayout={(e) => { infoCardY.current = e.nativeEvent.layout.y; }}>
+              {loading ? (
+                <View style={s.loadingWrap}>
+                  <ActivityIndicator size="large" color="#ae3cff" />
+                  <Text style={s.loadingLabel}>Generating insights...</Text>
+                </View>
+              ) : error ? (
+                <View style={s.errorWrap}>
+                  <Ionicons name="alert-circle-outline" size={40} color="#FF6B6B" />
+                  <Text style={s.errorLabel}>{error}</Text>
+                  <TouchableOpacity style={s.retryBtn} onPress={fetchInsights}>
+                    <Text style={s.retryLabel}>Try Again</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <>
+                  {/* Place Name */}
+                  <Text style={s.placeName}>{activePlaceName || 'Place'}</Text>
+
+                  {/* Pro Tips (plain centered text, matching Figma) */}
+                  {insights?.pro_tips && insights.pro_tips.length > 0 && (
+                    <View style={s.tipsWrap}>
+                      {insights.pro_tips.map((tip, i) => (
+                        <Text key={i} style={s.tipLine}>
+                          · {tip}
+                        </Text>
+                      ))}
+                    </View>
+                  )}
+
+                  {/* Rating + Match line */}
+                  <View style={s.ratingRow}>
+                    {placeRating != null && (
+                      <>
+                        <Text style={s.ratingVal}>{placeRating} Star</Text>
+                        <Text style={s.dot}> · </Text>
+                      </>
+                    )}
+                    {insights?.match_percentage != null && (
+                      <Text style={s.matchVal}>{insights.match_percentage}% Match</Text>
+                    )}
+                  </View>
+
+                  {/* ──── Divider ──── */}
+                  <View style={s.divider} />
+
+                  {/* Opening hours */}
+                  <View style={s.detailRow}>
+                    <Text style={s.detailLabel}>Opening hours:</Text>
+                    <Text
+                      style={[
+                        s.detailValue,
+                        hours.isOpen === true && { color: '#419600' },
+                        hours.isOpen === false && { color: '#ff4444' },
+                      ]}
+                    >
+                      {hours.text}
+                    </Text>
+                  </View>
+
+                  {/* Address + Map link */}
+                  {placeAddress && (
+                    <View style={s.detailRow}>
+                      <Text style={s.detailLabel} numberOfLines={1}>
+                        {placeAddress}
+                      </Text>
+                      {placeLat && placeLon && (
+                        <TouchableOpacity
+                          style={s.mapLink}
+                          onPress={() => openMapsNavigation(placeLat, placeLon, activePlaceName)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <Ionicons name="map-outline" size={14} color="#ae3cff" />
+                          <Text style={s.mapLinkText}>Map</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
+
+                  {/* Crowd Vibe */}
+                  {insights?.crowd_vibe_guess && (
+                    <View style={s.detailRow}>
+                      <Text style={s.detailLabel}>Crowded Vibe:</Text>
+                      <Text style={s.detailValue} numberOfLines={2}>
+                        {insights.crowd_vibe_guess}
+                      </Text>
+                    </View>
+                  )}
+
+                  {/* ──── Divider ──── */}
+                  <View style={s.divider} />
+
+                  {/* ════ TAB TOGGLE (scroll-to anchors) ════ */}
+                  <View style={s.tabRow}>
+                    <TouchableOpacity
+                      style={[s.tabItem, functionTab === 'search' && s.tabItemActive]}
+                      onPress={() => {
+                        setFunctionTab('search');
+                        scrollRef.current?.scrollTo({ y: searchSectionY.current, animated: true });
+                      }}
+                    >
+                      <Text style={[s.tabLabel, functionTab === 'search' && s.tabLabelActive]}>
+                        Online Search
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[s.tabItem, functionTab === 'nearby' && s.tabItemActive]}
+                      onPress={() => {
+                        setFunctionTab('nearby');
+                        scrollRef.current?.scrollTo({ y: nearbySectionY.current, animated: true });
+                      }}
+                    >
+                      <Text style={[s.tabLabel, functionTab === 'nearby' && s.tabLabelActive]}>
+                        Nearby
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={s.divider} />
+
+                  {/* ════ ONLINE SEARCH SECTION ════ */}
+                  <View onLayout={(e) => { searchSectionY.current = infoCardY.current + e.nativeEvent.layout.y; }}>
+                    <Text style={s.sectionHeader}>Online Search</Text>
+                    <View style={s.searchSection}>
+                      {/* Engine selector */}
+                      <Text style={s.sectionSmallLabel}>Select your engine</Text>
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={s.engineRow}
+                      >
+                        {SEARCH_ENGINE_LIST.map((eng) => {
+                          const active = selectedEngine === eng.key;
+                          return (
+                            <TouchableOpacity
+                              key={eng.key}
+                              style={[s.engineBtn, active && s.engineBtnActive]}
+                              onPress={() => setSelectedEngine(eng.key)}
+                            >
+                              <Ionicons name={eng.icon} size={18} color={active ? eng.color : '#999'} />
+                              <Text style={[s.engineLabel, active && { color: eng.color }]}>
+                                {eng.label}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+
+                      {/* Content category cards */}
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={s.catCardRow}
+                      >
+                        {CONTENT_CATEGORIES.map((cat) => {
+                          const active = selectedCategory === cat;
+                          return (
+                            <TouchableOpacity
+                              key={cat}
+                              style={[s.catCard, active && s.catCardActive]}
+                              onPress={() => setSelectedCategory(cat)}
+                            >
+                              <Ionicons
+                                name={CATEGORY_ICONS[cat] || 'search-outline'}
+                                size={28}
+                                color={active ? '#ae3cff' : '#888'}
+                              />
+                              <Text style={[s.catCardLabel, active && s.catCardLabelActive]}>
+                                {cat}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+
+                      {/* Search action */}
+                      <TouchableOpacity
+                        style={s.searchActionBtn}
+                        onPress={() => openExternalSearch(selectedEngine, activePlaceName, selectedCategory)}
+                      >
+                        <Ionicons name="open-outline" size={16} color="#fff" />
+                        <Text style={s.searchActionLabel}>
+                          Search "{buildSearchQuery(activePlaceName, selectedCategory)}"
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  <View style={s.divider} />
+
+                  {/* ════ NEARBY SECTION ════ */}
+                  <View onLayout={(e) => { nearbySectionY.current = infoCardY.current + e.nativeEvent.layout.y; }}>
+                    <Text style={s.sectionHeader}>Nearby</Text>
+                    <View style={s.nearbySection}>
+                      {/* Map */}
+                      {placeLat && placeLon && (
+                        <View style={s.mapWrap}>
+                          <MapSection
+                            recommendations={nearbyPlaces
+                              .filter((p) => p.lat && p.lon)
+                              .map((p) => ({
+                                id: p.id,
+                                title: p.place_name || p.name,
+                                lat: parseFloat(p.lat),
+                                lon: parseFloat(p.lon),
+                                displayCategory: p.category,
+                                rating: p.place_rating || p.rating,
+                              }))}
+                            locations={[
+                              {
+                                id: placeId,
+                                name: placeName,
+                                coordinates: {
+                                  latitude: parseFloat(placeLat),
+                                  longitude: parseFloat(placeLon),
+                                },
+                                type: 'start',
+                              },
+                            ]}
+                            center={{
+                              latitude: parseFloat(placeLat),
+                              longitude: parseFloat(placeLon),
+                              latitudeDelta: 0.025,
+                              longitudeDelta: 0.025,
+                            }}
+                            showRoute={nearbyPlaces.length > 0}
+                            height="100%"
+                            onMarkerPress={(loc) => {
+                              if (loc.id !== activePlaceId) {
+                                const np = nearbyPlaces.find(p => p.id === loc.id);
+                                if (np) handleNearbyPress(np);
+                              }
+                            }}
+                          />
+                        </View>
+                      )}
+
+                      {/* Nearby place list */}
+                      {loadingNearby ? (
+                        <View style={s.nearbyLoadingWrap}>
+                          <ActivityIndicator size="small" color="#ae3cff" />
+                          <Text style={s.loadingLabel}>Finding nearby places...</Text>
+                        </View>
+                      ) : nearbyPlaces.length > 0 ? (
+                        nearbyPlaces.map((place) => (
+                          <NearbyPlaceCard
+                            key={place.id}
+                            place={place}
+                            onPress={() => handleNearbyPress(place)}
+                          />
+                        ))
+                      ) : (
+                        <Text style={s.emptyLabel}>No nearby places found</Text>
+                      )}
+                    </View>
+                  </View>
+                </>
+              )}
+            </View>
+
+            <View style={{ height: 50 }} />
+          </ScrollView>
         </Animated.View>
       </View>
     </Modal>
   );
 };
 
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
-  },
+/* ═══════════════ STYLES ═══════════════ */
+const s = StyleSheet.create({
+  /* Overlay */
+  overlay: { flex: 1, justifyContent: 'flex-end' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.4)' },
   modalContainer: {
-    height: SCREEN_HEIGHT * 0.85,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    height: SCREEN_HEIGHT * 0.93,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
     overflow: 'hidden',
-    shadowColor: '#7c3aed',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    elevation: 12,
+    backgroundColor: '#efefef',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 10,
   },
-  gradientBackground: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
+  /* Handle bar at top */
+  handleBar: {
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 8,
+    paddingTop: 8,
+    paddingBottom: 4,
+    backgroundColor: '#efefef',
+    zIndex: 10,
   },
-  dragHandle: {
-    position: 'absolute',
-    top: 8,
-    left: '50%',
-    marginLeft: -20,
-    width: 40,
+  handlePill: {
+    width: 36,
     height: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.5)',
     borderRadius: 2,
+    backgroundColor: '#ccc',
   },
-  headerTitle: {
-    flex: 1,
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#fff',
-    textAlign: 'center',
-    marginHorizontal: 40,
-    fontFamily: FontFamily.interSemiBold,
+  scrollView: { flex: 1 },
+
+  /* ── Hero ── */
+  heroWrap: {
+    width: '100%',
+    height: HERO_HEIGHT,
+    backgroundColor: '#ddd',
   },
-  closeButton: {
-    padding: 8,
-  },
-  tabsContainer: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    marginBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0edf6',
-  },
-  tab: {
-    flex: 1,
-    flexDirection: 'row',
+  heroImg: { width: '100%', height: '100%' },
+  heroPlaceholder: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-    gap: 6,
+    backgroundColor: '#e8e8e8',
   },
-  activeTab: {
-    borderBottomColor: '#ae3cff',
-  },
-  tabText: {
-    fontSize: 14,
-    color: '#a1a1aa',
-    fontFamily: FontFamily.interMedium,
-  },
-  activeTabText: {
-    color: '#ae3cff',
-    fontWeight: '600',
-    fontFamily: FontFamily.interSemiBold,
-  },
-  scrollContent: {
-    flex: 1,
-    paddingHorizontal: 16,
-  },
-  section: {
-    marginBottom: 20,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 10,
-    fontFamily: FontFamily.interSemiBold,
-  },
-  matchSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
-    shadowColor: '#7c3aed',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-    borderWidth: 1,
-    borderColor: '#ede9fe',
-  },
-  matchCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    borderWidth: 3,
+  /* Close button (top-left of hero) */
+  closeBtn: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(0,0,0,0.4)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 16,
+    zIndex: 5,
   },
-  matchPercentage: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    fontFamily: FontFamily.interSemiBold,
-  },
-  matchLabel: {
-    fontSize: 12,
-    color: '#a1a1aa',
-    fontFamily: FontFamily.interRegular,
-  },
-  matchReasons: {
-    flex: 1,
-  },
-  matchTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 8,
-    fontFamily: FontFamily.interSemiBold,
-  },
-  reasonRow: {
-    flexDirection: 'row',
+  /* Like button (top-left, after close) */
+  likeBtn: {
+    position: 'absolute',
+    top: 12,
+    left: 56,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(0,0,0,0.4)',
     alignItems: 'center',
-    marginBottom: 4,
-    gap: 6,
+    justifyContent: 'center',
+    zIndex: 5,
   },
-  reasonText: {
-    fontSize: 13,
-    color: '#555',
-    flex: 1,
-    fontFamily: FontFamily.interRegular,
+  heroBottomGradient: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingTop: 40,
+    paddingBottom: 22,
+    paddingHorizontal: 12,
   },
-  tagsContainer: {
+  heroTagsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    marginBottom: 5,
+  },
+  heroTagPill: {
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.6)',
+    borderRadius: 14,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    marginRight: 6,
+    marginBottom: 4,
+  },
+  heroTagText: {
+    fontSize: 10,
+    color: '#fff',
+    fontWeight: '300',
+    fontFamily: FontFamily.interRegular,
+  },
+  heroDescription: {
+    fontSize: 11,
+    color: '#fff',
+    fontWeight: '300',
+    fontStyle: 'italic',
+    fontFamily: FontFamily.interRegular,
+    lineHeight: 16,
+  },
+
+  /* ── Info Card ── */
+  infoCard: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    marginTop: -18,
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 10,
+    minHeight: 350,
+  },
+
+  /* Place name */
+  placeName: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#000',
+    textAlign: 'center',
+    fontFamily: FontFamily.interSemiBold,
+    marginBottom: 10,
+  },
+
+  /* Tips (plain centered gray text) */
+  tipsWrap: { marginBottom: 10 },
+  tipLine: {
+    fontSize: 12,
+    color: '#777',
+    textAlign: 'center',
+    lineHeight: 19,
+    fontFamily: FontFamily.interRegular,
+  },
+
+  /* Rating + Match row */
+  ratingRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  ratingVal: {
+    fontSize: 12,
+    color: '#000',
+    fontWeight: '500',
+    fontFamily: FontFamily.interMedium,
+  },
+  dot: { fontSize: 12, color: '#bbb' },
+  matchVal: {
+    fontSize: 12,
+    color: '#000',
+    fontWeight: '500',
+    fontFamily: FontFamily.interMedium,
+  },
+
+  /* Divider */
+  divider: {
+    height: StyleSheet.hairlineWidth * 2,
+    backgroundColor: '#e5e5e5',
+    marginVertical: 12,
+    marginHorizontal: -2,
+  },
+
+  /* Detail rows (label: value) */
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+    paddingHorizontal: 4,
+  },
+  detailLabel: {
+    fontSize: 12,
+    color: '#000',
+    fontWeight: '500',
+    fontFamily: FontFamily.interMedium,
+    marginRight: 6,
+    flexShrink: 1,
+  },
+  detailValue: {
+    fontSize: 12,
+    color: '#878787',
+    fontFamily: FontFamily.interRegular,
+    flex: 1,
+  },
+  mapLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginLeft: 'auto',
+  },
+  mapLinkText: {
+    fontSize: 11,
+    color: '#ae3cff',
+    fontFamily: FontFamily.interMedium,
+  },
+
+  /* ── Tab Row ── */
+  tabRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 40,
+    paddingVertical: 2,
+  },
+  tabItem: {
+    paddingVertical: 4,
+  },
+  tabLabel: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: '#000',
+    fontFamily: FontFamily.interMedium,
+  },
+  tabLabelActive: {
+    color: '#cc63e6',
+    fontWeight: '800',
+  },
+
+  /* ── Section Header ── */
+  sectionHeader: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#000',
+    fontFamily: FontFamily.interSemiBold,
+    marginBottom: 12,
+    paddingHorizontal: 2,
+  },
+
+  /* ── Online Search ── */
+  searchSection: { paddingTop: 0 },
+  sectionSmallLabel: {
+    fontSize: 11,
+    color: '#000',
+    fontFamily: FontFamily.interMedium,
+    marginBottom: 10,
+  },
+  engineRow: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 2,
+    paddingBottom: 4,
+    marginBottom: 14,
+  },
+  engineBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 56,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#f5f5f5',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  engineBtnActive: {
+    borderColor: '#cc63e6',
+    backgroundColor: '#faf5ff',
+  },
+  engineLabel: {
+    fontSize: 8,
+    color: '#999',
+    fontFamily: FontFamily.interMedium,
+    marginTop: 3,
+  },
+
+  /* Content category cards (shadow cards matching Figma) */
+  catCardRow: {
+    paddingBottom: 6,
+    paddingHorizontal: 2,
+    gap: 10,
+  },
+  catCard: {
+    width: 100,
+    height: 100,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 3,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  catCardActive: {
+    borderColor: '#cc63e6',
+  },
+  catCardLabel: {
+    marginTop: 8,
+    fontSize: 12,
+    color: '#555',
+    fontWeight: '500',
+    fontFamily: FontFamily.interMedium,
+  },
+  catCardLabelActive: {
+    color: '#cc63e6',
+    fontWeight: '700',
+  },
+
+  /* Search action button */
+  searchActionBtn: {
+    flexDirection: 'row',
+    backgroundColor: '#ae3cff',
+    paddingVertical: 11,
+    paddingHorizontal: 20,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 16,
+    alignSelf: 'center',
+  },
+  searchActionLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#fff',
+    fontFamily: FontFamily.interSemiBold,
+  },
+
+  /* ── Nearby Section ── */
+  nearbySection: { paddingTop: 0 },
+  mapWrap: {
+    height: 210,
+    borderRadius: 12,
+    overflow: 'hidden',
+    marginBottom: 16,
+    backgroundColor: '#f0f0f0',
+  },
+  nearbyLoadingWrap: {
+    alignItems: 'center',
+    paddingVertical: 24,
     gap: 8,
   },
-  tagChip: {
-    backgroundColor: '#f5f0ff',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#e0d4ff',
-  },
-  tagChipSelected: {
-    backgroundColor: '#ae3cff',
-    borderColor: '#ae3cff',
-  },
-  tagText: {
-    fontSize: 13,
-    color: '#ae3cff',
-    fontFamily: FontFamily.interMedium,
-  },
-  tagTextSelected: {
-    color: '#fff',
-    fontWeight: '600',
-  },
-  shortDescription: {
-    fontSize: 16,
-    fontStyle: 'italic',
-    color: '#555',
+  emptyLabel: {
     textAlign: 'center',
-    lineHeight: 24,
-    fontFamily: FontFamily.interRegular,
-  },
-  tipRow: {
-    marginBottom: 6,
-  },
-  tipText: {
-    fontSize: 14,
-    color: '#555',
-    lineHeight: 20,
-    fontFamily: FontFamily.interRegular,
-  },
-  highlightBox: {
-    flexDirection: 'row',
-    backgroundColor: '#fffbeb',
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 20,
-    gap: 12,
-    alignItems: 'flex-start',
-    borderWidth: 1,
-    borderColor: '#fde68a',
-  },
-  highlightContent: {
-    flex: 1,
-  },
-  highlightTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#d97706',
-    marginBottom: 4,
-    fontFamily: FontFamily.interSemiBold,
-  },
-  highlightText: {
-    fontSize: 14,
-    color: '#555',
-    lineHeight: 20,
-    fontFamily: FontFamily.interRegular,
-  },
-  pairingsText: {
-    fontSize: 14,
-    color: '#555',
-    lineHeight: 20,
-    fontFamily: FontFamily.interRegular,
-  },
-  vibeText: {
-    fontSize: 14,
-    color: '#555',
-    lineHeight: 20,
-    fontFamily: FontFamily.interRegular,
-  },
-  walkabilityRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 14,
-    shadowColor: '#7c3aed',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: '#ede9fe',
-  },
-  walkabilityItem: {
-    alignItems: 'center',
-    gap: 6,
-  },
-  walkabilityText: {
+    color: '#aaa',
     fontSize: 13,
-    color: '#555',
-    textTransform: 'capitalize',
+    paddingVertical: 20,
     fontFamily: FontFamily.interRegular,
   },
-  combineCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 12,
-    marginRight: 12,
-    width: 160,
-    shadowColor: '#7c3aed',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: '#ede9fe',
-  },
-  combineCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginBottom: 6,
-  },
-  combineDistance: {
-    fontSize: 12,
-    color: '#ae3cff',
-    fontFamily: FontFamily.interMedium,
-  },
-  combineName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 2,
-    fontFamily: FontFamily.interSemiBold,
-  },
-  combineCategory: {
-    fontSize: 12,
-    color: '#a1a1aa',
-    marginBottom: 6,
-    fontFamily: FontFamily.interRegular,
-  },
-  combineReason: {
-    fontSize: 12,
-    color: '#666',
-    lineHeight: 16,
-    fontFamily: FontFamily.interRegular,
-  },
-  loadingContainer: {
-    flex: 1,
+
+  /* Loading / Error */
+  loadingWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 16,
+    paddingVertical: 60,
+    gap: 14,
   },
-  loadingText: {
-    fontSize: 14,
+  loadingLabel: {
+    fontSize: 13,
     color: '#a1a1aa',
     fontFamily: FontFamily.interMedium,
   },
-  errorContainer: {
-    flex: 1,
+  errorWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
-    paddingHorizontal: 32,
+    paddingVertical: 40,
+    gap: 10,
   },
-  errorText: {
+  errorLabel: {
     fontSize: 14,
     color: '#FF6B6B',
     textAlign: 'center',
     fontFamily: FontFamily.interMedium,
   },
-  retryButton: {
+  retryBtn: {
     backgroundColor: '#ae3cff',
     paddingHorizontal: 24,
     paddingVertical: 10,
     borderRadius: 20,
-    marginTop: 8,
+    marginTop: 6,
   },
-  retryText: {
+  retryLabel: {
     fontSize: 14,
-    fontWeight: '600',
-    color: '#fff',
-    fontFamily: FontFamily.interSemiBold,
-  },
-  feedbackSection: {
-    marginBottom: 28,
-  },
-  feedbackTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 4,
-    fontFamily: FontFamily.interSemiBold,
-  },
-  feedbackSubtitle: {
-    fontSize: 13,
-    color: '#a1a1aa',
-    marginBottom: 12,
-    fontFamily: FontFamily.interRegular,
-  },
-  starRatingContainer: {
-    alignItems: 'center',
-  },
-  starLabel: {
-    fontSize: 13,
-    color: '#888',
-    marginBottom: 8,
-    fontFamily: FontFamily.interRegular,
-  },
-  starsRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  star: {
-    marginHorizontal: 2,
-  },
-  feedbackTagsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  submitButton: {
-    backgroundColor: '#ae3cff',
-    paddingVertical: 12,
-    borderRadius: 24,
-    alignItems: 'center',
-    marginTop: 16,
-  },
-  submitButtonText: {
-    fontSize: 15,
     fontWeight: '600',
     color: '#fff',
     fontFamily: FontFamily.interSemiBold,

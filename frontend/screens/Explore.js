@@ -32,6 +32,7 @@ import BottomBar from '../components/BottomBar';
 import SearchModal from '../components/SearchModal';
 import DatePickerModal from '../components/DatePickerModal';
 import PlaceInsightsModal from '../components/PlaceInsightsModal';
+import FeedbackModal from '../components/FeedbackModal';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -102,6 +103,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   // AI Insights modal state
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
   const [selectedPlaceForInsights, setSelectedPlaceForInsights] = useState(null);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   // Analytics tracking
   const [showDebugPanel, setShowDebugPanel] = useState(true); // Set to true for testing
@@ -452,6 +454,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     // Fire card_click event
     analyticsService.trackCardClick(cardData);
 
+    // Pass full card data so PlaceInsightsModal can display image, rating, etc.
+    setSelectedPlaceForInsights(cardData);
+
+    // Start modal dwell tracking
     const placeInfo = {
       id: cardData.id || cardData.place_id,
       name: cardData.title || cardData.name,
@@ -459,9 +465,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       tag: cardData.tag,
       surface: cardData.surface,
     };
-    setSelectedPlaceForInsights(placeInfo);
-
-    // Start modal dwell tracking
     analyticsService.trackModalOpen(placeInfo);
     setInsightsModalVisible(true);
   }, []);
@@ -939,12 +942,14 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           // Fire modal_dwell event before closing
           analyticsService.trackModalClose();
           setInsightsModalVisible(false);
-          setSelectedPlaceForInsights(null);
+          // Show feedback modal after insights closes
+          setShowFeedbackModal(true);
         }}
-        placeId={selectedPlaceForInsights?.id}
-        placeName={selectedPlaceForInsights?.name}
+        placeId={selectedPlaceForInsights?.id || selectedPlaceForInsights?.place_id}
+        placeName={selectedPlaceForInsights?.title || selectedPlaceForInsights?.name}
         placeCategory={selectedPlaceForInsights?.displayCategory || selectedPlaceForInsights?.tag || ''}
         planId={activePlan?.backendId}
+        placeData={selectedPlaceForInsights || {}}
         onNavigateToPlace={(placeId) => {
           // Close current modal (fires modal_dwell for previous place)
           analyticsService.trackModalClose();
@@ -954,20 +959,30 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           const place = allPlaces.find(p => p.id === placeId || p.place_id === placeId);
           if (place) {
             setTimeout(() => {
-              const newPlaceInfo = {
+              setSelectedPlaceForInsights(place);
+              analyticsService.trackModalOpen({
                 id: placeId,
                 name: place.title || place.name,
                 displayCategory: place.displayCategory,
                 tag: place.tag,
                 surface: place.surface,
-              };
-              setSelectedPlaceForInsights(newPlaceInfo);
-              // Start modal dwell tracking for new place
-              analyticsService.trackModalOpen(newPlaceInfo);
+              });
               setInsightsModalVisible(true);
             }, 300);
           }
         }}
+      />
+
+      {/* Feedback Modal - auto-shows after insights modal closes */}
+      <FeedbackModal
+        visible={showFeedbackModal}
+        onClose={() => {
+          setShowFeedbackModal(false);
+          setSelectedPlaceForInsights(null);
+        }}
+        placeId={selectedPlaceForInsights?.id || selectedPlaceForInsights?.place_id}
+        placeName={selectedPlaceForInsights?.title || selectedPlaceForInsights?.name}
+        placeCategory={selectedPlaceForInsights?.displayCategory || selectedPlaceForInsights?.tag || ''}
       />
     </View>
   );
