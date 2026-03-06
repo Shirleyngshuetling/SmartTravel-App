@@ -20,7 +20,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
 import { Color, FontFamily } from '../GlobalStyles';
 import analyticsService from '../utils/AnalyticsService';
-import { useAuth } from '../contexts/AuthContext';
+import { useApiClient } from '../utils/apiClient';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
@@ -121,7 +121,7 @@ const PlaceInsightsModal = ({
   planId,
   onNavigateToPlace, // Callback to navigate to a combined place
 }) => {
-  const { token } = useAuth();
+  const { apiFetch } = useApiClient();
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState(null);
@@ -143,6 +143,16 @@ const PlaceInsightsModal = ({
     '🚫 Skip It',
     '⏰ Too Crowded',
   ];
+
+  // Reset feedback state when placeId changes
+  useEffect(() => {
+    if (placeId) {
+      // Clear previous feedback state before fetching new data
+      setPreVisitInterest(0);
+      setPostVisitRating(0);
+      setSelectedFeedbackTags([]);
+    }
+  }, [placeId]);
 
   // Fetch insights when modal opens
   useEffect(() => {
@@ -180,19 +190,9 @@ const PlaceInsightsModal = ({
         ? `${API_BASE_URL}/api/insights/${placeId}?planId=${planId}`
         : `${API_BASE_URL}/api/insights/${placeId}`;
       
-      const response = await fetch(url, {
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+      const data = await apiFetch(url, {
         cache: 'no-store', // Disable HTTP caching completely
       });
-      
-      if (!response.ok) {
-        throw new Error('Failed to fetch insights');
-      }
-      
-      const data = await response.json();
       setInsights(data);
     } catch (err) {
       console.error('Error fetching insights:', err);
@@ -204,63 +204,68 @@ const PlaceInsightsModal = ({
 
   const fetchUserFeedback = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/insights/${placeId}/feedback`, {
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-      
-      if (response.ok) {
-        const data = await response.json();
-        if (data.pre_visit_interest) {
-          setPreVisitInterest(data.pre_visit_interest);
-        }
-        if (data.post_visit_rating) {
-          setPostVisitRating(data.post_visit_rating);
-        }
-        if (data.feedback_tags) {
-          setSelectedFeedbackTags(data.feedback_tags);
-        }
+      const data = await apiFetch(`${API_BASE_URL}/api/insights/${placeId}/feedback`);
+      if (data.pre_visit_interest) {
+        setPreVisitInterest(data.pre_visit_interest);
+      }
+      if (data.post_visit_rating) {
+        setPostVisitRating(data.post_visit_rating);
+      }
+      if (data.feedback_tags) {
+        setSelectedFeedbackTags(data.feedback_tags);
       }
     } catch (err) {
-      console.error('Error fetching feedback:', err);
+      // Silently ignore - no feedback saved yet is expected
+      console.log('No existing feedback for this place');
     }
   };
 
-  const submitFeedback = async () => {
+  /**
+   * Submit feedback to backend - fire-and-forget style so it continues
+   * even if modal closes. Pass values directly to avoid stale state issues.
+   */
+  const submitFeedback = (feedbackData) => {
+    const { preVisit, postVisit, tags, targetPlaceId } = feedbackData;
+    
     setFeedbackSubmitting(true);
     
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/insights/${placeId}/feedback`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          preVisitInterest: preVisitInterest || null,
-          postVisitRating: postVisitRating || null,
-          feedbackTags: selectedFeedbackTags.length > 0 ? selectedFeedbackTags : null,
-        }),
-      });
-      
-      if (!response.ok) {
-        throw new Error('Failed to submit feedback');
-      }
-    } catch (err) {
-      console.error('Error submitting feedback:', err);
-    } finally {
-      setFeedbackSubmitting(false);
-    }
+    // Fire-and-forget: start the request now (continues after unmount)
+    apiFetch(`${API_BASE_URL}/api/insights/${targetPlaceId}/feedback`, {
+      method: 'POST',
+      body: JSON.stringify({
+        preVisitInterest: preVisit || null,
+        postVisitRating: postVisit || null,
+        feedbackTags: tags && tags.length > 0 ? tags : null,
+      }),
+    })
+      .then(() => console.log('[Feedback] Saved successfully'))
+      .catch((err) => console.error('Error submitting feedback:', err));
+    
+    // Clear submitting indicator after brief delay (best-effort UI feedback)
+    setTimeout(() => setFeedbackSubmitting(false), 1000);
   };
 
   const toggleFeedbackTag = (tag) => {
-    setSelectedFeedbackTags(prev =>
-      prev.includes(tag)
-        ? prev.filter(t => t !== tag)
-        : [...prev, tag]
+    const newTags = selectedFeedbackTags.includes(tag)
+      ? selectedFeedbackTags.filter(t => t !== tag)
+      : [...selectedFeedbackTags, tag];
+    
+    setSelectedFeedbackTags(newTags);
+    
+    // Track and auto-submit when tags change
+    analyticsService.trackFeedbackSubmitted(
+      { id: placeId, name: placeName, displayCategory: placeCategory },
+      postVisitRating || preVisitInterest || 0,
+      postVisitRating ? 'post_visit' : 'pre_visit',
+      newTags
     );
+    // Auto-submit feedback with current values passed directly
+    submitFeedback({
+      preVisit: preVisitInterest,
+      postVisit: postVisitRating,
+      tags: newTags,
+      targetPlaceId: placeId,
+    });
   };
 
   const handlePreVisitRate = (rating) => {
@@ -270,8 +275,13 @@ const PlaceInsightsModal = ({
       rating,
       'pre_visit'
     );
-    // Auto-submit when rating changes
-    setTimeout(() => submitFeedback(), 500);
+    // Auto-submit with new rating passed directly
+    submitFeedback({
+      preVisit: rating,
+      postVisit: postVisitRating,
+      tags: selectedFeedbackTags,
+      targetPlaceId: placeId,
+    });
   };
 
   const handlePostVisitRate = (rating) => {
@@ -281,7 +291,12 @@ const PlaceInsightsModal = ({
       rating,
       'post_visit'
     );
-    setTimeout(() => submitFeedback(), 500);
+    submitFeedback({
+      preVisit: preVisitInterest,
+      postVisit: rating,
+      tags: selectedFeedbackTags,
+      targetPlaceId: placeId,
+    });
   };
 
   const getWalkabilityIcon = (score) => {
@@ -378,7 +393,11 @@ const PlaceInsightsModal = ({
             <Text style={styles.sectionTitle}>
               <Ionicons name="restaurant-outline" size={18} color="#FF6B6B" /> Perfect Pairings
             </Text>
-            <Text style={styles.pairingsText}>{insights.perfect_pairings}</Text>
+            <Text style={styles.pairingsText}>
+              {typeof insights.perfect_pairings === 'string'
+                ? insights.perfect_pairings
+                : Object.keys(insights.perfect_pairings).join(', ')}
+            </Text>
           </View>
         )}
 
@@ -478,26 +497,11 @@ const PlaceInsightsModal = ({
             />
           ))}
         </View>
-        {selectedFeedbackTags.length > 0 && (
-          <TouchableOpacity
-            style={styles.submitButton}
-            onPress={() => {
-              analyticsService.trackFeedbackSubmitted(
-                { id: placeId, name: placeName, displayCategory: placeCategory },
-                postVisitRating || preVisitInterest || 0,
-                postVisitRating ? 'post_visit' : 'pre_visit',
-                selectedFeedbackTags
-              );
-              submitFeedback();
-            }}
-            disabled={feedbackSubmitting}
-          >
-            {feedbackSubmitting ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Text style={styles.submitButtonText}>Save Feedback</Text>
-            )}
-          </TouchableOpacity>
+        {feedbackSubmitting && (
+          <View style={styles.autoSaveIndicator}>
+            <ActivityIndicator size="small" color="#ae3cff" />
+            <Text style={styles.autoSaveText}>Saving...</Text>
+          </View>
         )}
       </View>
 
@@ -991,6 +995,18 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#fff',
     fontFamily: FontFamily.interSemiBold,
+  },
+  autoSaveIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 16,
+    gap: 8,
+  },
+  autoSaveText: {
+    fontSize: 13,
+    color: '#ae3cff',
+    fontFamily: FontFamily.interMedium,
   },
 });
 
