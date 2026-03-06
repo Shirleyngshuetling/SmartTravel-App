@@ -35,6 +35,7 @@ import TripFeedbackModal from "../components/TripFeedbackModal";
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   FontFamily,
   Color,
@@ -116,6 +117,25 @@ const Tripbag = () => {
     
     loadTripbag();
   }, [currentCityId, activePlan?.cityId, currentCity, fetchTripbagByCity]);
+
+  useEffect(() => {
+    const checkTripCompletion = async () => {
+      if (!activePlan?.endDate) return;
+  
+      const today = new Date();
+      const tripEnd = new Date(activePlan.endDate);
+  
+      const feedbackKey = `trip_feedback_${activePlan.id}`;
+      const alreadyReviewed = await AsyncStorage.getItem(feedbackKey);
+  
+      if (today > tripEnd && !alreadyReviewed) {
+        console.log("[TRIP] Trip ended — prompting feedback");
+        setTripFeedbackVisible(true);
+      }
+    };
+  
+    checkTripCompletion();
+  }, [activePlan]);
 
   // === 1. Data Transformation Logic ===
   

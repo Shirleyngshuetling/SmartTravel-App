@@ -13,12 +13,14 @@ import {
   Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 
 //Fill the user's screen, depnding on their window length
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 //Star rating - shows the avliable ratings -> 1,2,3,4 or 5
-const StarRating = ({ rating, onRate, label }) => {
+const StarRating = ({ rating, onRate }) => {
     return (
         <View style={styles.starsRow}>
         {[1, 2, 3, 4, 5].map((star) => (
@@ -34,11 +36,12 @@ const StarRating = ({ rating, onRate, label }) => {
     );
 };
 
-const TripFeedbackModal = ({visible, onClose, tripID}) => {
+const TripFeedbackModal = ({visible, onClose, tripId}) => {
     const[rating, setRating] = useState(0);
-    const[submitting, setSubmitting] =setState(false);
+    const[submitting, setSubmitting] =useState(false);
 
     const submitTripFeedback = async() => {
+
         
         //no rating, close as the user will not be able to rate
         if(!rating) {
@@ -46,10 +49,13 @@ const TripFeedbackModal = ({visible, onClose, tripID}) => {
             return;
         }
 
+        await AsyncStorage.setItem(`trip_feedback_${tripId}`, "true");
+
+
         setSubmitting(true);
 
         try {
-            await fetch(`http://http://10.20.25.185:5000/api/trips/${tripId}/feedback`, {
+            await fetch(`http://10.132.193.150:5000/api/trips/${tripId}/feedback`, {
                 method: "POST",
                 headers: {
                      "Content-Type": "application/json"
@@ -70,6 +76,7 @@ const TripFeedbackModal = ({visible, onClose, tripID}) => {
         <Modal visible ={visible} transparent animationType="fade">
         
         <View style = {styles.overlay}>
+            <View style = {styles.backdrop}/>
             <View style = {styles.container}>
                 <Text style={styles.title}>Trip Completed!</Text>    
 
@@ -116,7 +123,7 @@ const styles = StyleSheet.create({
         fontWeight: "700",
         marginBottom: 10
       },
-      subTitle: {
+      subtitle: {
         fontSize: 14,
         color: '#666',
         marginBottom: 20
@@ -144,11 +151,10 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         color: '#fff',
         borderRadius: 24,
-        fontFamily: FontFamily.interSemiBold,
       },
       skip: {
         marginTop: 12,
-        colour:"#fff"
+        color:"#fff"
       }
     
 });
