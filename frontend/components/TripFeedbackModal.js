@@ -45,6 +45,8 @@ const TripFeedbackModal = ({visible, onClose, tripID}) => {
             onClose();
             return;
         }
+
+        setSubmitting(true);
     }
 }
 
