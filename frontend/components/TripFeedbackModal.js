@@ -47,7 +47,24 @@ const TripFeedbackModal = ({visible, onClose, tripID}) => {
         }
 
         setSubmitting(true);
+
+        try {
+            await fetch(`http://http://10.20.25.185:5000/api/trips/${tripId}/feedback`, {
+                method: "POST",
+                headers: {
+                     "Content-Type": "application/json"
+                }, 
+                body: JSON.stringify({
+                    rating: rating
+                })
+        });
+    } catch (err) {
+        console.error("Trip feedback error: ", err);
     }
+
+    setSubmitting(false);
+    onClose();
+    
 }
 
   
