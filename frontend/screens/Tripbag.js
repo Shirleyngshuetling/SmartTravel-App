@@ -31,6 +31,7 @@ import BottomBar from "../components/BottomBar";
 import PlaceCard from "../components/PlaceCard";
 import SimilarPlacesSection from "../components/SimilarPlacesSection"; 
 import PlaceInsightsModal from "../components/PlaceInsightsModal";
+import TripFeedbackModal from "../components/TripFeedbackModal";
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
@@ -84,6 +85,9 @@ const Tripbag = () => {
   // AI Insights modal state
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
   const [selectedPlaceForInsights, setSelectedPlaceForInsights] = useState(null);
+
+  //Trip feedback modal
+  const [tripFeedbackVisible, setTripFeedbackVisible] = useState(false);
 
   // Fetch plans when modal opens
   useEffect(() => {
