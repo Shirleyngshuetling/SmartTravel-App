@@ -569,7 +569,8 @@ const Tripbag = () => {
                 </Text>
               </TouchableOpacity>
 
-              <TouchableOpacity
+              {activePlan && (
+                <TouchableOpacity
                 style={styles.completeTripButton}
                 onPress={() => setTripFeedbackVisible(true)}
               >
@@ -577,6 +578,7 @@ const Tripbag = () => {
                   Mark Trip as Completed
                 </Text>
               </TouchableOpacity>
+            )}  
             </View>
 
             {/* Filter Tabs */}
