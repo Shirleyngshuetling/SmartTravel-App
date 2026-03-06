@@ -91,8 +91,70 @@ const TripFeedbackModal = ({visible, onClose, tripID}) => {
             </View>
         </View>
         </Modal>
-    )
-}
+    );
+};
+
+const styles = StyleSheet.create({
+    overlay: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+      },
+      backdrop: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: 'rgba(0, 0, 0, 0.45)',
+      },
+      container: {
+        width: SCREEN_WIDTH * 0.88,
+        backgroundColor: '#fff',
+        borderRadius: 18,
+        padding: 24,
+        alignItems: "center"
+      },
+      title: {
+        fontSize: 20,
+        fontWeight: "700",
+        marginBottom: 10
+      },
+      subTitle: {
+        fontSize: 14,
+        color: '#666',
+        marginBottom: 20
+      },
+      closeBtn: {
+        padding: 4,
+      },
+      starsRow: {
+        flexDirection: 'row',
+        marginBottom: 30,
+        gap: 8,
+      },
+      star: {
+        marginHorizontal: 1,
+      },
+      submitButton: {
+        backgroundColor: '#ae3cff',
+        paddingVertical: 12,
+        borderRadius: 24,
+        alignItems: 'center',
+        marginTop: 4,
+      },
+      submitText: {
+        fontSize: 15,
+        fontWeight: '600',
+        color: '#fff',
+        borderRadius: 24,
+        fontFamily: FontFamily.interSemiBold,
+      },
+      skip: {
+        marginTop: 12,
+        colour:"#fff"
+      }
+    
+});
+
+export default TripFeedbackModal;
+
 
   
 
