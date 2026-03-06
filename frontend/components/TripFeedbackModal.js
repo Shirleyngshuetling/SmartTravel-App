@@ -34,6 +34,11 @@ const StarRating = ({ rating, onRate, label }) => {
     );
 };
 
+const TripFeedbackModal = ({visible, onClose, tripID}) => {
+    const[rating, setRating] = useState(0);
+    const[submitting, setSubmitting] =setState(false);
+}
+
   
 
   
