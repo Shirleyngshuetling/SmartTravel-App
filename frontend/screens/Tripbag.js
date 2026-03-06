@@ -689,6 +689,12 @@ const Tripbag = () => {
             }
           }}
         />
+
+        <TripFeedbackModal
+          visible={tripFeedbackVisible}
+          onClose={() => setTripFeedbackVisible(false)}
+          tripId={activePlan?.id}
+        />
       </KeyboardAvoidingView>
     </View>
   );
@@ -992,6 +998,20 @@ const styles = StyleSheet.create({
   },
   plansList: {
     maxHeight: 250,
+  },
+  completeTripButton: {
+    backgroundColor: "#4CAF50",
+    borderRadius: 25,
+    paddingVertical: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 10,
+  },
+  
+  completeTripText: {
+    color: "#fff",
+    fontSize: 14,
+    fontFamily: FontFamily.interSemiBold,
   },
 });
 
