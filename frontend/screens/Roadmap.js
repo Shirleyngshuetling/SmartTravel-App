@@ -32,6 +32,7 @@ import AutoSaveIndicator from "../components/AutoSaveIndicator";
 import { useTripContext } from '../contexts/TripContext';
 import { FontFamily, Color } from "../GlobalStyles";
 import analyticsService from '../utils/AnalyticsService';
+import TripFeedbackModal from "../components/TripFeedbackModal";
 
 const { width, height } = Dimensions.get('window');
 
