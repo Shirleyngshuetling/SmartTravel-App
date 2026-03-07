@@ -14,6 +14,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import analyticsService from '../utils/AnalyticsService';
+
 
 
 //Fill the user's screen, depnding on their window length
@@ -64,6 +66,22 @@ const TripFeedbackModal = ({visible, onClose, tripId}) => {
                     rating: rating
                 })
         });
+
+        await AsyncStorage.setItem(`trip_feedback_${tripId}`, "true");
+
+        const tripEntity = {
+            id: tripId,
+            name: "TripPlan",
+            category: "trip"
+        };
+
+        analyticsService.trackFeedbackSubmitted(
+            tripEntity,
+            rating,
+            "trip_rating",
+            []
+        );
+
     } catch (err) {
         console.error("Trip feedback error: ", err);
     }
@@ -154,7 +172,7 @@ const styles = StyleSheet.create({
       },
       skip: {
         marginTop: 12,
-        color:"#fff"
+        color:"#666"
       }
     
 });
