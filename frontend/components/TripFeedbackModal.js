@@ -15,8 +15,17 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import analyticsService from '../utils/AnalyticsService';
+import Constants from 'expo-constants';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.132.193.150:5000';
 
 
+const token = await AsyncStorage.getItem("token");
+if (!token) {
+    console.warn("No token found, cannot submit feedback");
+    setSubmitting(false);
+    return;
+}
 
 //Fill the user's screen, depnding on their window length
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -42,6 +51,8 @@ const TripFeedbackModal = ({visible, onClose, tripId}) => {
     const[rating, setRating] = useState(0);
     const[submitting, setSubmitting] =useState(false);
 
+    
+
     const submitTripFeedback = async() => {
 
         
@@ -54,10 +65,11 @@ const TripFeedbackModal = ({visible, onClose, tripId}) => {
         setSubmitting(true);
 
         try {
-            await fetch(`http://10.132.193.150:5000/api/trips/${tripId}/feedback`, {
+            await fetch(`${API_BASE_URL}/api/trips/${tripId}/feedback`, {
                 method: "POST",
                 headers: {
-                     "Content-Type": "application/json"
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`
                 }, 
                 body: JSON.stringify({
                     rating: rating
