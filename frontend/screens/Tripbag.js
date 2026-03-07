@@ -722,6 +722,8 @@ const Tripbag = () => {
   );
 };
 
+ 
+
 /**
  * Stylesheet for Tripbag component
  * @type {Object}

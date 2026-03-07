@@ -59,4 +59,13 @@ router.delete("/:placeId", authenticateToken, removeFromTripbagHandler);
  */
 router.post("/smart_recommend", authenticateToken, getSmartRecommendationsHandler);
 
+
+/**
+ * POST /api/trips/:tripId/feedback
+ * Submit rating for a completed trip
+ * @author Elizabeth Hickmott (psyeh8)
+ */
+router.post("/:tripId/feedback", authenticateToken, submitTripFeedbackHandler);
+
+
 export default router;

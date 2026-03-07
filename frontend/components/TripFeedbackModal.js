@@ -51,9 +51,6 @@ const TripFeedbackModal = ({visible, onClose, tripId}) => {
             return;
         }
 
-        await AsyncStorage.setItem(`trip_feedback_${tripId}`, "true");
-
-
         setSubmitting(true);
 
         try {
@@ -71,16 +68,16 @@ const TripFeedbackModal = ({visible, onClose, tripId}) => {
 
         const tripEntity = {
             id: tripId,
-            name: "TripPlan",
+            name: "Trip Plan",
             category: "trip"
-        };
-
-        analyticsService.trackFeedbackSubmitted(
+          };
+          
+          analyticsService.trackFeedbackSubmitted(
             tripEntity,
             rating,
             "trip_rating",
             []
-        );
+          );
 
     } catch (err) {
         console.error("Trip feedback error: ", err);

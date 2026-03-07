@@ -33,6 +33,7 @@ import { useTripContext } from '../contexts/TripContext';
 import { FontFamily, Color } from "../GlobalStyles";
 import analyticsService from '../utils/AnalyticsService';
 import TripFeedbackModal from "../components/TripFeedbackModal";
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const { width, height } = Dimensions.get('window');
 
@@ -52,6 +53,8 @@ const Roadmap = () => {
 
   const [activeTab, setActiveTab] = useState("Overview");
   const [showCalendar, setShowCalendar] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
+
   const [mapHeight, setMapHeight] = useState(280);
 
   // Fetch user plans when there's no active plan
@@ -90,6 +93,26 @@ const Roadmap = () => {
     
     loadActivePlanSchedule();
   }, [activePlan?.id]); // Only trigger when plan ID changes
+
+  useEffect(() => {
+    const checkTripFeedback = async () => {
+      if (!activePlan || !endDate) return;
+  
+      const now = new Date();
+      const tripEnded = new Date(endDate) < now;
+  
+      if (!tripEnded) return;
+  
+      const feedbackKey = `trip_feedback_${activePlan.backendId}`;
+      const alreadySubmitted = await AsyncStorage.getItem(feedbackKey);
+  
+      if (!alreadySubmitted) {
+        setShowFeedback(true);
+      }
+    };
+  
+    checkTripFeedback();
+  }, [activePlan, endDate]);
 
   // PanResponder for draggable map resize
   const panResponder = useRef(
@@ -556,6 +579,11 @@ const Roadmap = () => {
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
+      <TripFeedbackModal
+        visible={showFeedback}
+        tripId={activePlan?.backendId}
+        onClose={() => setShowFeedback(false)}
+      />
     </View>
   );
 };
