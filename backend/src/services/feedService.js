@@ -268,9 +268,8 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
   }
 
   // 6. Optionally enrich with Google API data (if enabled)
-  const enableGoogleApi = process.env.ENABLE_GOOGLE_API === 'true';
-  
-  if (enableGoogleApi && placeIds.length > 0) {
+  // The flag is handled inside getPlaceDetails — it returns null when ENABLE_GOOGLE_API !== 'true'
+  if (placeIds.length > 0) {
     try {
       enrichedRecommendations = await Promise.all(enrichedRecommendations.map(async (item) => {
         if (!item.google_id) return item;
