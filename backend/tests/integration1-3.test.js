@@ -31,8 +31,7 @@ beforeEach(() => {
   pool.connect.mockResolvedValue(mockClient);
 });
 
-process.env.SALT_ROUNDS = "10";
-process.env.JWT_SECRET = "test";
+
 
 /**
  * T1- Login and authenticate user.
@@ -150,7 +149,6 @@ describe("i27 - Register New User (valid details)", () => {
             json: jest.fn()
           };
       
-          res.json.mockImplementation((val) => console.log("json response:", val));
 
           await registerUserHandler(req, res);
       
@@ -191,7 +189,6 @@ describe("i28- Register With Duplicate Username", () => {
             json: jest.fn()
           };
 
-          res.json.mockImplementation((val) => console.log("json response:", val));
 
       
           await registerUserHandler(req, res);
@@ -203,7 +200,49 @@ describe("i28- Register With Duplicate Username", () => {
     });
 });
 
+/**
+* T29- Register With Missing Fields
+* Test plan created by: @psyeh8
+* 
+* @author @psyeh8
+*/
+
+describe("i29- Register With Missing Fields", () => {
+    it(" Should return 400 when username or password missing.", async () => {
+
+      
+          const req = {
+            body: {
+              username: "",
+              password: "",
+            }
+          };
+      
+          const res = {
+            status: jest.fn().mockReturnThis(),
+            json: jest.fn()
+          };
+
+      
+          await registerUserHandler(req, res);
+      
+          expect(res.status).toHaveBeenCalledWith(400);
+          expect(res.json).toHaveBeenCalledWith(
+            expect.objectContaining({ message: "Username and password required" })
+          );
+    });
+});
+
  
+
+
+
+
+
+
+  
+
+
 
 
 
