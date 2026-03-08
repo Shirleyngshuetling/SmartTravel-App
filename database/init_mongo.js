@@ -259,10 +259,8 @@ db.createCollection("recommendation_logs", {
             avg_session_duration_ms:  { bsonType: ["int", "double", "null"] },   // glance vs deep-planning session
             total_sessions:           { bsonType: ["int", "double", "null"] }, // new vs power user
 
-            // User demographics & time encoding
+            // User demographics
             user_age:                 { bsonType: ["int", "double", "null"] },
-            hour_sin:                 { bsonType: ["int", "double", "null"] },   // cyclical hour: sin(2π·h/24)
-            hour_cos:                 { bsonType: ["int", "double", "null"] },   // cyclical hour: cos(2π·h/24)
 
             // Derived engagement & planning features
             total_events:              { bsonType: ["int", "double", "null"] },   // total raw event count for the user
@@ -476,8 +474,6 @@ db.createCollection("feature_store", {
         avg_clicks_per_session:    { bsonType: "double",          description: "Average number of card clicks per session" },
         user_click_count_session:  { bsonType: ["int", "double"], description: "Card click count in the most recent session" },
         user_age:                  { bsonType: ["int", "double"], description: "User age at aggregation time (from recommendation_logs)" },
-        hour_sin:                  { bsonType: "double",          description: "Cyclical hour encoding: sin(2\u03c0\u00b7h/24)" },
-        hour_cos:                  { bsonType: "double",          description: "Cyclical hour encoding: cos(2\u03c0\u00b7h/24)" },
 
         // Derived engagement & planning features
         total_events:              { bsonType: ["int", "double"], description: "Total raw event count for the user" },

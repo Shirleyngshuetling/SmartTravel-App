@@ -356,7 +356,6 @@ def aggregate_user(
     session_clicks: Dict[str, int] = {}
     session_impressions: Dict[str, int] = {}  # impressions per session (for session CTR)
     last_session_id: str = ""           # most recent session seen in event loop
-    event_hours: List[float] = []
 
     # Resolve user age from recommendation_logs (ML service stores it there
     # from Postgres on every recommendation call — single indexed lookup).
@@ -380,11 +379,6 @@ def aggregate_user(
         metrics = ev.get("metrics") or {}
         event_ts = ev.get("ts")
         session_ids.add(ev.get("session_id"))
-
-        # --- Collect hour for cyclical encoding ---
-        ctx_hour = (ev.get("context") or {}).get("hour")
-        if ctx_hour is not None:
-            event_hours.append(float(ctx_hour))
 
         # --- Track most recent session & prev_modal_dwell_ms context field ---
         sid = ev.get("session_id", "")
@@ -666,18 +660,6 @@ def aggregate_user(
     session_imps = session_impressions.get(last_session_id, 0) if last_session_id else 0
     user_session_ctr = _safe_div(user_click_count_session, session_imps)
 
-    # hour_sin / hour_cos: circular mean of activity hours
-    if event_hours:
-        sum_sin = sum(math.sin(2.0 * math.pi * h / 24.0) for h in event_hours)
-        sum_cos = sum(math.cos(2.0 * math.pi * h / 24.0) for h in event_hours)
-        hour_sin = round(sum_sin / len(event_hours), 6)
-        hour_cos = round(sum_cos / len(event_hours), 6)
-    else:
-        # Fall back to hour of the most recent event
-        h = float(last_ts.hour) if last_ts and hasattr(last_ts, "hour") else 0.0
-        hour_sin = round(math.sin(2.0 * math.pi * h / 24.0), 6)
-        hour_cos = round(math.cos(2.0 * math.pi * h / 24.0), 6)
-
     # ---------------------------------------------------------------------------
     # Build the feature_store document
     # ---------------------------------------------------------------------------
@@ -738,8 +720,6 @@ def aggregate_user(
         "last_modal_dwell_ms":       round(last_modal_dwell_ms, 2),
         "avg_clicks_per_session":    round(avg_clicks_per_session, 2),
         "user_click_count_session":  user_click_count_session,
-        "hour_sin":                  hour_sin,
-        "hour_cos":                  hour_cos,
         "total_events":              total_events,
         "navigate_rate":             round(navigate_rate, 4),
         "planning_intensity_ratio":  round(planning_intensity_ratio, 4),

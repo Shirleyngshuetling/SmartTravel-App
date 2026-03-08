@@ -86,8 +86,6 @@ USER_BEHAVIORAL_FEATURES = [
     "last_modal_dwell_ms",
     "user_click_count_session",
     "user_age",
-    "hour_sin",
-    "hour_cos",
     "total_events",
     "navigate_rate",
     "planning_intensity_ratio",
@@ -104,13 +102,19 @@ CATEGORY_FEATURES = [
     "cat_ctr",
 ]
 
+# Contextual time features (cyclical encoding of recommendation-time hour)
+CONTEXT_FEATURES = [
+    "rec_hour_sin",
+    "rec_hour_cos",
+]
+
 # POI-level features
 POI_FEATURES = [
     "poi_popularity_score",
     "global_poi_ctr",
 ]
 
-ALL_FEATURES = USER_BEHAVIORAL_FEATURES + CATEGORY_FEATURES + POI_FEATURES
+ALL_FEATURES = USER_BEHAVIORAL_FEATURES + CATEGORY_FEATURES + CONTEXT_FEATURES + POI_FEATURES
 
 LABEL_COL = "feedback_score"
 

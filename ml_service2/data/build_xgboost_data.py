@@ -31,6 +31,7 @@ Usage::
 
 import argparse
 import logging
+import math
 import sys
 from collections import defaultdict
 from datetime import datetime
@@ -237,8 +238,6 @@ _BEHAVIORAL_KEYS = [
     "last_modal_dwell_ms",
     "user_click_count_session",
     "user_age",
-    "hour_sin",
-    "hour_cos",
     "total_events",
     "navigate_rate",
     "planning_intensity_ratio",
@@ -266,6 +265,8 @@ CSV_COLUMNS = [
     # Per-category behavioural features (relative to the POI's category)
     "cat_avg_dwell_ms", "cat_clicks", "cat_impressions",
     "cat_adds", "cat_removes", "cat_ctr",
+    # Contextual time features (from recommendation-time context.hour)
+    "rec_hour_sin", "rec_hour_cos",
     # POI-level features
     "poi_popularity_score", "global_poi_ctr",
     # DeepFM features (user profile, preferences, context, POI metadata)
@@ -298,6 +299,12 @@ def _build_row(
     for key in _BEHAVIORAL_KEYS:
         val = behavioral.get(key)
         row[key] = float(val) if val is not None else 0.0
+
+    # Contextual time features: cyclical encoding of recommendation-time hour
+    ctx = rec.get("context") or {}
+    rec_hour = float(ctx.get("hour", 12))
+    row["rec_hour_sin"] = round(math.sin(2.0 * math.pi * rec_hour / 24.0), 6)
+    row["rec_hour_cos"] = round(math.cos(2.0 * math.pi * rec_hour / 24.0), 6)
 
     # Category-specific features
     cat_feats = _extract_category_features(behavioral, poi_category)
