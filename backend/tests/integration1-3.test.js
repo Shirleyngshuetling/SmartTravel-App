@@ -23,13 +23,16 @@ jest.mock("../src/utils/logger.js", () => ({
   }
 }));
 
-import { loginUserHandler } from "../src/controllers/authController.js";
+import { loginUserHandler, registerUserHandler } from "../src/controllers/authController.js";
 import pool from "../src/utils/pgClient.js";
 
 beforeEach(() => {
   jest.clearAllMocks();
   pool.connect.mockResolvedValue(mockClient);
 });
+
+process.env.SALT_ROUNDS = "10";
+process.env.JWT_SECRET = "test";
 
 /**
  * T1- Login and authenticate user.
@@ -38,7 +41,7 @@ beforeEach(() => {
  * @author @psyeh8
  */
 
-describe("I1 - Login Correct User", () => {
+describe("i1 - Login Correct User", () => {
   it("should authenticate valid user and return welcome message", async () => {
 
     const hashedPassword = await bcrypt.hash("h", 10);
@@ -65,7 +68,7 @@ describe("I1 - Login Correct User", () => {
  * @author @psyeh8
  */
 
-describe("I2 - Login With Wrong Credentials (invalid password)", () => {
+describe("i2 - Login With Wrong Credentials (invalid password)", () => {
     it("should return an error when the password is wrong", async () => {
     
     const hashedPassword = await bcrypt.hash("h", 10);
@@ -92,7 +95,7 @@ describe("I2 - Login With Wrong Credentials (invalid password)", () => {
 * @author @psyeh8
 */
 
-describe("I3 - Login With Wrong Credentials (invalid username )", () => {
+describe("iI3 - Login With Wrong Credentials (invalid username )", () => {
    it("should return an error when the username is wrong", async () => {
       
     mockClient.query.mockResolvedValue({ rows: [] });
@@ -109,14 +112,58 @@ describe("I3 - Login With Wrong Credentials (invalid username )", () => {
 
 });
 });
+});
 
 
 
+// | i27 | Register New User (valid details) | Valid | User inputs new details to make an account | Should create a new user and return 201. | | 
+//| i28 | Register With Duplicate Username | Invalid | User inputs a duplicate username. | Should return 409 when username already exists. | | 
+//| i29 |  Register With Missing Fields | Invalid | User misses some fileds when signing up. | Should return 400 when username or password missing. | | 
+
+/**
+* T27- Register New User (valid details)
+* Test plan created by: @psyeh8
+* 
+* @author @psyeh8
+*/
+
+describe("i27 - Register New User (valid details)", () => {
+    it("Should create a new user and return 201.", async () => {
+
+        mockClient.query.mockResolvedValue({
+            rows: [{ user_id: 1, username: "hh" }]
+          });
+      
+          const req = {
+            body: {
+              username: "hh",
+              password: "h",
+              full_name: "Test User",
+              email: "hh@test.com",
+              age: 25,
+              budget_limit: 250
+            }
+          };
+      
+          const res = {
+            status: jest.fn().mockReturnThis(),
+            json: jest.fn()
+          };
+      
+          res.json.mockImplementation((val) => console.log("json response:", val));
+
+          await registerUserHandler(req, res);
+      
+          expect(res.status).toHaveBeenCalledWith(201);
+          expect(res.json).toHaveBeenCalledWith(
+            expect.objectContaining({ message: "User registered successfully!" })
+          );
+    });
+});
 
  
 
 
-});
 
 
 
