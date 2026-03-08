@@ -72,3 +72,6 @@ This document outlines the test plan for the integration of SmartTravelApp. Inte
 | i24   | @psyeh8 | @psybt4 | 
 | i25   | @psyeh8 | @psybt4 | 
 | i26   | @psyeh8 | @psybt4 | 
+| i27   | @psyeh8 | @psyeh8 |
+| i28   | @psyeh8 | @psyeh8 |
+| i29   | @psyeh8 | @psyeh8 |
