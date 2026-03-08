@@ -190,12 +190,15 @@ describe("i28- Register With Duplicate Username", () => {
             status: jest.fn().mockReturnThis(),
             json: jest.fn()
           };
+
+          res.json.mockImplementation((val) => console.log("json response:", val));
+
       
           await registerUserHandler(req, res);
       
           expect(res.status).toHaveBeenCalledWith(409);
           expect(res.json).toHaveBeenCalledWith(
-            expect.objectContaining({ message: "Username already exists" })
+            expect.objectContaining({ message: "Username already exists, try another!" })
           );
     });
 });
