@@ -65,7 +65,7 @@ describe("I1 - Login Correct User", () => {
  * @author @psyeh8
  */
 
-describe("I2 - Login With Wrong Credentials", () => {
+describe("I2 - Login With Wrong Credentials (invalid password)", () => {
     it("should return an error when the password is wrong", async () => {
     
     const hashedPassword = await bcrypt.hash("h", 10);
@@ -84,7 +84,44 @@ describe("I2 - Login With Wrong Credentials", () => {
     );
 
 });
+
+/**
+* T3- Login with wrong credentials
+* Test plan created by: @psyeh8
+* 
+* @author @psyeh8
+*/
+
+describe("I3 - Login With Wrong Credentials (invalid username )", () => {
+   it("should return an error when the username is wrong", async () => {
+   
+   const hashedPassword = await bcrypt.hash("h", 10);
+   mockClient.query.mockResolvedValue({
+     rows: [{ user_id: 1, username: "hh", password_hash: hashedPassword }]
+   });
+
+   const req = { body: { username: "no", password: "h" } };
+   const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+   await loginUserHandler(req, res);
+
+   expect(res.status).toHaveBeenCalledWith(401);
+   expect(res.json).toHaveBeenCalledWith(
+     expect.objectContaining({ message: "Incorrect email or password." })
+   );
+
 });
+});
+
+
+
+
+ 
+
+
+});
+
+
 
 
   
