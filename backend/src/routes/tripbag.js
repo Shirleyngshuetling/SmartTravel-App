@@ -8,6 +8,8 @@ import {
     updateTripbagItemHandler
 } from "../controllers/tripbagController.js";
 
+import { submitTripFeedbackHandler } from "../controllers/tripFeedbackController.js";
+
 const router = express.Router();
 
 /**

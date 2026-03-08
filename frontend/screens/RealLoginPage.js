@@ -17,7 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { useAuth } from '../contexts/AuthContext';
 
-const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.132.193.150:5000';
 
 const RealLoginPage = ({ navigation }) => {
   const { login } = useAuth();

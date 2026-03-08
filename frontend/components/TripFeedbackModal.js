@@ -20,12 +20,6 @@ import Constants from 'expo-constants';
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.132.193.150:5000';
 
 
-const token = await AsyncStorage.getItem("token");
-if (!token) {
-    console.warn("No token found, cannot submit feedback");
-    setSubmitting(false);
-    return;
-}
 
 //Fill the user's screen, depnding on their window length
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -65,6 +59,8 @@ const TripFeedbackModal = ({visible, onClose, tripId}) => {
         setSubmitting(true);
 
         try {
+
+            const token = await AsyncStorage.getItem("token");
             await fetch(`${API_BASE_URL}/api/trips/${tripId}/feedback`, {
                 method: "POST",
                 headers: {
