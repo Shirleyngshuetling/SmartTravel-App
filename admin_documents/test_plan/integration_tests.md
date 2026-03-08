@@ -11,9 +11,9 @@ This document outlines the test plan for the integration of SmartTravelApp. Inte
 ## Test plan:
 |Test ID|Test|Type of test|Inputs|Expected Outcome|Pass/Fail|
 |-------|----|------------|------|----------------|---------|
-| i1    | Login Correct User |  Valid | username = hh, password = h | Welcome back, hh! User should be authenticated | |
-| i2    | Login With Wrong Credentials | Invalid | username = hh, password = no | Error shown, user stays on login. |
-| i3    | Login With Wrong Credentials | Invalid | username = no, password = h | error shown, user stays on login. | | 
+| i1    | Login Correct User |  Valid | username = hh, password = h | Welcome back, hh! User should be authenticated | P |
+| i2    | Login With Wrong Credentials | Invalid | username = hh, password = no | Error shown, user stays on login. | P |
+| i3    | Login With Wrong Credentials | Invalid | username = no, password = h | error shown, user stays on login. | P | 
 | i4    | Update a new travel preference | Valid | Change Interest | Backend updates preferences and stored in database. | | 
 | i5    | Add a new travel preference  | Valid | User clicks a lot of cafes | Preference saved in DB, appears in user profile. More cafe's shown on feed. | | 
 | i6    | Modify existing preferences. | Valid | Change budget | Preferences recorded in backend, saved in database, new preferences shown. | | 
@@ -38,6 +38,9 @@ This document outlines the test plan for the integration of SmartTravelApp. Inte
 | i24   | User wants to look at route | Valid | Route displayed on a map | Opens google/apple maps to view travel options other than car or walk. | | 
 | i25   | User dislikes all tinder card options | Valid | Recommendations still shown | Shows popular choices and builds recommendations from there. | | 
 | i26 | Handle ambiguous trips | Valid | User only inputs some ideas/incompelete travel plan | System generates relevant suggestions without crashing | | 
+| i27 | Register New User (valid details) | Valid | User inputs new details to make an account | Should create a new user and return 201. | P | 
+| i28 | Register With Duplicate Username | Invalid | User inputs a duplicate username. | Should return 409 when username already exists. | P | 
+| i29 |  Register With Missing Fields | Invalid | User misses some fileds when signing up. | Should return 400 when username or password missing. | P | 
 
 ## Test allocations:
 | Test id|Who created item in test plan|Who is assigned|
@@ -69,3 +72,6 @@ This document outlines the test plan for the integration of SmartTravelApp. Inte
 | i24   | @psyeh8 | @psybt4 | 
 | i25   | @psyeh8 | @psybt4 | 
 | i26   | @psyeh8 | @psybt4 | 
+| i27   | @psyeh8 | @psyeh8 |
+| i28   | @psyeh8 | @psyeh8 |
+| i29   | @psyeh8 | @psyeh8 |
