@@ -11,7 +11,7 @@ This document outlines the test plan for the integration of SmartTravelApp. Inte
 ## Test plan:
 |Test ID|Test|Type of test|Inputs|Expected Outcome|Pass/Fail|
 |-------|----|------------|------|----------------|---------|
-| i1    | Login Correct User |  Valid | username = hh, password = h | Welcome back, hh! User should be authenticated | |
+| i1    | Login Correct User |  Valid | username = hh, password = h | Welcome back, hh! User should be authenticated | P |
 | i2    | Login With Wrong Credentials | Invalid | username = hh, password = no | Error shown, user stays on login. |
 | i3    | Login With Wrong Credentials | Invalid | username = no, password = h | error shown, user stays on login. | | 
 | i4    | Update a new travel preference | Valid | Change Interest | Backend updates preferences and stored in database. | | 
