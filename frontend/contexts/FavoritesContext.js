@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useCallback } from 'react';
 import Constants from 'expo-constants';
 import { useAuth } from './AuthContext';
 import { useApiClient } from '../utils/apiClient';
+import { usePlaces } from './PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
 
 const FavoritesContext = createContext();
@@ -20,13 +21,9 @@ export const useFavorites = () => {
 export const FavoritesProvider = ({ children }) => {
   const { token } = useAuth();
   const { apiFetch } = useApiClient();
+  const { fetchPlaceDetails } = usePlaces();
   const [favorites, setFavorites] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
-
-  const authHeaders = {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
 
   // Toggle favorite status of a place
   const toggleFavorite = useCallback((placeId, placeData = null) => {
@@ -71,15 +68,15 @@ export const FavoritesProvider = ({ children }) => {
       console.warn('[TRIPBAG] City ID or name is required - skipping fetch');
       return [];
     }
-    
+
     setIsLoading(true);
     try {
       const url = `${API_BASE_URL}/api/tripbag?city_id=${encodeURIComponent(cityIdOrName)}`;
 
       const data = await apiFetch(url, { method: 'GET' });
-      
-      // Transform backend data to match frontend format
-      const transformedItems = (data.items || []).map(item => ({
+
+      // Build base items from tripbag response, then enrich via PlacesContext
+      const baseItems = (data.items || []).map(item => ({
         id: item.place_id,
         place_id: item.place_id,
         tripbag_id: item.tripbag_id,
@@ -102,16 +99,36 @@ export const FavoritesProvider = ({ children }) => {
         notes: item.notes,
         user_rating: item.user_rating,
       }));
-      
-      setFavorites(transformedItems);
-      return transformedItems;
+
+      // Show items immediately with basic data
+      setFavorites(baseItems);
+
+      // Enrich each item with Google details via PlacesContext (cached)
+      const enriched = await Promise.all(baseItems.map(async (item) => {
+        try {
+          const details = await fetchPlaceDetails(item.place_id);
+          return {
+            ...item,
+            rating: details.rating ?? item.rating,
+            image: details.images?.[0] ? { uri: resolveImageUrl(details.images[0]) } : item.image,
+            cuisine: details.cuisine || item.cuisine,
+            tags: details.tags || item.tags,
+            duration: details.typical_duration_minutes || item.duration,
+          };
+        } catch {
+          return item;
+        }
+      }));
+
+      setFavorites(enriched);
+      return enriched;
     } catch (error) {
       console.error('[FAIL] Failed to fetch tripbag:', error);
       return [];
     } finally {
       setIsLoading(false);
     }
-  }, [apiFetch]);
+  }, [apiFetch, fetchPlaceDetails]);
 
   /**
    * Add a place to the backend tripbag

@@ -77,41 +77,6 @@ export async function getSmartRecommendationsHandler(req, res) {
             travel_date
         });
 
-        // Enrich recommendations with tags from database
-        if (recommendations.recommendations && recommendations.recommendations.length > 0) {
-            const placeIds = recommendations.recommendations.map(item => item.place_id);
-            
-            try {
-                const tagsQuery = await pool.query(
-                    `SELECT place_id, tags
-                     FROM places_of_interest
-                     WHERE place_id = ANY($1)`,
-                    [placeIds]
-                );
-
-                // Create a map of place_id to tags
-                const tagsMap = new Map(
-                    tagsQuery.rows.map(row => [row.place_id, row.tags])
-                );
-
-                // Add tags to each recommendation
-                recommendations.recommendations = recommendations.recommendations.map(item => ({
-                    ...item,
-                    tags: tagsMap.get(item.place_id) || []
-                }));
-
-                log.info('Enriched recommendations with tags', {
-                    places_with_tags: tagsQuery.rows.length,
-                    total_recommendations: recommendations.recommendations.length
-                });
-            } catch (dbError) {
-                log.warn('Failed to enrich with tags, returning without tags', {
-                    error: dbError.message
-                });
-                // Continue without tags if there's a database error
-            }
-        }
-
         res.json(recommendations);
 
     } catch (error) {

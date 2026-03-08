@@ -7,6 +7,7 @@ import { View, Text, StyleSheet } from 'react-native';
 // Contexts
 import { AuthProvider } from './contexts/AuthContext';
 import { FavoritesProvider } from './contexts/FavoritesContext';
+import { PlacesProvider } from './contexts/PlacesContext';
 import { TripProvider } from './contexts/TripContext';
 
 // Settings Screens
@@ -113,11 +114,13 @@ const App = () => {
 
   return (
     <AuthProvider>
-      <FavoritesProvider>
-        <TripProvider>
-          {hideSplashScreen ? <AppNavigator /> : <LoginPage />}
-        </TripProvider>
-      </FavoritesProvider>
+      <PlacesProvider>
+        <FavoritesProvider>
+          <TripProvider>
+            {hideSplashScreen ? <AppNavigator /> : <LoginPage />}
+          </TripProvider>
+        </FavoritesProvider>
+      </PlacesProvider>
     </AuthProvider>
   );
 };
