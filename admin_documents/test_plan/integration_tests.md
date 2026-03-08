@@ -38,6 +38,9 @@ This document outlines the test plan for the integration of SmartTravelApp. Inte
 | i24   | User wants to look at route | Valid | Route displayed on a map | Opens google/apple maps to view travel options other than car or walk. | | 
 | i25   | User dislikes all tinder card options | Valid | Recommendations still shown | Shows popular choices and builds recommendations from there. | | 
 | i26 | Handle ambiguous trips | Valid | User only inputs some ideas/incompelete travel plan | System generates relevant suggestions without crashing | | 
+| i27 | Register New User (valid details) | Valid | User inputs new details to make an account | Should create a new user and return 201. | | 
+| i28 | Register With Duplicate Username | Invalid | User inputs a duplicate username. | Should return 409 when username already exists. | | 
+| i29 |  Register With Missing Fields | Invalid | User misses some fileds when signing up. | Should return 400 when username or password missing. | | 
 
 ## Test allocations:
 | Test id|Who created item in test plan|Who is assigned|
