@@ -161,6 +161,45 @@ describe("i27 - Register New User (valid details)", () => {
     });
 });
 
+/**
+* T28- Register With Duplicate Username
+* Test plan created by: @psyeh8
+* 
+* @author @psyeh8
+*/
+
+describe("i28- Register With Duplicate Username", () => {
+    it("Should return 409 when username already exists", async () => {
+
+        const duplicate = new Error("duplicate key");
+        duplicate.code = "23505";
+        mockClient.query.mockRejectedValue(duplicate);
+      
+          const req = {
+            body: {
+              username: "hh",
+              password: "h",
+              full_name: "Test User",
+              email: "hh@test.com",
+              age: 25,
+              budget_limit: 250
+            }
+          };
+      
+          const res = {
+            status: jest.fn().mockReturnThis(),
+            json: jest.fn()
+          };
+      
+          await registerUserHandler(req, res);
+      
+          expect(res.status).toHaveBeenCalledWith(409);
+          expect(res.json).toHaveBeenCalledWith(
+            expect.objectContaining({ message: "Username already exists" })
+          );
+    });
+});
+
  
 
 
