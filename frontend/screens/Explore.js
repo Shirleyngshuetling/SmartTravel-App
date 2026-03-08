@@ -42,6 +42,7 @@ import {
 import mockRecommendationsData from '../mockData/recommendationsResponse.json';
 import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
+import { usePlaces } from '../contexts/PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
 
 // Screen dimensions for responsive layout
@@ -96,6 +97,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const { currentCity, selectCity, startDate, endDate, updatePlanDates, activePlan } = useTripContext();
   const { apiFetch } = useApiClient();
   const { token } = useAuth();
+  const { fetchPlaceDetails } = usePlaces();
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
@@ -245,23 +247,27 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    */
   const transformRecommendation = (item) => {
     const imageUrl = resolveImageUrl(item.image) || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
-    
-    const primaryCategoryType = item.category_type && item.category_type.length > 0 
-      ? formatCategoryType(item.category_type[0]) 
+
+    const primaryCategoryType = item.category_type && item.category_type.length > 0
+      ? formatCategoryType(item.category_type[0])
       : 'Other';
-    
+
+    // If backend returned a Google rating (> 1, already 0-5 scale), use directly.
+    // Otherwise treat as popularity_score (0-1) and convert to 0-5.
+    const rating = item.rating > 1 ? item.rating : convertPopularityToRating(item.rating);
+
     return {
       id: item.id,
       title: item.title,
       location: item.location,
-      rating: convertPopularityToRating(item.rating),
-      price: item.price && item.price !== 'None' ? item.price : 'NULL',
+      rating,
+      price: item.price && item.price !== 'None' ? item.price : null,
       image: imageUrl,
       category: item.category,
       categoryTypes: item.category_type || [],
       displayCategory: primaryCategoryType,
       tag: primaryCategoryType,
-      cuisine: 'NULL',
+      cuisine: item.poi_cuisines && item.poi_cuisines !== '' ? item.poi_cuisines : null,
       openTime: item.currentOpeningHours && item.currentOpeningHours !== 'None' ? item.currentOpeningHours : null,
       confidence: item.confidence,
       date: item.date,
@@ -273,6 +279,33 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       popularity_score: item.popularity_score || null,
       city: item.city || item.location || null,
     };
+  };
+
+  /**
+   * Enrich a transformed recommendation with place details from PlacesContext.
+   * Fetches Google-enriched data (rating, opening hours, price, image) via cache-first strategy.
+   */
+  const enrichWithDetails = async (item) => {
+    try {
+      const details = await fetchPlaceDetails(item.id);
+      const googleRating = details.rating
+        ? details.rating
+        : (details.popularity_score != null ? convertPopularityToRating(details.popularity_score) : null);
+
+      return {
+        ...item,
+        rating: googleRating ?? item.rating,
+        price: details.price && details.price !== 'None' ? details.price : item.price,
+        openTime: details.opening_hours && details.opening_hours !== 'None' ? details.opening_hours : item.openTime,
+        image: resolveImageUrl(details.images?.[0] || details.image) || item.image,
+        cuisine: details.cuisine || item.cuisine,
+        tags: details.tags || item.tags,
+        popularity_score: details.popularity_score || item.popularity_score,
+      };
+    } catch (error) {
+      console.warn(`Could not enrich place ${item.id}:`, error.message);
+      return item;
+    }
   };
 
   /**
@@ -324,13 +357,19 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       }
       
       const transformedData = data.recommendations.map(transformRecommendation);
-      
+
       // Track all initial place IDs so infinite scroll can exclude them
       const initialIds = new Set(transformedData.map(p => p.id));
       seenPlaceIdsRef.current = initialIds;
       setSeenPlaceIds(initialIds);
 
+      // Show cards immediately with basic data, then enrich with Google details
       setRecommendedPlaces(transformedData);
+
+      // Enrich all places with Google API details via PlacesContext (cached)
+      Promise.all(transformedData.map(enrichWithDetails)).then(enriched => {
+        setRecommendedPlaces(enriched);
+      });
     } catch (err) {
       console.error('Error fetching recommendations:', err);
       setError(err.message);
@@ -384,7 +423,17 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         // Update ref immediately so next call sees updated IDs
         newPlaces.forEach(p => seenPlaceIdsRef.current.add(p.id));
         setSeenPlaceIds(new Set(seenPlaceIdsRef.current));
+
+        // Show cards immediately, then enrich with Google details
         setInfiniteScrollPlaces(prev => [...prev, ...newPlaces]);
+
+        Promise.all(newPlaces.map(enrichWithDetails)).then(enriched => {
+          setInfiniteScrollPlaces(prev => {
+            // Replace the newly added items with their enriched versions
+            const existingCount = prev.length - enriched.length;
+            return [...prev.slice(0, existingCount), ...enriched];
+          });
+        });
       }
     } catch (err) {
       console.error('Error fetching more recommendations:', err);
@@ -431,58 +480,29 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         tripbagWeights: data.tripbag_weights,
       });
       
-      const recommendationsWithDetails = await Promise.all(
-        (data.recommendations || []).map(async (rec) => {
-          try {
-            // apiFetch returns parsed JSON directly
-            const details = await apiFetch(
-              `${API_BASE_URL}/api/destination/details?id=${rec.place_id}`
-            );
-            
-            return {
-              id: rec.place_id,
-              title: details.name || rec.name,
-              category: details.category || rec.category,
-              tag: formatCategoryType(details.category_type || rec.category_type),
-              categoryType: formatCategoryType(details.category_type || rec.category_type),
-              location: details.city || rec.city,
-              city: details.city || rec.city,
-              prediction: rec.prediction,
-              image: resolveImageUrl(details.images?.[0] || details.image) || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
-              rating: details.rating || null,
-              cuisine: details.cuisine || null,
-              openTime: details.opening_hours || null,
-              price: details.price || null,
-              // POI metadata for analytics
-              tags: details.tags || null,
-              popularity_score: details.popularity_score || null,
-            };
-          } catch (error) {
-            console.error(`Error fetching details for ${rec.place_id}:`, error);
-            return {
-              id: rec.place_id,
-              title: rec.name,
-              category: rec.category,
-              tag: formatCategoryType(rec.category_type),
-              categoryType: formatCategoryType(rec.category_type),
-              location: rec.city,
-              city: rec.city,
-              prediction: rec.prediction,
-              image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
-              rating: null,
-              cuisine: null,
-              openTime: null,
-              price: null,
-              // POI metadata for analytics (fallback)
-              tags: null,
-              popularity_score: null,
-            };
-          }
-        })
-      );
+      // Build base items from ML response, then enrich via PlacesContext
+      const baseItems = (data.recommendations || []).map(rec => ({
+        id: rec.place_id,
+        title: rec.name,
+        category: rec.category,
+        tag: formatCategoryType(rec.category_type),
+        categoryType: formatCategoryType(rec.category_type),
+        location: rec.city,
+        city: rec.city,
+        prediction: rec.prediction,
+        image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+        rating: null,
+        cuisine: null,
+        openTime: null,
+        price: null,
+        tags: null,
+        popularity_score: null,
+      }));
 
-      setSmartRecommendations(recommendationsWithDetails);
-      console.log('Smart recommendations fetched:', recommendationsWithDetails.length);
+      const enrichedItems = await Promise.all(baseItems.map(enrichWithDetails));
+
+      setSmartRecommendations(enrichedItems);
+      console.log('Smart recommendations fetched:', enrichedItems.length);
 
     } catch (error) {
       console.error('Error fetching smart recommendations:', error);
