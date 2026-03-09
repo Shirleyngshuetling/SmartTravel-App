@@ -5,33 +5,37 @@ const router = express.Router();
 
 router.post("/upload", async (req, res) => {
   const { userId, image } = req.body;
-  const imageUrl = `/api/profile-image/get/${userId}`; // The virtual path
+
+  if (!userId || !image) {
+    return res.status(400).json({ error: "userId and image are required" });
+  }
 
   try {
     // Start a transaction so both updates happen together
     await pgPool.query('BEGIN');
 
-    // 1. Save/Update the heavy image data
+    // 1. Save/Update the image data in profile_images
     await pgPool.query(`
       INSERT INTO profile_images (user_id, image_data)
       VALUES ($1, $2)
-      ON CONFLICT (user_id) 
+      ON CONFLICT (user_id)
       DO UPDATE SET
         image_data = EXCLUDED.image_data,
-        updated_at = NOW();
+        updated_at = NOW()
     `, [userId, image]);
 
-    // 2. Update the reference in the users table
+    // 2. Update the FK reference in users (must store userId, not a URL,
+    //    because profile_image_url references profile_images(user_id))
     await pgPool.query(`
-      UPDATE users SET profile_image_url = $1 WHERE user_id = $2
-    `, [imageUrl, userId]);
+      UPDATE users SET profile_image_url = $1 WHERE user_id = $1
+    `, [userId]);
 
     await pgPool.query('COMMIT');
-    res.status(200).send("Profile image synced across tables");
+    res.status(200).json({ message: "Profile image synced" });
   } catch (err) {
     await pgPool.query('ROLLBACK');
     console.error(err);
-    res.status(500).send("Database sync error");
+    res.status(500).json({ error: "Database sync error" });
   }
 });
 
