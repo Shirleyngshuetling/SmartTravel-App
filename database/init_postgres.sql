@@ -35,11 +35,6 @@ CREATE TABLE users (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- Now that users exists, add the FK from profile_images back to users
-ALTER TABLE profile_images
-    ADD CONSTRAINT fk_profile_images_user
-    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE;
-
 CREATE TABLE places_of_interest (
     place_id TEXT PRIMARY KEY,
     google_id TEXT DEFAULT NULL,
