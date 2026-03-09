@@ -11,12 +11,6 @@ CREATE TABLE cities (
     geom GEOGRAPHY(Point, 4326)
 );
 
-CREATE TABLE profile_images (
-    user_id TEXT PRIMARY KEY,
-    image_data TEXT,                    -- base64-encoded image data
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
 CREATE TABLE users (
     user_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     username VARCHAR(100) UNIQUE NOT NULL,
@@ -32,6 +26,12 @@ CREATE TABLE users (
     last_login TIMESTAMP WITH TIME ZONE,
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE profile_images (
+    user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+    image_data TEXT,                    -- base64-encoded image data
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
