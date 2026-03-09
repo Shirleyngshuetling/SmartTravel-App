@@ -73,7 +73,6 @@ USER_BEHAVIORAL_FEATURES = [
     "avg_card_dwell_ms",
     "avg_modal_dwell_ms",
     "avg_roadmap_dwell_ms",
-    "click_through_rate",
     "total_clicks",
     "total_impressions",
     "tripbag_retention_rate",
@@ -82,14 +81,14 @@ USER_BEHAVIORAL_FEATURES = [
     "ai_sort_count",
     "avg_session_duration_ms",
     "total_sessions",
-    "user_ctr_last_week",
+    "ctr_7d",
     "last_modal_dwell_ms",
-    "user_click_count_session",
+    "clicks_last_session",
     "user_age",
     "total_events",
     "navigate_rate",
     "planning_intensity_ratio",
-    "user_session_ctr",
+    "ctr_last_session",
 ]
 
 # Per-category features (relative to the recommended POI's category)

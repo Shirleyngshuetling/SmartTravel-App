@@ -11,7 +11,7 @@ db = db.getSiblingDB('smarttravel');
 // 3. Implicit feedback signals from behavior → explicit training labels
 //
 // DeepFM Feature Categories (from model/deepfm_train.py):
-//   - Base categorical: preference, poi_category, time_of_day, weather_condition, season
+//   - Base categorical: poi_category, time_of_day, weather_condition, season
 //   - VarLen (user):    travel_plan_onboarding_wants (uniform weights),
 //                       learned_general_wants/weights, learned_plan_wants/weights
 //   - VarLen (POI):     poi_tags, poi_cuisines (with weights)
@@ -214,7 +214,6 @@ db.createCollection("recommendation_logs", {
             user_id:             { bsonType: "string" },
             age:                 { bsonType: ["int", "double"] },
             home_city:           { bsonType: ["string", "null"] },
-            preference:          { bsonType: ["string", "null"] },      // travel_style
             price_sensitivity:   { bsonType: ["int", "double"] },
 
             // VarLen preference features (pipe-separated)
@@ -239,11 +238,10 @@ db.createCollection("recommendation_logs", {
             avg_dwell_ms_by_category: { bsonType: ["object", "null"], additionalProperties: true }, // { category: avg_ms }
 
             // Engagement signals
-            click_through_rate:       { bsonType: ["int", "double", "null"] },   // total_clicks / total_impressions
             total_clicks:             { bsonType: ["int", "double", "null"] },
             total_impressions:        { bsonType: ["int", "double", "null"] },
-            user_ctr_last_week:       { bsonType: ["int", "double", "null"] },   // CTR over the past 7 days
-            user_click_count_session: { bsonType: ["int", "double", "null"] }, // clicks in most recent session
+            ctr_7d:                   { bsonType: ["int", "double", "null"] },   // CTR over the past 7 days
+            clicks_last_session:      { bsonType: ["int", "double", "null"] },   // clicks in most recent session
             last_modal_dwell_ms:      { bsonType: ["int", "double", "null"] },   // most recent modal dwell duration
 
             // Tripbag / commitment signals
@@ -266,7 +264,7 @@ db.createCollection("recommendation_logs", {
             total_events:              { bsonType: ["int", "double", "null"] },   // total raw event count for the user
             navigate_rate:             { bsonType: ["int", "double", "null"] },   // navigate_count / total_events
             planning_intensity_ratio:  { bsonType: ["int", "double", "null"] },   // (manual_reorder + ai_sort) / net tripbag items
-            user_session_ctr:          { bsonType: ["int", "double", "null"] }    // clicks / impressions in most recent session
+            ctr_last_session:          { bsonType: ["int", "double", "null"] }    // clicks / impressions in most recent session
           }
         },
 
@@ -442,7 +440,6 @@ db.createCollection("feature_store", {
         // Engagement metrics
         total_clicks:        { bsonType: ["int", "double"] },
         total_impressions:   { bsonType: ["int", "double"] },
-        click_through_rate:  { bsonType: "double" },
         avg_card_dwell_ms:   { bsonType: "double" },
         avg_modal_dwell_ms:  { bsonType: "double" },
 
@@ -469,17 +466,17 @@ db.createCollection("feature_store", {
         first_active_at:         { bsonType: "date" },
 
         // New behavioural & contextual features
-        user_ctr_last_week:        { bsonType: "double",          description: "Click-through rate over the past 7 days" },
+        ctr_7d:                    { bsonType: "double",          description: "Click-through rate over the past 7 days" },
         last_modal_dwell_ms:       { bsonType: "double",          description: "Most recent modal dwell duration from modal_dwell event" },
         avg_clicks_per_session:    { bsonType: "double",          description: "Average number of card clicks per session" },
-        user_click_count_session:  { bsonType: ["int", "double"], description: "Card click count in the most recent session" },
+        clicks_last_session:       { bsonType: ["int", "double"], description: "Card click count in the most recent session" },
         user_age:                  { bsonType: ["int", "double"], description: "User age at aggregation time (from recommendation_logs)" },
 
         // Derived engagement & planning features
         total_events:              { bsonType: ["int", "double"], description: "Total raw event count for the user" },
         navigate_rate:             { bsonType: "double",          description: "navigate_count / total_events" },
         planning_intensity_ratio:  { bsonType: "double",          description: "(manual_reorder_count + ai_sort_count) / net tripbag items" },
-        user_session_ctr:          { bsonType: "double",          description: "Click-through rate in the most recent session" }
+        ctr_last_session:          { bsonType: "double",          description: "Click-through rate in the most recent session" }
       }
     }
   }

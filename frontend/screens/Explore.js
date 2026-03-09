@@ -147,7 +147,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       analyticsService.setAuthToken(token);
       analyticsService.initialize(); // Will extract user_id from JWT
     }
-    return () => analyticsService.shutdown(); // Cleanup on unmount
+    // No shutdown on unmount — analytics is a global singleton that must
+    // keep its batch timer running while the user is on other screens.
   }, [token]);
 
   /**

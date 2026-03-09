@@ -436,7 +436,7 @@ def aggregate_user(
                     cat_dwell_lists.setdefault(cat_key, []).append(float(dwell))
 
         elif event_type == "marker_click":
-            total_clicks += 1
+            pass  # map interaction — no impression counterpart, excluded from click counts/CTR
 
         elif event_type == "tripbag_add":
             tripbag_adds += 1
@@ -615,7 +615,6 @@ def aggregate_user(
         sum(roadmap_dwell_ms_list) / len(roadmap_dwell_ms_list)
     ) if roadmap_dwell_ms_list else 0.0
 
-    ctr = _safe_div(total_clicks, total_impressions)
     retention = _safe_div(
         tripbag_adds - tripbag_removes, tripbag_adds
     ) if tripbag_adds > 0 else 0.0
@@ -633,16 +632,16 @@ def aggregate_user(
     # ---------------------------------------------------------------------------
     # Compute new behavioural / contextual features
     # ---------------------------------------------------------------------------
-    # user_ctr_last_week: click-through rate over the past 7 days
-    user_ctr_last_week = _safe_div(last_week_clicks, last_week_impressions)
+    # ctr_7d: click-through rate over the past 7 days
+    ctr_7d = _safe_div(last_week_clicks, last_week_impressions)
 
     # avg_clicks_per_session: mean card clicks across sessions
     avg_clicks_per_session = _safe_div(
         sum(session_clicks.values()), len(session_clicks)
     ) if session_clicks else 0.0
 
-    # user_click_count_session: card clicks in the most recent session
-    user_click_count_session: int = session_clicks.get(last_session_id, 0) if last_session_id else 0
+    # clicks_last_session: card clicks in the most recent session
+    clicks_last_session: int = session_clicks.get(last_session_id, 0) if last_session_id else 0
 
     # total_events: total number of raw events for this user
     total_events = len(events)
@@ -656,9 +655,9 @@ def aggregate_user(
         manual_reorder_count + ai_sort_count, tripbag_net_items
     )
 
-    # user_session_ctr: click-through rate in the most recent session
+    # ctr_last_session: click-through rate in the most recent session
     session_imps = session_impressions.get(last_session_id, 0) if last_session_id else 0
-    user_session_ctr = _safe_div(user_click_count_session, session_imps)
+    ctr_last_session = _safe_div(clicks_last_session, session_imps)
 
     # ---------------------------------------------------------------------------
     # Build the feature_store document
@@ -685,7 +684,6 @@ def aggregate_user(
         # Engagement
         "total_clicks": total_clicks,
         "total_impressions": total_impressions,
-        "click_through_rate": round(ctr, 4),
         "avg_card_dwell_ms": round(avg_card_dwell_ms, 2),
         "avg_modal_dwell_ms": round(avg_modal_dwell_ms, 2),
 
@@ -700,13 +698,13 @@ def aggregate_user(
         "manual_reorder_count": manual_reorder_count,
         "avg_roadmap_dwell_ms": round(avg_roadmap_dwell_ms, 2),
 
-        # Feedback
+        # Feedback (0 values excluded from length/average so unrated entries don't skew results)
         "avg_pre_visit_rating": round(
-            sum(pre_visit_ratings) / len(pre_visit_ratings), 2
-        ) if pre_visit_ratings else 0.0,
+            sum(pre_visit_ratings) / len([r for r in pre_visit_ratings if r != 0]), 2
+        ) if any(r != 0 for r in pre_visit_ratings) else 0.0,
         "avg_post_visit_rating": round(
-            sum(post_visit_ratings) / len(post_visit_ratings), 2
-        ) if post_visit_ratings else 0.0,
+            sum(post_visit_ratings) / len([r for r in post_visit_ratings if r != 0]), 2
+        ) if any(r != 0 for r in post_visit_ratings) else 0.0,
         "feedback_count": feedback_count,
 
         # Session
@@ -716,14 +714,14 @@ def aggregate_user(
         "last_active_at": last_ts or now,
 
         # New features
-        "user_ctr_last_week":        round(user_ctr_last_week, 4),
+        "ctr_7d":                    round(ctr_7d, 4),
         "last_modal_dwell_ms":       round(last_modal_dwell_ms, 2),
         "avg_clicks_per_session":    round(avg_clicks_per_session, 2),
-        "user_click_count_session":  user_click_count_session,
+        "clicks_last_session":       clicks_last_session,
         "total_events":              total_events,
         "navigate_rate":             round(navigate_rate, 4),
         "planning_intensity_ratio":  round(planning_intensity_ratio, 4),
-        "user_session_ctr":          round(user_session_ctr, 4),
+        "ctr_last_session":          round(ctr_last_session, 4),
     }
 
     # user_age is optional — only include when at least one event had it
@@ -993,7 +991,7 @@ if __name__ == "__main__":
             learned_key = "learned_general_wants" if result["type"] == "user_features" else "learned_plan_wants"
             print(f"Done ({result['type']}). {learned_key}: {result.get(learned_key, '')[:80]}")
             print(f"  avg_dwell_ms: {result['avg_dwell_ms']}")
-            print(f"  total_clicks: {result['total_clicks']}, CTR: {result['click_through_rate']}")
+            print(f"  total_clicks: {result['total_clicks']}, CTR_7d: {result['ctr_7d']}")
         else:
             print(f"No events found for {label}")
     else:
