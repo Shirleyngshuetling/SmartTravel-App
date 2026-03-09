@@ -1,9 +1,11 @@
 import React from 'react';
 import { View, Text, StyleSheet, ImageBackground, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons'; 
+import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '../contexts/AuthContext';
 
 const StartPage = ({ navigation }) => {
+  const { user } = useAuth();
 
   const handleStart = () => {
     navigation.navigate('WherePage');
@@ -34,8 +36,8 @@ const StartPage = ({ navigation }) => {
 
         {/* Welcome message section */}
         <View style={styles.promptSection}>
-          <Text style={styles.welcomeTitle}>Hi Ocean,</Text>
-          <Text style={styles.subTitle}>it’s time for your next explore!</Text>
+          <Text style={styles.welcomeTitle}>Hi {user?.username || 'there'},</Text>
+          <Text style={styles.subTitle}>it's time for your next adventure!</Text>
         </View>
 
         {/* Bottom action section */}
