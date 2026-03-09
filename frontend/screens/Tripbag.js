@@ -99,20 +99,15 @@ const Tripbag = () => {
   // Priority 4: Fetch all items if nothing is available
   useEffect(() => {
     const loadTripbag = async () => {
-      const cityIdToUse = currentCityId || activePlan?.cityId;
+      const cityIdToUse = currentCityId || activePlan?.cityId || currentCity;
       
-      if (cityIdToUse) {
-        console.log('[TRIPBAG] Loading items for city ID:', cityIdToUse);
-        await fetchTripbagByCity(null, cityIdToUse);
-      } else if (currentCity) {
-        // Use city name - backend will resolve to city_id
-        console.log('[TRIPBAG] Loading items for city name:', currentCity);
-        await fetchTripbagByCity(null, currentCity);
-      } else {
-        // No city info available - fetch all items
-        console.log('[TRIPBAG] No city info - loading all tripbag items');
-        await fetchTripbagByCity(null, null);
+      if (!cityIdToUse) {
+        console.log('[TRIPBAG] No city info available - skipping fetch');
+        return;
       }
+      
+      console.log('[TRIPBAG] Loading items for city:', cityIdToUse);
+      await fetchTripbagByCity(cityIdToUse);
     };
     
     loadTripbag();
@@ -319,15 +314,17 @@ const Tripbag = () => {
   const handleDelete = async (placeId) => {
     Alert.alert('Remove from Tripbag', 'Are you sure?', [
       { text: 'Cancel', style: 'cancel' },
-      { 
-        text: 'Remove', 
-        style: 'destructive', 
+      {
+        text: 'Remove',
+        style: 'destructive',
         onPress: async () => {
-          const success = await removeFromTripbag(null, placeId);
+          const placeData = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
+          analyticsService.trackTripbagRemove(placeData || { id: placeId }, 'tripbag');
+          const success = await removeFromTripbag(placeId);
           if (!success) {
             Alert.alert('Error', 'Failed to remove place from tripbag');
           }
-        } 
+        }
       },
     ]);
   };

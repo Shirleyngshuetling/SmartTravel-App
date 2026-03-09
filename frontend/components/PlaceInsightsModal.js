@@ -3,7 +3,7 @@
  * Shows LLM-generated content, heuristics, explainability, and user feedback
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -20,6 +20,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
 import { Color, FontFamily } from '../GlobalStyles';
 import analyticsService from '../utils/AnalyticsService';
+import { useApiClient } from '../utils/apiClient';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
@@ -120,6 +121,7 @@ const PlaceInsightsModal = ({
   planId,
   onNavigateToPlace, // Callback to navigate to a combined place
 }) => {
+  const { apiFetch } = useApiClient();
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState(null);
@@ -128,6 +130,8 @@ const PlaceInsightsModal = ({
   const [selectedFeedbackTags, setSelectedFeedbackTags] = useState([]);
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('insights'); // 'insights' | 'feedback'
+  const preVisitDirty = useRef(false);   // tracks whether pre-visit rating was changed
+  const postVisitDirty = useRef(false);  // tracks whether post-visit rating was changed
 
   const slideAnim = useState(new Animated.Value(SCREEN_HEIGHT))[0];
 
@@ -141,6 +145,18 @@ const PlaceInsightsModal = ({
     '🚫 Skip It',
     '⏰ Too Crowded',
   ];
+
+  // Reset feedback state when placeId changes
+  useEffect(() => {
+    if (placeId) {
+      // Clear previous feedback state before fetching new data
+      setPreVisitInterest(0);
+      setPostVisitRating(0);
+      setSelectedFeedbackTags([]);
+      preVisitDirty.current = false;
+      postVisitDirty.current = false;
+    }
+  }, [placeId]);
 
   // Fetch insights when modal opens
   useEffect(() => {
@@ -178,18 +194,9 @@ const PlaceInsightsModal = ({
         ? `${API_BASE_URL}/api/insights/${placeId}?planId=${planId}`
         : `${API_BASE_URL}/api/insights/${placeId}`;
       
-      const response = await fetch(url, {
-        headers: {
-          'Content-Type': 'application/json',
-        },
+      const data = await apiFetch(url, {
         cache: 'no-store', // Disable HTTP caching completely
       });
-      
-      if (!response.ok) {
-        throw new Error('Failed to fetch insights');
-      }
-      
-      const data = await response.json();
       setInsights(data);
     } catch (err) {
       console.error('Error fetching insights:', err);
@@ -201,83 +208,109 @@ const PlaceInsightsModal = ({
 
   const fetchUserFeedback = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/insights/${placeId}/feedback`, {
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-      
-      if (response.ok) {
-        const data = await response.json();
-        if (data.pre_visit_interest) {
-          setPreVisitInterest(data.pre_visit_interest);
-        }
-        if (data.post_visit_rating) {
-          setPostVisitRating(data.post_visit_rating);
-        }
-        if (data.feedback_tags) {
-          setSelectedFeedbackTags(data.feedback_tags);
-        }
+      const data = await apiFetch(`${API_BASE_URL}/api/insights/${placeId}/feedback`);
+      if (data.pre_visit_interest) {
+        setPreVisitInterest(data.pre_visit_interest);
+      }
+      if (data.post_visit_rating) {
+        setPostVisitRating(data.post_visit_rating);
+      }
+      if (data.feedback_tags) {
+        setSelectedFeedbackTags(data.feedback_tags);
       }
     } catch (err) {
-      console.error('Error fetching feedback:', err);
+      // Silently ignore - no feedback saved yet is expected
+      console.log('No existing feedback for this place');
     }
   };
 
-  const submitFeedback = async () => {
+  /**
+   * Submit feedback to backend - fire-and-forget style so it continues
+   * even if modal closes. Pass values directly to avoid stale state issues.
+   */
+  const submitFeedback = (feedbackData) => {
+    const { preVisit, postVisit, tags, targetPlaceId } = feedbackData;
+    
     setFeedbackSubmitting(true);
     
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/insights/${placeId}/feedback`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          preVisitInterest: preVisitInterest || null,
-          postVisitRating: postVisitRating || null,
-          feedbackTags: selectedFeedbackTags.length > 0 ? selectedFeedbackTags : null,
-        }),
-      });
-      
-      if (!response.ok) {
-        throw new Error('Failed to submit feedback');
-      }
-    } catch (err) {
-      console.error('Error submitting feedback:', err);
-    } finally {
-      setFeedbackSubmitting(false);
-    }
+    // Fire-and-forget: start the request now (continues after unmount)
+    apiFetch(`${API_BASE_URL}/api/insights/${targetPlaceId}/feedback`, {
+      method: 'POST',
+      body: JSON.stringify({
+        preVisitInterest: preVisit || null,
+        postVisitRating: postVisit || null,
+        feedbackTags: tags && tags.length > 0 ? tags : null,
+      }),
+    })
+      .then(() => console.log('[Feedback] Saved successfully'))
+      .catch((err) => console.error('Error submitting feedback:', err));
+    
+    // Clear submitting indicator after brief delay (best-effort UI feedback)
+    setTimeout(() => setFeedbackSubmitting(false), 1000);
   };
 
   const toggleFeedbackTag = (tag) => {
-    setSelectedFeedbackTags(prev =>
-      prev.includes(tag)
-        ? prev.filter(t => t !== tag)
-        : [...prev, tag]
-    );
+    const newTags = selectedFeedbackTags.includes(tag)
+      ? selectedFeedbackTags.filter(t => t !== tag)
+      : [...selectedFeedbackTags, tag];
+
+    setSelectedFeedbackTags(newTags);
+    // Submit whichever ratings are already set so tags stay in sync
+    if (preVisitInterest !== 0) {
+      submitFeedback({ preVisit: preVisitInterest, postVisit: null, tags: newTags, targetPlaceId: placeId });
+    }
+    if (postVisitRating !== 0) {
+      submitFeedback({ preVisit: null, postVisit: postVisitRating, tags: newTags, targetPlaceId: placeId });
+    }
   };
 
   const handlePreVisitRate = (rating) => {
     setPreVisitInterest(rating);
-    analyticsService.trackFeedbackSubmitted(
-      { id: placeId, name: placeName, displayCategory: placeCategory },
-      rating,
-      'pre_visit'
-    );
-    // Auto-submit when rating changes
-    setTimeout(() => submitFeedback(), 500);
+    preVisitDirty.current = true;
+    // Only submit pre-visit — post-visit is unchanged
+    submitFeedback({
+      preVisit: rating,
+      postVisit: null,
+      tags: selectedFeedbackTags,
+      targetPlaceId: placeId,
+    });
   };
 
   const handlePostVisitRate = (rating) => {
     setPostVisitRating(rating);
-    analyticsService.trackFeedbackSubmitted(
-      { id: placeId, name: placeName, displayCategory: placeCategory },
-      rating,
-      'post_visit'
-    );
-    setTimeout(() => submitFeedback(), 500);
+    postVisitDirty.current = true;
+    // Only submit post-visit — pre-visit is unchanged
+    submitFeedback({
+      preVisit: null,
+      postVisit: rating,
+      tags: selectedFeedbackTags,
+      targetPlaceId: placeId,
+    });
   };
+
+  // Fire one consolidated feedback_submitted event on modal close,
+  // only if the user actually changed something.
+  const handleModalClose = useCallback(() => {
+    if (preVisitDirty.current && preVisitInterest !== 0) {
+      analyticsService.trackFeedbackSubmitted(
+        { id: placeId, name: placeName, displayCategory: placeCategory },
+        preVisitInterest,
+        'pre_visit',
+        selectedFeedbackTags
+      );
+      preVisitDirty.current = false;
+    }
+    if (postVisitDirty.current && postVisitRating !== 0) {
+      analyticsService.trackFeedbackSubmitted(
+        { id: placeId, name: placeName, displayCategory: placeCategory },
+        postVisitRating,
+        'post_visit',
+        selectedFeedbackTags
+      );
+      postVisitDirty.current = false;
+    }
+    onClose();
+  }, [placeId, placeName, placeCategory, preVisitInterest, postVisitRating, selectedFeedbackTags, onClose]);
 
   const getWalkabilityIcon = (score) => {
     // Score is now numeric 1-100
@@ -373,7 +406,11 @@ const PlaceInsightsModal = ({
             <Text style={styles.sectionTitle}>
               <Ionicons name="restaurant-outline" size={18} color="#FF6B6B" /> Perfect Pairings
             </Text>
-            <Text style={styles.pairingsText}>{insights.perfect_pairings}</Text>
+            <Text style={styles.pairingsText}>
+              {typeof insights.perfect_pairings === 'string'
+                ? insights.perfect_pairings
+                : Object.keys(insights.perfect_pairings).join(', ')}
+            </Text>
           </View>
         )}
 
@@ -473,26 +510,11 @@ const PlaceInsightsModal = ({
             />
           ))}
         </View>
-        {selectedFeedbackTags.length > 0 && (
-          <TouchableOpacity
-            style={styles.submitButton}
-            onPress={() => {
-              analyticsService.trackFeedbackSubmitted(
-                { id: placeId, name: placeName, displayCategory: placeCategory },
-                postVisitRating || preVisitInterest || 0,
-                postVisitRating ? 'post_visit' : 'pre_visit',
-                selectedFeedbackTags
-              );
-              submitFeedback();
-            }}
-            disabled={feedbackSubmitting}
-          >
-            {feedbackSubmitting ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Text style={styles.submitButtonText}>Save Feedback</Text>
-            )}
-          </TouchableOpacity>
+        {feedbackSubmitting && (
+          <View style={styles.autoSaveIndicator}>
+            <ActivityIndicator size="small" color="#ae3cff" />
+            <Text style={styles.autoSaveText}>Saving...</Text>
+          </View>
         )}
       </View>
 
@@ -505,10 +527,10 @@ const PlaceInsightsModal = ({
       visible={visible}
       transparent
       animationType="none"
-      onRequestClose={onClose}
+      onRequestClose={handleModalClose}
     >
       <View style={styles.overlay}>
-        <TouchableOpacity style={styles.backdrop} onPress={onClose} />
+        <TouchableOpacity style={styles.backdrop} onPress={handleModalClose} />
         
         <Animated.View
           style={[
@@ -527,7 +549,7 @@ const PlaceInsightsModal = ({
               <Text style={styles.headerTitle} numberOfLines={1}>
                 {placeName || 'Place Insights'}
               </Text>
-              <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+              <TouchableOpacity onPress={handleModalClose} style={styles.closeButton}>
                 <Ionicons name="close" size={24} color="#fff" />
               </TouchableOpacity>
             </View>
@@ -986,6 +1008,18 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#fff',
     fontFamily: FontFamily.interSemiBold,
+  },
+  autoSaveIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 16,
+    gap: 8,
+  },
+  autoSaveText: {
+    fontSize: 13,
+    color: '#ae3cff',
+    fontFamily: FontFamily.interMedium,
   },
 });
 

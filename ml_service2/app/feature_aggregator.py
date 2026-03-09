@@ -34,7 +34,7 @@ evidence-based scoring system to produce more reliable learned preferences:
      from soft actions (clicks, dwells, impressions)
    - Excludes post-commitment actions (roadmap_dwell, ai_sort_used, manual_reorder)
      from intent calculation as they happen after tripbag commitment
-   - Tags can only exceed 0.8 if ≥30% of points come from hard actions
+   - Tags can only exceed 0.65 if ≥50% of points come from hard actions
    - Ensures high scores reflect genuine interest, not just passive browsing
 
 **3. Impression Dampening (The "Ignored" Penalty)**
@@ -69,7 +69,7 @@ import sys
 import logging
 import numpy as np
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -117,8 +117,8 @@ CURVE_STEEPNESS = 0.15  # k in 1 - e^(-kx), controls approach rate
 
 # 2. High-Intent Overrides: Require hard actions for high scores
 #    Tags need strong intent signals to exceed this threshold
-HIGH_INTENT_THRESHOLD = 0.8  # Score above which we require hard actions
-MIN_HARD_ACTION_RATIO = 0.3  # At least 30% of points from hard actions for >0.8
+HIGH_INTENT_THRESHOLD = 0.65  # Score above which we require hard actions
+MIN_HARD_ACTION_RATIO = 0.5 # At least 50% of points from hard actions for >0.65
 
 # Event classification by intent strength
 HARD_INTENT_EVENTS = {"tripbag_add", "navigate_click", "itinerary_add", "feedback_submitted"}
@@ -218,11 +218,11 @@ def _apply_evidence_based_scoring(
        - Requires substantial evidence to approach 1.0
        - Applied to normalized points (activity-adjusted)
     
-    2. **High-Intent Override**: Require hard actions for scores > 0.8
-       - At least 30% of points must be from hard actions
+    2. **High-Intent Override**: Require hard actions for scores > 0.65
+       - At least 50% of points must be from hard actions
        - Excludes post-commitment events from denominator (roadmap_dwell, ai_sort, manual_reorder)
        - These post-commitment actions still contribute to total score but don't dilute intent ratio
-       - Caps score at 0.8 if only soft engagement exists
+       - Caps score at 0.65 if only soft engagement exists
     
     3. **Impression Dampening**: Penalize frequently ignored tags
        - If engagement_rate < 10% and seen 5+ times → penalty
@@ -247,7 +247,7 @@ def _apply_evidence_based_scoring(
     # 2. High-Intent Override: Cap score if insufficient hard actions
     #    Exclude post-commitment events from denominator (they happen after tripbag add)
     #    This prevents dilution from roadmap_dwell, ai_sort_used, manual_reorder
-    #    Tags exceeding 0.8 need at least 30% of points from hard actions
+    #    Tags exceeding 65 need at least 50% of points from hard actions
     if base_score > HIGH_INTENT_THRESHOLD:
         # Calculate intent-relevant points (exclude post-commitment actions)
         intent_relevant_points = total_points - ignore_intent_points
@@ -321,9 +321,6 @@ def aggregate_user(
     cat_stats: Dict[str, Dict[str, float]] = {}  # {category: {clicks, dwell_total_ms, impressions, adds, removes}}
     # Per-category dwell lists (for avg_dwell_ms_by_category)
     cat_dwell_lists: Dict[str, List[float]] = {}
-    # Per-wants-feature dwell lists (for dwell_quality)
-    wants_dwell_lists: Dict[str, List[float]] = {}
-
     # Per-wants-feature weighted score (with time decay applied)
     # Keys are fine-grained feature names like "pub", "museum", "cafe"
     wants_scores: Dict[str, float] = {}  # Total points (all events)
@@ -351,12 +348,42 @@ def aggregate_user(
 
     session_ids = set()
 
+    # -- New feature accumulators --
+    one_week_ago = now - timedelta(days=7)
+    last_week_clicks: int = 0
+    last_week_impressions: int = 0
+    last_modal_dwell_ms: float = 0.0
+    session_clicks: Dict[str, int] = {}
+    session_impressions: Dict[str, int] = {}  # impressions per session (for session CTR)
+    last_session_id: str = ""           # most recent session seen in event loop
+
+    # Resolve user age from recommendation_logs (ML service stores it there
+    # from Postgres on every recommendation call — single indexed lookup).
+    user_age: Optional[int] = None
+    try:
+        rec_log = db["recommendation_logs"].find_one(
+            {"user_id": user_id},
+            sort=[("ts", -1)],
+            projection={"user_features.age": 1},
+        )
+        if rec_log:
+            age_val = (rec_log.get("user_features") or {}).get("age")
+            if age_val is not None:
+                user_age = int(age_val)
+    except Exception:
+        pass  # age is optional — aggregation continues without it
+
     for ev in events:
         event_type = ev.get("event", "")
         raw_category = (ev.get("entity") or {}).get("category", "")
         metrics = ev.get("metrics") or {}
         event_ts = ev.get("ts")
         session_ids.add(ev.get("session_id"))
+
+        # --- Track most recent session & prev_modal_dwell_ms context field ---
+        sid = ev.get("session_id", "")
+        if sid:
+            last_session_id = sid
 
         # Normalise category: handles spaces→underscores and compound "a;b" types
         category = normalise_category(raw_category)
@@ -375,11 +402,19 @@ def aggregate_user(
             total_impressions += 1
             if category:
                 cat_stats[category]["impressions"] += 1
+            if event_ts and event_ts >= one_week_ago:
+                last_week_impressions += 1
+            if sid:
+                session_impressions[sid] = session_impressions.get(sid, 0) + 1
 
         elif event_type == "card_click":
             total_clicks += 1
             if category:
                 cat_stats[category]["clicks"] += 1
+            if event_ts and event_ts >= one_week_ago:
+                last_week_clicks += 1
+            if sid:
+                session_clicks[sid] = session_clicks.get(sid, 0) + 1
 
         elif event_type == "card_dwell":
             dwell = metrics.get("dwell_ms", 0)
@@ -389,22 +424,19 @@ def aggregate_user(
                     cat_key = category
                     cat_stats[cat_key]["dwell_total_ms"] += float(dwell)
                     cat_dwell_lists.setdefault(cat_key, []).append(float(dwell))
-                    for _wf in _resolve_wants_features(cat_key):
-                        wants_dwell_lists.setdefault(_wf, []).append(float(dwell))
 
         elif event_type == "modal_dwell":
             dwell = metrics.get("dwell_ms", 0)
             if dwell:
                 modal_dwell_ms_list.append(float(dwell))
+                last_modal_dwell_ms = float(dwell)  # track most recent modal dwell
                 if category:
                     cat_key = category
                     cat_stats[cat_key]["dwell_total_ms"] += float(dwell)
                     cat_dwell_lists.setdefault(cat_key, []).append(float(dwell))
-                    for _wf in _resolve_wants_features(cat_key):
-                        wants_dwell_lists.setdefault(_wf, []).append(float(dwell))
 
         elif event_type == "marker_click":
-            total_clicks += 1
+            pass  # map interaction — no impression counterpart, excluded from click counts/CTR
 
         elif event_type == "tripbag_add":
             tripbag_adds += 1
@@ -495,7 +527,7 @@ def aggregate_user(
     #      active users from saturating all categories
     #   1. Absolute Thresholding: Asymptotic curve (1 - e^(-kx)) on normalized points
     #   2. High-Intent Override: Tags need hard actions (tripbag_add, navigate)
-    #      to exceed 0.8. Post-commitment actions (roadmap_dwell, ai_sort, manual_reorder)
+    #      to exceed 0.65. Post-commitment actions (roadmap_dwell, ai_sort, manual_reorder)
     #      are excluded from intent ratio calculation.
     #   3. Impression Dampening: Penalize tags frequently seen but rarely engaged
     # ---------------------------------------------------------------------------
@@ -533,43 +565,14 @@ def aggregate_user(
                 preferred_categories[feat] = round(score, 4)
 
     # ---------------------------------------------------------------------------
-    # Compute negative_wants from categories with net negative scores
-    # These are tags the user has actively rejected (tripbag_remove, etc.)
-    # Also uses activity normalization for consistency
-    # ---------------------------------------------------------------------------
-    
-    # Calculate total negative weighted events
-    total_negative_events = sum(abs(pts) for pts in wants_scores.values() if pts < 0)
-    
-    negative_categories = {}
-    
-    if total_negative_events > 0:
-        for feat, total_points in wants_scores.items():
-            if total_points >= 0:
-                continue  # Only process negative scores
-            
-            # For negative scores, normalize and apply asymptotic curve
-            abs_points = abs(total_points)
-            normalized = (abs_points / total_negative_events) * BASELINE_ACTIVITY_LEVEL
-            base_score = 1.0 - math.exp(-CURVE_STEEPNESS * normalized)
-            
-            if base_score > 0:
-                negative_categories[feat] = round(base_score, 4)
-
-    # ---------------------------------------------------------------------------
     # Convert to VarLen format (pipe-separated strings)
     # Sort by weight descending for consistent ordering
     # ---------------------------------------------------------------------------
     sorted_positive = sorted(
         preferred_categories.items(), key=lambda x: x[1], reverse=True
     )
-    learned_wants = "|".join(tag for tag, _ in sorted_positive) if sorted_positive else ""
-    learned_weights = "|".join(f"{w:.4f}" for _, w in sorted_positive) if sorted_positive else ""
-
-    sorted_negative = sorted(
-        negative_categories.items(), key=lambda x: x[1], reverse=True
-    )
-    negative_wants = "|".join(tag for tag, _ in sorted_negative) if sorted_negative else ""
+    learned_tags = "|".join(tag for tag, _ in sorted_positive) if sorted_positive else ""
+    learned_tag_weights = "|".join(f"{w:.4f}" for _, w in sorted_positive) if sorted_positive else ""
 
     # ---------------------------------------------------------------------------
     # Build category_interactions for raw storage
@@ -595,27 +598,6 @@ def aggregate_user(
             )
 
     # ---------------------------------------------------------------------------
-    # Compute dwell_quality per wants-feature (normalized 0-1)
-    #
-    # Keys match preferred_categories (e.g. "pub", "museum").
-    # A score of 1.0 means this category has the deepest average dwell;
-    # lower scores indicate shallower / skimming engagement.
-    # ---------------------------------------------------------------------------
-    wants_avg_dwell: Dict[str, float] = {
-        f: sum(dwells) / len(dwells)
-        for f, dwells in wants_dwell_lists.items()
-        if dwells
-    }
-    max_wants_dwell = max(wants_avg_dwell.values()) if wants_avg_dwell else 1.0
-    if max_wants_dwell <= 0:
-        max_wants_dwell = 1.0
-
-    dwell_quality: Dict[str, float] = {
-        f: round(avg / max_wants_dwell, 4)
-        for f, avg in wants_avg_dwell.items()
-    }
-
-    # ---------------------------------------------------------------------------
     # Compute aggregate metrics
     # ---------------------------------------------------------------------------
     all_dwell = card_dwell_ms_list + modal_dwell_ms_list
@@ -633,7 +615,6 @@ def aggregate_user(
         sum(roadmap_dwell_ms_list) / len(roadmap_dwell_ms_list)
     ) if roadmap_dwell_ms_list else 0.0
 
-    ctr = _safe_div(total_clicks, total_impressions)
     retention = _safe_div(
         tripbag_adds - tripbag_removes, tripbag_adds
     ) if tripbag_adds > 0 else 0.0
@@ -649,6 +630,36 @@ def aggregate_user(
         avg_session_duration_ms = 0.0
 
     # ---------------------------------------------------------------------------
+    # Compute new behavioural / contextual features
+    # ---------------------------------------------------------------------------
+    # ctr_7d: click-through rate over the past 7 days
+    ctr_7d = _safe_div(last_week_clicks, last_week_impressions)
+
+    # avg_clicks_per_session: mean card clicks across sessions
+    avg_clicks_per_session = _safe_div(
+        sum(session_clicks.values()), len(session_clicks)
+    ) if session_clicks else 0.0
+
+    # clicks_last_session: card clicks in the most recent session
+    clicks_last_session: int = session_clicks.get(last_session_id, 0) if last_session_id else 0
+
+    # total_events: total number of raw events for this user
+    total_events = len(events)
+
+    # navigate_rate: navigate_count / total_events
+    navigate_rate = _safe_div(navigate_count, total_events)
+
+    # planning_intensity_ratio: (manual_reorder_count + ai_sort_count) / tripbag_net_items
+    tripbag_net_items = max(tripbag_adds - tripbag_removes, 0)
+    planning_intensity_ratio = _safe_div(
+        manual_reorder_count + ai_sort_count, tripbag_net_items
+    )
+
+    # ctr_last_session: click-through rate in the most recent session
+    session_imps = session_impressions.get(last_session_id, 0) if last_session_id else 0
+    ctr_last_session = _safe_div(clicks_last_session, session_imps)
+
+    # ---------------------------------------------------------------------------
     # Build the feature_store document
     # ---------------------------------------------------------------------------
     doc_type = "plan_features" if plan_id else "user_features"
@@ -660,14 +671,10 @@ def aggregate_user(
 
         # =====================================================================
         # DeepFM VarLen features (direct model input format)
+        # Field names differ by doc type:
+        #   user_features → learned_general_wants/weights (from null-plan browsing)
+        #   plan_features → learned_plan_wants/weights (from in-plan browsing)
         # =====================================================================
-        "learned_wants": learned_wants,
-        "learned_weights": learned_weights,
-        "negative_wants": negative_wants,
-
-        # Intermediate format (still useful for debugging/analysis)
-        "preferred_categories": preferred_categories,
-        "dwell_quality": dwell_quality,
         "avg_dwell_ms": round(avg_dwell_ms, 2),
 
         # Raw counts
@@ -677,7 +684,6 @@ def aggregate_user(
         # Engagement
         "total_clicks": total_clicks,
         "total_impressions": total_impressions,
-        "click_through_rate": round(ctr, 4),
         "avg_card_dwell_ms": round(avg_card_dwell_ms, 2),
         "avg_modal_dwell_ms": round(avg_modal_dwell_ms, 2),
 
@@ -692,13 +698,13 @@ def aggregate_user(
         "manual_reorder_count": manual_reorder_count,
         "avg_roadmap_dwell_ms": round(avg_roadmap_dwell_ms, 2),
 
-        # Feedback
+        # Feedback (0 values excluded from length/average so unrated entries don't skew results)
         "avg_pre_visit_rating": round(
-            sum(pre_visit_ratings) / len(pre_visit_ratings), 2
-        ) if pre_visit_ratings else 0.0,
+            sum(pre_visit_ratings) / len([r for r in pre_visit_ratings if r != 0]), 2
+        ) if any(r != 0 for r in pre_visit_ratings) else 0.0,
         "avg_post_visit_rating": round(
-            sum(post_visit_ratings) / len(post_visit_ratings), 2
-        ) if post_visit_ratings else 0.0,
+            sum(post_visit_ratings) / len([r for r in post_visit_ratings if r != 0]), 2
+        ) if any(r != 0 for r in post_visit_ratings) else 0.0,
         "feedback_count": feedback_count,
 
         # Session
@@ -706,7 +712,31 @@ def aggregate_user(
         "avg_session_duration_ms": round(avg_session_duration_ms, 2),
         "first_active_at": first_ts or now,
         "last_active_at": last_ts or now,
+
+        # New features
+        "ctr_7d":                    round(ctr_7d, 4),
+        "last_modal_dwell_ms":       round(last_modal_dwell_ms, 2),
+        "avg_clicks_per_session":    round(avg_clicks_per_session, 2),
+        "clicks_last_session":       clicks_last_session,
+        "total_events":              total_events,
+        "navigate_rate":             round(navigate_rate, 4),
+        "planning_intensity_ratio":  round(planning_intensity_ratio, 4),
+        "ctr_last_session":          round(ctr_last_session, 4),
     }
+
+    # user_age is optional — only include when at least one event had it
+    if user_age is not None:
+        doc["user_age"] = user_age
+
+    # Add VarLen fields with the correct names per doc type
+    if doc_type == "user_features":
+        # Null-plan browsing → learned general preferences
+        doc["learned_general_wants"] = learned_tags
+        doc["learned_general_weights"] = learned_tag_weights
+    else:
+        # In-plan browsing → learned plan preferences
+        doc["learned_plan_wants"] = learned_tags
+        doc["learned_plan_weights"] = learned_tag_weights
 
     return doc
 
@@ -730,7 +760,7 @@ def upsert_user_features(doc: Dict[str, Any], db=None) -> None:
         upsert=True,
     )
     plan_label = doc.get("plan_id") or "(general)"
-    logger.info("feature_store upserted for user %s plan %s", doc["user_id"], plan_label)
+    #logger.info("feature_store upserted for user %s plan %s", doc["user_id"], plan_label)
 
 
 # ---------------------------------------------------------------------------
@@ -791,10 +821,13 @@ def aggregate_all_users() -> int:
     for uid in user_ids:
         aggregate_single_user(uid)
         count += 1
-        logger.info("Aggregated user %s (%d/%d)", uid, count, len(user_ids))
+        #logger.info("Aggregated user %s (%d/%d)", uid, count, len(user_ids))
 
     # Recompute global place co-occurrence after all users are processed
     compute_place_cooccurrence(db)
+
+    # Recompute global POI behavioral stats (e.g. global CTR per POI)
+    compute_poi_behavioral_stats(db)
 
     return count
 
@@ -866,8 +899,78 @@ def compute_place_cooccurrence(
         {"$set": doc},
         upsert=True,
     )
-    logger.info("place_cooccurrence updated: %d places tracked", len(trimmed))
+    #logger.info("place_cooccurrence updated: %d places tracked", len(trimmed))
     return trimmed
+
+
+# ---------------------------------------------------------------------------
+# Global POI behavioral stats (cross-user)
+# ---------------------------------------------------------------------------
+def compute_poi_behavioral_stats(db=None) -> int:
+    """Compute global behavioral stats for each POI and store in ``poi_behavioral_stats``.
+
+    Currently computes:
+    - **global_poi_ctr**: click-through rate across all users and events
+      ``card_click`` count / ``card_impression`` count per ``entity.id``.
+
+    Returns the number of POIs with stats written.
+    """
+    if db is None:
+        db = get_mongo_db()
+
+    # Aggregate impressions and clicks per POI across all users
+    pipeline = [
+        {"$match": {
+            "event": {"$in": ["card_impression", "card_click"]},
+            "entity.id": {"$exists": True, "$ne": ""},
+        }},
+        {"$group": {
+            "_id": {
+                "place_id": "$entity.id",
+                "event": "$event",
+            },
+            "count": {"$sum": 1},
+        }},
+    ]
+
+    raw = list(db["user_events"].aggregate(pipeline))
+
+    # Pivot into {place_id: {impressions, clicks}}
+    poi_counts: Dict[str, Dict[str, int]] = {}
+    for row in raw:
+        pid = row["_id"]["place_id"]
+        evt = row["_id"]["event"]
+        if pid not in poi_counts:
+            poi_counts[pid] = {"impressions": 0, "clicks": 0}
+        if evt == "card_impression":
+            poi_counts[pid]["impressions"] = row["count"]
+        elif evt == "card_click":
+            poi_counts[pid]["clicks"] = row["count"]
+
+    # Upsert per-POI documents
+    col = db["poi_behavioral_stats"]
+    now = datetime.utcnow()
+    written = 0
+    for place_id, counts in poi_counts.items():
+        imps = counts["impressions"]
+        clicks = counts["clicks"]
+        global_poi_ctr = clicks / imps if imps > 0 else 0.0
+
+        col.update_one(
+            {"place_id": place_id},
+            {"$set": {
+                "place_id": place_id,
+                "global_poi_ctr": round(global_poi_ctr, 6),
+                "total_impressions": imps,
+                "total_clicks": clicks,
+                "updated_at": now,
+            }},
+            upsert=True,
+        )
+        written += 1
+
+    logger.info("poi_behavioral_stats updated: %d POIs", written)
+    return written
 
 
 # ---------------------------------------------------------------------------
@@ -885,13 +988,14 @@ if __name__ == "__main__":
         print(f"Aggregating features for {label}")
         result = aggregate_single_user(target_user, plan_id=target_plan)
         if result:
-            print(f"Done ({result['type']}). preferred_categories: {result['preferred_categories']}")
-            print(f"  dwell_quality: {result['dwell_quality']}")
+            learned_key = "learned_general_wants" if result["type"] == "user_features" else "learned_plan_wants"
+            print(f"Done ({result['type']}). {learned_key}: {result.get(learned_key, '')[:80]}")
             print(f"  avg_dwell_ms: {result['avg_dwell_ms']}")
-            print(f"  total_clicks: {result['total_clicks']}, CTR: {result['click_through_rate']}")
+            print(f"  total_clicks: {result['total_clicks']}, CTR_7d: {result['ctr_7d']}")
         else:
             print(f"No events found for {label}")
     else:
         print("Aggregating features for ALL users (user-level + per-plan)...")
+
         n = aggregate_all_users()
         print(f"Done. Processed {n} users.")

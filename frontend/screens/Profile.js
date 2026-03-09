@@ -14,8 +14,12 @@ import { Ionicons } from '@expo/vector-icons';
 import BottomBar from '../components/BottomBar';
 import { FontFamily, Color } from '../GlobalStyles';
 import * as ImagePicker from 'expo-image-picker';
-import AsyncStorage from '@react-native-async-storage/async-storage'; 
 import Constants from 'expo-constants';
+import { useAuth } from '../contexts/AuthContext';
+import { useApiClient } from '../utils/apiClient';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
+
 /**
  * Profile screen component displaying user profile information and settings menu
  * @component
@@ -24,65 +28,34 @@ import Constants from 'expo-constants';
  * @returns {JSX.Element} Profile screen UI
  */
 const Profile = ({ navigation }) => {
+  const { user, isLoading } = useAuth();
+  const { apiFetch } = useApiClient();
   const [profileImage, setProfileImage] = useState(null);
-  const [userId, setUserId] = useState(null);
-  
-  const serverUrl = Constants.expoConfig?.extra?.backendUrl || "http://localhost:5000";
 
-  // 1. Initial Load: Get User ID and then their Image
+  // Load profile image once the user is available
   useEffect(() => {
-    const initializeProfile = async () => {
-      try {
-        // Retrieve the unique ID saved during the Login process
-        const savedId = await AsyncStorage.getItem('user_id');
-        
-        if (savedId) {
-          setUserId(savedId);
-          await loadSavedImage(savedId);
-        } else {
-          // Fallback for testing if login isn't implemented yet
-          const testId = "5550422f-dcb9-43c1-985c-f0027b9fce56";
-          setUserId(testId);
-          await loadSavedImage(testId);
-        }
-      } catch (error) {
-        console.error("Initialization error:", error);
-      }
-    };
-    initializeProfile();
-  }, []);
+    if (user?.user_id) {
+      loadSavedImage(user.user_id);
+    }
+  }, [user?.user_id]);
 
   /**
-   * Fetches image from DB for the specific logged-in user
+   * Fetches image from DB for the logged-in user
    */
-const loadSavedImage = async (id) => {
-  try {
-    // Note the /api/profile-image/get/ prefix
-    const timestamp = new Date().getTime();
-    const response = await fetch(`${serverUrl}/api/profile-image/get/${id}`);
-    
-    // Log the status to see if it's 200 (OK) or 404 (Not Found)
-    console.log("Response Status:", response.status);
-
-    if (response.ok) {
-      const data = await response.json();
-      console.log("Data received from DB:", !!data.image_data); // Should be true
-
+  const loadSavedImage = async (id) => {
+    try {
+      const data = await apiFetch(`${API_BASE_URL}/api/profile-image/get/${id}`);
       if (data.image_data) {
-        // Ensure prefix is there for the <Image> component
-        const formatted = data.image_data.startsWith('data:') 
-          ? data.image_data 
+        const formatted = data.image_data.startsWith('data:')
+          ? data.image_data
           : `data:image/jpeg;base64,${data.image_data}`;
-          
         setProfileImage(formatted);
       }
-    } else {
-      console.log("No image found for this user in DB (404)");
+    } catch (error) {
+      // 404 (no image yet) or network error — not fatal
+      console.log('No profile image found:', error.message);
     }
-  } catch (error) {
-    console.log("Fetch error:", error);
-  }
-};
+  };
 
   /**
    * Opens image library and handles selection
@@ -98,14 +71,14 @@ const loadSavedImage = async (id) => {
       mediaTypes: ImagePicker.MediaType.IMAGES,
       allowsEditing: true,
       aspect: [1, 1],
-      quality: 0.3, // Optimized for DB storage
+      quality: 0.3,
       base64: true,
     });
 
     if (!result.canceled) {
       const base64Image = `data:image/jpeg;base64,${result.assets[0].base64}`;
-      setProfileImage(base64Image); // Update UI immediately
-      saveImageToDB(base64Image);   // Persist to Postgres
+      setProfileImage(base64Image);
+      saveImageToDB(base64Image);
     }
   };
 
@@ -113,28 +86,22 @@ const loadSavedImage = async (id) => {
    * Sends base64 image data to the backend
    * @param {string} base64Data - Formatted base64 string
    */
-const saveImageToDB = async (base64Data) => {
-  if (!userId) return;
-
-  try {
-    // Note the new path: /api/profile-image/upload
-    const response = await fetch(`${serverUrl}/upload`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userId: userId,
-        image: base64Data // This should already have the prefix from pickImage
-      }),
-    });
-    
-    if (response.ok) {
+  const saveImageToDB = async (base64Data) => {
+    if (!user?.user_id) return;
+    try {
+      await apiFetch(`${API_BASE_URL}/api/profile-image/upload`, {
+        method: 'POST',
+        body: JSON.stringify({
+          userId: user.user_id,
+          image: base64Data,
+        }),
+      });
       Alert.alert('Success', 'Profile picture synced!');
+    } catch (error) {
+      console.error('Upload error:', error);
+      Alert.alert('Error', 'Server unreachable');
     }
-  } catch (error) {
-    console.error("Upload error:", error);
-    Alert.alert('Error', 'Server unreachable');
-  }
-};
+  };
 
 
   // Menu items configuration
@@ -161,17 +128,14 @@ const saveImageToDB = async (base64Data) => {
    * @param {Object} item - Menu item object
    */
   const handleMenuPress = (item) => {
-    if (item.screen) {
-      navigation.navigate(item.screen);
-    } 
     if (item.screen === 'PersonalSettings') {
-    navigation.navigate('PersonalSettings', {
-      userId: userData.id, // <--- Adaptive ID
-      onPhotoUpdate: (newPhoto) => setProfileImage(newPhoto)
-    });
-  } else if (item.screen) {
-    navigation.navigate(item.screen);
-  }else {
+      navigation.navigate('PersonalSettings', {
+        userId: user?.user_id,
+        onPhotoUpdate: (newPhoto) => setProfileImage(newPhoto),
+      });
+    } else if (item.screen) {
+      navigation.navigate(item.screen);
+    } else {
       console.log(`Maps to ${item.title}`);
     }
   };
@@ -214,30 +178,33 @@ const saveImageToDB = async (base64Data) => {
         keyboardShouldPersistTaps="handled" // Crucial for making clicks work inside a ScrollView
       >
         {/* Profile Section */}
-      <View style={styles.profileSection}>
-        <View style={styles.profileImageContainer}>
-          {/* 1. The TouchableOpacity MUST have the dimensions and borderRadius */}
-          <TouchableOpacity 
-            onPress={pickImage} 
-            style={styles.profileImageWrapper} 
-            activeOpacity={0.8}
-          >
-            {profileImage ? (
-              <Image 
-                source={{ uri: profileImage }} 
-                style={styles.profileImage} 
-                pointerEvents="none" // 2. This tells the image to ignore touches so they pass to the button
-              />
-            ) : (
-              <View style={styles.placeholder}>
-                <Ionicons name="camera-outline" size={40} color="#6b4c9a" />
-              </View>
-            )}
-
-
-          </TouchableOpacity>
+        <View style={styles.profileSection}>
+          <View style={styles.profileImageContainer}>
+            <TouchableOpacity
+              onPress={pickImage}
+              style={styles.profileImageWrapper}
+              activeOpacity={0.8}
+            >
+              {profileImage ? (
+                <Image
+                  source={{ uri: profileImage }}
+                  style={styles.profileImage}
+                  pointerEvents="none"
+                />
+              ) : (
+                <Ionicons name="person" size={60} color="#6b4c9a" />
+              )}
+            </TouchableOpacity>
+          </View>
+          <View style={styles.profileInfo}>
+            <Text style={styles.username}>
+              {isLoading ? 'Loading...' : user?.username ?? 'User'}
+            </Text>
+            <Text style={styles.email}>
+              {isLoading ? '' : user?.email ?? ''}
+            </Text>
+          </View>
         </View>
-      </View>
 
         {/* Manage Account Section */}
         <View style={styles.section}>

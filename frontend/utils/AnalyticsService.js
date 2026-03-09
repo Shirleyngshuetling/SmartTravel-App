@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { Platform, Dimensions } from 'react-native';
+import { useAuth } from '../contexts/AuthContext';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.82.158:5000';
 const BATCH_SIZE = 10;
@@ -29,7 +30,9 @@ class AnalyticsService {
   constructor() {
     this.sessionId = null;
     this.userId = null; // Set via initialize() from AuthContext
-    this.planId = null; // active travel plan ID — null when exploring without a plan
+    this.planId = null;    // active travel plan ID — null when exploring without a plan
+    this.recId = null;     // current recommendation batch ID
+    this.currentContext = null; // destination context from last feed response (season, weather, etc.)
     this.eventQueue = [];
     this.batchTimer = null;
     this.isInitialized = false;
@@ -60,9 +63,11 @@ class AnalyticsService {
       pending: 0,
     };
 
-    // Dedup guard for rapid double-taps
-    this._lastEventKey = '';
-    this._lastEventTime = 0;
+    // Dedup guard — tracks recent event keys with timestamps
+    this._recentEvents = new Map(); // dedupKey → timestamp
+
+    // Send-lock to prevent overlapping sendBatch calls
+    this._isSending = false;
 
     // Roadmap screen dwell tracking
     this.roadmapOpenedAt = null;
@@ -91,6 +96,22 @@ class AnalyticsService {
   }
 
   // ---------------------------------------------------------------------------
+  // Recommendation batch context
+  // Called by Explore screen each time a new feed response arrives.
+  // rec_id and context are both stamped directly onto every subsequent event
+  // so the backend never needs a MongoDB lookup to know destination context.
+  // ---------------------------------------------------------------------------
+  setRecId(recId) {
+    this.recId = recId || null;
+    console.log(`Analytics rec context: ${this.recId || '(none)'}`);
+  }
+
+  setContext(context) {
+    this.currentContext = context || null;
+    console.log(`Analytics destination context set:`, context ? Object.keys(context) : null);
+  }
+
+  // ---------------------------------------------------------------------------
   // Viewport
   // ---------------------------------------------------------------------------
   setViewportBounds(top, bottom) {
@@ -101,18 +122,45 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // Initialisation & Session
   // ---------------------------------------------------------------------------
-  async initialize(userId) {
-    if (this.isInitialized) return;
-    if (!userId) {
-      console.warn('📊 Analytics: No user ID provided, skipping initialization');
+
+  /**
+   * Decode JWT payload to extract user_id
+   * @param {string} token - JWT token
+   * @returns {string|null} User ID from token or null
+   */
+  decodeJwtUserId(token) {
+    try {
+      if (!token) return null;
+      const parts = token.split('.');
+      if (parts.length !== 3) return null;
+      const payload = JSON.parse(atob(parts[1]));
+      return payload.user_id || payload.userId || payload.sub || null;
+    } catch (error) {
+      console.warn('Analytics: Failed to decode JWT:', error.message);
+      return null;
+    }
+  }
+
+  async initialize(userId = null) {
+    if (this.isInitialized) return;    
+    // If no userId provided, try to extract from JWT token
+    let resolvedUserId = userId;
+    if (!resolvedUserId && this.userToken) {
+      resolvedUserId = this.decodeJwtUserId(this.userToken);
+      console.log('Analytics: Extracted user_id from JWT:', resolvedUserId);
+    }
+    
+    if (!resolvedUserId) {
+      console.warn('Analytics: No user ID provided and no JWT token set, skipping initialization');
       return;
     }
-    this.userId = userId;
+    
+    this.userId = resolvedUserId;
     await this.restoreOrCreateSession();
     await this.loadPendingEvents();
     this.startBatchTimer();
     this.isInitialized = true;
-    console.log(`📊 Analytics initialized – Session: ${this.sessionId}`);
+    console.log(`Analytics initialized – Session: ${this.sessionId}, User: ${this.userId}`);
     this.notifyDebugListeners();
   }
 
@@ -153,6 +201,9 @@ class AnalyticsService {
         const events = JSON.parse(stored);
         this.eventQueue.push(...events);
         this.stats.pending = events.length;
+        // Clear immediately so a crash before the next savePendingEvents()
+        // won't cause these events to be loaded (and sent) again.
+        await AsyncStorage.removeItem(PENDING_EVENTS_KEY);
       }
     } catch { /* silent */ }
   }
@@ -205,7 +256,11 @@ class AnalyticsService {
         rank: ui?.rank ?? 0,
         scroll_depth: this.currentScrollDepth,
         card_visible_pct: ui?.card_visible_pct ?? null,
+        ...(this.recId && { rec_id: this.recId }),
       },
+      // Stamp destination context directly on the event — the backend reads
+      // this without needing a MongoDB lookup, eliminating all race conditions.
+      ...(this.currentContext && { context: this.currentContext }),
       ...(metrics && { metrics }),
       device: this.getDeviceInfo(),
     };
@@ -393,9 +448,10 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // 5. tripbag_remove
   // ---------------------------------------------------------------------------
-  trackTripbagRemove(poiData) {
+  trackTripbagRemove(poiData, page = null) {
     const event = this.buildEvent('tripbag_remove', {
       entity: this._buildEntity(poiData),
+      page,
     });
     this.addEvent(event);
     this.stats.tripbag_remove++;
@@ -579,16 +635,25 @@ class AnalyticsService {
   // Event queue
   // ---------------------------------------------------------------------------
   addEvent(event) {
-    // Deduplicate: skip if same event type + entity id within 500ms
+    // Deduplicate: skip if same event type + entity id (+ rating_type if present) within 2s window
     const now = Date.now();
     const entityId = event.entity?.id || '';
-    const dedupKey = `${event.event}:${entityId}`;
-    if (this._lastEventKey === dedupKey && now - this._lastEventTime < 500) {
+    const ratingType = event.metrics?.rating_type || '';
+    const dedupKey = ratingType
+      ? `${event.event}:${entityId}:${ratingType}`
+      : `${event.event}:${entityId}`;
+    const DEDUP_WINDOW = 2000;
+
+    // Prune expired entries
+    for (const [key, ts] of this._recentEvents) {
+      if (now - ts > DEDUP_WINDOW) this._recentEvents.delete(key);
+    }
+
+    if (this._recentEvents.has(dedupKey)) {
       console.log(`Dedup: skipped duplicate ${dedupKey}`);
       return;
     }
-    this._lastEventKey = dedupKey;
-    this._lastEventTime = now;
+    this._recentEvents.set(dedupKey, now);
 
     this.eventQueue.push(event);
     this.stats.totalEvents++;
@@ -600,6 +665,9 @@ class AnalyticsService {
 
   async sendBatch(retryCount = 0) {
     if (this.eventQueue.length === 0) return;
+    if (this._isSending) return; // prevent overlapping sends
+    this._isSending = true;
+
     const batch = [...this.eventQueue];
     this.eventQueue = [];
 
@@ -609,7 +677,10 @@ class AnalyticsService {
         batch.map((evt) =>
           fetch(`${API_BASE_URL}/api/interactions/event`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(this.userToken ? { 'Authorization': `Bearer ${this.userToken}` } : {}),
+            },
             body: JSON.stringify(evt),
           })
         )
@@ -617,12 +688,16 @@ class AnalyticsService {
       this.stats.sent += batch.length;
       this.stats.pending = this.eventQueue.length;
       console.log(`Batch sent (${batch.length} events)`);
-      await AsyncStorage.removeItem(PENDING_EVENTS_KEY);
+      // Persist whatever remains (events added while the batch was in-flight)
+      // instead of removeItem, which would wipe those new events.
+      await this.savePendingEvents();
     } catch (error) {
       console.error('Batch send failed:', error.message);
+      this._isSending = false;
       if (retryCount < MAX_RETRY_ATTEMPTS) {
         this.eventQueue.unshift(...batch);
         setTimeout(() => this.sendBatch(retryCount + 1), 2000 * (retryCount + 1));
+        return; // skip notifyDebugListeners — retry will handle it
       } else {
         this.eventQueue.unshift(...batch);
         this.stats.failed += batch.length;
@@ -630,9 +705,14 @@ class AnalyticsService {
         await this.savePendingEvents();
       }
     }
+    this._isSending = false;
     this.notifyDebugListeners();
   }
 
+  setAuthToken(token) {
+    this.userToken = token; //method to set the JWT
+  }
+  
   async flush() { await this.sendBatch(); }
 
   // ---------------------------------------------------------------------------
@@ -674,9 +754,16 @@ class AnalyticsService {
     this.notifyDebugListeners();
   }
 
-  shutdown() {
+  /**
+   * Full teardown — use only on logout, not on screen navigation.
+   * The service is a singleton; the batch timer must keep running across screens.
+   */
+  async shutdown() {
     this.stopBatchTimer();
-    this.flush();
+    await this.flush();
+    // Clear persisted queue so a future initialize() won't reload sent events
+    await AsyncStorage.removeItem(PENDING_EVENTS_KEY);
+    this.eventQueue = [];
     this.isInitialized = false;
   }
 }

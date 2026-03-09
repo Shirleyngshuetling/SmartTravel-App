@@ -13,6 +13,7 @@ from pathlib import Path
 from datetime import datetime
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query, Body
+from pydantic import BaseModel
 import pandas as pd
 from geopy.distance import geodesic
 import numpy as np
@@ -33,6 +34,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from model.deepfm_predict import DeepFMPredictor
+from model.ensemble_predict import EnsemblePredictor
 from data.data_fetch.runtime.fetch_weather_forecast import get_weather_for_date, get_openweather_forecast
 from data.data_fetch.runtime.fetch_events import fetch_events_with_fallback
 from app.feature_aggregator import aggregate_single_user, aggregate_all_users
@@ -45,15 +47,26 @@ from database.db_connect import get_mongo_db, get_postgres_conn
 DATA_DIR = PROJECT_ROOT / "data" / "processed"
 
 # [OPTIMIZATION] Global singleton predictor (loaded once at startup)
-predictor = None
+predictor = None      # EnsemblePredictor (DeepFM + XGBoost)
+deepfm_only = None    # Standalone DeepFM fallback
+
+# [CONFIG] Number of extra randomly-sampled POIs appended to the recommended feed
+# for exploration / serendipity.  Set to 0 to disable.
+DEFAULT_RANDOM_SAMPLE_COUNT = 5
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """FastAPI lifespan handler - loads DeepFM model singleton on startup."""
-    global predictor
-    predictor = DeepFMPredictor()
-    print("[SUCCESS] SmartTravel DeepFM model loaded and ready.")
+    """FastAPI lifespan handler - loads ensemble model singleton on startup."""
+    global predictor, deepfm_only
+    try:
+        predictor = EnsemblePredictor(alpha=0.85)
+        print("[SUCCESS] SmartTravel Ensemble (DeepFM + XGBoost) loaded and ready.")
+    except FileNotFoundError as e:
+        print(f"[WARN] XGBoost model not available ({e}). Falling back to DeepFM only.")
+        deepfm_only = DeepFMPredictor()
+        predictor = None
+        print("[SUCCESS] SmartTravel DeepFM model loaded (no ensemble).")
     yield
     # Cleanup on shutdown (if needed)
     print("[INFO] Shutting down ML service...")
@@ -200,9 +213,6 @@ def load_user_from_postgres(user_id: str) -> dict | None:
             "age": row[1] if row[1] is not None else 30,  # default age
             "home_city": row[2] if row[2] else "London",  # default city
             "price_sensitivity": row[3] if row[3] is not None else 3,  # default mid-range
-            # DeepFM defaults for missing fields (will be expanded by swipe prefs)
-            "preference": "balanced",
-            "global_persona": "general",
         }
     except Exception as e:
         print(f"[WARN] PostgreSQL user lookup failed for {user_id}: {e}")
@@ -299,6 +309,58 @@ def load_user_for_recommendation(user_id: str, plan_id: str = None) -> dict | No
     return user_info
 
 
+def load_excluded_place_ids(user_id: str, plan_id: str = None) -> set:
+    """Fetch place IDs already in the user's tripbag or travel plan.
+
+    Queries PostgreSQL for:
+    - ``tripbag_items`` where user_id matches and the item has not been removed
+    - ``schedule_entries`` joined through ``trip_days`` for the given plan_id
+
+    Parameters
+    ----------
+    user_id : str
+        User UUID.
+    plan_id : str, optional
+        Travel plan UUID.  When provided, places already scheduled in any day
+        of that plan are also excluded.
+
+    Returns
+    -------
+    set
+        Set of place_id strings to exclude from recommendations.
+    """
+    excluded = set()
+    try:
+        conn = get_postgres_conn()
+        cur = conn.cursor()
+
+        # 1) Places actively in the user's tripbag (not removed)
+        cur.execute("""
+            SELECT place_id
+            FROM tripbag_items
+            WHERE user_id = %s AND removed_at IS NULL
+        """, (user_id,))
+        excluded.update(row[0] for row in cur.fetchall())
+
+        # 2) Places already scheduled in the travel plan
+        if plan_id:
+            cur.execute("""
+                SELECT DISTINCT se.place_id
+                FROM schedule_entries se
+                JOIN trip_days td ON se.day_id = td.day_id
+                WHERE td.plan_id = %s AND se.place_id IS NOT NULL
+            """, (plan_id,))
+            excluded.update(row[0] for row in cur.fetchall())
+
+        cur.close()
+        conn.close()
+        print(f"[FILTER] Loaded {len(excluded)} excluded place IDs for user={user_id}, plan_id={plan_id}")
+    except Exception as e:
+        print(f"[WARN] Could not load excluded place IDs for {user_id}: {e}")
+
+    return excluded
+
+
 # ==========================================================
 #  UTILITY HELPERS
 # ==========================================================
@@ -378,6 +440,35 @@ def expand_swipe_preferences(user_info: dict) -> dict:
     return user_info
 
 
+def build_travel_plan_onboarding_wants_varlen(user_info: dict) -> dict:
+    """Build VarLen travel_plan_onboarding_wants from binary wants_* flags.
+
+    Converts the 8 PostgreSQL boolean columns (or 71 expanded wants_*)
+    into pipe-separated VarLen format expected by DeepFM.
+
+    Returns
+    -------
+    dict
+        user_info with travel_plan_onboarding_wants field added (empty string if no preferences)
+    """
+    # Collect all wants_* that are set to 1
+    wants_tags = []
+    for key, val in user_info.items():
+        if key.startswith("wants_") and val == 1:
+            tag = key.replace("wants_", "")
+            wants_tags.append(tag)
+
+    # Build VarLen string (pipe-separated, uniform weights so no weight field)
+    user_info["travel_plan_onboarding_wants"] = "|".join(wants_tags) if wants_tags else ""
+
+    if wants_tags:
+        print(f"[BUILD_VARLEN] travel_plan_onboarding_wants: {len(wants_tags)} tags -> {user_info['travel_plan_onboarding_wants'][:100]}...")
+    else:
+        print(f"[BUILD_VARLEN] travel_plan_onboarding_wants: empty (no plan preferences)")
+
+    return user_info
+
+
 # ==========================================================
 #  FEATURE STORE: Apply learned preferences to user_info
 # ==========================================================
@@ -385,21 +476,12 @@ def apply_learned_features(user_info: dict, user_id: str, plan_id: str = None) -
     """Look up learned features and apply them to user_info for DeepFM inference.
 
     This function retrieves learned preferences from the feature_store and
-    applies them to the user_info dict in the VarLen format expected by
-    the DeepFM model.
+    populates the model's expected VarLen columns:
+    - ``learned_general_wants``/``learned_general_weights``: from user_features (null-plan browsing)
+    - ``learned_plan_wants``/``learned_plan_weights``: from plan_features (in-plan browsing)
 
-    Lookup priority:
-    1. If *plan_id* is given, look for a ``plan_features`` doc first.
-       Plan-level features capture preferences specific to one trip.
-    2. Fall back to the ``user_features`` doc (general exploration
-       behaviour when no plan is active).
-    3. If neither exists, return user_info unchanged.
-
-    Feature application:
-    - ``learned_wants``, ``learned_weights``, ``negative_wants`` are copied
-      directly in VarLen format (pipe-separated strings).
-    - Legacy: ``preferred_categories`` still sets binary wants_* flags for
-      backward compatibility with non-VarLen model versions.
+    When *plan_id* is provided, BOTH user_features (general) and plan_features
+    (plan-specific) are fetched so the model receives all preference signals.
 
     The original ``user_info`` dict is modified in-place and also returned.
     """
@@ -407,72 +489,79 @@ def apply_learned_features(user_info: dict, user_id: str, plan_id: str = None) -
         db = get_mongo_db()
         fs = db["feature_store"]
 
-        doc = None
-        source = None
+        general_doc = None
+        plan_doc = None
 
-        # 1) Try plan-level features
+        # 1) Always look for user-level features (general preferences from null-plan browsing)
+        general_doc = fs.find_one({
+            "type": "user_features",
+            "user_id": user_id,
+            "plan_id": None,
+        })
+        if general_doc:
+            print(f"[FEATURE_STORE] Found user-level features for user={user_id}")
+
+        # 2) If plan_id is provided, also look for plan-specific features
         if plan_id:
-            doc = fs.find_one({
+            plan_doc = fs.find_one({
                 "type": "plan_features",
                 "user_id": user_id,
                 "plan_id": plan_id,
             })
-            if doc:
-                source = f"plan:{plan_id}"
-
-        # 2) Fall back to user-level features
-        if not doc:
-            doc = fs.find_one({
-                "type": "user_features",
-                "user_id": user_id,
-            })
-            if doc:
-                source = "user-level"
+            if plan_doc:
+                print(f"[FEATURE_STORE] Found plan-specific features for user={user_id}, plan={plan_id}")
 
     except Exception as e:
         print(f"[WARN] feature_store lookup failed for {user_id}: {e}")
         return user_info
 
-    if not doc:
+    if not general_doc and not plan_doc:
+        print(f"[FEATURE_STORE] No learned features found for user={user_id}, plan_id={plan_id}")
+        user_info["learned_general_wants"] = ""
+        user_info["learned_general_weights"] = ""
+        user_info["learned_plan_wants"] = ""
+        user_info["learned_plan_weights"] = ""
+        user_info["has_learned_features"] = False
         return user_info
 
     applied = []
+    user_info["has_learned_features"] = True
 
     # =====================================================================
-    # Apply VarLen features directly (new format)
-    # These override/augment the onboarding preferences
+    # Read learned_general_wants/weights from user_features doc
     # =====================================================================
-    
-    # Copy learned_wants/learned_weights (pipe-separated strings)
-    if doc.get("learned_wants"):
-        user_info["learned_wants"] = doc["learned_wants"]
-        applied.append(f"learned_wants={len(doc['learned_wants'].split('|'))} tags")
-    
-    if doc.get("learned_weights"):
-        user_info["learned_weights"] = doc["learned_weights"]
-    
-    # Copy negative_wants
-    if doc.get("negative_wants"):
-        user_info["negative_wants"] = doc["negative_wants"]
-        applied.append(f"negative_wants={len(doc['negative_wants'].split('|'))} tags")
+    if general_doc and general_doc.get("learned_general_wants", "").strip():
+        user_info["learned_general_wants"] = general_doc["learned_general_wants"]
+        user_info["learned_general_weights"] = general_doc.get("learned_general_weights", "")
+        tag_count = len(general_doc["learned_general_wants"].split('|'))
+        applied.append(f"learned_general_wants={tag_count} tags")
+        print(f"[VARLEN_CHECK] learned_general_wants: {user_info['learned_general_wants'][:80]}...")
+    else:
+        user_info["learned_general_wants"] = ""
+        user_info["learned_general_weights"] = ""
 
     # =====================================================================
-    # Legacy: also set binary wants_* flags from preferred_categories
-    # This ensures backward compatibility with non-VarLen model versions
+    # Read learned_plan_wants/weights from plan_features doc
     # =====================================================================
-    prefs = doc.get("preferred_categories", {})
-    dwell_quality = doc.get("dwell_quality", {})
-    if prefs:
-        for feat_name, score in prefs.items():
-            wants_col = f"wants_{feat_name}"
-            if wants_col in user_info:
-                dq = dwell_quality.get(feat_name, 0.5)  # neutral default
-                adjusted = score * (0.5 + 0.5 * dq)
-                user_info[wants_col] = 1 if adjusted > 0.35 else 0
+    if plan_doc and plan_doc.get("learned_plan_wants", "").strip():
+        user_info["learned_plan_wants"] = plan_doc["learned_plan_wants"]
+        user_info["learned_plan_weights"] = plan_doc.get("learned_plan_weights", "")
+        tag_count = len(plan_doc["learned_plan_wants"].split('|'))
+        applied.append(f"learned_plan_wants={tag_count} tags")
+        print(f"[VARLEN_CHECK] learned_plan_wants: {user_info['learned_plan_wants'][:80]}...")
+    else:
+        user_info["learned_plan_wants"] = ""
+        user_info["learned_plan_weights"] = ""
 
     if applied:
-        print(f"[FEATURE_STORE] Applied learned prefs for {user_id} ({source}): "
-              f"{', '.join(applied)}")
+        sources = []
+        if general_doc:
+            sources.append("user_features")
+        if plan_doc:
+            sources.append(f"plan_features(plan_id={plan_id})")
+        print(f"[FEATURE_STORE] Applied learned prefs from {' + '.join(sources)}: {', '.join(applied)}")
+    else:
+        print(f"[FEATURE_STORE] Feature store docs found but no learned features present")
 
     return user_info
 
@@ -480,12 +569,38 @@ def apply_learned_features(user_info: dict, user_id: str, plan_id: str = None) -
 # ==========================================================
 #  RECOMMENDED FEED (FIXED)
 # ==========================================================
+class RecommendedRequest(BaseModel):
+    """Body model for POST /api/feed/recommended — avoids URL-length limits for exclude_ids."""
+    user_id: str
+    city: str
+    travel_date: str | None = None
+    plan_id: str | None = None
+    random_sample_count: int | None = None
+    limit: int | None = 50
+    exclude_ids: str | None = None
+
+@app.post("/api/feed/recommended")
+def post_recommended(body: RecommendedRequest):
+    """POST variant — reads all params from JSON body to avoid URL-length limits."""
+    return get_recommended(
+        user_id=body.user_id,
+        city=body.city,
+        travel_date=body.travel_date,
+        plan_id=body.plan_id,
+        random_sample_count=body.random_sample_count,
+        limit=body.limit if body.limit is not None else 50,
+        exclude_ids=body.exclude_ids,
+    )
+
 @app.get("/api/feed/recommended")
 def get_recommended(
     user_id: str,
     city: str,
-    travel_date: str,
+    travel_date: str = Query(None, description="ISO date for destination context; defaults to today for general browsing"),
     plan_id: str = Query(None, description="Active travel plan ID; null for general exploration"),
+    random_sample_count: int = Query(None, description="Extra random POIs to append for exploration; defaults to DEFAULT_RANDOM_SAMPLE_COUNT"),
+    limit: int = Query(50, description="Max number of ranked POIs to return"),
+    exclude_ids: str = Query(None, description="Comma-separated place IDs to exclude (already seen by client)"),
 ):
     """
     Fully context-aware, DeepFM-compatible recommendation endpoint.
@@ -493,7 +608,13 @@ def get_recommended(
 
     When *plan_id* is provided, per-plan learned preferences take priority.
     When absent, falls back to user-level general preferences.
+
+    Context rules:
+      - With travel_date:  destination city on the planned trip date (Planning Phase)
+      - Without travel_date: destination city today (In-Destination / general browsing)
     """
+
+    print("🍉"*100) # EMOJI FOR DEBUGGING 
 
     # --- Load user from PostgreSQL (with CSV fallback) ---
     user_info = load_user_for_recommendation(user_id, plan_id=plan_id)
@@ -502,29 +623,52 @@ def get_recommended(
 
     # --- Expand 8 swipe cards → 71 fine-grained wants_* (for PostgreSQL users) ---
     user_info = expand_swipe_preferences(user_info)
+    
     # --- Apply learned preferences from feature_store ---
     user_info = apply_learned_features(user_info, user_id, plan_id=plan_id)
+    
+    # --- Build VarLen travel_plan_onboarding_wants from binary wants_* flags ---
+    # This converts PostgreSQL boolean columns to DeepFM VarLen format
+    user_info = build_travel_plan_onboarding_wants_varlen(user_info)
+    
+    # --- FEATURE VERIFICATION: Check what DeepFM will receive ---
+    print("\n" + "="*80)
+    print("[DEEPFM INPUT VERIFICATION]")
+    print("="*80)
+    print(f"User: {user_id} | Plan: {plan_id or 'null'}")
+    print(f"Has learned features: {user_info.get('has_learned_features', False)}")
+    print(f"\nVarLen Features (what DeepFM receives):")
+    print(f"  travel_plan_onboarding_wants (from PostgreSQL): {user_info.get('travel_plan_onboarding_wants', '')[:100]}...")
+    print(f"  learned_general_wants (from MongoDB): {user_info.get('learned_general_wants', '')[:100]}...")
+    print(f"  learned_general_weights (from MongoDB): {user_info.get('learned_general_weights', '')[:100]}...")
+    print(f"  learned_plan_wants (from MongoDB): {user_info.get('learned_plan_wants', '')[:100]}...")
+    print(f"  learned_plan_weights (from MongoDB): {user_info.get('learned_plan_weights', '')[:100]}...")
+    print(f"\nUser attributes:")
+    print(f"  age: {user_info.get('age')} | price_sensitivity: {user_info.get('price_sensitivity')}")
+    print(f"  home_city: {user_info.get('home_city')} | preference: {user_info.get('preference')}")
+    print("="*80 + "\n")
 
-    # --- Convert travel date ---
+    # --- Convert travel date (default to today for general / in-destination browsing) ---
+    effective_travel_date = travel_date or datetime.now().date().isoformat()
     try:
-        date_obj = datetime.fromisoformat(travel_date)
+        date_obj = datetime.fromisoformat(effective_travel_date)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid travel_date format")
 
     # --- Determine season + time ---
-    hour = 14  # assume afternoon default
+    hour = datetime.now().hour
     season = determine_season(date_obj)
     time_of_day = determine_time_of_day(hour)
 
     # --- Weather ---
     try:
-        weather, temp = get_weather_for_date(city, travel_date)
+        weather, temp = get_weather_for_date(city, effective_travel_date)
     except Exception:
         weather, temp = "Clear", 16.0
 
     # --- Events ---
     try:
-        events = fetch_events_with_fallback(city, travel_date)
+        events = fetch_events_with_fallback(city, effective_travel_date)
     except Exception:
         events = pd.DataFrame()
 
@@ -553,6 +697,24 @@ def get_recommended(
     candidates = places[places["city"].str.lower() == city.lower()].copy()
     if candidates.empty:
         raise HTTPException(status_code=404, detail=f"No places found in {city}")
+
+    # Filter out places already in the user's tripbag or scheduled in the plan
+    excluded_ids = load_excluded_place_ids(user_id, plan_id=plan_id)
+    if excluded_ids:
+        before = len(candidates)
+        candidates = candidates[~candidates["osm_id"].isin(excluded_ids)]
+        print(f"[FILTER] Removed {before - len(candidates)} already-saved/scheduled places. {len(candidates)} candidates remain.")
+
+    # Filter out client-supplied exclude_ids (already-seen POIs for infinite scroll)
+    if exclude_ids:
+        client_exclude = [eid.strip() for eid in exclude_ids.split(",") if eid.strip()]
+        if client_exclude:
+            before = len(candidates)
+            # Check how many of the exclude IDs actually exist in candidates
+            matching = candidates[candidates["osm_id"].isin(client_exclude)]
+            candidates = candidates[~candidates["osm_id"].isin(client_exclude)]
+    else:
+        pass
 
     # Add distance feature
     user_city = user_info["home_city"]
@@ -595,15 +757,153 @@ def get_recommended(
     candidates["poi_cuisines"] = candidates["poi_cuisines"].fillna("")
 
     # ======================================================
-    # RANK CANDIDATES USING DEEPFM
+    # COLD START DETECTION: Fallback to popularity ranking
     # ======================================================
-    results = predictor.rank_candidates(
-        user_info=user_info,
-        candidates_df=candidates,
-        context=context,
-        top_k=50,
-        compute_tag_matching=True,
+    has_learned = user_info.get("has_learned_features", False)
+    has_plan_prefs = user_info.get("travel_plan_onboarding_wants", "").strip() != ""
+    has_learned_prefs = (
+        user_info.get("learned_general_wants", "").strip() != ""
+        or user_info.get("learned_plan_wants", "").strip() != ""
     )
+    
+    is_cold_start = not has_learned and not has_plan_prefs and not has_learned_prefs
+
+    # Pre-compute random sample budget so ranked results + random = limit
+    n_random = random_sample_count if random_sample_count is not None else DEFAULT_RANDOM_SAMPLE_COUNT
+    ranked_limit = max(limit - n_random, 1)  # at least 1 ranked result
+
+    if is_cold_start:
+        print("\n" + "!"*80)
+        print("[COLD START DETECTED]")
+        print("!"*80)
+        print(f"User {user_id} has no learned features or plan preferences.")
+        print("Falling back to POPULARITY-BASED ranking (no DeepFM).")
+        print("!"*80 + "\n")
+        
+        # Sort by popularity_score instead of using DeepFM
+        candidates_sorted = candidates.sort_values(
+            "popularity_score", ascending=False
+        ).head(ranked_limit)
+        
+        # Build results in same format as DeepFM output
+        results = []
+        for idx, row in candidates_sorted.iterrows():
+            results.append({
+                "place_id": row["osm_id"],
+                "name": row["name"],
+                "category": row["category"],
+                "category_type": row.get("category_type", "unknown"),
+                "city": row["city"],
+                "prediction": float(row["popularity_score"]) * 5.0,  # Scale to 1-5 range
+                "poi_tags": row.get("poi_tags", ""),
+                "poi_cuisines": row.get("poi_cuisines", ""),
+                "popularity_score": row["popularity_score"],
+                "tag_match_ratio": 0.0,  # No matching for cold start
+                "weighted_match_score": 0.0,
+            })
+    else:
+        # ======================================================
+        # RANK CANDIDATES USING ENSEMBLE (DeepFM + XGBoost)
+        # ======================================================
+        if predictor is not None:
+            # --- Ensemble mode: fetch behavioral features for XGBoost ---
+            print("\n" + "="*80)
+            print("[ENSEMBLE RANKING] DeepFM + XGBoost")
+            print("="*80)
+            print(f"Alpha = {predictor.alpha:.2f} (DeepFM={predictor.alpha:.0%}, XGBoost={1-predictor.alpha:.0%})")
+            if has_plan_prefs:
+                print(f"  DeepFM: Onboarding preferences: {len(user_info['travel_plan_onboarding_wants'].split('|'))} tags")
+            if user_info.get("learned_general_wants", "").strip():
+                print(f"  DeepFM: Learned general preferences: {len(user_info['learned_general_wants'].split('|'))} tags")
+            if user_info.get("learned_plan_wants", "").strip():
+                print(f"  DeepFM: Learned plan preferences: {len(user_info['learned_plan_wants'].split('|'))} tags")
+            print("="*80 + "\n")
+
+            # Fetch user behavioral snapshot from feature_store for XGBoost
+            behavioral = {}
+            poi_ctr_lookup = {}
+            try:
+                db = get_mongo_db()
+                fs_doc = db["feature_store"].find_one({
+                    "type": "user_features",
+                    "user_id": user_id,
+                    "plan_id": None,
+                })
+                if fs_doc:
+                    behavioral = fs_doc
+                    print(f"[XGB] Loaded behavioral features for user {user_id}")
+                else:
+                    print(f"[XGB] No behavioral features for user {user_id} — using defaults")
+
+                # Load global POI CTR
+                place_ids = candidates["osm_id"].astype(str).tolist()
+                poi_stats = db["poi_behavioral_stats"].find(
+                    {"place_id": {"$in": place_ids}},
+                    {"place_id": 1, "global_poi_ctr": 1},
+                )
+                for stat in poi_stats:
+                    poi_ctr_lookup[stat["place_id"]] = stat.get("global_poi_ctr", 0.0)
+                print(f"[XGB] Loaded POI CTR for {len(poi_ctr_lookup)} places")
+            except Exception as e:
+                print(f"[WARN] Failed to load behavioral/POI features: {e}")
+
+            results = predictor.rank_candidates(
+                user_info=user_info,
+                candidates_df=candidates,
+                behavioral=behavioral,
+                context=context,
+                poi_ctr_lookup=poi_ctr_lookup,
+                top_k=ranked_limit,
+                compute_tag_matching=True,
+            )
+        else:
+            # --- DeepFM-only fallback ---
+            print("\n" + "="*80)
+            print("[DEEPFM RANKING] (no XGBoost available)")
+            print("="*80)
+            if has_plan_prefs:
+                print(f"  Onboarding preferences (PostgreSQL): {len(user_info['travel_plan_onboarding_wants'].split('|'))} tags")
+            if user_info.get("learned_general_wants", "").strip():
+                print(f"  Learned general preferences (MongoDB): {len(user_info['learned_general_wants'].split('|'))} tags")
+            if user_info.get("learned_plan_wants", "").strip():
+                print(f"  Learned plan preferences (MongoDB): {len(user_info['learned_plan_wants'].split('|'))} tags")
+            print("="*80 + "\n")
+
+            results = deepfm_only.rank_candidates(
+                user_info=user_info,
+                candidates_df=candidates,
+                context=context,
+                top_k=ranked_limit,
+                compute_tag_matching=True,
+            )
+
+    # ======================================================
+    # SATURATE WITH RANDOM SAMPLES FOR EXPLORATION
+    # Append a few randomly-sampled city POIs that are not
+    # already in the ranked results to add serendipity.
+    # Total output = ranked_limit + n_random = limit
+    # ======================================================
+    ranked_ids = {item["place_id"] for item in results}
+    pool = candidates[~candidates["osm_id"].isin(ranked_ids)]
+
+    if n_random > 0 and not pool.empty:
+        sampled = pool.sample(n=min(n_random, len(pool)))
+        for _, row in sampled.iterrows():
+            results.append({
+                "place_id": row["osm_id"],
+                "name": row["name"],
+                "category": row["category"],
+                "category_type": row.get("category_type", "unknown"),
+                "city": row["city"],
+                "prediction": 0.0,
+                "poi_tags": row.get("poi_tags", ""),
+                "poi_cuisines": row.get("poi_cuisines", ""),
+                "popularity_score": row.get("popularity_score", 0),
+                "tag_match_ratio": 0.0,
+                "weighted_match_score": 0.0,
+                "is_random_sample": True,
+            })
+        print(f"[RANDOM] Appended {len(sampled)} randomly-sampled POIs for exploration")
 
     # ======================================================
     # MINIMAL RESPONSE: Only return place_id and scores
@@ -616,6 +916,7 @@ def get_recommended(
             "score": item["prediction"],  # alias for prediction
             "tag_match_ratio": item.get("tag_match_ratio", 0.0),
             "weighted_match_score": item.get("weighted_match_score", 0.0),
+            "is_random_sample": item.get("is_random_sample", False),
         }
         for item in results
     ]
@@ -628,13 +929,17 @@ def get_recommended(
         "user_id": user_id,
         "age": user_info.get("age"),
         "home_city": user_info.get("home_city"),
-        "preference": user_info.get("preference"),
         "price_sensitivity": user_info.get("price_sensitivity"),
-        # VarLen features (travel_plan_wants has uniform weights, no separate weight field)
-        "travel_plan_wants": user_info.get("travel_plan_wants", ""),
-        "learned_wants": user_info.get("learned_wants", ""),
-        "learned_weights": user_info.get("learned_weights", ""),
-        "negative_wants": user_info.get("negative_wants", ""),
+        # VarLen features
+        "travel_plan_onboarding_wants": user_info.get("travel_plan_onboarding_wants", ""),
+        "learned_general_wants": user_info.get("learned_general_wants", ""),
+        "learned_general_weights": user_info.get("learned_general_weights", ""),
+        "learned_plan_wants": user_info.get("learned_plan_wants", ""),
+        "learned_plan_weights": user_info.get("learned_plan_weights", ""),
+        # Metadata
+        "has_learned_features": user_info.get("has_learned_features", False),
+        "is_cold_start": is_cold_start,
+        "ranking_method": "popularity" if is_cold_start else ("ensemble" if predictor is not None else "deepfm"),
     }
 
     # ======================================================
@@ -644,6 +949,7 @@ def get_recommended(
         "timestamp": datetime.now().isoformat(),
         "user_id": user_id,
         "city": city,
+        "travel_date": effective_travel_date,   # resolved date (today if none supplied)
         "context_used": context,
         "user_features": user_features_snapshot,  # for recommendation_logs
         "recommendations": minimal_results,
@@ -733,7 +1039,11 @@ def get_related_destinations(category: str, city: str):
 #  DESTINATION SCORE
 # ==========================================================
 @app.get("/api/destination/recommendation_score")
-def get_recommendation_score(user_id: str, place_id: str):
+def get_recommendation_score(
+    user_id: str,
+    place_id: str,
+    travel_date: str = Query(None, description="ISO date for destination context (e.g. '2026-07-15'); defaults to today"),
+):
     # Load user from PostgreSQL with CSV fallback
     user_info = load_user_for_recommendation(user_id)
     places = load_places()
@@ -743,19 +1053,45 @@ def get_recommendation_score(user_id: str, place_id: str):
     if user_info is None or p.empty:
         raise HTTPException(404, "User or place not found")
 
+    # --- Derive destination context from travel_date + place city ---
+    # Context must reflect the DESTINATION on the planned trip date,
+    # not the server's current location or time.
+    try:
+        date_obj = datetime.fromisoformat(travel_date) if travel_date else datetime.now()
+    except ValueError:
+        date_obj = datetime.now()
+
+    place_city = p.iloc[0].get("city", "London")
+    season = determine_season(date_obj)
+    hour = datetime.now().hour
+    time_of_day = determine_time_of_day(hour)
+
+    try:
+        weather_condition, temperature = get_weather_for_date(place_city, date_obj.date().isoformat())
+    except Exception:
+        weather_condition, temperature = "Clear", 16.0
+
+    try:
+        events = fetch_events_with_fallback(place_city, date_obj.date().isoformat())
+        event_count = len(events)
+        event_rank = events["rank"].mean() if event_count > 0 and "rank" in events else 0.0
+    except Exception:
+        event_count, event_rank = 0, 0.0
+
     row = {
         **user_info,
         **p.iloc[0].to_dict(),
-        "temperature": 15.0,
-        "weather_condition": "Clear",
-        "season": "summer",
-        "hour": 14,
-        "time_of_day": "afternoon",
-        "event_count": 0,
-        "event_rank": 0,
+        "temperature": temperature,
+        "weather_condition": weather_condition,
+        "season": season,
+        "hour": hour,
+        "time_of_day": time_of_day,
+        "event_count": float(event_count),
+        "event_rank": float(event_rank),
     }
 
-    score = predictor.predict_score(row)
+    deepfm = predictor.deepfm if predictor is not None else deepfm_only
+    score = deepfm.predict_score(row)
     return {"user_id": user_id, "osm_id": place_id, "prediction": score}
 
 
@@ -965,7 +1301,8 @@ def smart_recommend(data: dict = Body(...)):
         raise HTTPException(404, "No suitable recommendations found")
 
     # Stage 2: Re-rank with DeepFM using real-time context
-    ranked = predictor.rank_candidates(
+    deepfm = predictor.deepfm if predictor is not None else deepfm_only
+    ranked = deepfm.rank_candidates(
         user_info=user_info,
         candidates_df=top_candidates,
         context=context,
@@ -1127,8 +1464,9 @@ def also_added(data: dict = Body(...)):
     }
 
     # --- Re-rank top co-occurring candidates with DeepFM ---
+    deepfm = predictor.deepfm if predictor is not None else deepfm_only
     top_cooc = cooc_hits.nlargest(10, "cooc_score")
-    ranked = predictor.rank_candidates(
+    ranked = deepfm.rank_candidates(
         user_info=user_info,
         candidates_df=top_cooc,
         context=context,
@@ -1183,12 +1521,13 @@ def trigger_aggregation(data: dict = Body({})):
             if plan_id:
                 label += f" plan {plan_id}"
             raise HTTPException(404, f"No events for {label}")
+        learned_field = "learned_general_wants" if doc["type"] == "user_features" else "learned_plan_wants"
         return {
             "status": "ok",
             "type": doc["type"],
             "user_id": user_id,
             "plan_id": doc.get("plan_id"),
-            "preferred_categories": doc["preferred_categories"],
+            learned_field: doc.get(learned_field, ""),
             "avg_dwell_ms": doc["avg_dwell_ms"],
             "total_clicks": doc["total_clicks"],
         }

@@ -7,6 +7,7 @@ import { View, Text, StyleSheet } from 'react-native';
 // Contexts
 import { AuthProvider } from './contexts/AuthContext';
 import { FavoritesProvider } from './contexts/FavoritesContext';
+import { PlacesProvider } from './contexts/PlacesContext';
 import { TripProvider } from './contexts/TripContext';
 
 // Settings Screens
@@ -38,7 +39,55 @@ import WherePage from './screens/WherePage.js';
 import NamePage from './screens/NamePage';
 import TindercardPage from './screens/TindercardPage';
 
+// Services
+import analyticsService from './utils/AnalyticsService';
+
+import { useAuth } from './contexts/AuthContext';
+
 const Stack = createNativeStackNavigator();
+
+const AppNavigator = () => {
+  const { getUserId, token, isAuthenticated } = useAuth();
+
+  React.useEffect(() => {
+    if (isAuthenticated) {
+      const userId = getUserId();
+      if (userId) {
+        analyticsService.setAuthToken(token);  
+        analyticsService.initialize(userId);    // initialize session
+      }
+    }
+  }, [isAuthenticated, token, getUserId]);
+
+  return (
+    <NavigationContainer>
+    <Stack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>
+      {/* Onboarding Screens */}
+      <Stack.Screen name="Login" component={LoginPage} />
+      <Stack.Screen name="RealLogin" component={RealLoginPage} />
+      <Stack.Screen name="RealSignup" component={RealSignupPage} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPassword} />
+      <Stack.Screen name="OTPVerificationPage" component={OTPVerificationPage} />
+      <Stack.Screen name="NewPassword" component={NewPassword} />
+      <Stack.Screen name="StartPage" component={StartPage} />
+      <Stack.Screen name="WherePage" component={WherePage} />
+      <Stack.Screen name="NamePage" component={NamePage} />
+      <Stack.Screen name="TindercardPage" component={TindercardPage} />
+
+      {/* Main App Screens */}
+      <Stack.Screen name="Explore" component={ExploreScreen} />
+      <Stack.Screen name="Tripbag" component={Tripbag} />
+      <Stack.Screen name="Roadmap" component={Roadmap} />
+      <Stack.Screen name="Profile" component={ProfileScreen} />
+
+      {/* Settings */}
+      <Stack.Screen name="CurrencySettings" component={CurrencySettings} />
+      <Stack.Screen name="DistanceSettings" component={DistanceSettings} />
+      <Stack.Screen name="TemperatureSettings" component={TemperatureSettings} />
+    </Stack.Navigator>
+  </NavigationContainer>
+);
+};
 
 const App = () => {
   const [hideSplashScreen, setHideSplashScreen] = React.useState(false);
@@ -63,14 +112,17 @@ const App = () => {
     }, 1000);
   }, []);
 
+  
+
   if (!fontsLoaded && !error) {
     return null;
   }
 
   return (
     <AuthProvider>
-      <FavoritesProvider>
-        <TripProvider>
+      <PlacesProvider>
+        <FavoritesProvider>
+          <TripProvider>
           <NavigationContainer>
             {hideSplashScreen ? (
               <Stack.Navigator
@@ -239,8 +291,9 @@ const App = () => {
             <LoginPage />
           )}
         </NavigationContainer>
-        </TripProvider>
-      </FavoritesProvider>
+          </TripProvider>
+        </FavoritesProvider>
+      </PlacesProvider>
     </AuthProvider>
   );
 };
@@ -263,5 +316,6 @@ const styles = StyleSheet.create({
     color: '#666',
   },
 });
+
 
 export default App;

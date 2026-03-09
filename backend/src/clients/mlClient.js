@@ -14,14 +14,16 @@ const mlClient = axios.create({
  * @param user_id - the user's id from database
  * @param city - the city for the recommendations for
  * @param travel_date - the user's travel date
+ * @param plan_id - (optional) the active travel plan ID; null for general exploration
  * @returns {Promise<any>} - the ML service's response data.
  * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
  */
-export async function mlGetRecommended({ user_id, city, travel_date }) {
-    // GET /api/feed/recommended?user_id=...&city=...&travel_date=...
-    const res = await mlClient.get("/api/feed/recommended", {
-    params: { user_id, city, travel_date },
-  });
+export async function mlGetRecommended({ user_id, city, travel_date, plan_id, exclude_ids, limit }) {
+    // Use POST to avoid URL-length limits when exclude_ids list is large
+    const body = {
+      user_id, city, travel_date, plan_id: plan_id || null, exclude_ids: exclude_ids || null, limit: limit || null,
+    };
+    const res = await mlClient.post("/api/feed/recommended", body);
   return res.data;
 }
 
@@ -137,5 +139,19 @@ export async function mlGetSmartRecommendations({ user_id, saved_places, travel_
     saved_places,
     travel_date,
   });
+  return res.data;
+}
+
+/**
+ * Trigger feature aggregation for a specific user in the ML service.
+ * Called after hard-intent events (tripbag_add, navigate_click, itinerary_add,
+ * feedback_submitted) to keep the feature_store up to date.
+ * Fire-and-forget — callers should NOT await this.
+ * @param {string} user_id - The user whose features should be re-aggregated
+ * @returns {Promise<any>} - the ML service's response data.
+ */
+export async function mlTriggerAggregation({ user_id }) {
+  // POST /api/features/aggregate
+  const res = await mlClient.post("/api/features/aggregate", { user_id });
   return res.data;
 }

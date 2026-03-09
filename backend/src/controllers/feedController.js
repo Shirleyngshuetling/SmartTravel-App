@@ -14,45 +14,67 @@ import logger from '../utils/logger.js';
  */
 export async function recommendedHandler(req, res) {
   try {
-    const { user_id, city, travel_date } = req.query;
+    // Support both GET (query params) and POST (body) — POST avoids URL-length limits for exclude_ids
+    const source = req.method === 'POST' ? { ...req.query, ...req.body } : req.query;
+    const { city, plan_id, exclude_ids, page_size } = source;
+    const user_id = req.user.user_id;
+    // travel_date is optional — defaults to today for general / in-destination browsing
+    const travel_date = source.travel_date || new Date().toISOString().split('T')[0];
 
-    // Log incoming request
-    logger.info('/api/feed/recommended - request', { query: req.query });
 
-    if (!user_id || !city || !travel_date) {
+    logger.info('/api/feed/recommended - request', { method: req.method, query: req.query });
+
+    if (!user_id || !city) {
       return res.status(400).json({
-        error: "Missing required query params: user_id, city, travel_date",
+        error: "Missing required query params: user_id, city",
       });
     }
 
-    const result = await getRecommendedFeed({ user_id, city, travel_date });
+    const result = await getRecommendedFeed({ user_id, city, travel_date, plan_id, exclude_ids, page_size: page_size ? parseInt(page_size) : undefined });
 
     const normalizePriceRange = (price_range) => {
       if (!price_range || !price_range.startPrice || !price_range.endPrice) return 'None';
       return `${price_range.startPrice.units}-${price_range.endPrice.units}`;
     }
 
-    // Helper to convert Wikimedia URLs to proxied URLs
+    // Helper to convert Wikimedia URLs to relative proxy paths.
+    // Returning relative paths keeps the host out of the response so the
+    // frontend can prepend the correct API_BASE_URL via resolveImageUrl().
+    // Requests thumbnails (400px) instead of full-size originals to avoid
+    // timeouts on large images and improve mobile load times.
+    const WIKI_THUMB_WIDTH = 400;
+
     const normalizeImageUrl = (url) => {
       if (!url) return '';
-      
+
       try {
-        // Convert Wikimedia URLs to use our proxy endpoint
+        // Direct upload.wikimedia.org links — request a thumbnail for faster loading
         if (url.includes('upload.wikimedia.org')) {
-          // Remove /thumb/ URLs and convert to direct links first
           let cleanUrl = url;
           if (url.includes('/thumb/')) {
-            const thumbMatch = url.match(/\/wikipedia\/commons\/thumb\/([^/]+\/[^/]+\/[^/]+)\/\d+px-.+$/);
-            if (thumbMatch) {
-              cleanUrl = `https://upload.wikimedia.org/wikipedia/commons/${thumbMatch[1]}`;
+            // Already a thumbnail — use as-is
+          } else {
+            // Convert original to thumbnail:
+            //   .../commons/a/ab/File.jpg  →  .../commons/thumb/a/ab/File.jpg/400px-File.jpg
+            const filename = url.split('/').pop();
+            if (filename && url.includes('/wikipedia/commons/')) {
+              cleanUrl = url.replace('/wikipedia/commons/', '/wikipedia/commons/thumb/')
+                + `/${WIKI_THUMB_WIDTH}px-${filename}`;
             }
           }
-          // Encode the URL to pass as query parameter
-          const encodedUrl = encodeURIComponent(cleanUrl);
-          // Use environment variable or default to the network IP
-          const baseUrl = process.env.BACKEND_URL || 'http://10.249.94.128:5000';
-          return `${baseUrl}/api/proxy/image?url=${encodedUrl}`;
+          return `/api/proxy/image?url=${encodeURIComponent(cleanUrl)}`;
         }
+
+        // commons.wikimedia.org Special:FilePath links — add width param for thumbnail
+        if (url.includes('commons.wikimedia.org')) {
+          let thumbUrl = url;
+          if (url.includes('Special:FilePath') && !url.includes('width=')) {
+            const separator = url.includes('?') ? '&' : '?';
+            thumbUrl = `${url}${separator}width=${WIKI_THUMB_WIDTH}`;
+          }
+          return `/api/proxy/image?url=${encodeURIComponent(thumbUrl)}`;
+        }
+
         return url;
       } catch (e) {
         logger.warn('Error normalizing URL', { error: e && e.message });
@@ -113,10 +135,7 @@ export async function recommendedHandler(req, res) {
       .slice(0, 5)
       .map(([category, count]) => ({ category, count }));
 
-    return res.json({ category_list, recommendations });
-
-
-    return res.json(recommendations);
+    return res.json({ rec_id: result.rec_id, context_used: result.context_used, category_list, recommendations });
   } catch (err) {
     logger.error('/api/feed/recommended error', { error: err && err.message, stack: err && err.stack });
     return res.status(500).json({ error: "Internal server error" });

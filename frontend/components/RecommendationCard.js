@@ -1,15 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
-  Image,
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
 
 const IMAGE_HEIGHT = 160;
+const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
 
 /**
  * RecommendationCard component for displaying recommended places
@@ -31,7 +32,6 @@ const IMAGE_HEIGHT = 160;
  * @returns {JSX.Element} Recommendation card UI
  */
 export default function RecommendationCard({
-  category,
   title,
   location,
   rating,
@@ -43,12 +43,11 @@ export default function RecommendationCard({
   isFavorite,
   onToggleFavorite,
   style,
-  showPrice = true, // New property, default true
+  showPrice = true,
 }) {
+  const [imageError, setImageError] = useState(false);
 
-  const isFood = category === 'Food & Drinks';
-  const isHotel = category === 'Hotels';
-  const isBasic = !isFood && !isHotel;
+  const label = cuisine || tag;
 
   /**
    * Parses opening hours object and returns formatted string for current day
@@ -168,12 +167,10 @@ export default function RecommendationCard({
         <View style={styles.infoLeft}>
           <Text style={styles.infoText} numberOfLines={1}>
             {labelText}
-            {timeElement && (
-              <>
-                <Text style={{color: '#ccc'}}> | </Text>
-                {timeElement}
-              </>
+            {labelText && timeElement && (
+              <Text style={{color: '#ccc'}}> | </Text>
             )}
+            {timeElement}
           </Text>
         </View>
         {priceFormatted && (
@@ -187,7 +184,14 @@ export default function RecommendationCard({
     <View style={[styles.cardContainer, style]}>
       
       <View style={styles.imageWrapper}>
-        <Image source={{ uri: image }} style={styles.image} />
+        <Image 
+          source={imageError ? FALLBACK_IMAGE : image}
+          style={styles.image}
+          contentFit="cover"
+          cachePolicy="disk"
+          recyclingKey={image}
+          onError={() => setImageError(true)}
+        />
 
         <TouchableOpacity style={styles.favoriteButton} onPress={onToggleFavorite}>
           <Ionicons
@@ -214,25 +218,11 @@ export default function RecommendationCard({
       </View>
 
       <View style={styles.bottomInfoContainer}>
-        
-        {isBasic && tag && (
-           <View style={styles.basicInfo}>
-              {renderInfoLine(tag, openTime, price)}
-           </View>
-        )}
-
-        {isFood && cuisine && (
+        {(label || openTime || price) && (
           <View style={styles.infoGroup}>
-            {renderInfoLine(cuisine, openTime, price)}
+            {renderInfoLine(label, openTime, price)}
           </View>
         )}
-
-        {isHotel && tag && (
-          <View style={styles.infoGroup}>
-            {renderInfoLine(tag, openTime, price)}
-          </View>
-        )}
-
       </View>
     </View>
   );
@@ -331,8 +321,7 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 8,
   },
-  basicInfo: {},
-  rowLine: {
+rowLine: {
     flexDirection: 'row',
     alignItems: 'center',
   },

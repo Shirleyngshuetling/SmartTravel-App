@@ -11,8 +11,9 @@ db = db.getSiblingDB('smarttravel');
 // 3. Implicit feedback signals from behavior → explicit training labels
 //
 // DeepFM Feature Categories (from model/deepfm_train.py):
-//   - Base categorical: preference, poi_category, time_of_day, weather_condition, season
-//   - VarLen (user):    travel_plan_wants (uniform weights), learned_wants, negative_wants (with weights)
+//   - Base categorical: poi_category, time_of_day, weather_condition, season
+//   - VarLen (user):    travel_plan_onboarding_wants (uniform weights),
+//                       learned_general_wants/weights, learned_plan_wants/weights
 //   - VarLen (POI):     poi_tags, poi_cuisines (with weights)
 //   - Dense:            age, price_sensitivity, hour,
 //                       event_count, event_rank, poi_popularity_score, etc.
@@ -94,7 +95,7 @@ db.createCollection("user_events", {
             // These enable training data generation without DB lookups
             poi_tags:       { bsonType: "string" },  // VarLen: "museum|historic|cultural"
             poi_cuisines:   { bsonType: "string" },  // VarLen: "italian|pizza"
-            poi_popularity: { bsonType: "double" },  // 0-1 popularity score
+            poi_popularity: { bsonType: ["int", "double"] },  // 0-1 popularity score (int32 or double)
             poi_city:       { bsonType: "string" }   // city name
           }
         },
@@ -128,7 +129,7 @@ db.createCollection("user_events", {
             sort_mode:     { bsonType: "string" },            // ai_sort_used: "auto_arrange" | "optimize_day"
             origin_id:     { bsonType: "string" },            // navigate_click: origin place ID
             destination_id:{ bsonType: "string" },            // navigate_click: destination place ID
-            feedback_tags: { bsonType: "array" }              // feedback_submitted: selected tags
+            feedback_tags:        { bsonType: "array" },             // feedback_submitted: selected tags
           }
         },
 
@@ -137,13 +138,13 @@ db.createCollection("user_events", {
         context: {
           bsonType: "object",
           properties: {
-            weather_condition: { bsonType: "string" },        // "Clear", "Cloudy", "Rain", etc.
-            temperature:       { bsonType: "double" },        // Celsius
-            season:            { bsonType: "string" },        // "winter", "spring", "summer", "autumn"
-            time_of_day:       { bsonType: "string" },        // "morning", "afternoon", "evening"
-            hour:              { bsonType: ["int", "double"] }, // 0-23
-            event_count:       { bsonType: ["int", "double"] }, // local events happening
-            event_rank:        { bsonType: "double" }         // avg event rank
+            weather_condition: { bsonType: ["string", "null"] },  // "Clear", "Cloudy", "Rain", etc.
+            temperature:       { bsonType: ["double", "null"] },  // Celsius
+            season:            { bsonType: ["string", "null"] },  // "winter", "spring", "summer", "autumn"
+            time_of_day:       { bsonType: ["string", "null"] },  // "morning", "afternoon", "evening"
+            hour:              { bsonType: ["int", "double", "null"] }, // 0-23
+            event_count:       { bsonType: ["int", "double", "null"] }, // local events happening
+            event_rank:        { bsonType: ["int", "double", "null"] } // avg event rank
           }
         },
 
@@ -208,32 +209,77 @@ db.createCollection("recommendation_logs", {
         // These are the exact features passed to the model
         user_features: {
           bsonType: "object",
+          additionalProperties: true,
           properties: {
             user_id:             { bsonType: "string" },
             age:                 { bsonType: ["int", "double"] },
-            home_city:           { bsonType: "string" },
-            preference:          { bsonType: "string" },      // travel_style
+            home_city:           { bsonType: ["string", "null"] },
             price_sensitivity:   { bsonType: ["int", "double"] },
 
-            // VarLen preference features (pipe-separated, travel_plan_wants has uniform weights)
-            travel_plan_wants:   { bsonType: "string" },      // "museum|cafe|park" (user's trip preferences)
-            learned_wants:       { bsonType: "string" },      // from feature_store
-            learned_weights:     { bsonType: "string" },      // from feature_store
-            negative_wants:      { bsonType: "string" }        // from feature_store
+            // VarLen preference features (pipe-separated)
+            travel_plan_onboarding_wants: { bsonType: ["string", "null"] },  // "museum|cafe|park" (swipe card prefs, uniform weights)
+            learned_general_wants:   { bsonType: ["string", "null"] },       // from feature_store user_features
+            learned_general_weights: { bsonType: ["string", "null"] },       // weights for learned_general_wants
+            learned_plan_wants:      { bsonType: ["string", "null"] },       // from feature_store plan_features
+            learned_plan_weights:    { bsonType: ["string", "null"] }        // weights for learned_plan_wants
+          }
+        },
+
+        // ---- Behavioral features from feature_store (null on first rec / cold start) ----
+        behavioral_features: {
+          bsonType: ["object", "null"],
+          additionalProperties: true,
+          properties: {
+            // Dwell signals
+            avg_dwell_ms:             { bsonType: ["int", "double", "null"] },   // global average dwell (fast vs slow browser)
+            avg_card_dwell_ms:        { bsonType: ["int", "double", "null"] },   // average pause on recommendation cards
+            avg_modal_dwell_ms:       { bsonType: ["int", "double", "null"] },   // average time reading POI detail modal
+            avg_roadmap_dwell_ms:     { bsonType: ["int", "double", "null"] },   // time spent organising trip timeline
+            avg_dwell_ms_by_category: { bsonType: ["object", "null"], additionalProperties: true }, // { category: avg_ms }
+
+            // Engagement signals
+            total_clicks:             { bsonType: ["int", "double", "null"] },
+            total_impressions:        { bsonType: ["int", "double", "null"] },
+            ctr_7d:                   { bsonType: ["int", "double", "null"] },   // CTR over the past 7 days
+            clicks_last_session:      { bsonType: ["int", "double", "null"] },   // clicks in most recent session
+            last_modal_dwell_ms:      { bsonType: ["int", "double", "null"] },   // most recent modal dwell duration
+
+            // Tripbag / commitment signals
+            tripbag_retention_rate:   { bsonType: ["int", "double", "null"] },   // (adds - removes) / adds
+            navigate_count:           { bsonType: ["int", "double", "null"] }, // strongest positive signal
+            manual_reorder_count:     { bsonType: ["int", "double", "null"] }, // deep planning investment
+            ai_sort_count:            { bsonType: ["int", "double", "null"] },
+
+            // Category-level interactions
+            category_interactions:    { bsonType: ["object", "null"], additionalProperties: true }, // { category: { clicks, impressions, adds, removes } }
+
+            // Session signals
+            avg_session_duration_ms:  { bsonType: ["int", "double", "null"] },   // glance vs deep-planning session
+            total_sessions:           { bsonType: ["int", "double", "null"] }, // new vs power user
+
+            // User demographics
+            user_age:                 { bsonType: ["int", "double", "null"] },
+
+            // Derived engagement & planning features
+            total_events:              { bsonType: ["int", "double", "null"] },   // total raw event count for the user
+            navigate_rate:             { bsonType: ["int", "double", "null"] },   // navigate_count / total_events
+            planning_intensity_ratio:  { bsonType: ["int", "double", "null"] },   // (manual_reorder + ai_sort) / net tripbag items
+            ctr_last_session:          { bsonType: ["int", "double", "null"] }    // clicks / impressions in most recent session
           }
         },
 
         // ---- Context features snapshot (DeepFM input) ----
         context: {
           bsonType: "object",
+          additionalProperties: true,
           properties: {
-            season:            { bsonType: "string" },
-            hour:              { bsonType: ["int", "double"] },
-            time_of_day:       { bsonType: "string" },
-            weather_condition: { bsonType: "string" },
-            temperature:       { bsonType: "double" },
-            event_count:       { bsonType: ["int", "double"] },
-            event_rank:        { bsonType: "double" }
+            season:            { bsonType: ["string", "null"] },
+            hour:              { bsonType: ["int", "double", "null"] },
+            time_of_day:       { bsonType: ["string", "null"] },
+            weather_condition: { bsonType: ["string", "null"] },
+            temperature:       { bsonType: ["double", "null"] },
+            event_count:       { bsonType: ["int", "double", "null"] },
+            event_rank:        { bsonType: ["int", "double", "null"] }
           }
         },
 
@@ -245,8 +291,8 @@ db.createCollection("recommendation_logs", {
             bsonType: "object",
             properties: {
               place_id:   { bsonType: "string" },   // osm_id
-              rank:       { bsonType: "int" },
-              prediction: { bsonType: "double" },   // model output (1-5 scale)
+              rank:       { bsonType: ["int", "double"] },
+              prediction: { bsonType: ["int", "double", "null"] },   // model output (1-5 scale)
 
               // POI features for training alignment
               poi_name:     { bsonType: "string" },
@@ -256,14 +302,17 @@ db.createCollection("recommendation_logs", {
               poi_cuisines: { bsonType: "string" },     // VarLen: "italian|pizza"
 
               // POI quality features
-              poi_popularity_score:    { bsonType: "double" },
-              poi_destination_quality: { bsonType: "double" },
+              poi_popularity_score:    { bsonType: ["int", "double"] },
+              poi_destination_quality: { bsonType: ["int", "double"] },
               poi_has_wikipedia:       { bsonType: ["int", "double"] },
               poi_is_destination:      { bsonType: ["int", "double"] },
 
               // Computed match features (for debugging)
-              tag_match_ratio:       { bsonType: "double" },
-              weighted_match_score:  { bsonType: "double" }
+              tag_match_ratio:       { bsonType: ["int", "double"] },
+              weighted_match_score:  { bsonType: ["int", "double"] },
+
+              // Global engagement signal from poi_behavioral_stats
+              global_poi_ctr:        { bsonType: ["int", "double", "null"] }
             }
           }
         },
@@ -309,15 +358,16 @@ db.recommendation_logs.createIndex({ ts: 1 }, { expireAfterSeconds: 60 * 60 * 24
 //                     intent with its own learned preferences.
 //
 // At inference time:
-//   1. main.py looks up user_features (or plan_features if plan_id active)
-//   2. learned_wants/learned_weights/negative_wants override onboarding prefs
+//   1. main.py looks up BOTH user_features AND plan_features (if plan_id active)
+//   2. user_features → learned_general_wants/weights (from null-plan browsing)
+//   3. plan_features → learned_plan_wants/weights (from in-plan browsing)
+//                     + travel_plan_onboarding_wants (from PostgreSQL swipe cards)
 //
 // Feature format matches DeepFM VarLen inputs (pipe-separated strings):
-//   - learned_wants:    "museum|cafe|pub"          (positive learned tags)
-//   - learned_weights:  "0.92|0.85|0.70"          (strength scores 0-1)
-//   - negative_wants:   "nightclub|casino"        (tags user actively dislikes)
-//
-// These map directly to model inputs without transformation.
+//   - learned_general_wants:  "museum|cafe|pub"     (from null-plan browsing)
+//   - learned_general_weights: "0.92|0.85|0.70"     (strength scores 0-1)
+//   - learned_plan_wants:     "museum|historic"      (from in-plan browsing)
+//   - learned_plan_weights:   "0.88|0.75"            (strength scores 0-1)
 // -----------------------------------------------------------------------------
 db.createCollection("feature_store", {
   validator: {
@@ -332,42 +382,36 @@ db.createCollection("feature_store", {
 
         // =====================================================================
         // DeepFM VarLen features (direct model input format)
+        // Field names differ by document type:
+        //   user_features  → learned_general_wants / learned_general_weights
+        //   plan_features  → learned_plan_wants / learned_plan_weights
+        //                    + travel_plan_onboarding_wants (from PostgreSQL)
         // =====================================================================
 
-        // Positive learned preferences (from tripbag_add, navigate_click, high dwell, etc.)
-        // Format: pipe-separated sorted by weight descending
-        learned_wants: {
+        // user_features: learned from null-plan browsing (general exploration)
+        learned_general_wants: {
           bsonType: "string",
-          description: "VarLen: 'museum|cafe|pub' - learned positive tags sorted by weight"
+          description: "VarLen: 'museum|cafe|pub' - learned from null-plan browsing"
         },
-        learned_weights: {
+        learned_general_weights: {
           bsonType: "string",
-          description: "VarLen: '0.92|0.85|0.70' - weights matching learned_wants order"
+          description: "VarLen: '0.92|0.85|0.70' - weights for learned_general_wants"
         },
 
-        // Negative preferences (from tripbag_remove, itinerary_remove, very low dwell)
-        negative_wants: {
+        // plan_features: learned from in-plan browsing
+        learned_plan_wants: {
           bsonType: "string",
-          description: "VarLen: 'nightclub|casino' - tags user actively dislikes"
+          description: "VarLen: 'museum|historic' - learned from in-plan browsing"
+        },
+        learned_plan_weights: {
+          bsonType: "string",
+          description: "VarLen: '0.88|0.75' - weights for learned_plan_wants"
         },
 
-        // =====================================================================
-        // Intermediate scores (used by aggregator to compute VarLen format)
-        // =====================================================================
-
-        // Fine-grained 0-1 scores keyed by wants_* feature name
-        // Keys match VALID_WANTS_FEATURES (e.g. "pub", "museum", "cafe")
-        preferred_categories: {
-          bsonType: "object",
-          description: "{ tag: score } - intermediate format before conversion to VarLen",
-          additionalProperties: true
-        },
-
-        // Per-category engagement depth (amplifies genuine interest)
-        dwell_quality: {
-          bsonType: "object",
-          description: "{ tag: 0-1 } - avg dwell normalized. High = deep reading, Low = skimming",
-          additionalProperties: true
+        // plan_features: onboarding preferences from swipe cards (PostgreSQL)
+        travel_plan_onboarding_wants: {
+          bsonType: "string",
+          description: "VarLen: 'museum|cafe|park' - from swipe cards (uniform weights)"
         },
 
         // =====================================================================
@@ -396,7 +440,6 @@ db.createCollection("feature_store", {
         // Engagement metrics
         total_clicks:        { bsonType: ["int", "double"] },
         total_impressions:   { bsonType: ["int", "double"] },
-        click_through_rate:  { bsonType: "double" },
         avg_card_dwell_ms:   { bsonType: "double" },
         avg_modal_dwell_ms:  { bsonType: "double" },
 
@@ -420,7 +463,20 @@ db.createCollection("feature_store", {
         total_sessions:          { bsonType: ["int", "double"] },
         avg_session_duration_ms: { bsonType: "double" },
         last_active_at:          { bsonType: "date" },
-        first_active_at:         { bsonType: "date" }
+        first_active_at:         { bsonType: "date" },
+
+        // New behavioural & contextual features
+        ctr_7d:                    { bsonType: "double",          description: "Click-through rate over the past 7 days" },
+        last_modal_dwell_ms:       { bsonType: "double",          description: "Most recent modal dwell duration from modal_dwell event" },
+        avg_clicks_per_session:    { bsonType: "double",          description: "Average number of card clicks per session" },
+        clicks_last_session:       { bsonType: ["int", "double"], description: "Card click count in the most recent session" },
+        user_age:                  { bsonType: ["int", "double"], description: "User age at aggregation time (from recommendation_logs)" },
+
+        // Derived engagement & planning features
+        total_events:              { bsonType: ["int", "double"], description: "Total raw event count for the user" },
+        navigate_rate:             { bsonType: "double",          description: "navigate_count / total_events" },
+        planning_intensity_ratio:  { bsonType: "double",          description: "(manual_reorder_count + ai_sort_count) / net tripbag items" },
+        ctr_last_session:          { bsonType: "double",          description: "Click-through rate in the most recent session" }
       }
     }
   }
@@ -433,132 +489,7 @@ db.feature_store.createIndex({ user_id: 1, plan_id: 1 });
 db.feature_store.createIndex({ updated_at: -1 });  // find stale docs
 
 // -----------------------------------------------------------------------------
-// 4. training_feedback  (labeled examples for fine-tuning)
-//
-// Each document represents a user-POI interaction that can be used as a
-// training example for fine-tuning the DeepFM model.
-//
-// Label derivation from behavior:
-//   - feedback_submitted with rating    → use rating directly (1-5)
-//   - tripbag_add + navigate_click      → 5.0 (strongest positive)
-//   - tripbag_add only                  → 4.5
-//   - itinerary_add                     → 4.5
-//   - card_click + high modal_dwell     → 4.0
-//   - card_click only                   → 3.5
-//   - card_impression + dwell < 2s      → 2.5 (weak negative)
-//   - tripbag_remove                    → 1.5 (explicit negative)
-//   - shown but no interaction          → 2.0 (implicit negative)
-//
-// Features are stored in EXACT DeepFM input format for seamless training.
-// This collection is populated by a batch job that processes user_events
-// and recommendation_logs.
-// -----------------------------------------------------------------------------
-db.createCollection("training_feedback", {
-  validator: {
-    $jsonSchema: {
-      bsonType: "object",
-      required: ["user_id", "place_id", "feedback_rating", "created_at"],
-      properties: {
-        // ---- Primary key ----
-        user_id:   { bsonType: "string" },
-        place_id:  { bsonType: "string" },   // osm_id
-
-        // ---- Training label ----
-        feedback_rating: {
-          bsonType: "double",
-          description: "Derived rating 1-5 for training. See label derivation above."
-        },
-        label_source: {
-          bsonType: "string",
-          enum: ["explicit_rating", "tripbag_navigate", "tripbag_add", "itinerary_add",
-                 "click_high_dwell", "click_only", "impression_low_dwell",
-                 "tripbag_remove", "no_interaction"],
-          description: "How the label was derived"
-        },
-
-        // ---- Timestamps ----
-        created_at:  { bsonType: "date" },
-        event_ts:    { bsonType: "date" },    // when the interaction happened
-        rec_id:      { bsonType: "string" },  // which recommendation batch (if any)
-
-        // =====================================================================
-        // User features (snapshot at interaction time)
-        // =====================================================================
-        user_id_enc:         { bsonType: "string" },   // encoded user_id
-        age:                 { bsonType: ["int", "double"] },
-        home_city:           { bsonType: "string" },
-        preference:          { bsonType: "string" },
-        price_sensitivity:   { bsonType: ["int", "double"] },
-
-        // VarLen user preferences (travel_plan_wants has uniform weights)
-        travel_plan_wants:   { bsonType: "string" },
-        learned_wants:       { bsonType: "string" },
-        learned_weights:     { bsonType: "string" },
-        negative_wants:      { bsonType: "string" },
-
-        // =====================================================================
-        // POI features
-        // =====================================================================
-        osm_id:              { bsonType: "string" },
-        poi_name:            { bsonType: "string" },
-        poi_category:        { bsonType: "string" },
-        poi_city:            { bsonType: "string" },
-
-        // VarLen POI tags
-        poi_tags:            { bsonType: "string" },
-        poi_tag_weights:     { bsonType: "string" },
-        poi_cuisines:        { bsonType: "string" },
-        poi_cuisine_weights: { bsonType: "string" },
-
-        // POI quality features
-        poi_popularity_score:       { bsonType: "double" },
-        poi_destination_quality:    { bsonType: "double" },
-        poi_has_wikipedia:          { bsonType: ["int", "double"] },
-        poi_wikipedia_pageviews_log: { bsonType: "double" },
-        poi_osm_completeness:       { bsonType: "double" },
-        poi_is_destination:         { bsonType: ["int", "double"] },
-
-        // =====================================================================
-        // Context features (at interaction time)
-        // =====================================================================
-        season:            { bsonType: "string" },
-        hour:              { bsonType: ["int", "double"] },
-        time_of_day:       { bsonType: "string" },
-        weather_condition: { bsonType: "string" },
-        temperature:       { bsonType: "double" },
-        event_count:       { bsonType: ["int", "double"] },
-        event_rank:        { bsonType: "double" },
-
-        // =====================================================================
-        // Interaction details (for debugging / label refinement)
-        // =====================================================================
-        interaction_details: {
-          bsonType: "object",
-          properties: {
-            clicked:        { bsonType: "bool" },
-            dwell_ms:       { bsonType: ["int", "double"] },
-            modal_dwell_ms: { bsonType: ["int", "double"] },
-            added_to_tripbag: { bsonType: "bool" },
-            removed_from_tripbag: { bsonType: "bool" },
-            navigated:      { bsonType: "bool" },
-            explicit_rating: { bsonType: ["int", "double", "null"] },
-            ui_rank:        { bsonType: ["int", "double"] }  // position when shown
-          }
-        }
-      }
-    }
-  }
-});
-
-// --- training_feedback indexes ---
-db.training_feedback.createIndex({ user_id: 1, place_id: 1 }, { unique: true });  // one example per user-place pair
-db.training_feedback.createIndex({ created_at: -1 });
-db.training_feedback.createIndex({ label_source: 1 });
-db.training_feedback.createIndex({ feedback_rating: 1 });   // sample by rating bin
-db.training_feedback.createIndex({ rec_id: 1 });            // attribution
-
-// -----------------------------------------------------------------------------
-// 5. external_cache
+// 4. external_cache
 // -----------------------------------------------------------------------------
 db.createCollection("external_cache");
 db.external_cache.createIndex(
@@ -571,7 +502,7 @@ db.external_cache.createIndex(
 );
 
 // -----------------------------------------------------------------------------
-// 6. location_interactions
+// 5. location_interactions
 // -----------------------------------------------------------------------------
 db.createCollection("location_interactions");
 db.location_interactions.createIndex({ user_id: 1, ts: -1 });
@@ -585,7 +516,7 @@ db.location_interactions.createIndex(
 );
 
 // -----------------------------------------------------------------------------
-// 7. place_cooccurrence
+// 6. place_cooccurrence
 //
 // Stores a single document tracking which places are frequently saved
 // together in tripbags across all users.  Computed by
@@ -606,4 +537,43 @@ db.location_interactions.createIndex(
 // -----------------------------------------------------------------------------
 db.createCollection("place_cooccurrence");
 db.place_cooccurrence.createIndex({ type: 1 }, { unique: true });
+
+// -----------------------------------------------------------------------------
+// 8. poi_behavioral_stats
+//
+// Per-POI behavioral statistics aggregated across all users.
+// Computed by feature_aggregator.compute_poi_behavioral_stats() during
+// aggregate_all_users().
+//
+// Document structure:
+//   {
+//     place_id: "<osm_id>",
+//     global_poi_ctr: 0.045,           // card_click / card_impression across all users
+//     total_impressions: 1200,
+//     total_clicks: 54,
+//     updated_at: <date>
+//   }
+//
+// Used at inference time to provide a global popularity/engagement signal
+// per POI (complementary to poi_popularity_score from PostgreSQL).
+// -----------------------------------------------------------------------------
+db.createCollection("poi_behavioral_stats", {
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["place_id", "global_poi_ctr", "updated_at"],
+      properties: {
+        place_id:          { bsonType: "string" },
+        global_poi_ctr:    { bsonType: "double",          description: "card_click / card_impression across all users" },
+        total_impressions: { bsonType: ["int", "double"], description: "Total card_impression events for this POI" },
+        total_clicks:      { bsonType: ["int", "double"], description: "Total card_click events for this POI" },
+        updated_at:        { bsonType: "date" }
+      }
+    }
+  }
+});
+
+// --- poi_behavioral_stats indexes ---
+db.poi_behavioral_stats.createIndex({ place_id: 1 }, { unique: true });
+db.poi_behavioral_stats.createIndex({ global_poi_ctr: -1 });  // lookup by engagement
 

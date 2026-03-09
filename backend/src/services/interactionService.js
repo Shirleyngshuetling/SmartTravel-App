@@ -1,6 +1,13 @@
 import pool from "../utils/pgClient.js";
 import getMongo from "../utils/mongoClient.js";
 import logger from '../utils/logger.js';
+import { mlTriggerAggregation } from '../clients/mlClient.js';
+import { Double } from 'mongodb';
+
+// Hard-intent events that warrant an immediate feature re-aggregation
+const HARD_INTENT_EVENTS = new Set([
+    'tripbag_add', 'navigate_click', 'itinerary_add', 'feedback_submitted', 'modal_dwell'
+]);
 
 /**
  * Insert or update a tripbag (wishlist) item for a user.
@@ -257,7 +264,9 @@ export const recordUserEvent = async (raw) => {
             doc.entity.poi_cuisines = String(raw.entity.poi_cuisines);
         }
         if (raw.entity.poi_popularity != null) {
-            doc.entity.poi_popularity = Number(raw.entity.poi_popularity);
+            // Use BSON Double explicitly: the driver encodes integer JS numbers as Int32
+            // but the schema requires a numeric (double) type.
+            doc.entity.poi_popularity = new Double(Number(raw.entity.poi_popularity));
         }
         if (raw.entity.poi_city != null) {
             doc.entity.poi_city = String(raw.entity.poi_city);
@@ -278,6 +287,9 @@ export const recordUserEvent = async (raw) => {
         }
         if (raw.ui.card_visible_pct != null) {
             doc.ui.card_visible_pct = parseFloat(raw.ui.card_visible_pct); // ensure double (parseFloat avoids int32 serialization)
+        }
+        if (raw.ui.rec_id) {
+            doc.ui.rec_id = String(raw.ui.rec_id);
         }
     }
 
@@ -309,6 +321,52 @@ export const recordUserEvent = async (raw) => {
         };
     }
 
+    // --- Attach destination context ---
+    // Primary: context stamped directly on the event by AnalyticsService
+    // (always present when the event was fired during a recommendation session).
+    // Fallback: look up recommendation_logs by ui.rec_id.
+    if (raw.context && typeof raw.context === 'object') {
+        doc.context = {
+            weather_condition: raw.context.weather_condition || null,
+            temperature:       typeof raw.context.temperature === 'number' ? raw.context.temperature : null,
+            season:            raw.context.season            || null,
+            time_of_day:       raw.context.time_of_day       || null,
+            hour:              typeof raw.context.hour === 'number' ? Math.floor(raw.context.hour) : null,
+            event_count:       typeof raw.context.event_count === 'number' ? raw.context.event_count : null,
+            event_rank:        typeof raw.context.event_rank  === 'number' ? parseFloat(raw.context.event_rank)  : null,
+        };
+    } else {
+        // Fallback: back-fill from recommendation_logs via rec_id
+        const recId = raw.ui?.rec_id;
+        if (recId) {
+            try {
+                const mongo = await getMongo();
+                const recLog = await mongo.collection('recommendation_logs').findOne(
+                    { rec_id: recId },
+                    { projection: { context: 1 } }
+                );
+                logger.info('[context-backfill] fallback lookup', {
+                    rec_id: recId,
+                    found: !!recLog,
+                    has_context: !!(recLog?.context),
+                });
+                if (recLog?.context) {
+                    doc.context = {
+                        weather_condition: recLog.context.weather_condition  || null,
+                        temperature:       typeof recLog.context.temperature === 'number' ? recLog.context.temperature : null,
+                        season:            recLog.context.season             || null,
+                        time_of_day:       recLog.context.time_of_day        || null,
+                        hour:              typeof recLog.context.hour === 'number' ? Math.floor(recLog.context.hour) : null,
+                        event_count:       typeof recLog.context.event_count === 'number' ? recLog.context.event_count : null,
+                        event_rank:        typeof recLog.context.event_rank  === 'number' ? parseFloat(recLog.context.event_rank)  : null,
+                    };
+                }
+            } catch (ctxErr) {
+                logger.warn('Could not back-fill context from recommendation_logs', { rec_id: recId, error: ctxErr && ctxErr.message });
+            }
+        }
+    }
+
     // --- Insert into MongoDB ---
     try {
         const mongo = await getMongo();
@@ -317,5 +375,16 @@ export const recordUserEvent = async (raw) => {
     } catch (err) {
         logger.error('user_events insert error', { error: err && err.message, doc: JSON.stringify(doc), stack: err && err.stack });
         throw err;
+    }
+
+    // --- Trigger feature re-aggregation for hard-intent events (fire-and-forget) ---
+    if (HARD_INTENT_EVENTS.has(raw.event)) {
+        mlTriggerAggregation({ user_id: raw.user_id }).catch(err =>
+            logger.warn('Feature aggregation trigger failed', {
+                event: raw.event,
+                user_id: raw.user_id,
+                error: err && err.message,
+            })
+        );
     }
 };
