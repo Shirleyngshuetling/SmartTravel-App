@@ -3,8 +3,8 @@
  * Uses self-hosted Llama via Ollama, with Postgres caching
  */
 
-import { pgPool } from '../index.js';
 import redisClient from '../utils/redisClient.js';
+import pgClient from '../utils/pgClient.js'
 import crypto from 'crypto';
 
 // Ollama configuration
@@ -329,7 +329,7 @@ async function getNearbyPOIs(placeId, radiusMeters = 500, limit = 10) {
     LIMIT $3
   `;
   
-  const result = await pgPool.query(query, [placeId, radiusMeters, limit]);
+  const result = await pgClient.query(query, [placeId, radiusMeters, limit]);
   return result.rows;
 }
 
@@ -347,7 +347,7 @@ async function getPlaceDetails(placeId) {
     FROM places_of_interest
     WHERE place_id = $1
   `;
-  const result = await pgPool.query(query, [placeId]);
+  const result = await pgClient.query(query, [placeId]);
   return result.rows[0];
 }
 
@@ -391,7 +391,7 @@ async function getPlanContext(userId, planId) {
     params = [userId];
   }
   
-  const result = await pgPool.query(query, params);
+  const result = await pgClient.query(query, params);
   console.log('[AI INSIGHTS PLAN CONTEXT QUERY]');
   console.log('  Params:', params);
   console.log('  Rows returned:', result.rows.length);
@@ -415,7 +415,7 @@ async function getScheduledItems(planId) {
     WHERE td.plan_id = $1
     ORDER BY td.date
   `;
-  const result = await pgPool.query(query, [planId]);
+  const result = await pgClient.query(query, [planId]);
   return result.rows;
 }
 
@@ -447,7 +447,7 @@ async function getCachedInsights(placeId, contextHash) {
     FROM ai_insights_cache
     WHERE place_id = $1 AND context_hash = $2 AND expires_at > NOW()
   `;
-  const result = await pgPool.query(query, [placeId, contextHash]);
+  const result = await pgClient.query(query, [placeId, contextHash]);
   
   if (result.rows[0]) {
     // Refresh Redis cache
@@ -495,7 +495,7 @@ async function cacheInsights(placeId, contextHash, insights) {
       updated_at = NOW()
   `;
   
-  await pgPool.query(query, [
+  await pgClient.query(query, [
     placeId, contextHash,
     insights.dynamic_tags,
     insights.short_description,
@@ -1187,7 +1187,7 @@ async function recordUserFeedback(userId, placeId, feedback) {
       updated_at = NOW()
   `;
   
-  await pgPool.query(query, [
+  await pgClient.query(query, [
     userId,
     placeId,
     feedback.pre_visit_interest || null,
@@ -1209,7 +1209,7 @@ async function getUserFeedback(userId, placeId) {
     FROM user_place_interactions
     WHERE user_id = $1 AND place_id = $2
   `;
-  const result = await pgPool.query(query, [userId, placeId]);
+  const result = await pgClient.query(query, [userId, placeId]);
   return result.rows[0] || null;
 }
 
