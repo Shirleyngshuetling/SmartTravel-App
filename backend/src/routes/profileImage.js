@@ -14,7 +14,7 @@ router.post("/upload", async (req, res) => {
     // Start a transaction so both updates happen together
     await pgPool.query('BEGIN');
 
-    // 1. Save/Update the image data in profile_images
+    // Save/Update the image data in profile_images
     await pgPool.query(`
       INSERT INTO profile_images (user_id, image_data)
       VALUES ($1, $2)
@@ -23,12 +23,6 @@ router.post("/upload", async (req, res) => {
         image_data = EXCLUDED.image_data,
         updated_at = NOW()
     `, [userId, image]);
-
-    // 2. Update the FK reference in users (must store userId, not a URL,
-    //    because profile_image_url references profile_images(user_id))
-    await pgPool.query(`
-      UPDATE users SET profile_image_url = $1 WHERE user_id = $1
-    `, [userId]);
 
     await pgPool.query('COMMIT');
     res.status(200).json({ message: "Profile image synced" });
