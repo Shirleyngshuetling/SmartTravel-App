@@ -4,19 +4,20 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
-import * as ImagePicker from 'expo-image-picker'; // Ensure this is imported
+import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
+import { useApiClient } from '../utils/apiClient';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 const PersonalSettings = ({ navigation , route }) => {
   const [name, setName] = useState('user1');
   const [email, setEmail] = useState('user1@travel.com');
+  const { apiFetch } = useApiClient();
 
   // --- Add the logic here ---
 const handleEditPhoto = async () => {
   try {
-    // 1. Get the data passed from the Profile screen
     const { userId, onPhotoUpdate } = route.params || {};
 
     if (!userId) {
@@ -24,9 +25,8 @@ const handleEditPhoto = async () => {
       return;
     }
 
-    // 2. Open Picker
     let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.2,
@@ -36,22 +36,17 @@ const handleEditPhoto = async () => {
     if (!result.canceled) {
       const base64Data = `data:image/jpeg;base64,${result.assets[0].base64}`;
 
-      // 3. Upload to your server
-      const response = await fetch(`${API_BASE_URL}/api/profile-image/upload`, {
+      await apiFetch(`${API_BASE_URL}/api/profile-image/upload`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: userId, image: base64Data }),
+        body: JSON.stringify({ userId, image: base64Data }),
       });
 
-      if (response.ok) {
-        // 4. Update the Profile screen state IMMEDIATELY
-        if (onPhotoUpdate) onPhotoUpdate(base64Data);
-        
-        Alert.alert("Success", "Photo changed!");
-      }
+      if (onPhotoUpdate) onPhotoUpdate(base64Data);
+      Alert.alert("Success", "Photo changed!");
     }
   } catch (error) {
-    console.log("Error details:", error);
+    console.error("Error details:", error);
+    Alert.alert("Error", "Could not upload photo.");
   }
 };
 
