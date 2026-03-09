@@ -55,5 +55,50 @@ export const getOrCreateCalendar = async (tripName) => {
     }
 };
 
+/**
+ * This function will convert a date, hour and minute into the ISO format required for this library (found in docs)
+ * @param {Date} date  - calendar data (year, moth, day) used
+ * @param {*} hour 
+ * @param {*} minute 
+ * @returns string 
+ * @author @psyeh8
+ */
+const changeToISO = (date, hour, minute) => {
+    const d = new Date(date);
+    d.setHours(hour, minute, 0, 0);
+    return d.toISOString();
+};
+
+/**
+ * This function will save an event (single) to the calendar app on device
+ * @param {*} event 
+ * @param {*} calendarID 
+ * @returns event id or null if there is a failure!
+ * @author @psyeh8
+ */
+export const saveEventToCalendar = async(event, calendarID) => {
+    try {
+        const startISO = changeToISO(event.date, event.startHour, event.startMinute);
+
+        const totalEndMins = event.startHour * 60 + event.startMinute + (event.durationMinutes || 60);
+        const endISO = changeToISO(event.date, Math.floor(totalEndMins / 60) % 24, totalEndMins % 60);
+
+        const eventId = await RNCalendarEvents.saveEvent(event.title, {
+            calendarID,
+            startDate: startISO,
+            endDate: endISO,
+            location: event.location || "",
+            notes: event.description || "Added via SmartTravelApp", //ios
+            description: event.description || "Added via SmartTracelApp", //android
+            alarms: [{date: -30}] // 30 min reminder before each stop?
+        });
+
+        return eventId;
+    } catch(err) {
+        console.error('Calendar export failed to save event: "${event.title}"', err);
+        return null;
+    }
+};
+
 
 
