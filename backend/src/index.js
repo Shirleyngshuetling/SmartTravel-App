@@ -21,18 +21,6 @@ import tripbagRoutes from "./routes/tripbag.js";
 import aiInsightsRoutes from "./routes/aiInsights.js";
 import otpRoutes from "./routes/otp.js";
 
-// Mongo client
-export const mongoClient = new MongoClient("mongodb://mongo:27017");
-
-// Postgres pool
-export const pgPool = new Pool({
-  host: "postgres",
-  user: "admin",
-  password: "admin",
-  database: "smarttravel",
-  port: 5432,
-});
-
 const app = express();
 app.use(cors());
 app.use(express.json());
