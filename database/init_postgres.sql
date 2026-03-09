@@ -11,6 +11,12 @@ CREATE TABLE cities (
     geom GEOGRAPHY(Point, 4326)
 );
 
+CREATE TABLE profile_images (
+    user_id TEXT PRIMARY KEY,
+    image_data TEXT,                    -- base64-encoded image data
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE users (
     user_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     username VARCHAR(100) UNIQUE NOT NULL,
@@ -22,13 +28,18 @@ CREATE TABLE users (
     price_sensitivity INTEGER,          -- 1–5
     home_city VARCHAR(255),             -- for distance & context
 
-    profile_image_url TEXT,
+    profile_image_url TEXT REFERENCES profile_images(user_id) ON DELETE SET NULL,
     signup_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     last_login TIMESTAMP WITH TIME ZONE,
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Now that users exists, add the FK from profile_images back to users
+ALTER TABLE profile_images
+    ADD CONSTRAINT fk_profile_images_user
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE;
 
 CREATE TABLE places_of_interest (
     place_id TEXT PRIMARY KEY,
