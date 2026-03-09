@@ -656,7 +656,7 @@ def get_recommended(
         raise HTTPException(status_code=400, detail="Invalid travel_date format")
 
     # --- Determine season + time ---
-    hour = 14  # assume afternoon default
+    hour = datetime.now().hour
     season = determine_season(date_obj)
     time_of_day = determine_time_of_day(hour)
 
@@ -929,7 +929,6 @@ def get_recommended(
         "user_id": user_id,
         "age": user_info.get("age"),
         "home_city": user_info.get("home_city"),
-        "preference": user_info.get("preference"),
         "price_sensitivity": user_info.get("price_sensitivity"),
         # VarLen features
         "travel_plan_onboarding_wants": user_info.get("travel_plan_onboarding_wants", ""),
@@ -1064,7 +1063,7 @@ def get_recommendation_score(
 
     place_city = p.iloc[0].get("city", "London")
     season = determine_season(date_obj)
-    hour = 14  # planning-phase default
+    hour = datetime.now().hour
     time_of_day = determine_time_of_day(hour)
 
     try:
@@ -1173,10 +1172,7 @@ def smart_recommend(data: dict = Body(...)):
         date_obj = datetime.now()
 
     season = determine_season(date_obj)
-    # Use 14:00 as the planning-phase default — context must reflect the
-    # DESTINATION trip date, not the server's live clock (which would leak
-    # the user's home-city current time into a future-trip prediction).
-    hour = 14
+    hour = datetime.now().hour
     time_of_day = determine_time_of_day(hour)
 
     # Weather
@@ -1436,9 +1432,7 @@ def also_added(data: dict = Body(...)):
         date_obj = datetime.now()
 
     season = determine_season(date_obj)
-    # Use 14:00 as the planning-phase default — context must reflect the
-    # DESTINATION trip date, not the server's live clock.
-    hour = 14
+    hour = datetime.now().hour
 
     try:
         weather_condition, temperature = get_weather_for_date(
