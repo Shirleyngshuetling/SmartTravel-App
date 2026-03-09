@@ -3,7 +3,7 @@
  * Shows LLM-generated content, heuristics, explainability, and user feedback
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -130,6 +130,8 @@ const PlaceInsightsModal = ({
   const [selectedFeedbackTags, setSelectedFeedbackTags] = useState([]);
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('insights'); // 'insights' | 'feedback'
+  const preVisitDirty = useRef(false);   // tracks whether pre-visit rating was changed
+  const postVisitDirty = useRef(false);  // tracks whether post-visit rating was changed
 
   const slideAnim = useState(new Animated.Value(SCREEN_HEIGHT))[0];
 
@@ -151,6 +153,8 @@ const PlaceInsightsModal = ({
       setPreVisitInterest(0);
       setPostVisitRating(0);
       setSelectedFeedbackTags([]);
+      preVisitDirty.current = false;
+      postVisitDirty.current = false;
     }
   }, [placeId]);
 
@@ -249,36 +253,24 @@ const PlaceInsightsModal = ({
     const newTags = selectedFeedbackTags.includes(tag)
       ? selectedFeedbackTags.filter(t => t !== tag)
       : [...selectedFeedbackTags, tag];
-    
+
     setSelectedFeedbackTags(newTags);
-    
-    // Track and auto-submit when tags change
-    analyticsService.trackFeedbackSubmitted(
-      { id: placeId, name: placeName, displayCategory: placeCategory },
-      postVisitRating || preVisitInterest || 0,
-      postVisitRating ? 'post_visit' : 'pre_visit',
-      newTags
-    );
-    // Auto-submit feedback with current values passed directly
-    submitFeedback({
-      preVisit: preVisitInterest,
-      postVisit: postVisitRating,
-      tags: newTags,
-      targetPlaceId: placeId,
-    });
+    // Submit whichever ratings are already set so tags stay in sync
+    if (preVisitInterest !== 0) {
+      submitFeedback({ preVisit: preVisitInterest, postVisit: null, tags: newTags, targetPlaceId: placeId });
+    }
+    if (postVisitRating !== 0) {
+      submitFeedback({ preVisit: null, postVisit: postVisitRating, tags: newTags, targetPlaceId: placeId });
+    }
   };
 
   const handlePreVisitRate = (rating) => {
     setPreVisitInterest(rating);
-    analyticsService.trackFeedbackSubmitted(
-      { id: placeId, name: placeName, displayCategory: placeCategory },
-      rating,
-      'pre_visit'
-    );
-    // Auto-submit with new rating passed directly
+    preVisitDirty.current = true;
+    // Only submit pre-visit — post-visit is unchanged
     submitFeedback({
       preVisit: rating,
-      postVisit: postVisitRating,
+      postVisit: null,
       tags: selectedFeedbackTags,
       targetPlaceId: placeId,
     });
@@ -286,18 +278,39 @@ const PlaceInsightsModal = ({
 
   const handlePostVisitRate = (rating) => {
     setPostVisitRating(rating);
-    analyticsService.trackFeedbackSubmitted(
-      { id: placeId, name: placeName, displayCategory: placeCategory },
-      rating,
-      'post_visit'
-    );
+    postVisitDirty.current = true;
+    // Only submit post-visit — pre-visit is unchanged
     submitFeedback({
-      preVisit: preVisitInterest,
+      preVisit: null,
       postVisit: rating,
       tags: selectedFeedbackTags,
       targetPlaceId: placeId,
     });
   };
+
+  // Fire one consolidated feedback_submitted event on modal close,
+  // only if the user actually changed something.
+  const handleModalClose = useCallback(() => {
+    if (preVisitDirty.current && preVisitInterest !== 0) {
+      analyticsService.trackFeedbackSubmitted(
+        { id: placeId, name: placeName, displayCategory: placeCategory },
+        preVisitInterest,
+        'pre_visit',
+        selectedFeedbackTags
+      );
+      preVisitDirty.current = false;
+    }
+    if (postVisitDirty.current && postVisitRating !== 0) {
+      analyticsService.trackFeedbackSubmitted(
+        { id: placeId, name: placeName, displayCategory: placeCategory },
+        postVisitRating,
+        'post_visit',
+        selectedFeedbackTags
+      );
+      postVisitDirty.current = false;
+    }
+    onClose();
+  }, [placeId, placeName, placeCategory, preVisitInterest, postVisitRating, selectedFeedbackTags, onClose]);
 
   const getWalkabilityIcon = (score) => {
     // Score is now numeric 1-100
@@ -514,10 +527,10 @@ const PlaceInsightsModal = ({
       visible={visible}
       transparent
       animationType="none"
-      onRequestClose={onClose}
+      onRequestClose={handleModalClose}
     >
       <View style={styles.overlay}>
-        <TouchableOpacity style={styles.backdrop} onPress={onClose} />
+        <TouchableOpacity style={styles.backdrop} onPress={handleModalClose} />
         
         <Animated.View
           style={[
@@ -536,7 +549,7 @@ const PlaceInsightsModal = ({
               <Text style={styles.headerTitle} numberOfLines={1}>
                 {placeName || 'Place Insights'}
               </Text>
-              <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+              <TouchableOpacity onPress={handleModalClose} style={styles.closeButton}>
                 <Ionicons name="close" size={24} color="#fff" />
               </TouchableOpacity>
             </View>

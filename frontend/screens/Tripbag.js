@@ -314,15 +314,17 @@ const Tripbag = () => {
   const handleDelete = async (placeId) => {
     Alert.alert('Remove from Tripbag', 'Are you sure?', [
       { text: 'Cancel', style: 'cancel' },
-      { 
-        text: 'Remove', 
-        style: 'destructive', 
+      {
+        text: 'Remove',
+        style: 'destructive',
         onPress: async () => {
+          const placeData = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
+          analyticsService.trackTripbagRemove(placeData || { id: placeId }, 'tripbag');
           const success = await removeFromTripbag(placeId);
           if (!success) {
             Alert.alert('Error', 'Failed to remove place from tripbag');
           }
-        } 
+        }
       },
     ]);
   };

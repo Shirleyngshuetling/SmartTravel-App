@@ -225,7 +225,6 @@ _BEHAVIORAL_KEYS = [
     "avg_card_dwell_ms",
     "avg_modal_dwell_ms",
     "avg_roadmap_dwell_ms",
-    "click_through_rate",
     "total_clicks",
     "total_impressions",
     "tripbag_retention_rate",
@@ -234,14 +233,14 @@ _BEHAVIORAL_KEYS = [
     "ai_sort_count",
     "avg_session_duration_ms",
     "total_sessions",
-    "user_ctr_last_week",
+    "ctr_7d",
     "last_modal_dwell_ms",
-    "user_click_count_session",
+    "clicks_last_session",
     "user_age",
     "total_events",
     "navigate_rate",
     "planning_intensity_ratio",
-    "user_session_ctr",
+    "ctr_last_session",
 ]
 
 # DeepFM features extracted from recommendation_logs (user_features, context, items)
@@ -300,9 +299,10 @@ def _build_row(
         val = behavioral.get(key)
         row[key] = float(val) if val is not None else 0.0
 
-    # Contextual time features: cyclical encoding of recommendation-time hour
-    ctx = rec.get("context") or {}
-    rec_hour = float(ctx.get("hour", 12))
+    # Contextual time features: cyclical encoding of recommendation request hour
+    # Uses recommendation_logs.ts (actual request timestamp) 
+    rec_ts = rec.get("ts")
+    rec_hour = float(rec_ts.hour) if rec_ts and hasattr(rec_ts, "hour") else 12.0
     row["rec_hour_sin"] = round(math.sin(2.0 * math.pi * rec_hour / 24.0), 6)
     row["rec_hour_cos"] = round(math.cos(2.0 * math.pi * rec_hour / 24.0), 6)
 
