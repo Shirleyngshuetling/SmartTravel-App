@@ -74,9 +74,9 @@ const RoadmapOverview = ({ onChangeTab }) => {
                    <Text style={styles.emptyReelText}>No unscheduled places</Text>
                </View>
            ) : (
-               dayAssignments.unscheduled.map(place => (
+               dayAssignments.unscheduled.map((place, idx) => (
                    <TouchableOpacity 
-                        key={place.id} 
+                        key={`${place.id}-${idx}`} 
                         style={[
                             styles.placeCard, 
                             selectedPlaceId === place.id && styles.selectedCard
@@ -138,7 +138,7 @@ const RoadmapOverview = ({ onChangeTab }) => {
                    ) : (
                        <View style={styles.previewStack}>
                            {places.slice(0, 3).map((p, i) => (
-                               <Image key={p.id} source={p.image} style={[styles.miniThumb, {zIndex: 3-i, marginLeft: i===0?0:-10}]} />
+                               <Image key={`${p.id}-${i}`} source={p.image} style={[styles.miniThumb, {zIndex: 3-i, marginLeft: i===0?0:-10}]} />
                            ))}
                            {placeCount === 0 && <Ionicons name="add-circle-outline" size={24} color="#ddd" />}
                        </View>
