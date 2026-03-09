@@ -28,7 +28,6 @@ CREATE TABLE users (
     price_sensitivity INTEGER,          -- 1–5
     home_city VARCHAR(255),             -- for distance & context
 
-    profile_image_url TEXT REFERENCES profile_images(user_id) ON DELETE SET NULL,
     signup_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     last_login TIMESTAMP WITH TIME ZONE,
     is_active BOOLEAN DEFAULT TRUE,
