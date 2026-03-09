@@ -100,5 +100,57 @@ export const saveEventToCalendar = async(event, calendarID) => {
     }
 };
 
+/**
+ * This converts dayEvents and startDate into a list to be exported. It uses existing scheduledTime on places where available, otherwise fills
+ * gaps with some defaults like 9am start, 1hr per place and 30 min travel buffer (most average)
+ * @param {*} dayEvents 
+ * @param {*} tripStartDate 
+ * @returns array of event objects
+ * @author @psyeh8
+ */
+export const buildEventsFromDaySchedule = (dayEvents, tripStartDate) => {
+    const events = [];
 
+    dayEvents.days.forEach((dayPlaces, dayIndex) =>{
+        const dayDate = new Date(tripStartDate);
+        dayDate.setDate(dayDate.getDate() + dayIndex);
+
+        let cursorHour = 9;
+        let cursorMinute = 0;
+
+        dayPlaces.forEach((place) => {
+            let startHour = cursorHour;
+            let startMinute = cursorMinute;
+
+            if(place.scheduledTime) {
+                if(typeof place.scheduleTime === "string") {
+                    const [h, m] = place.scheduleTime.split(":").map(Number);
+                    startHour = h;
+                    startMinute = m || 0;
+                } else if (typeof place.scheduleTime === "object") {
+                    startHour = place.scheduledTime.hour ?? cursorHour;
+                    startMinute = place.scheduleTime ?? 0;
+                 }
+            }
+
+            const durationMinutes = place.durationMinutes || 60;
+
+            events.push ({
+                title: place.title || place.name || "Visit",
+                location: place.address || place.location || "",
+                description: place.description || place.category || "",
+                date: dayDate,
+                startHour,
+                startMinute,
+                durationMinutes,
+            });
+
+            const totalMins = startHour * 60 + startMinute + durationMinutes + 30;
+            cursorHour = Math.floor(totalMins / 60) % 24;
+            cursorMinute = totalMins % 60;
+        });
+    });
+
+    return events;
+};
 
