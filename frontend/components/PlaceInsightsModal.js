@@ -959,7 +959,7 @@ const PlaceInsightsModal = ({
                                 latitudeDelta: 0.025,
                                 longitudeDelta: 0.025,
                               }}
-                              showRoute={nearbyPlaces.length > 0}
+                              showRoute={false}
                               height="100%"
                               onMarkerPress={(loc) => {
                                 if (loc.id !== activePlaceId) {
