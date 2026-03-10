@@ -5,7 +5,8 @@ Generates users with global profiles and per-plan travel preferences.
 
 ARCHITECTURE:
   - Users have GLOBAL traits (demographics, behavior patterns)
-  - Travel plans have PLAN-SPECIFIC interests (travel_plan_wants)
+  - Travel plans have PLAN-SPECIFIC interests (travel_plan_onboarding_wants)
+  - Null plans represent planless browsing (no swipe cards)
 
 Output Files:
   users.csv:
@@ -14,11 +15,13 @@ Output Files:
 
   travel_plans.csv:
     - plan_id, user_id, plan_persona, destination_city
-    - travel_plan_wants: pipe-separated tag names (per-plan interests)
-    - negative_wants: pipe-separated rejected tags
+    - travel_plan_onboarding_wants: pipe-separated tag names from swipe cards (per-plan, binary)
+    - negative_wants: pipe-separated rejected tags (used by rating simulation, not a model feature)
     - explore_radius_km
+    - is_null_plan: True for planless browsing entries
 
-The VarLenSparseFeat columns are now per-plan, not per-user.
+Learned preferences (learned_general_wants, learned_plan_wants) are computed
+by generate_realistic_behavior.py from interaction data, not generated here.
 """
 
 import random
@@ -183,8 +186,10 @@ UK_CITIES = {
     "Cardiff": (51.4816, -3.1791),
 }
 
-# Probability of generating a "null" travel plan (no travel_plan_wants)
-NULL_PLAN_PROBABILITY = 0.15  # ~15% of plans will be null plans
+# Probability of generating a "null" travel plan (planless browsing, no swipe cards)
+# The first plan per user is always null to guarantee learned_general_wants data.
+# Additional plans use this probability.
+NULL_PLAN_PROBABILITY = 0.3  # ~30% of additional plans will be null plans
 
 
 # ==========================================================
@@ -276,112 +281,15 @@ def select_plan_persona(global_persona_name: str) -> str:
     return np.random.choice(plan_names, p=probs)
 
 
-def generate_general_wants(global_persona_name: str, enthusiasm: float) -> Dict:
-    """
-    Generate user-level general_wants by aggregating preferences across
-    the user's most likely plan personas.
-
-    This provides fallback preferences for null travel plans (plans without
-    specific travel_plan_wants).
-
-    Parameters
-    ----------
-    global_persona_name : str
-        Key of the global persona from :data:`GLOBAL_PERSONAS`.
-    enthusiasm : float
-        User's card_swipe_enthusiasm.
-
-    Returns
-    -------
-    dict
-        Dictionary containing:
-        - ``general_tags``: list of aggregated tags
-        - ``general_weights``: list of normalized weights
-        - ``preference_strength``: mapping tag -> aggregated weight
-    """
-    affinities = PERSONA_PLAN_AFFINITY.get(global_persona_name, {})
-    if not affinities:
-        affinities = {k: 1.0 for k in PLAN_PERSONAS.keys()}
-
-    # RANDOMLY sample 2-4 plan personas weighted by affinity (creates variation)
-    n_plans_to_sample = random.randint(2, 4)
-    plan_names = list(affinities.keys())
-    weights = [affinities[p] for p in plan_names]
-    total = sum(weights)
-    probs = [w / total for w in weights]
-    
-    sampled_plans = np.random.choice(
-        plan_names, 
-        size=min(n_plans_to_sample, len(plan_names)), 
-        replace=False, 
-        p=probs
-    )
-    
-    # Aggregate tags from sampled plan personas
-    aggregated_strength = Counter()
-
-    for plan_name in sampled_plans:
-        plan_config = PLAN_PERSONAS[plan_name]
-        preferred_cards = plan_config["preferred_cards"]
-        # Use original affinity for weighting
-        affinity_weight = affinities[plan_name]
-
-        for card_id, card_info in SWIPE_CARDS.items():
-            if card_id in preferred_cards:
-                # Add significant randomness per user
-                randomness = random.uniform(0.5, 1.5)
-                tag_weight = affinity_weight * (0.4 + enthusiasm * 0.6) * randomness
-                for tag in card_info["tags"]:
-                    aggregated_strength[tag] += tag_weight
-
-    # Randomly drop 20-40% of tags for more variation
-    if aggregated_strength:
-        tags_to_keep = list(aggregated_strength.keys())
-        dropout_rate = random.uniform(0.2, 0.4)
-        n_to_keep = max(5, int(len(tags_to_keep) * (1 - dropout_rate)))
-        
-        # Keep top weighted tags plus some random ones
-        sorted_tags = sorted(aggregated_strength.items(), key=lambda x: -x[1])
-        top_n = int(n_to_keep * 0.7)
-        random_n = n_to_keep - top_n
-        
-        top_tags = dict(sorted_tags[:top_n])
-        remaining_tags = dict(sorted_tags[top_n:])
-        
-        if remaining_tags and random_n > 0:
-            random_tags = dict(random.sample(list(remaining_tags.items()), 
-                                            min(random_n, len(remaining_tags))))
-            aggregated_strength = {**top_tags, **random_tags}
-        else:
-            aggregated_strength = top_tags
-
-    # Normalize to [0.05, 1.0] with substantial noise
-    max_strength = max(aggregated_strength.values()) if aggregated_strength else 1.0
-    if max_strength <= 0:
-        max_strength = 1.0
-
-    general_tags = []
-    general_weights = []
-    for tag, raw_weight in aggregated_strength.items():
-        normalized = raw_weight / max_strength
-        # Add significant noise for variation between users
-        noisy = float(np.clip(normalized + np.random.normal(0, 0.15), 0.05, 1.0))
-        general_tags.append(tag)
-        general_weights.append(round(noisy, 4))
-
-    return {
-        "general_tags": general_tags,
-        "general_weights": general_weights,
-        "preference_strength": dict(aggregated_strength),
-    }
-
-
 # ==========================================================
 # User Generation (Global Attributes Only)
 # ==========================================================
 def generate_users(n: int = 1500) -> pd.DataFrame:
     """
-    Generate users with global persona attributes and general_wants.
+    Generate users with global persona attributes.
+
+    Learned preferences (learned_general_wants, learned_plan_wants) are
+    computed later by generate_realistic_behavior.py from interaction data.
 
     Parameters
     ----------
@@ -393,8 +301,7 @@ def generate_users(n: int = 1500) -> pd.DataFrame:
     pd.DataFrame
         Users with columns: user_id, global_persona, age, home_city,
         price_sensitivity, trip_frequency, card_swipe_enthusiasm,
-        booking_rate, interactions_per_trip_min, interactions_per_trip_max,
-        general_wants, general_weights
+        booking_rate, interactions_per_trip_min, interactions_per_trip_max
     """
     users = []
 
@@ -406,10 +313,6 @@ def generate_users(n: int = 1500) -> pd.DataFrame:
 
         age = random.randint(*persona_config["age_range"])
         home_city = random.choice(list(UK_CITIES.keys()))
-        enthusiasm = persona_config["card_swipe_enthusiasm"]
-
-        # Generate user-level general_wants (fallback for null plans)
-        general_profile = generate_general_wants(global_persona_name, enthusiasm)
 
         user = {
             "user_id": f"u{i:04d}",
@@ -418,12 +321,10 @@ def generate_users(n: int = 1500) -> pd.DataFrame:
             "home_city": home_city,
             "price_sensitivity": persona_config["price_max"],
             "trip_frequency": persona_config["trip_frequency"],
-            "card_swipe_enthusiasm": enthusiasm,
+            "card_swipe_enthusiasm": persona_config["card_swipe_enthusiasm"],
             "booking_rate": persona_config["booking_rate"],
             "interactions_per_trip_min": persona_config["interactions_per_trip"][0],
             "interactions_per_trip_max": persona_config["interactions_per_trip"][1],
-            # User-level general preferences (fallback for null plans)
-            "general_wants": "|".join(general_profile["general_tags"]) if general_profile["general_tags"] else "",
         }
         users.append(user)
 
@@ -446,6 +347,7 @@ def generate_travel_plans(
     Generate travel plans with per-plan swipe preferences.
 
     Each user gets 1-4 travel plans with different interests.
+    Null plans (planless browsing) are assigned probabilistically via NULL_PLAN_PROBABILITY.
 
     Parameters
     ----------
@@ -458,9 +360,9 @@ def generate_travel_plans(
     -------
     pd.DataFrame
         Travel plans with columns: plan_id, user_id, plan_persona,
-        destination_city, travel_plan_wants,
-        negative_wants, explore_radius_km, preference_confidence,
-        destination_type
+        destination_city, travel_plan_onboarding_wants,
+        negative_wants, explore_radius_km,
+        destination_type, is_null_plan
     """
     plans = []
     plan_counter = 0
@@ -478,8 +380,8 @@ def generate_travel_plans(
         max_plans = max(1, int(plans_per_user[1] * trip_freq))
         n_plans = random.randint(plans_per_user[0], max_plans)
 
-        for _ in range(n_plans):
-            # Some plans are "null plans" - using general_wants fallback
+        for plan_idx in range(n_plans):
+            # All plans use NULL_PLAN_PROBABILITY to determine if planless browsing.
             is_null_plan = random.random() < NULL_PLAN_PROBABILITY
 
             # Select plan persona based on affinity
@@ -487,7 +389,7 @@ def generate_travel_plans(
             plan_config = PLAN_PERSONAS[plan_persona_name]
 
             if is_null_plan:
-                # Null plan: no travel_plan_wants, will use general_wants fallback
+                # Null plan: planless browsing — no swipe cards
                 plan_tags = []
                 swiped_cards = []
                 negative_tags = []
@@ -524,8 +426,9 @@ def generate_travel_plans(
                 "swiped_cards": "|".join(swiped_cards),
                 "is_null_plan": is_null_plan,
 
-                # VarLenSparseFeat format: per-plan preferences (empty for null plans)
-                "travel_plan_wants": "|".join(plan_tags) if plan_tags else "",
+                # VarLenSparseFeat format: per-plan swipe card results (empty for null plans)
+                "travel_plan_onboarding_wants": "|".join(plan_tags) if plan_tags else "",
+                # Negative tags (used by rating simulation, not a model feature)
                 "negative_wants": "|".join(negative_tags),
 
                 # Debug info
@@ -594,26 +497,34 @@ if __name__ == "__main__":
 
     # Null plan statistics
     null_plans = plans_df["is_null_plan"].sum() if "is_null_plan" in plans_df.columns else 0
-    print(f"  Null plans (using general_wants): {null_plans} ({null_plans/len(plans_df)*100:.1f}%)")
+    print(f"  Null plans (planless browsing): {null_plans} ({null_plans/len(plans_df)*100:.1f}%)")
+
+    # Verify every user has at least 1 null plan
+    users_with_null = plans_df[plans_df["is_null_plan"] == True]["user_id"].nunique()
+    print(f"  Users with null plan: {users_with_null}/{len(users_df)} ({users_with_null/len(users_df)*100:.1f}%)")
 
     print("  Plan persona distribution:")
     for persona, count in plans_df["plan_persona"].value_counts().items():
         print(f"    {persona}: {count} ({count/len(plans_df)*100:.1f}%)")
 
-    print("\n  Sample travel plan:")
-    sample = plans_df.iloc[0]
-    print(f"    Plan ID: {sample['plan_id']}")
-    print(f"    User: {sample['user_id']}")
-    print(f"    Plan Persona: {sample['plan_persona']}")
-    print(f"    Destination: {sample['destination_city']}")
-    print(f"    Is Null Plan: {sample.get('is_null_plan', False)}")
-    wants = sample['travel_plan_wants'][:80] if sample['travel_plan_wants'] else "(empty - uses general_wants)"
-    print(f"    Travel Plan Wants: {wants}...")
+    # Sample active plan
+    active_plans = plans_df[plans_df["is_null_plan"] == False]
+    if len(active_plans) > 0:
+        print("\n  Sample active travel plan:")
+        sample = active_plans.iloc[0]
+        print(f"    Plan ID: {sample['plan_id']}")
+        print(f"    User: {sample['user_id']}")
+        print(f"    Plan Persona: {sample['plan_persona']}")
+        print(f"    Destination: {sample['destination_city']}")
+        wants = sample['travel_plan_onboarding_wants'][:80] if sample['travel_plan_onboarding_wants'] else "(empty)"
+        print(f"    Onboarding Wants: {wants}...")
 
-    # Sample user with general_wants
-    print("\n  Sample user with general_wants:")
-    sample_user = users_df.iloc[0]
-    print(f"    User ID: {sample_user['user_id']}")
-    print(f"    Global Persona: {sample_user['global_persona']}")
-    general = sample_user.get("general_wants", "")[:80] if sample_user.get("general_wants", "") else "(none)"
-    print(f"    General Wants: {general}...")
+    # Sample null plan
+    null_plan_samples = plans_df[plans_df["is_null_plan"] == True]
+    if len(null_plan_samples) > 0:
+        print("\n  Sample null plan (planless browsing):")
+        sample = null_plan_samples.iloc[0]
+        print(f"    Plan ID: {sample['plan_id']}")
+        print(f"    User: {sample['user_id']}")
+        print(f"    Is Null Plan: True")
+        print(f"    Onboarding Wants: (empty — learned_general_wants computed from behavior)")

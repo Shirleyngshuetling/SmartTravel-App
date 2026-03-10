@@ -29,7 +29,6 @@ import {
  * // POST /api/tripbag/smartrecommend
  * // Content-Type: application/json
  * // {
- * //   "user_id": "u0001",
  * //   "saved_places": ["259711313", "149118746"],
  * //   "travel_date": "2025-12-15"
  * // }
@@ -53,7 +52,8 @@ import {
  */
 export async function getSmartRecommendationsHandler(req, res) {
     try {
-        const { user_id, saved_places, travel_date } = req.body;
+        const user_id = req.user.user_id;
+        const { saved_places,  travel_date } = req.body;
 
         // Validate required fields
         if (!user_id || !saved_places || !Array.isArray(saved_places) || saved_places.length === 0) {
@@ -76,41 +76,6 @@ export async function getSmartRecommendationsHandler(req, res) {
             saved_places,
             travel_date
         });
-
-        // Enrich recommendations with tags from database
-        if (recommendations.recommendations && recommendations.recommendations.length > 0) {
-            const placeIds = recommendations.recommendations.map(item => item.place_id);
-            
-            try {
-                const tagsQuery = await pool.query(
-                    `SELECT place_id, tags
-                     FROM places_of_interest
-                     WHERE place_id = ANY($1)`,
-                    [placeIds]
-                );
-
-                // Create a map of place_id to tags
-                const tagsMap = new Map(
-                    tagsQuery.rows.map(row => [row.place_id, row.tags])
-                );
-
-                // Add tags to each recommendation
-                recommendations.recommendations = recommendations.recommendations.map(item => ({
-                    ...item,
-                    tags: tagsMap.get(item.place_id) || []
-                }));
-
-                log.info('Enriched recommendations with tags', {
-                    places_with_tags: tagsQuery.rows.length,
-                    total_recommendations: recommendations.recommendations.length
-                });
-            } catch (dbError) {
-                log.warn('Failed to enrich with tags, returning without tags', {
-                    error: dbError.message
-                });
-                // Continue without tags if there's a database error
-            }
-        }
 
         res.json(recommendations);
 
@@ -149,7 +114,7 @@ export async function getSmartRecommendationsHandler(req, res) {
  */
 export async function getTripbagHandler(req, res) {
     try {
-        const { userId } = req.params;
+        const userId = req.user.user_id;
         let { city_id, city_name } = req.query;
 
         if (!userId) {
@@ -231,12 +196,14 @@ export async function getTripbagHandler(req, res) {
  */
 export async function addToTripbagHandler(req, res) {
     try {
-        const { user_id, place_id, notes } = req.body;
+        const { place_id, notes } = req.body;
+        // Get user_id from authenticated token (preferred) or body (fallback)
+        const user_id = req.user?.user_id || req.body.user_id;
 
         if (!user_id || !place_id) {
             return res.status(400).json({
                 error: "Missing required fields",
-                details: "user_id and place_id are required"
+                details: "user_id (from token) and place_id are required"
             });
         }
 
@@ -275,21 +242,22 @@ export async function addToTripbagHandler(req, res) {
 /**
  * Remove a place from the user's tripbag (soft delete).
  * Sets removed_at timestamp for ML abandonment tracking.
+ * User ID is extracted from JWT token.
  * 
  * @param {express.Request} req - Express request object
- * @param {string} req.params.userId - The user ID
  * @param {string} req.params.placeId - The place ID to remove
  * @param {express.Response} res - Express response object
  * @returns {Promise<void>} Sends success message or an error response
  */
 export async function removeFromTripbagHandler(req, res) {
     try {
-        const { userId, placeId } = req.params;
+        const userId = req.user.user_id;
+        const { placeId } = req.params;
 
-        if (!userId || !placeId) {
+        if (!placeId) {
             return res.status(400).json({
                 error: "Missing required parameters",
-                details: "userId and placeId are required"
+                details: "placeId is required"
             });
         }
 

@@ -17,7 +17,7 @@ export const registerUserHandler = async (req, res) => {
     return res.status(400).json({ message: "Username and password required" });
 
   try {
-    // FIX: Ensure SALT_ROUNDS is a number so bcrypt doesn't crash
+    // Ensure SALT_ROUNDS is a number so bcrypt doesn't crash
     const saltRounds = parseInt(process.env.SALT_ROUNDS) || 10;
     const hashPassword = await bcrypt.hash(password, saltRounds); 
 

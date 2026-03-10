@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { Platform, Dimensions } from 'react-native';
+import { useAuth } from '../contexts/AuthContext';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.82.158:5000';
 const BATCH_SIZE = 10;
@@ -29,7 +30,9 @@ class AnalyticsService {
   constructor() {
     this.sessionId = null;
     this.userId = null; // Set via initialize() from AuthContext
-    this.planId = null; // active travel plan ID — null when exploring without a plan
+    this.planId = null;    // active travel plan ID — null when exploring without a plan
+    this.recId = null;     // current recommendation batch ID
+    this.currentContext = null; // destination context from last feed response (season, weather, etc.)
     this.eventQueue = [];
     this.batchTimer = null;
     this.isInitialized = false;
@@ -60,9 +63,11 @@ class AnalyticsService {
       pending: 0,
     };
 
-    // Dedup guard for rapid double-taps
-    this._lastEventKey = '';
-    this._lastEventTime = 0;
+    // Dedup guard — tracks recent event keys with timestamps
+    this._recentEvents = new Map(); // dedupKey → timestamp
+
+    // Send-lock to prevent overlapping sendBatch calls
+    this._isSending = false;
 
     // Roadmap screen dwell tracking
     this.roadmapOpenedAt = null;
@@ -91,6 +96,22 @@ class AnalyticsService {
   }
 
   // ---------------------------------------------------------------------------
+  // Recommendation batch context
+  // Called by Explore screen each time a new feed response arrives.
+  // rec_id and context are both stamped directly onto every subsequent event
+  // so the backend never needs a MongoDB lookup to know destination context.
+  // ---------------------------------------------------------------------------
+  setRecId(recId) {
+    this.recId = recId || null;
+    console.log(`Analytics rec context: ${this.recId || '(none)'}`);
+  }
+
+  setContext(context) {
+    this.currentContext = context || null;
+    console.log(`Analytics destination context set:`, context ? Object.keys(context) : null);
+  }
+
+  // ---------------------------------------------------------------------------
   // Viewport
   // ---------------------------------------------------------------------------
   setViewportBounds(top, bottom) {
@@ -101,18 +122,45 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // Initialisation & Session
   // ---------------------------------------------------------------------------
-  async initialize(userId) {
-    if (this.isInitialized) return;
-    if (!userId) {
-      console.warn('📊 Analytics: No user ID provided, skipping initialization');
+
+  /**
+   * Decode JWT payload to extract user_id
+   * @param {string} token - JWT token
+   * @returns {string|null} User ID from token or null
+   */
+  decodeJwtUserId(token) {
+    try {
+      if (!token) return null;
+      const parts = token.split('.');
+      if (parts.length !== 3) return null;
+      const payload = JSON.parse(atob(parts[1]));
+      return payload.user_id || payload.userId || payload.sub || null;
+    } catch (error) {
+      console.warn('Analytics: Failed to decode JWT:', error.message);
+      return null;
+    }
+  }
+
+  async initialize(userId = null) {
+    if (this.isInitialized) return;    
+    // If no userId provided, try to extract from JWT token
+    let resolvedUserId = userId;
+    if (!resolvedUserId && this.userToken) {
+      resolvedUserId = this.decodeJwtUserId(this.userToken);
+      console.log('Analytics: Extracted user_id from JWT:', resolvedUserId);
+    }
+    
+    if (!resolvedUserId) {
+      console.warn('Analytics: No user ID provided and no JWT token set, skipping initialization');
       return;
     }
-    this.userId = userId;
+    
+    this.userId = resolvedUserId;
     await this.restoreOrCreateSession();
     await this.loadPendingEvents();
     this.startBatchTimer();
     this.isInitialized = true;
-    console.log(`📊 Analytics initialized – Session: ${this.sessionId}`);
+    console.log(`Analytics initialized – Session: ${this.sessionId}, User: ${this.userId}`);
     this.notifyDebugListeners();
   }
 
@@ -153,6 +201,9 @@ class AnalyticsService {
         const events = JSON.parse(stored);
         this.eventQueue.push(...events);
         this.stats.pending = events.length;
+        // Clear immediately so a crash before the next savePendingEvents()
+        // won't cause these events to be loaded (and sent) again.
+        await AsyncStorage.removeItem(PENDING_EVENTS_KEY);
       }
     } catch { /* silent */ }
   }
@@ -205,7 +256,11 @@ class AnalyticsService {
         rank: ui?.rank ?? 0,
         scroll_depth: this.currentScrollDepth,
         card_visible_pct: ui?.card_visible_pct ?? null,
+        ...(this.recId && { rec_id: this.recId }),
       },
+      // Stamp destination context directly on the event — the backend reads
+      // this without needing a MongoDB lookup, eliminating all race conditions.
+      ...(this.currentContext && { context: this.currentContext }),
       ...(metrics && { metrics }),
       device: this.getDeviceInfo(),
     };
@@ -218,6 +273,28 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   _resolveCategory(d) {
     return d.displayCategory || d.category || d.tag || d.surface || '';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Helper: Build entity object with POI metadata for MongoDB schema alignment
+  // ---------------------------------------------------------------------------
+  _buildEntity(d) {
+    const entity = {
+      type: 'destination',
+      id: String(d.place_id || d.id || ''),
+      name: d.title || d.name || '',
+      category: this._resolveCategory(d),
+    };
+    // POI metadata for DeepFM training (per init_mongo.js schema)
+    // Handle both naming conventions: poi_tags/tags, poi_cuisines/cuisine
+    const tags = d.poi_tags ?? d.tags;
+    const cuisines = d.poi_cuisines ?? d.cuisine ?? d.cuisines;
+    const popularity = d.popularity_score ?? d.poi_popularity;
+    if (tags != null) entity.poi_tags = Array.isArray(tags) ? tags.join('|') : String(tags);
+    if (cuisines != null) entity.poi_cuisines = Array.isArray(cuisines) ? cuisines.join('|') : String(cuisines);
+    if (popularity != null) entity.poi_popularity = Number(popularity);
+    if (d.city != null) entity.poi_city = String(d.city);
+    return entity;
   }
 
   // ---------------------------------------------------------------------------
@@ -237,12 +314,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackImpression(cardData) {
     const event = this.buildEvent('card_impression', {
-      entity: {
-        type: 'destination',
-        id: String(cardData.place_id || cardData.id),
-        name: cardData.title || '',
-        category: this._resolveCategory(cardData),
-      },
+      entity: this._buildEntity(cardData),
       ui: {
         surface: cardData.surface || 'explore',
         rank: cardData.rank ?? 0,
@@ -273,12 +345,7 @@ class AnalyticsService {
 
     const d = cardInfo.data;
     const event = this.buildEvent('card_dwell', {
-      entity: {
-        type: 'destination',
-        id: String(d.place_id || d.id),
-        name: d.title || '',
-        category: this._resolveCategory(d),
-      },
+      entity: this._buildEntity(d),
       ui: { surface: d.surface || 'explore', rank: d.rank ?? 0 },
       metrics: { dwell_ms: dwellMs },
     });
@@ -303,12 +370,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackCardClick(cardData) {
     const event = this.buildEvent('card_click', {
-      entity: {
-        type: 'destination',
-        id: String(cardData.place_id || cardData.id),
-        name: cardData.title || cardData.name || '',
-        category: this._resolveCategory(cardData),
-      },
+      entity: this._buildEntity(cardData),
       ui: {
         surface: cardData.surface || 'explore',
         rank: cardData.rank ?? 0,
@@ -328,6 +390,8 @@ class AnalyticsService {
     this.activeModal = {
       placeId: String(placeData.id || placeData.place_id || ''),
       placeName: placeData.name || placeData.title || '',
+      // Store full place data for POI metadata in modal_dwell event
+      placeData: placeData,
       category: this._resolveCategory(placeData),
       openedAt: Date.now(),
     };
@@ -344,7 +408,7 @@ class AnalyticsService {
     if (dwellMs < 500) return; // ignore accidental open/close < 500 ms
 
     const event = this.buildEvent('modal_dwell', {
-      entity: {
+      entity: m.placeData ? this._buildEntity(m.placeData) : {
         type: 'destination',
         id: m.placeId,
         name: m.placeName,
@@ -362,12 +426,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackMarkerClick(poiData) {
     const event = this.buildEvent('marker_click', {
-      entity: {
-        type: 'destination',
-        id: String(poiData.id),
-        name: poiData.name || poiData.title || '',
-        category: this._resolveCategory(poiData),
-      },
+      entity: this._buildEntity(poiData),
     });
     this.addEvent(event);
     this.stats.marker_click++;
@@ -379,12 +438,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackTripbagAdd(poiData) {
     const event = this.buildEvent('tripbag_add', {
-      entity: {
-        type: 'destination',
-        id: String(poiData.id),
-        name: poiData.title || poiData.name || '',
-        category: this._resolveCategory(poiData),
-      },
+      entity: this._buildEntity(poiData),
     });
     this.addEvent(event);
     this.stats.tripbag_add++;
@@ -394,14 +448,10 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // 5. tripbag_remove
   // ---------------------------------------------------------------------------
-  trackTripbagRemove(poiData) {
+  trackTripbagRemove(poiData, page = null) {
     const event = this.buildEvent('tripbag_remove', {
-      entity: {
-        type: 'destination',
-        id: String(poiData.id),
-        name: poiData.title || poiData.name || '',
-        category: this._resolveCategory(poiData),
-      },
+      entity: this._buildEntity(poiData),
+      page,
     });
     this.addEvent(event);
     this.stats.tripbag_remove++;
@@ -446,12 +496,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackNavigateClick(originPlace, destinationPlace, dayIndex) {
     const event = this.buildEvent('navigate_click', {
-      entity: {
-        type: 'destination',
-        id: String(destinationPlace.id),
-        name: destinationPlace.name || destinationPlace.title || '',
-        category: this._resolveCategory(destinationPlace),
-      },
+      entity: this._buildEntity(destinationPlace),
       metrics: {
         origin_id: String(originPlace.id),
         destination_id: String(destinationPlace.id),
@@ -483,12 +528,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackItineraryAdd(placeData, dayIndex) {
     const event = this.buildEvent('itinerary_add', {
-      entity: {
-        type: 'destination',
-        id: String(placeData.id),
-        name: placeData.name || placeData.title || '',
-        category: this._resolveCategory(placeData),
-      },
+      entity: this._buildEntity(placeData),
       metrics: { day_index: dayIndex },
       page: 'roadmap',
     });
@@ -502,12 +542,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackItineraryRemove(placeData, dayIndex) {
     const event = this.buildEvent('itinerary_remove', {
-      entity: {
-        type: 'destination',
-        id: String(placeData.id),
-        name: placeData.name || placeData.title || '',
-        category: this._resolveCategory(placeData),
-      },
+      entity: this._buildEntity(placeData),
       metrics: { day_index: dayIndex },
       page: 'roadmap',
     });
@@ -538,12 +573,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackManualReorder(placeData, dayIndex, fromIndex, toIndex) {
     const event = this.buildEvent('manual_reorder', {
-      entity: {
-        type: 'destination',
-        id: String(placeData.id),
-        name: placeData.name || placeData.title || '',
-        category: this._resolveCategory(placeData),
-      },
+      entity: this._buildEntity(placeData),
       metrics: {
         day_index: dayIndex,
         from_index: fromIndex,
@@ -588,12 +618,7 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   trackFeedbackSubmitted(placeData, rating, ratingType, feedbackTags = []) {
     const event = this.buildEvent('feedback_submitted', {
-      entity: {
-        type: 'destination',
-        id: String(placeData.id || placeData.place_id || ''),
-        name: placeData.name || placeData.title || '',
-        category: this._resolveCategory(placeData),
-      },
+      entity: this._buildEntity(placeData),
       metrics: {
         rating: rating,
         rating_type: ratingType,
@@ -610,16 +635,25 @@ class AnalyticsService {
   // Event queue
   // ---------------------------------------------------------------------------
   addEvent(event) {
-    // Deduplicate: skip if same event type + entity id within 500ms
+    // Deduplicate: skip if same event type + entity id (+ rating_type if present) within 2s window
     const now = Date.now();
     const entityId = event.entity?.id || '';
-    const dedupKey = `${event.event}:${entityId}`;
-    if (this._lastEventKey === dedupKey && now - this._lastEventTime < 500) {
+    const ratingType = event.metrics?.rating_type || '';
+    const dedupKey = ratingType
+      ? `${event.event}:${entityId}:${ratingType}`
+      : `${event.event}:${entityId}`;
+    const DEDUP_WINDOW = 2000;
+
+    // Prune expired entries
+    for (const [key, ts] of this._recentEvents) {
+      if (now - ts > DEDUP_WINDOW) this._recentEvents.delete(key);
+    }
+
+    if (this._recentEvents.has(dedupKey)) {
       console.log(`Dedup: skipped duplicate ${dedupKey}`);
       return;
     }
-    this._lastEventKey = dedupKey;
-    this._lastEventTime = now;
+    this._recentEvents.set(dedupKey, now);
 
     this.eventQueue.push(event);
     this.stats.totalEvents++;
@@ -631,6 +665,9 @@ class AnalyticsService {
 
   async sendBatch(retryCount = 0) {
     if (this.eventQueue.length === 0) return;
+    if (this._isSending) return; // prevent overlapping sends
+    this._isSending = true;
+
     const batch = [...this.eventQueue];
     this.eventQueue = [];
 
@@ -640,7 +677,10 @@ class AnalyticsService {
         batch.map((evt) =>
           fetch(`${API_BASE_URL}/api/interactions/event`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(this.userToken ? { 'Authorization': `Bearer ${this.userToken}` } : {}),
+            },
             body: JSON.stringify(evt),
           })
         )
@@ -648,12 +688,16 @@ class AnalyticsService {
       this.stats.sent += batch.length;
       this.stats.pending = this.eventQueue.length;
       console.log(`Batch sent (${batch.length} events)`);
-      await AsyncStorage.removeItem(PENDING_EVENTS_KEY);
+      // Persist whatever remains (events added while the batch was in-flight)
+      // instead of removeItem, which would wipe those new events.
+      await this.savePendingEvents();
     } catch (error) {
       console.error('Batch send failed:', error.message);
+      this._isSending = false;
       if (retryCount < MAX_RETRY_ATTEMPTS) {
         this.eventQueue.unshift(...batch);
         setTimeout(() => this.sendBatch(retryCount + 1), 2000 * (retryCount + 1));
+        return; // skip notifyDebugListeners — retry will handle it
       } else {
         this.eventQueue.unshift(...batch);
         this.stats.failed += batch.length;
@@ -661,9 +705,14 @@ class AnalyticsService {
         await this.savePendingEvents();
       }
     }
+    this._isSending = false;
     this.notifyDebugListeners();
   }
 
+  setAuthToken(token) {
+    this.userToken = token; //method to set the JWT
+  }
+  
   async flush() { await this.sendBatch(); }
 
   // ---------------------------------------------------------------------------
@@ -705,9 +754,16 @@ class AnalyticsService {
     this.notifyDebugListeners();
   }
 
-  shutdown() {
+  /**
+   * Full teardown — use only on logout, not on screen navigation.
+   * The service is a singleton; the batch timer must keep running across screens.
+   */
+  async shutdown() {
     this.stopBatchTimer();
-    this.flush();
+    await this.flush();
+    // Clear persisted queue so a future initialize() won't reload sent events
+    await AsyncStorage.removeItem(PENDING_EVENTS_KEY);
+    this.eventQueue = [];
     this.isInitialized = false;
   }
 }

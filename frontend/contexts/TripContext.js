@@ -5,10 +5,11 @@
  * @description Manages travel plans, trip scheduling, and route optimization
  */
 
-import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import { Alert } from 'react-native';
 import Constants from 'expo-constants';
-import { useAuth } from './AuthContext';
+import { useApiClient } from '../utils/apiClient';
+import { resolveImageUrl } from '../utils/imageUtils';
 
 const TripContext = createContext();
 
@@ -35,6 +36,9 @@ export const useTripContext = () => {
  * @returns {JSX.Element} Provider component
  */
 export const TripProvider = ({ children }) => {
+  // API client with automatic JWT injection
+  const { apiFetch } = useApiClient();
+
   // ============================================
   // PLAN STATE (formerly from PlanContext)
   // ============================================
@@ -71,8 +75,11 @@ export const TripProvider = ({ children }) => {
   const dayAssignmentsRef = useRef(dayAssignments);
   dayAssignmentsRef.current = dayAssignments;
 
-  // Auth context for user ID
-  const { getUserId } = useAuth();
+  // Auto-save state
+  const [saveStatus, setSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+  const saveTimeoutRef = useRef(null);
+  const saveStatusTimeoutRef = useRef(null);
+  const skipNextAutoSave = useRef(true); // Skip on initial load
 
   // ============================================
   // PLAN FUNCTIONS (formerly from PlanContext)
@@ -83,28 +90,12 @@ export const TripProvider = ({ children }) => {
    * @param {string} userId - The user ID to fetch plans for (uses logged-in user if not provided)
    * @returns {Promise<Array>} Array of travel plans
    */
-  const fetchUserPlans = useCallback(async (userId = null) => {
-    const effectiveUserId = userId || getUserId();
-    if (!effectiveUserId) {
-      console.error('[FETCH] No user ID available');
-      return [];
-    }
+  const fetchUserPlans = useCallback(async () => {
     setIsLoadingPlans(true);
-    try {
-      console.log('[FETCH] Fetching travel plans for user:', effectiveUserId);
-      
-      const response = await fetch(`${API_BASE_URL}/api/travelplan/user/${effectiveUserId}`, {
+    try {  
+      const backendPlans = await apiFetch(`${API_BASE_URL}/api/travelplan`, {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
       });
-
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
-
-      const backendPlans = await response.json();
       console.log('[SUCCESS] Fetched', backendPlans.length, 'plans from backend');
 
       // Transform backend plans to local format
@@ -144,7 +135,7 @@ export const TripProvider = ({ children }) => {
     } finally {
       setIsLoadingPlans(false);
     }
-  }, [getUserId]);
+  }, [apiFetch]);
 
   /**
    * Get plans for a specific city
@@ -164,18 +155,9 @@ export const TripProvider = ({ children }) => {
     try {
       console.log('[FETCH] Fetching complete plan details for:', planId);
       
-      const response = await fetch(`${API_BASE_URL}/api/travelplan/${planId}`, {
+      const planData = await apiFetch(`${API_BASE_URL}/api/travelplan/${planId}`, {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
       });
-
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
-
-      const planData = await response.json();
       console.log('[SUCCESS] Fetched complete plan data');
       console.log('Trip days:', planData.trip_days?.length || 0);
       console.log('Schedule entries:', planData.schedule_entries?.length || 0);
@@ -185,7 +167,7 @@ export const TripProvider = ({ children }) => {
       console.error('[FAIL] Failed to fetch plan details:', error);
       throw error;
     }
-  }, []);
+  }, [apiFetch]);
 
   /**
    * Create a new travel plan (both locally and on the backend)
@@ -211,13 +193,17 @@ export const TripProvider = ({ children }) => {
     setActivePlan(localPlan);
     setCurrentCity(planData.city);
     setCurrentCityId(planData.cityId || null);
+
+    // Reset dates and schedule for the new plan
+    setStartDate(planData.startDate ? new Date(planData.startDate) : null);
+    setEndDate(planData.endDate ? new Date(planData.endDate) : null);
+    setDayAssignments({ unscheduled: [], days: [] });
     
     console.log('[SUCCESS] Plan created locally:', localPlan.name);
 
     // Sync with backend
     try {
       const backendData = {
-        user_id: planData.userId || getUserId(),
         plan_name: planData.name,
         ...(planData.cityId ? { city_id: planData.cityId } : { city: planData.city }),
         start_date: planData.startDate || null,
@@ -235,19 +221,10 @@ export const TripProvider = ({ children }) => {
 
       console.log('Syncing plan to backend...', backendData);
 
-      const response = await fetch(`${API_BASE_URL}/api/travelplan`, {
+      const backendPlan = await apiFetch(`${API_BASE_URL}/api/travelplan`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify(backendData),
       });
-
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
-
-      const backendPlan = await response.json();
       console.log('[SUCCESS] Plan synced to backend:', backendPlan);
 
       // Update local plan with backend ID
@@ -268,7 +245,7 @@ export const TripProvider = ({ children }) => {
       console.warn('[WARNING] Plan exists locally only');
       return localPlan;
     }
-  }, [getUserId]);
+  }, [apiFetch]);
 
   /**
    * Update vibes/preferences for the active plan (sync to backend)
@@ -308,19 +285,10 @@ export const TripProvider = ({ children }) => {
 
         console.log('Syncing vibes to backend...', updates);
 
-        const response = await fetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
+        const backendPlan = await apiFetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
           method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-          },
           body: JSON.stringify(updates),
         });
-
-        if (!response.ok) {
-          throw new Error(`Backend responded with ${response.status}`);
-        }
-
-        const backendPlan = await response.json();
         console.log('[SUCCESS] Vibes synced to backend successfully!', backendPlan);
       } catch (error) {
         console.error('[FAIL] Failed to sync vibes to backend:', error);
@@ -329,7 +297,7 @@ export const TripProvider = ({ children }) => {
     } else {
       console.warn('[WARNING] No backendId found - vibes not synced to backend');
     }
-  }, [activePlan]);
+  }, [activePlan, apiFetch]);
 
   /**
    * Update plan dates both locally and in the backend
@@ -461,20 +429,13 @@ export const TripProvider = ({ children }) => {
           console.log('[UPDATE] Syncing dates to backend:', activePlan.backendId);
           
           // Update plan dates
-          const response = await fetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
+          const updatedBackendPlan = await apiFetch(`${API_BASE_URL}/api/travelplan/${activePlan.backendId}`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               start_date: formatDate(newStartDate),
               end_date: formatDate(newEndDate)
             })
           });
-
-          if (!response.ok) {
-            throw new Error(`Backend responded with ${response.status}`);
-          }
-
-          const updatedBackendPlan = await response.json();
           console.log('[SUCCESS] Dates synced to backend');
 
           // Delete removed schedule entries from backend
@@ -483,16 +444,10 @@ export const TripProvider = ({ children }) => {
             
             for (const scheduleId of removedScheduleIds) {
               try {
-                const deleteResponse = await fetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
+                await apiFetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
                   method: 'DELETE',
-                  headers: { 'Content-Type': 'application/json' }
                 });
-                
-                if (deleteResponse.ok) {
-                  console.log('[SUCCESS] Deleted schedule entry:', scheduleId);
-                } else {
-                  console.warn('[WARNING] Failed to delete schedule entry:', scheduleId);
-                }
+                console.log('[SUCCESS] Deleted schedule entry:', scheduleId);
               } catch (deleteError) {
                 console.warn('[WARNING] Error deleting schedule entry:', scheduleId, deleteError);
               }
@@ -516,7 +471,7 @@ export const TripProvider = ({ children }) => {
     }
 
     console.log('[SUCCESS] Dates updated:', newStartDate.toDateString(), '-', newEndDate.toDateString());
-  }, [activePlan]);
+  }, [activePlan, apiFetch]);
 
   /**
    * Load schedule data from a backend plan into dayAssignments
@@ -534,8 +489,16 @@ export const TripProvider = ({ children }) => {
     console.log('[LOAD] Schedule entries:', plan.schedule_entries.length);
     console.log('[LOAD] Current unscheduled places:', dayAssignmentsRef.current.unscheduled.length);
 
-    // Initialize days array based on trip_days
-    const numDays = plan.trip_days.length;
+    // Calculate numDays from the date range so empty days are preserved.
+    // Fallback to trip_days.length if dates are missing.
+    let numDays = plan.trip_days.length;
+    if (plan.start_date && plan.end_date) {
+      const start = new Date(plan.start_date);
+      const end = new Date(plan.end_date);
+      const diffTime = Math.abs(end - start);
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+      numDays = Math.max(diffDays, numDays);
+    }
     const newDays = Array.from({ length: numDays }, () => []);
 
     // Group schedule entries by day_number and populate days
@@ -551,7 +514,7 @@ export const TripProvider = ({ children }) => {
           title: entry.place_name,
           lat: entry.lat,
           lon: entry.lon,
-          image: entry.image_urls ? { uri: entry.image_urls.split(',')[0] } : require('../assets/tindercards/placeholder.png'),
+          image: entry.image_urls ? { uri: resolveImageUrl(entry.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
           category: entry.category,
           duration: entry.typical_duration_minutes,
           tripbag_id: entry.tripbag_id,
@@ -564,18 +527,16 @@ export const TripProvider = ({ children }) => {
     });
 
     // Update state - PRESERVE existing unscheduled places
+    // Skip auto-save since this is loading from backend, not a user change
+    skipNextAutoSave.current = true;
     setDayAssignments({
       unscheduled: dayAssignmentsRef.current.unscheduled,
       days: newDays
     });
 
-    // Set trip dates if available
-    if (plan.start_date) {
-      setStartDate(new Date(plan.start_date));
-    }
-    if (plan.end_date) {
-      setEndDate(new Date(plan.end_date));
-    }
+    // Always sync trip dates from the plan (reset to null if not set)
+    setStartDate(plan.start_date ? new Date(plan.start_date) : null);
+    setEndDate(plan.end_date ? new Date(plan.end_date) : null);
 
     console.log('[SUCCESS] Schedule loaded:', newDays.map((day, i) => `Day ${i + 1}: ${day.length} places`).join(', '));
     console.log('[SUCCESS] Preserved', dayAssignmentsRef.current.unscheduled.length, 'unscheduled places');
@@ -592,6 +553,13 @@ export const TripProvider = ({ children }) => {
       setActivePlan(plan);
       setCurrentCity(plan.city);
       setCurrentCityId(plan.cityId || null);
+
+      // Immediately reset dates and schedule to avoid showing stale data
+      skipNextAutoSave.current = true;
+      setStartDate(plan.startDate ? new Date(plan.startDate) : null);
+      setEndDate(plan.endDate ? new Date(plan.endDate) : null);
+      setDayAssignments({ unscheduled: [], days: [] });
+
       console.log('[SWITCH] Switched to plan:', plan.name, 'City:', plan.city, 'CityId:', plan.cityId);
       
       // Fetch complete plan data from backend and load schedule
@@ -631,17 +599,13 @@ export const TripProvider = ({ children }) => {
   const selectCity = useCallback((city, cityId = null) => {
     setCurrentCity(city);
     setCurrentCityId(cityId);
-    // Check if there's an active plan for this city
-    const cityPlans = savedPlans.filter(p => p.city === city);
-    if (cityPlans.length > 0 && (!activePlan || activePlan.city !== city)) {
-      // Auto-select the most recent plan for this city
-      const selectedPlan = cityPlans[cityPlans.length - 1];
-      setActivePlan(selectedPlan);
-      setCurrentCityId(selectedPlan.cityId || cityId);
-    } else if (!activePlan || activePlan.city !== city) {
+    // Clear active plan when switching cities — user must explicitly select a plan.
+    // Auto-selection was removed because tripbag is per-city not per-plan,
+    // so silently tagging events with a plan_id misattributes signals.
+    if (!activePlan || activePlan.city !== city) {
       setActivePlan(null);
     }
-  }, [savedPlans, activePlan]);
+  }, [activePlan]);
 
   /**
    * Get the active plan's name for display
@@ -930,7 +894,8 @@ export const TripProvider = ({ children }) => {
     });
   }, []);
 
-  // Delete place (as per requirement: disappears completely, doesn't go back to Unscheduled)
+  // Remove place from a day and move it back to unscheduled (auto-saved)
+  // Removing from unscheduled deletes it completely
   const removePlaceFromTrip = useCallback((placeId, location) => {
     setDayAssignments(prev => {
       if (location === 'unscheduled') {
@@ -941,7 +906,12 @@ export const TripProvider = ({ children }) => {
       } else {
         const dayIndex = parseInt(location.replace('day', ''));
         const newDays = [...prev.days];
+        const place = newDays[dayIndex].find(p => p.id === placeId);
         newDays[dayIndex] = newDays[dayIndex].filter(p => p.id !== placeId);
+        // Move to unscheduled if not already there
+        if (place && !prev.unscheduled.find(p => p.id === placeId)) {
+          return { unscheduled: [...prev.unscheduled, place], days: newDays };
+        }
         return { ...prev, days: newDays };
       }
     });
@@ -1225,7 +1195,7 @@ export const TripProvider = ({ children }) => {
     };
 
     try {
-      let response;
+      let savedPlan;
       
       if (planInfo.planId) {
         // Update existing plan
@@ -1248,15 +1218,13 @@ export const TripProvider = ({ children }) => {
         console.log('[SAVE] Updating travel plan:', planInfo.planId);
         console.log('[SAVE] Entries:', entries.length, 'places across', currentAssignments.days.length, 'days');
 
-        response = await fetch(`${API_BASE_URL}/api/travelplan/${planInfo.planId}`, {
+        savedPlan = await apiFetch(`${API_BASE_URL}/api/travelplan/${planInfo.planId}`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(updateData)
         });
       } else {
         // Create new plan
         const createData = {
-          user_id: planInfo.userId || getUserId(),
           plan_name: planInfo.planName,
           ...(planInfo.cityId ? { city_id: planInfo.cityId } : { city: planInfo.city }),
           start_date: formatDate(planInfo.startDate || startDate),
@@ -1275,19 +1243,12 @@ export const TripProvider = ({ children }) => {
         console.log('[SAVE] Creating new travel plan');
         console.log('[SAVE] Entries:', entries.length, 'places across', currentAssignments.days.length, 'days');
 
-        response = await fetch(`${API_BASE_URL}/api/travelplan`, {
+        savedPlan = await apiFetch(`${API_BASE_URL}/api/travelplan`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(createData)
         });
       }
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || `Backend responded with ${response.status}`);
-      }
-
-      const savedPlan = await response.json();
       console.log('[SUCCESS] Trip saved to backend:', savedPlan.plan_id);
       
       // Update activePlan with new backend data
@@ -1308,7 +1269,67 @@ export const TripProvider = ({ children }) => {
       console.error('[FAIL] Failed to save trip to backend:', error);
       throw error;
     }
-  }, [startDate, endDate, activePlan, getUserId]);
+  }, [startDate, endDate, activePlan, apiFetch]);
+
+  // ============================================
+  // AUTO-SAVE EFFECT
+  // ============================================
+
+  // Helper to perform the actual save
+  const performAutoSave = useCallback(async () => {
+    const plan = activePlan;
+    if (!plan?.backendId) return;
+
+    setSaveStatus('saving');
+    try {
+      const planInfo = {
+        planId: plan.backendId,
+        userId: plan.userId || null,
+        planName: plan.name,
+        city: plan.city,
+        cityId: plan.cityId || null,
+        startDate: plan.startDate || startDate,
+        endDate: plan.endDate || endDate,
+        vibes: plan.vibes || {}
+      };
+
+      await saveTripToBackend(planInfo);
+      setSaveStatus('saved');
+      // Clear 'saved' indicator after 2s
+      if (saveStatusTimeoutRef.current) clearTimeout(saveStatusTimeoutRef.current);
+      saveStatusTimeoutRef.current = setTimeout(() => setSaveStatus('idle'), 2000);
+      console.log('[AUTO-SAVE] Saved successfully');
+    } catch (error) {
+      console.error('[AUTO-SAVE] Failed:', error);
+      setSaveStatus('error');
+    }
+  }, [activePlan, startDate, endDate, saveTripToBackend]);
+
+  // Debounced auto-save: triggers 0.5s after any dayAssignments change
+  useEffect(() => {
+    if (skipNextAutoSave.current) {
+      skipNextAutoSave.current = false;
+      return;
+    }
+    if (!activePlan?.backendId) return;
+    if (dayAssignments.days.length === 0) return;
+
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    if (saveStatusTimeoutRef.current) clearTimeout(saveStatusTimeoutRef.current);
+
+    saveTimeoutRef.current = setTimeout(() => {
+      performAutoSave();
+    }, 500);
+
+    return () => {
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    };
+  }, [dayAssignments]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Retry save (for error state)
+  const retrySave = useCallback(() => {
+    performAutoSave();
+  }, [performAutoSave]);
 
   // ============================================
   // CONTEXT VALUE
@@ -1358,7 +1379,11 @@ export const TripProvider = ({ children }) => {
     sortDay,
     calculateLegStats,
     saveTripToBackend,
-    loadPlanSchedule
+    loadPlanSchedule,
+
+    // Auto-save
+    saveStatus,
+    retrySave
   };
 
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;

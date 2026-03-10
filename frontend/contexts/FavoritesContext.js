@@ -1,6 +1,9 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import Constants from 'expo-constants';
 import { useAuth } from './AuthContext';
+import { useApiClient } from '../utils/apiClient';
+import { usePlaces } from './PlacesContext';
+import { resolveImageUrl } from '../utils/imageUtils';
 
 const FavoritesContext = createContext();
 
@@ -16,7 +19,9 @@ export const useFavorites = () => {
 };
 
 export const FavoritesProvider = ({ children }) => {
-  const { getUserId } = useAuth();
+  const { token } = useAuth();
+  const { apiFetch } = useApiClient();
+  const { fetchPlaceDetails } = usePlaces();
   const [favorites, setFavorites] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -55,40 +60,23 @@ export const FavoritesProvider = ({ children }) => {
 
   /**
    * Fetch tripbag items from backend for a specific user and city
-   * @param {string} userId - User ID to fetch tripbag for (uses logged-in user if not provided)
-   * @param {string} cityIdOrName - City ID (UUID) or city name to filter tripbag items
+   * @param {string} cityIdOrName - City ID (UUID) or city name to filter tripbag items (required)
    * @returns {Promise<Array>} Array of tripbag items
    */
-  const fetchTripbagByCity = useCallback(async (userId = null, cityIdOrName = null) => {
-    const effectiveUserId = userId || getUserId();
-    if (!effectiveUserId) {
-      console.error('[TRIPBAG] No user ID available');
+  const fetchTripbagByCity = useCallback(async (cityIdOrName) => {
+    if (!cityIdOrName) {
+      console.warn('[TRIPBAG] City ID or name is required - skipping fetch');
       return [];
     }
+
     setIsLoading(true);
     try {
-      console.log('[TRIPBAG] Fetching tripbag for user:', effectiveUserId, 'city:', cityIdOrName || 'all');
-      
-      let url = `${API_BASE_URL}/api/tripbag/${effectiveUserId}`;
-      const queryParam = `city_id=${cityIdOrName}`;
-      url += `?${queryParam}`;   
-      
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
+      const url = `${API_BASE_URL}/api/tripbag?city_id=${encodeURIComponent(cityIdOrName)}`;
 
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
+      const data = await apiFetch(url, { method: 'GET' });
 
-      const data = await response.json();
-      console.log('[SUCCESS] Fetched', data.items?.length || 0, 'tripbag items');
-      
-      // Transform backend data to match frontend format
-      const transformedItems = (data.items || []).map(item => ({
+      // Build base items from tripbag response, then enrich via PlacesContext
+      const baseItems = (data.items || []).map(item => ({
         id: item.place_id,
         place_id: item.place_id,
         tripbag_id: item.tripbag_id,
@@ -98,7 +86,7 @@ export const FavoritesProvider = ({ children }) => {
         category: item.category,
         displayCategory: item.category_type,
         rating: item.popularity_score,
-        image: item.image_urls ? { uri: item.image_urls.split(',')[0] } : require('../assets/tindercards/placeholder.png'),
+        image: item.image_urls ? { uri: resolveImageUrl(item.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
         duration: item.typical_duration_minutes,
         tags: item.tags || [],
         cuisine: item.cuisine,
@@ -111,30 +99,44 @@ export const FavoritesProvider = ({ children }) => {
         notes: item.notes,
         user_rating: item.user_rating,
       }));
-      
-      setFavorites(transformedItems);
-      return transformedItems;
+
+      // Show items immediately with basic data
+      setFavorites(baseItems);
+
+      // Enrich each item with Google details via PlacesContext (cached)
+      const enriched = await Promise.all(baseItems.map(async (item) => {
+        try {
+          const details = await fetchPlaceDetails(item.place_id);
+          return {
+            ...item,
+            rating: details.rating ?? item.rating,
+            image: details.images?.[0] ? { uri: resolveImageUrl(details.images[0]) } : item.image,
+            cuisine: details.cuisine || item.cuisine,
+            tags: details.tags || item.tags,
+            duration: details.typical_duration_minutes || item.duration,
+          };
+        } catch {
+          return item;
+        }
+      }));
+
+      setFavorites(enriched);
+      return enriched;
     } catch (error) {
       console.error('[FAIL] Failed to fetch tripbag:', error);
       return [];
     } finally {
       setIsLoading(false);
     }
-  }, [getUserId]);
+  }, [apiFetch, fetchPlaceDetails]);
 
   /**
    * Add a place to the backend tripbag
-   * @param {string} userId - User ID (uses logged-in user if not provided)
    * @param {string} placeId - Place ID to add
    * @param {Object} placeData - Place data for local state
    * @returns {Promise<boolean>} Success status
    */
-  const addToTripbag = useCallback(async (userId = null, placeId, placeData = null) => {
-    const effectiveUserId = userId || getUserId();
-    if (!effectiveUserId) {
-      console.error('[TRIPBAG] No user ID available');
-      return false;
-    }
+  const addToTripbag = useCallback(async (placeId, placeData = null) => {
     // Optimistic update: turn heart red immediately
     if (placeData) {
       setFavorites(prev => [...prev, { ...placeData, id: placeId, place_id: placeId }]);
@@ -143,20 +145,12 @@ export const FavoritesProvider = ({ children }) => {
     try {
       console.log('[TRIPBAG] Adding place to backend:', placeId);
 
-      const response = await fetch(`${API_BASE_URL}/api/tripbag`, {
+      await apiFetch(`${API_BASE_URL}/api/tripbag`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({
-          user_id: effectiveUserId,
           place_id: placeId,
         }),
       });
-
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
 
       console.log('[SUCCESS] Place added to backend tripbag');
       return true;
@@ -166,20 +160,14 @@ export const FavoritesProvider = ({ children }) => {
       setFavorites(prev => prev.filter(item => item.id !== placeId));
       return false;
     }
-  }, [getUserId]);
+  }, [apiFetch]);
 
   /**
    * Remove a place from the backend tripbag
-   * @param {string} userId - User ID (uses logged-in user if not provided)
    * @param {string} placeId - Place ID to remove
    * @returns {Promise<boolean>} Success status
    */
-  const removeFromTripbag = useCallback(async (userId = null, placeId) => {
-    const effectiveUserId = userId || getUserId();
-    if (!effectiveUserId) {
-      console.error('[TRIPBAG] No user ID available');
-      return false;
-    }
+  const removeFromTripbag = useCallback(async (placeId) => {
     // Capture item for potential revert, then optimistically remove
     let removedItem = null;
     setFavorites(prev => {
@@ -190,16 +178,9 @@ export const FavoritesProvider = ({ children }) => {
     try {
       console.log('[TRIPBAG] Removing place from backend:', placeId);
 
-      const response = await fetch(`${API_BASE_URL}/api/tripbag/${effectiveUserId}/${placeId}`, {
+      await apiFetch(`${API_BASE_URL}/api/tripbag/${placeId}`, {
         method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-        },
       });
-
-      if (!response.ok) {
-        throw new Error(`Backend responded with ${response.status}`);
-      }
 
       console.log('[SUCCESS] Place removed from backend tripbag');
       return true;
@@ -211,7 +192,7 @@ export const FavoritesProvider = ({ children }) => {
       }
       return false;
     }
-  }, [getUserId]);
+  }, [apiFetch]);
 
   const value = {
     favorites,

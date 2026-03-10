@@ -3,9 +3,10 @@
  * Matches Figma design: Hero image → Place info → Feedback → Online Search → Nearby (all scrollable)
  * Includes user feedback (pre/post visit ratings) saved to database,
  * and a navigation stack for drilling into nearby places with back navigation.
+ * Supports native swipe-right gesture to go back through the navigation stack.
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -21,6 +22,7 @@ import {
   Platform,
   Linking,
   Alert,
+  PanResponder,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -36,10 +38,12 @@ import MapSection from './MapSection';
 import NearbyPlaceCard from './NearbyPlaceCard';
 import { useFavorites } from '../contexts/FavoritesContext';
 import analyticsService from '../utils/AnalyticsService';
+import { useApiClient } from '../utils/apiClient';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 const HERO_HEIGHT = 350;
+const SWIPE_THRESHOLD = 80; // minimum horizontal distance to trigger back gesture
 
 /* ─────────────── Category icon mapping for content cards ─────────────── */
 const CATEGORY_ICONS = {
@@ -55,7 +59,7 @@ const CATEGORY_ICONS = {
   Nightlife: 'wine-outline',
 };
 
-/* ─────────────── Star Rating Component (from dev) ─────────────── */
+/* ─────────────── Star Rating Component ─────────────── */
 const StarRating = ({ rating, onRate, label, readonly = false, size = 22 }) => (
   <View style={feedbackStyles.starRatingContainer}>
     {label ? <Text style={feedbackStyles.starLabel}>{label}</Text> : null}
@@ -137,6 +141,7 @@ const PlaceInsightsModal = ({
   onNavigateToPlace,
   placeData = {},
 }) => {
+  const { apiFetch } = useApiClient();
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState(null);
@@ -155,9 +160,10 @@ const PlaceInsightsModal = ({
   const [internalPlaceCategory, setInternalPlaceCategory] = useState(null);
   const [internalPlaceData, setInternalPlaceData] = useState(null);
 
-  // ── Feedback state (from dev) ──
+  // ── Feedback state ──
   const [preVisitInterest, setPreVisitInterest] = useState(0);
   const [postVisitRating, setPostVisitRating] = useState(0);
+  const [selectedFeedbackTags, setSelectedFeedbackTags] = useState([]);
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
   const preVisitDirty = useRef(false);
   const postVisitDirty = useRef(false);
@@ -197,6 +203,60 @@ const PlaceInsightsModal = ({
   const placeLat = activeData.lat || details?.lat || null;
   const placeLon = activeData.lon || details?.lon || null;
 
+  // ── Swipe-right gesture to navigate back through nav stack ──
+  const navStackRef = useRef(navStack);
+  navStackRef.current = navStack;
+
+  const swipeAnim = useRef(new Animated.Value(0)).current;
+
+  const panResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gestureState) => {
+      // Only respond to horizontal right swipes when we can go back
+      return (
+        navStackRef.current.length > 0 &&
+        gestureState.dx > 10 &&
+        Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.5
+      );
+    },
+    onPanResponderMove: (_, gestureState) => {
+      if (gestureState.dx > 0) {
+        swipeAnim.setValue(gestureState.dx);
+      }
+    },
+    onPanResponderRelease: (_, gestureState) => {
+      if (gestureState.dx > SWIPE_THRESHOLD && navStackRef.current.length > 0) {
+        // Animate out then go back
+        Animated.timing(swipeAnim, {
+          toValue: SCREEN_WIDTH,
+          duration: 200,
+          useNativeDriver: true,
+        }).start(() => {
+          handleGoBack();
+          swipeAnim.setValue(-SCREEN_WIDTH);
+          Animated.timing(swipeAnim, {
+            toValue: 0,
+            duration: 250,
+            useNativeDriver: true,
+          }).start();
+        });
+      } else {
+        // Snap back
+        Animated.spring(swipeAnim, {
+          toValue: 0,
+          useNativeDriver: true,
+          tension: 100,
+          friction: 10,
+        }).start();
+      }
+    },
+    onPanResponderTerminate: () => {
+      Animated.spring(swipeAnim, {
+        toValue: 0,
+        useNativeDriver: true,
+      }).start();
+    },
+  }), []);
+
   // Reset internal nav state when modal opens/closes or placeId prop changes
   useEffect(() => {
     if (visible && placeId) {
@@ -208,6 +268,7 @@ const PlaceInsightsModal = ({
       // Reset feedback state
       setPreVisitInterest(0);
       setPostVisitRating(0);
+      setSelectedFeedbackTags([]);
       preVisitDirty.current = false;
       postVisitDirty.current = false;
     }
@@ -229,6 +290,7 @@ const PlaceInsightsModal = ({
       // Reset feedback for new place
       setPreVisitInterest(0);
       setPostVisitRating(0);
+      setSelectedFeedbackTags([]);
       preVisitDirty.current = false;
       postVisitDirty.current = false;
       fetchInsights();
@@ -249,19 +311,17 @@ const PlaceInsightsModal = ({
     }
   }, [visible]);
 
-  // ── Fetchers ──
+  // ── Fetchers (using apiFetch for JWT auth) ──
   const fetchInsights = async () => {
     const pid = internalPlaceId || placeId;
     try {
       const url = planId
         ? `${API_BASE_URL}/api/insights/${pid}?planId=${planId}`
         : `${API_BASE_URL}/api/insights/${pid}`;
-      const response = await fetch(url, {
-        headers: { 'Content-Type': 'application/json' },
+      const data = await apiFetch(url, {
         cache: 'no-store',
       });
-      if (!response.ok) throw new Error('Failed to fetch insights');
-      setInsights(await response.json());
+      setInsights(data);
     } catch (err) {
       console.error('Error fetching insights:', err);
       setError('Unable to load insights. Please try again.');
@@ -273,11 +333,10 @@ const PlaceInsightsModal = ({
   const fetchPlaceDetails = async () => {
     const pid = internalPlaceId || placeId;
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/destination/details?id=${pid}`,
-        { headers: { 'Content-Type': 'application/json' } }
+      const data = await apiFetch(
+        `${API_BASE_URL}/api/destination/details?id=${pid}`
       );
-      if (response.ok) setDetails(await response.json());
+      setDetails(data);
     } catch (err) {
       console.error('Error fetching place details:', err);
     }
@@ -289,14 +348,10 @@ const PlaceInsightsModal = ({
     setLoadingNearby(true);
     nearbyFetched.current = true;
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/destination/nearby?id=${pid}`,
-        { headers: { 'Content-Type': 'application/json' } }
+      const data = await apiFetch(
+        `${API_BASE_URL}/api/destination/nearby?id=${pid}`
       );
-      if (response.ok) {
-        const data = await response.json();
-        setNearbyPlaces(Array.isArray(data) ? data : data.nearby || []);
-      }
+      setNearbyPlaces(Array.isArray(data) ? data : data.nearby || []);
     } catch (err) {
       console.error('Error fetching nearby places:', err);
     } finally {
@@ -304,34 +359,34 @@ const PlaceInsightsModal = ({
     }
   };
 
-  // ── Feedback fetchers & submitters (from dev) ──
+  // ── Feedback fetchers & submitters (using apiFetch) ──
   const fetchUserFeedback = async () => {
     const pid = internalPlaceId || placeId;
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/insights/${pid}/feedback`,
-        { headers: { 'Content-Type': 'application/json' } }
-      );
-      if (response.ok) {
-        const data = await response.json();
-        if (data.pre_visit_interest) setPreVisitInterest(data.pre_visit_interest);
-        if (data.post_visit_rating) setPostVisitRating(data.post_visit_rating);
-      }
+      const data = await apiFetch(`${API_BASE_URL}/api/insights/${pid}/feedback`);
+      if (data.pre_visit_interest) setPreVisitInterest(data.pre_visit_interest);
+      if (data.post_visit_rating) setPostVisitRating(data.post_visit_rating);
+      if (data.feedback_tags) setSelectedFeedbackTags(data.feedback_tags);
     } catch (err) {
+      // Silently ignore - no feedback saved yet is expected
       console.log('No existing feedback for this place');
     }
   };
 
+  /**
+   * Submit feedback to backend - fire-and-forget style so it continues
+   * even if modal closes. Pass values directly to avoid stale state issues.
+   */
   const submitFeedback = (feedbackData) => {
-    const { preVisit, postVisit, targetPlaceId } = feedbackData;
+    const { preVisit, postVisit, tags, targetPlaceId } = feedbackData;
     setFeedbackSubmitting(true);
 
-    fetch(`${API_BASE_URL}/api/insights/${targetPlaceId}/feedback`, {
+    apiFetch(`${API_BASE_URL}/api/insights/${targetPlaceId}/feedback`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         preVisitInterest: preVisit || null,
         postVisitRating: postVisit || null,
+        feedbackTags: tags && tags.length > 0 ? tags : null,
       }),
     })
       .then(() => console.log('[Feedback] Saved successfully'))
@@ -340,12 +395,28 @@ const PlaceInsightsModal = ({
     setTimeout(() => setFeedbackSubmitting(false), 1000);
   };
 
+  const toggleFeedbackTag = (tag) => {
+    const newTags = selectedFeedbackTags.includes(tag)
+      ? selectedFeedbackTags.filter(t => t !== tag)
+      : [...selectedFeedbackTags, tag];
+
+    setSelectedFeedbackTags(newTags);
+    // Submit whichever ratings are already set so tags stay in sync
+    if (preVisitInterest !== 0) {
+      submitFeedback({ preVisit: preVisitInterest, postVisit: null, tags: newTags, targetPlaceId: activePlaceId });
+    }
+    if (postVisitRating !== 0) {
+      submitFeedback({ preVisit: null, postVisit: postVisitRating, tags: newTags, targetPlaceId: activePlaceId });
+    }
+  };
+
   const handlePreVisitRate = (rating) => {
     setPreVisitInterest(rating);
     preVisitDirty.current = true;
     submitFeedback({
       preVisit: rating,
       postVisit: null,
+      tags: selectedFeedbackTags,
       targetPlaceId: activePlaceId,
     });
   };
@@ -356,6 +427,7 @@ const PlaceInsightsModal = ({
     submitFeedback({
       preVisit: null,
       postVisit: rating,
+      tags: selectedFeedbackTags,
       targetPlaceId: activePlaceId,
     });
   };
@@ -373,7 +445,6 @@ const PlaceInsightsModal = ({
 
   // ── Navigate to a nearby place (push onto stack) ──
   const handleNearbyPress = (place) => {
-    // Push current state onto nav stack before switching
     setNavStack((prev) => [
       ...prev,
       {
@@ -413,14 +484,14 @@ const PlaceInsightsModal = ({
     }
   };
 
-  // ── Modal close with analytics tracking ──
+  // ── Modal close with analytics tracking (dirty check) ──
   const handleModalClose = useCallback(() => {
     if (preVisitDirty.current && preVisitInterest !== 0) {
       analyticsService.trackFeedbackSubmitted(
         { id: activePlaceId, name: activePlaceName, displayCategory: activePlaceCategory },
         preVisitInterest,
         'pre_visit',
-        []
+        selectedFeedbackTags
       );
       preVisitDirty.current = false;
     }
@@ -429,12 +500,19 @@ const PlaceInsightsModal = ({
         { id: activePlaceId, name: activePlaceName, displayCategory: activePlaceCategory },
         postVisitRating,
         'post_visit',
-        []
+        selectedFeedbackTags
       );
       postVisitDirty.current = false;
     }
     onClose();
-  }, [activePlaceId, activePlaceName, activePlaceCategory, preVisitInterest, postVisitRating, onClose]);
+  }, [activePlaceId, activePlaceName, activePlaceCategory, preVisitInterest, postVisitRating, selectedFeedbackTags, onClose]);
+
+  const getWalkabilityIcon = (score) => {
+    if (score >= 80) return { icon: 'walk', color: '#ae3cff', label: 'Excellent' };
+    if (score >= 60) return { icon: 'walk', color: '#90EE90', label: 'Good' };
+    if (score >= 40) return { icon: 'walk', color: '#FFD93D', label: 'Moderate' };
+    return { icon: 'car', color: '#FF6B6B', label: 'Limited' };
+  };
 
   const hours = parseOpeningHours(placeOpenTime);
   const canGoBack = navStack.length > 0;
@@ -492,388 +570,394 @@ const PlaceInsightsModal = ({
             </TouchableOpacity>
           </View>
 
-          <ScrollView
-            ref={scrollRef}
-            style={s.scrollView}
-            showsVerticalScrollIndicator={false}
-            bounces={false}
+          {/* Swipe-enabled scroll container */}
+          <Animated.View
+            style={{ flex: 1, transform: [{ translateX: swipeAnim }] }}
+            {...panResponder.panHandlers}
           >
-            {/* ════ HERO IMAGE CAROUSEL ════ */}
-            <View style={s.heroWrap}>
-              {placeImages.length > 0 ? (
-                <>
-                  <FlatList
-                    data={placeImages}
-                    horizontal
-                    pagingEnabled
-                    showsHorizontalScrollIndicator={false}
-                    keyExtractor={(_, i) => String(i)}
-                    onMomentumScrollEnd={(e) => {
-                      const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
-                      setActiveImageIndex(idx);
-                    }}
-                    renderItem={({ item }) => (
-                      <Image
-                        source={{ uri: item }}
-                        style={{ width: SCREEN_WIDTH, height: HERO_HEIGHT }}
-                        resizeMode="cover"
-                      />
-                    )}
-                  />
-                  {/* Dot indicators */}
-                  {placeImages.length > 1 && (
-                    <View style={s.dotRow}>
-                      {placeImages.map((_, i) => (
-                        <View
-                          key={i}
-                          style={[s.dot, i === activeImageIndex && s.dotActive]}
+            <ScrollView
+              ref={scrollRef}
+              style={s.scrollView}
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+            >
+              {/* ════ HERO IMAGE CAROUSEL ════ */}
+              <View style={s.heroWrap}>
+                {placeImages.length > 0 ? (
+                  <>
+                    <FlatList
+                      data={placeImages}
+                      horizontal
+                      pagingEnabled
+                      showsHorizontalScrollIndicator={false}
+                      keyExtractor={(_, i) => String(i)}
+                      onMomentumScrollEnd={(e) => {
+                        const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+                        setActiveImageIndex(idx);
+                      }}
+                      renderItem={({ item }) => (
+                        <Image
+                          source={{ uri: item }}
+                          style={{ width: SCREEN_WIDTH, height: HERO_HEIGHT }}
+                          resizeMode="cover"
                         />
-                      ))}
-                    </View>
-                  )}
-                </>
-              ) : (
-                <View style={[s.heroImg, s.heroPlaceholder]}>
-                  <Ionicons name="image-outline" size={48} color="#ccc" />
-                </View>
-              )}
-
-              {/* Bottom gradient + tags + AI description */}
-              <LinearGradient
-                colors={['transparent', 'rgba(0,0,0,0.55)']}
-                style={s.heroBottomGradient}
-              >
-                {/* Navigation breadcrumb hint */}
-                {canGoBack && (
-                  <View style={s.breadcrumbRow}>
-                    <Ionicons name="layers-outline" size={12} color="rgba(255,255,255,0.8)" />
-                    <Text style={s.breadcrumbText}>
-                      {navStack.length} {navStack.length === 1 ? 'level' : 'levels'} deep — tap back to return
-                    </Text>
-                  </View>
-                )}
-                {/* Dynamic tags (bottom-left pills) */}
-                {insights?.dynamic_tags && insights.dynamic_tags.length > 0 && (
-                  <View style={s.heroTagsRow}>
-                    {insights.dynamic_tags.slice(0, 3).map((tag, idx) => (
-                      <View key={idx} style={s.heroTagPill}>
-                        <Text style={s.heroTagText}>{tag}</Text>
+                      )}
+                    />
+                    {/* Dot indicators */}
+                    {placeImages.length > 1 && (
+                      <View style={s.dotRow}>
+                        {placeImages.map((_, i) => (
+                          <View
+                            key={i}
+                            style={[s.dot, i === activeImageIndex && s.dotActive]}
+                          />
+                        ))}
                       </View>
-                    ))}
+                    )}
+                  </>
+                ) : (
+                  <View style={[s.heroImg, s.heroPlaceholder]}>
+                    <Ionicons name="image-outline" size={48} color="#ccc" />
                   </View>
                 )}
-                {/* AI short description */}
-                {insights?.short_description && (
-                  <Text style={s.heroDescription} numberOfLines={2}>
-                    "{insights.short_description}"
-                  </Text>
-                )}
-              </LinearGradient>
-            </View>
 
-            {/* ════ WHITE INFO CARD (overlaps hero) ════ */}
-            <View style={s.infoCard} onLayout={(e) => { infoCardY.current = e.nativeEvent.layout.y; }}>
-              {loading ? (
-                <View style={s.loadingWrap}>
-                  <ActivityIndicator size="large" color="#ae3cff" />
-                  <Text style={s.loadingLabel}>Generating insights...</Text>
-                </View>
-              ) : error ? (
-                <View style={s.errorWrap}>
-                  <Ionicons name="alert-circle-outline" size={40} color="#FF6B6B" />
-                  <Text style={s.errorLabel}>{error}</Text>
-                  <TouchableOpacity style={s.retryBtn} onPress={fetchInsights}>
-                    <Text style={s.retryLabel}>Try Again</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <>
-                  {/* Place Name */}
-                  <Text style={s.placeName}>{activePlaceName || 'Place'}</Text>
-
-                  {/* Pro Tips (plain centered text, matching Figma) */}
-                  {insights?.pro_tips && insights.pro_tips.length > 0 && (
-                    <View style={s.tipsWrap}>
-                      {insights.pro_tips.map((tip, i) => (
-                        <Text key={i} style={s.tipLine}>
-                          · {tip}
-                        </Text>
+                {/* Bottom gradient + tags + AI description */}
+                <LinearGradient
+                  colors={['transparent', 'rgba(0,0,0,0.55)']}
+                  style={s.heroBottomGradient}
+                >
+                  {/* Navigation breadcrumb hint */}
+                  {canGoBack && (
+                    <View style={s.breadcrumbRow}>
+                      <Ionicons name="layers-outline" size={12} color="rgba(255,255,255,0.8)" />
+                      <Text style={s.breadcrumbText}>
+                        {navStack.length} {navStack.length === 1 ? 'level' : 'levels'} deep — swipe right or tap back to return
+                      </Text>
+                    </View>
+                  )}
+                  {/* Dynamic tags (bottom-left pills) */}
+                  {insights?.dynamic_tags && insights.dynamic_tags.length > 0 && (
+                    <View style={s.heroTagsRow}>
+                      {insights.dynamic_tags.slice(0, 3).map((tag, idx) => (
+                        <View key={idx} style={s.heroTagPill}>
+                          <Text style={s.heroTagText}>{tag}</Text>
+                        </View>
                       ))}
                     </View>
                   )}
-
-                  {/* Rating + Match line */}
-                  <View style={s.ratingRow}>
-                    {placeRating != null && (
-                      <>
-                        <Text style={s.ratingVal}>{placeRating} Star</Text>
-                        <Text style={s.ratingDot}> · </Text>
-                      </>
-                    )}
-                    {insights?.match_percentage != null && (
-                      <Text style={s.matchVal}>{insights.match_percentage}% Match</Text>
-                    )}
-                  </View>
-
-                  {/* ──── Divider ──── */}
-                  <View style={s.divider} />
-
-                  {/* Opening hours */}
-                  <View style={s.detailRow}>
-                    <Text style={s.detailLabel}>Opening hours:</Text>
-                    <Text
-                      style={[
-                        s.detailValue,
-                        hours.isOpen === true && { color: '#419600' },
-                        hours.isOpen === false && { color: '#ff4444' },
-                      ]}
-                    >
-                      {hours.text}
+                  {/* AI short description */}
+                  {insights?.short_description && (
+                    <Text style={s.heroDescription} numberOfLines={2}>
+                      "{insights.short_description}"
                     </Text>
-                  </View>
+                  )}
+                </LinearGradient>
+              </View>
 
-                  {/* Address + Map link */}
-                  {placeAddress && (
-                    <View style={s.detailRow}>
-                      <Text style={s.detailLabel} numberOfLines={1}>
-                        {placeAddress}
-                      </Text>
-                      {placeLat && placeLon && (
-                        <TouchableOpacity
-                          style={s.mapLink}
-                          onPress={() => openMapsNavigation(placeLat, placeLon, activePlaceName)}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        >
-                          <Ionicons name="map-outline" size={14} color="#ae3cff" />
-                          <Text style={s.mapLinkText}>Map</Text>
-                        </TouchableOpacity>
+              {/* ════ WHITE INFO CARD (overlaps hero) ════ */}
+              <View style={s.infoCard} onLayout={(e) => { infoCardY.current = e.nativeEvent.layout.y; }}>
+                {loading ? (
+                  <View style={s.loadingWrap}>
+                    <ActivityIndicator size="large" color="#ae3cff" />
+                    <Text style={s.loadingLabel}>Generating insights...</Text>
+                  </View>
+                ) : error ? (
+                  <View style={s.errorWrap}>
+                    <Ionicons name="alert-circle-outline" size={40} color="#FF6B6B" />
+                    <Text style={s.errorLabel}>{error}</Text>
+                    <TouchableOpacity style={s.retryBtn} onPress={fetchInsights}>
+                      <Text style={s.retryLabel}>Try Again</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <>
+                    {/* Place Name */}
+                    <Text style={s.placeName}>{activePlaceName || 'Place'}</Text>
+
+                    {/* Pro Tips (plain centered text, matching Figma) */}
+                    {insights?.pro_tips && insights.pro_tips.length > 0 && (
+                      <View style={s.tipsWrap}>
+                        {insights.pro_tips.map((tip, i) => (
+                          <Text key={i} style={s.tipLine}>
+                            · {tip}
+                          </Text>
+                        ))}
+                      </View>
+                    )}
+
+                    {/* Rating + Match line */}
+                    <View style={s.ratingRow}>
+                      {placeRating != null && (
+                        <>
+                          <Text style={s.ratingVal}>{placeRating} Star</Text>
+                          <Text style={s.ratingDot}> · </Text>
+                        </>
+                      )}
+                      {insights?.match_percentage != null && (
+                        <Text style={s.matchVal}>{insights.match_percentage}% Match</Text>
                       )}
                     </View>
-                  )}
 
-                  {/* Crowd Vibe */}
-                  {insights?.crowd_vibe_guess && (
+                    {/* ──── Divider ──── */}
+                    <View style={s.divider} />
+
+                    {/* Opening hours */}
                     <View style={s.detailRow}>
-                      <Text style={s.detailLabel}>Crowded Vibe:</Text>
-                      <Text style={s.detailValue} numberOfLines={2}>
-                        {insights.crowd_vibe_guess}
+                      <Text style={s.detailLabel}>Opening hours:</Text>
+                      <Text
+                        style={[
+                          s.detailValue,
+                          hours.isOpen === true && { color: '#419600' },
+                          hours.isOpen === false && { color: '#ff4444' },
+                        ]}
+                      >
+                        {hours.text}
                       </Text>
                     </View>
-                  )}
 
-                  {/* ──── Divider ──── */}
-                  <View style={s.divider} />
-
-                  {/* ════ INLINE FEEDBACK SECTION (pre + post visit ratings) ════ */}
-                  <View style={s.feedbackInlineSection}>
-                    <Text style={s.sectionHeader}>My Rating</Text>
-
-                    {/* Pre-visit interest */}
-                    <View style={s.feedbackRow}>
-                      <View style={s.feedbackLabelWrap}>
-                        <Ionicons name="heart-outline" size={16} color="#FF6B6B" />
-                        <Text style={s.feedbackInlineLabel}>Pre-visit Interest</Text>
-                      </View>
-                      <StarRating
-                        rating={preVisitInterest}
-                        onRate={handlePreVisitRate}
-                        size={20}
-                      />
-                    </View>
-
-                    {/* Post-visit rating */}
-                    <View style={s.feedbackRow}>
-                      <View style={s.feedbackLabelWrap}>
-                        <Ionicons name="checkmark-circle-outline" size={16} color="#ae3cff" />
-                        <Text style={s.feedbackInlineLabel}>Post-visit Rating</Text>
-                      </View>
-                      <StarRating
-                        rating={postVisitRating}
-                        onRate={handlePostVisitRate}
-                        size={20}
-                      />
-                    </View>
-
-                    {feedbackSubmitting && (
-                      <View style={s.autoSaveRow}>
-                        <ActivityIndicator size="small" color="#ae3cff" />
-                        <Text style={s.autoSaveText}>Saving...</Text>
+                    {/* Address + Map link */}
+                    {placeAddress && (
+                      <View style={s.detailRow}>
+                        <Text style={s.detailLabel} numberOfLines={1}>
+                          {placeAddress}
+                        </Text>
+                        {placeLat && placeLon && (
+                          <TouchableOpacity
+                            style={s.mapLink}
+                            onPress={() => openMapsNavigation(placeLat, placeLon, activePlaceName)}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          >
+                            <Ionicons name="map-outline" size={14} color="#ae3cff" />
+                            <Text style={s.mapLinkText}>Map</Text>
+                          </TouchableOpacity>
+                        )}
                       </View>
                     )}
-                  </View>
 
-                  <View style={s.divider} />
+                    {/* Crowd Vibe */}
+                    {insights?.crowd_vibe_guess && (
+                      <View style={s.detailRow}>
+                        <Text style={s.detailLabel}>Crowded Vibe:</Text>
+                        <Text style={s.detailValue} numberOfLines={2}>
+                          {insights.crowd_vibe_guess}
+                        </Text>
+                      </View>
+                    )}
 
-                  {/* ════ TAB TOGGLE (scroll-to anchors) ════ */}
-                  <View style={s.tabRow}>
-                    <TouchableOpacity
-                      style={s.tabItem}
-                      onPress={() => {
-                        setFunctionTab('search');
-                        scrollRef.current?.scrollTo({ y: Math.max(0, searchSectionY.current - 60), animated: true });
-                      }}
-                    >
-                      <Text style={s.tabLabel}>
-                        Online Search
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={s.tabItem}
-                      onPress={() => {
-                        setFunctionTab('nearby');
-                        scrollRef.current?.scrollTo({ y: Math.max(0, nearbySectionY.current - 60), animated: true });
-                      }}
-                    >
-                      <Text style={s.tabLabel}>
-                        Nearby
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
+                    {/* ──── Divider ──── */}
+                    <View style={s.divider} />
 
-                  <View style={s.divider} />
+                    {/* ════ INLINE FEEDBACK SECTION (pre + post visit ratings) ════ */}
+                    <View style={s.feedbackInlineSection}>
+                      <Text style={s.sectionHeader}>My Rating</Text>
 
-                  {/* ════ ONLINE SEARCH SECTION ════ */}
-                  <View onLayout={(e) => { searchSectionY.current = infoCardY.current + e.nativeEvent.layout.y; }}>
-                    <Text style={s.sectionHeader}>Online Search</Text>
-                    <View style={s.searchSection}>
-                      {/* Engine selector */}
-                      <Text style={s.sectionSmallLabel}>Select your engine</Text>
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={s.engineRow}
-                      >
-                        {SEARCH_ENGINE_LIST.map((eng) => {
-                          const active = selectedEngine === eng.key;
-                          return (
-                            <TouchableOpacity
-                              key={eng.key}
-                              style={[s.engineBtn, active && s.engineBtnActive]}
-                              onPress={() => setSelectedEngine(eng.key)}
-                            >
-                              <Ionicons name={eng.icon} size={18} color={active ? eng.color : '#999'} />
-                              <Text style={[s.engineLabel, active && { color: eng.color }]}>
-                                {eng.label}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </ScrollView>
+                      {/* Pre-visit interest */}
+                      <View style={s.feedbackRow}>
+                        <View style={s.feedbackLabelWrap}>
+                          <Ionicons name="heart-outline" size={16} color="#FF6B6B" />
+                          <Text style={s.feedbackInlineLabel}>Pre-visit Interest</Text>
+                        </View>
+                        <StarRating
+                          rating={preVisitInterest}
+                          onRate={handlePreVisitRate}
+                          size={20}
+                        />
+                      </View>
 
-                      {/* Content category cards */}
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={s.catCardRow}
-                      >
-                        {CONTENT_CATEGORIES.map((cat) => {
-                          const active = selectedCategory === cat;
-                          return (
-                            <TouchableOpacity
-                              key={cat}
-                              style={[s.catCard, active && s.catCardActive]}
-                              onPress={() => setSelectedCategory(cat)}
-                            >
-                              <Ionicons
-                                name={CATEGORY_ICONS[cat] || 'search-outline'}
-                                size={28}
-                                color={active ? '#ae3cff' : '#888'}
-                              />
-                              <Text style={[s.catCardLabel, active && s.catCardLabelActive]}>
-                                {cat}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </ScrollView>
+                      {/* Post-visit rating */}
+                      <View style={s.feedbackRow}>
+                        <View style={s.feedbackLabelWrap}>
+                          <Ionicons name="checkmark-circle-outline" size={16} color="#ae3cff" />
+                          <Text style={s.feedbackInlineLabel}>Post-visit Rating</Text>
+                        </View>
+                        <StarRating
+                          rating={postVisitRating}
+                          onRate={handlePostVisitRate}
+                          size={20}
+                        />
+                      </View>
 
-                      {/* Search action */}
+                      {feedbackSubmitting && (
+                        <View style={s.autoSaveRow}>
+                          <ActivityIndicator size="small" color="#ae3cff" />
+                          <Text style={s.autoSaveText}>Saving...</Text>
+                        </View>
+                      )}
+                    </View>
+
+                    <View style={s.divider} />
+
+                    {/* ════ TAB TOGGLE (scroll-to anchors) ════ */}
+                    <View style={s.tabRow}>
                       <TouchableOpacity
-                        style={s.searchActionBtn}
-                        onPress={() => openExternalSearch(selectedEngine, activePlaceName, selectedCategory)}
+                        style={s.tabItem}
+                        onPress={() => {
+                          setFunctionTab('search');
+                          scrollRef.current?.scrollTo({ y: Math.max(0, searchSectionY.current - 60), animated: true });
+                        }}
                       >
-                        <Ionicons name="open-outline" size={16} color="#fff" />
-                        <Text style={s.searchActionLabel}>
-                          Search "{buildSearchQuery(activePlaceName, selectedCategory)}"
+                        <Text style={s.tabLabel}>
+                          Online Search
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={s.tabItem}
+                        onPress={() => {
+                          setFunctionTab('nearby');
+                          scrollRef.current?.scrollTo({ y: Math.max(0, nearbySectionY.current - 60), animated: true });
+                        }}
+                      >
+                        <Text style={s.tabLabel}>
+                          Nearby
                         </Text>
                       </TouchableOpacity>
                     </View>
-                  </View>
 
-                  <View style={s.divider} />
+                    <View style={s.divider} />
 
-                  {/* ════ NEARBY SECTION ════ */}
-                  <View onLayout={(e) => { nearbySectionY.current = infoCardY.current + e.nativeEvent.layout.y; }}>
-                    <Text style={s.sectionHeader}>Nearby</Text>
-                    <View style={s.nearbySection}>
-                      {/* Map */}
-                      {placeLat && placeLon && (
-                        <View style={s.mapWrap}>
-                          <MapSection
-                            recommendations={nearbyPlaces
-                              .filter((p) => p.lat && p.lon)
-                              .map((p) => ({
-                                id: p.id,
-                                title: p.place_name || p.name,
-                                lat: parseFloat(p.lat),
-                                lon: parseFloat(p.lon),
-                                displayCategory: p.category,
-                                rating: p.place_rating || p.rating,
-                              }))}
-                            locations={[
-                              {
-                                id: activePlaceId,
-                                name: activePlaceName,
-                                coordinates: {
-                                  latitude: parseFloat(placeLat),
-                                  longitude: parseFloat(placeLon),
-                                },
-                                type: 'start',
-                              },
-                            ]}
-                            center={{
-                              latitude: parseFloat(placeLat),
-                              longitude: parseFloat(placeLon),
-                              latitudeDelta: 0.025,
-                              longitudeDelta: 0.025,
-                            }}
-                            showRoute={nearbyPlaces.length > 0}
-                            height="100%"
-                            onMarkerPress={(loc) => {
-                              if (loc.id !== activePlaceId) {
-                                const np = nearbyPlaces.find(p => p.id === loc.id);
-                                if (np) handleNearbyPress(np);
-                              }
-                            }}
-                          />
-                        </View>
-                      )}
+                    {/* ════ ONLINE SEARCH SECTION ════ */}
+                    <View onLayout={(e) => { searchSectionY.current = infoCardY.current + e.nativeEvent.layout.y; }}>
+                      <Text style={s.sectionHeader}>Online Search</Text>
+                      <View style={s.searchSection}>
+                        {/* Engine selector */}
+                        <Text style={s.sectionSmallLabel}>Select your engine</Text>
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={s.engineRow}
+                        >
+                          {SEARCH_ENGINE_LIST.map((eng) => {
+                            const active = selectedEngine === eng.key;
+                            return (
+                              <TouchableOpacity
+                                key={eng.key}
+                                style={[s.engineBtn, active && s.engineBtnActive]}
+                                onPress={() => setSelectedEngine(eng.key)}
+                              >
+                                <Ionicons name={eng.icon} size={18} color={active ? eng.color : '#999'} />
+                                <Text style={[s.engineLabel, active && { color: eng.color }]}>
+                                  {eng.label}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
 
-                      {/* Nearby place list */}
-                      {loadingNearby ? (
-                        <View style={s.nearbyLoadingWrap}>
-                          <ActivityIndicator size="small" color="#ae3cff" />
-                          <Text style={s.loadingLabel}>Finding nearby places...</Text>
-                        </View>
-                      ) : nearbyPlaces.length > 0 ? (
-                        nearbyPlaces.map((place) => (
-                          <NearbyPlaceCard
-                            key={place.id}
-                            place={place}
-                            onPress={() => handleNearbyPress(place)}
-                          />
-                        ))
-                      ) : (
-                        <Text style={s.emptyLabel}>No nearby places found</Text>
-                      )}
+                        {/* Content category cards */}
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={s.catCardRow}
+                        >
+                          {CONTENT_CATEGORIES.map((cat) => {
+                            const active = selectedCategory === cat;
+                            return (
+                              <TouchableOpacity
+                                key={cat}
+                                style={[s.catCard, active && s.catCardActive]}
+                                onPress={() => setSelectedCategory(cat)}
+                              >
+                                <Ionicons
+                                  name={CATEGORY_ICONS[cat] || 'search-outline'}
+                                  size={28}
+                                  color={active ? '#ae3cff' : '#888'}
+                                />
+                                <Text style={[s.catCardLabel, active && s.catCardLabelActive]}>
+                                  {cat}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
+
+                        {/* Search action */}
+                        <TouchableOpacity
+                          style={s.searchActionBtn}
+                          onPress={() => openExternalSearch(selectedEngine, activePlaceName, selectedCategory)}
+                        >
+                          <Ionicons name="open-outline" size={16} color="#fff" />
+                          <Text style={s.searchActionLabel}>
+                            Search "{buildSearchQuery(activePlaceName, selectedCategory)}"
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
-                  </View>
-                </>
-              )}
-            </View>
 
-            <View style={{ height: 50 }} />
-          </ScrollView>
+                    <View style={s.divider} />
+
+                    {/* ════ NEARBY SECTION ════ */}
+                    <View onLayout={(e) => { nearbySectionY.current = infoCardY.current + e.nativeEvent.layout.y; }}>
+                      <Text style={s.sectionHeader}>Nearby</Text>
+                      <View style={s.nearbySection}>
+                        {/* Map */}
+                        {placeLat && placeLon && (
+                          <View style={s.mapWrap}>
+                            <MapSection
+                              recommendations={nearbyPlaces
+                                .filter((p) => p.lat && p.lon)
+                                .map((p) => ({
+                                  id: p.id,
+                                  title: p.place_name || p.name,
+                                  lat: parseFloat(p.lat),
+                                  lon: parseFloat(p.lon),
+                                  displayCategory: p.category,
+                                  rating: p.place_rating || p.rating,
+                                }))}
+                              locations={[
+                                {
+                                  id: activePlaceId,
+                                  name: activePlaceName,
+                                  coordinates: {
+                                    latitude: parseFloat(placeLat),
+                                    longitude: parseFloat(placeLon),
+                                  },
+                                  type: 'start',
+                                },
+                              ]}
+                              center={{
+                                latitude: parseFloat(placeLat),
+                                longitude: parseFloat(placeLon),
+                                latitudeDelta: 0.025,
+                                longitudeDelta: 0.025,
+                              }}
+                              showRoute={nearbyPlaces.length > 0}
+                              height="100%"
+                              onMarkerPress={(loc) => {
+                                if (loc.id !== activePlaceId) {
+                                  const np = nearbyPlaces.find(p => p.id === loc.id);
+                                  if (np) handleNearbyPress(np);
+                                }
+                              }}
+                            />
+                          </View>
+                        )}
+
+                        {/* Nearby place list */}
+                        {loadingNearby ? (
+                          <View style={s.nearbyLoadingWrap}>
+                            <ActivityIndicator size="small" color="#ae3cff" />
+                            <Text style={s.loadingLabel}>Finding nearby places...</Text>
+                          </View>
+                        ) : nearbyPlaces.length > 0 ? (
+                          nearbyPlaces.map((place) => (
+                            <NearbyPlaceCard
+                              key={place.id}
+                              place={place}
+                              onPress={() => handleNearbyPress(place)}
+                            />
+                          ))
+                        ) : (
+                          <Text style={s.emptyLabel}>No nearby places found</Text>
+                        )}
+                      </View>
+                    </View>
+                  </>
+                )}
+              </View>
+
+              <View style={{ height: 50 }} />
+            </ScrollView>
+          </Animated.View>
         </Animated.View>
       </View>
     </Modal>

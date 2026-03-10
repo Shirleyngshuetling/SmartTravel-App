@@ -15,7 +15,8 @@ import logger from '../utils/logger.js';
  */
 export async function addToWishlistHandler(req, res) {
   try {
-    const { user_id, place_id } = req.body;
+    const user_id = req.user.user_id;
+    const { place_id } = req.body;
     if (!user_id || !place_id) {
         return res.status(400).json({ error: "Missing user_id or place_id" });
     }
@@ -99,7 +100,8 @@ export async function removeFromWishlistHandler(req, res) {
  */
 export async function recordViewDetailsHandler(req, res) {
     try {
-        const { rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface } = req.body;
+      const user_id = req.user.user_id;
+      const { rec_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface } = req.body;
         if (!user_id || !place_id || !view_duration || !rec_id || !session_id || !event || !entity_type || !entity_id || !city_id || !metrics || !device || !ab || !surface) {
             return res.status(400).json({ error: "Missing required fields" });
         }

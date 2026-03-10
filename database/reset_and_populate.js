@@ -46,8 +46,6 @@ async function resetAndPopulateDatabase() {
     // Drop all tables in correct order (respecting foreign key constraints)
     console.log('\n📦 Dropping existing tables...');
     const dropTablesSQL = `
-      DROP TABLE IF EXISTS recommendation_places CASCADE;
-      DROP TABLE IF EXISTS recommendations CASCADE;
       DROP TABLE IF EXISTS schedule_links CASCADE;
       DROP TABLE IF EXISTS search_history CASCADE;
       DROP TABLE IF EXISTS schedule_entries CASCADE;
