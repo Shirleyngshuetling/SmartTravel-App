@@ -181,7 +181,7 @@ const PlaceInsightsModal = ({
   // Use internal state if navigating to a nearby place, else use props
   const activePlaceId = internalPlaceId || placeId;
   const activePlaceName = internalPlaceName || placeName;
-  const activePlaceCategory = internalPlaceCategory || placeCategory;
+  const activePlaceCategory = (internalPlaceCategory || placeCategory || '').split(';')[0].trim();
   const activeData = internalPlaceData || placeData;
 
   const isLiked = isFavorite(activePlaceId);
@@ -456,7 +456,7 @@ const PlaceInsightsModal = ({
     ]);
     setInternalPlaceId(place.id);
     setInternalPlaceName(place.place_name || place.name || 'Place');
-    setInternalPlaceCategory(place.category || '');
+    setInternalPlaceCategory((place.category || '').split(';')[0].trim());
     setInternalPlaceData({
       image: place.image_urls || place.image,
       lat: place.lat,

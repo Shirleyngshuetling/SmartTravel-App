@@ -27,7 +27,7 @@ export default function NearbyPlaceCard({ place, onPress }) {
       : imageUrl;
 
   const name = place.place_name || place.name || 'Unknown';
-  const category = place.category || place.displayCategory || '';
+  const category = (place.category || place.displayCategory || '').split(';')[0].trim();
   const rating = place.place_rating || place.rating;
   const address = place.address || place.location || '';
   const hoursText = parseHoursSimple(place.opening_hours || place.openTime);
