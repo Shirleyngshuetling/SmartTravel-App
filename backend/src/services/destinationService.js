@@ -114,7 +114,7 @@ export const getNearbyDestinations = async (destinationId) => {
         const destRes = await client.query(
             `SELECT geom
              FROM places_of_interest
-             WHERE id = $1`,
+             WHERE place_id = $1`,
             [destinationId]
         );
 
@@ -126,9 +126,10 @@ export const getNearbyDestinations = async (destinationId) => {
 
         //Query nearby destinations within 5km radius, excluding the source.
         res = await client.query(
-            `SELECT id, place_name, city_id, description, category, address, place_rating
+            `SELECT place_id AS id, place_name, city_id, description, category_type as category,
+                    image_urls, lat, lon, tags, popularity_score, cuisine
              FROM places_of_interest
-             WHERE ST_DWithin(geom, $1, 5000) AND id != $2
+             WHERE ST_DWithin(geom, $1, 5000) AND place_id != $2
              LIMIT 10`,
             [geom, destinationId]
         );
