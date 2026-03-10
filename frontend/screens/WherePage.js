@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, TextInput, ScrollView, Dimensions, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useTripContext } from '../contexts/TripContext';
 
 const { width } = Dimensions.get('window');
 
@@ -10,7 +11,10 @@ const WherePage = ({ navigation }) => {
   const [selectedPlanId, setSelectedPlanId] = useState(null);
   const [searchText, setSearchText] = useState('');
 
-  // Mock Data
+  // Get existing plans from context
+  const { savedPlans, switchToPlan, selectCity } = useTripContext();
+
+  // Mock Data for cities
   const recentSearches = ['London', 'Nottingham', 'York'];
   const popularDestinations = [
     { name: 'Manchester', icon: 'business' },
@@ -19,11 +23,6 @@ const WherePage = ({ navigation }) => {
     { name: 'Liverpool', icon: 'musical-notes' },
     { name: 'Edinburgh', icon: 'image' },
     { name: 'Birmingham', icon: 'people' },
-  ];
-  
-  const existingPlans = [
-    { id: '1', name: "Ocean's Nottingham journey", city: 'Nottingham', date: '2 days ago' },
-    { id: '2', name: "Family Trip in London", city: 'London', date: '1 week ago' }
   ];
 
   const handleSelectCity = (city) => {
@@ -38,9 +37,16 @@ const WherePage = ({ navigation }) => {
 
   const handleContinue = () => {
     if (selectedPlanId) {
-      navigation.navigate('NamePage', { selectedCity: selectedCity, isExistingPlan: true });
+      // User selected an existing plan - switch to it and go to Explore
+      switchToPlan(selectedPlanId);
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'Explore' }],
+      });
     } else if (selectedCity) {
-      navigation.navigate('NamePage', { selectedCity: selectedCity, isExistingPlan: false });
+      // User selected a city - go to NamePage to create new plan
+      selectCity(selectedCity);
+      navigation.navigate('NamePage', { selectedCity: selectedCity });
     }
   };
 
@@ -147,32 +153,49 @@ const WherePage = ({ navigation }) => {
             </View>
 
             {/* Section 3: Existing Plans */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Your Travel Plans</Text>
-              <View style={styles.listContainer}>
-                {existingPlans.map((plan) => (
-                  <TouchableOpacity 
-                    key={plan.id} 
-                    style={[
-                      styles.planCard,
-                      selectedPlanId === plan.id && styles.selectedPlanBorder
-                    ]}
-                    onPress={() => handleSelectPlan(plan.id, plan.city)}
-                  >
-                    <View style={styles.planIconContainer}>
-                      <Ionicons name="map" size={20} color="#fff" />
-                    </View>
-                    <View style={styles.planInfo}>
-                      <Text style={styles.planName}>{plan.name}</Text>
-                      <Text style={styles.planDate}>{plan.city} • {plan.date}</Text>
-                    </View>
-                    {selectedPlanId === plan.id && (
-                      <Ionicons name="checkmark-circle" size={24} color="#000" />
-                    )}
-                  </TouchableOpacity>
-                ))}
+            {savedPlans.length > 0 && (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Your Travel Plans</Text>
+                <View style={styles.listContainer}>
+                  {savedPlans.map((plan) => {
+                    // Format date for display
+                    const createdDate = new Date(plan.createdAt);
+                    const daysAgo = Math.floor((Date.now() - createdDate) / (1000 * 60 * 60 * 24));
+                    const dateText = daysAgo === 0 ? 'Today' : daysAgo === 1 ? 'Yesterday' : `${daysAgo} days ago`;
+                    
+                    // Render plan icon
+                    const renderPlanIcon = () => {
+                      if (plan.iconLib === 'MaterialCommunityIcons') {
+                        return <MaterialCommunityIcons name={plan.icon} size={20} color="#fff" />;
+                      }
+                      return <Ionicons name={plan.icon || 'map'} size={20} color="#fff" />;
+                    };
+
+                    return (
+                      <TouchableOpacity 
+                        key={plan.id} 
+                        style={[
+                          styles.planCard,
+                          selectedPlanId === plan.id && styles.selectedPlanBorder
+                        ]}
+                        onPress={() => handleSelectPlan(plan.id, plan.city)}
+                      >
+                        <View style={[styles.planIconContainer, { backgroundColor: plan.iconColor || '#ae3cff' }]}>
+                          {renderPlanIcon()}
+                        </View>
+                        <View style={styles.planInfo}>
+                          <Text style={styles.planName}>{plan.name}</Text>
+                          <Text style={styles.planDate}>{plan.city} • {dateText}</Text>
+                        </View>
+                        {selectedPlanId === plan.id && (
+                          <Ionicons name="checkmark-circle" size={24} color="#000" />
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </View>
-            </View>
+            )}
 
           </ScrollView>
 

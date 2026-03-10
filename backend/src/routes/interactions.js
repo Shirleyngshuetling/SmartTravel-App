@@ -1,4 +1,5 @@
 import express from "express";
+import { authenticateToken } from "../middleware/authMiddleware.js";
 
 import {
     addToWishlistHandler,
@@ -6,6 +7,7 @@ import {
     recordViewDetailsHandler,
     dislikeRecommendationHandler,
     removeFromWishlistHandler,
+    recordUserEventHandler,
 } from "../controllers/interactionController.js";
 
 /**
@@ -15,13 +17,16 @@ import {
 const router = express.Router();
 
 // PUT /api/interactions/wishlist
-router.put("/wishlist", addToWishlistHandler); //Adds a destination/item to the user's wishlist.
+router.put("/wishlist", authenticateToken, addToWishlistHandler); //Adds a destination/item to the user's wishlist.
 
 // DELETE /api/interactions/wishlist
-router.delete("/wishlist", removeFromWishlistHandler); //Removes a destination/item from the user's wishlist.
+router.delete("/wishlist", authenticateToken, removeFromWishlistHandler); //Removes a destination/item from the user's wishlist.
 
 // PUT /api/interactions/view
-router.put("/view", recordViewDetailsHandler); //Records that a user has viewed a destination/item
+router.put("/view", authenticateToken, recordViewDetailsHandler); //Records that a user has viewed a destination/item
+
+// PUT /api/interactions/event  — Explore-page user behaviour analytics (→ MongoDB user_events)
+router.put("/event", authenticateToken, recordUserEventHandler);
 
 // PUT /api/interactions/like
 //router.put("/like", likeRecommendationHandler);

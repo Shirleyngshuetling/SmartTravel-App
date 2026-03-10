@@ -7,23 +7,39 @@ import {
   FontFamily,
 } from "../GlobalStyles";
 
+/**
+ * Convert popularity score (0-1) to 5-star rating rounded to nearest 0.5.
+ * Matches the same conversion used in ExploreScreen for RecommendationCard.
+ */
+const convertPopularityToRating = (score) => {
+  if (score == null || isNaN(score)) return 0;
+  const parsed = parseFloat(score);
+  return Math.round(parsed * 5 * 2) / 2;
+};
+
 const PlaceCard = ({
+  id,        // Place ID for AI Insights
   name,
   image,
-  category, 
-  location, 
-  rating,
-  status,   
+  category,
+  location,
+  rating: rawRating,
+  status,
   closeTime,
-  tag,      
-  cuisine,  
-  price,    
+  tag,
+  cuisine,
+  price,
   checked,
   onToggleCheckbox,
   onDelete,
-  onSeeMore, // 新增：接收跳转回调
+  onSeeMore,
+  onPress,   // New: callback for opening AI Insights modal
 }) => {
-  
+  // Scale 0-1 popularity score to 0-5 star rating
+  const rating = rawRating != null && rawRating <= 1
+    ? convertPopularityToRating(rawRating)
+    : rawRating;
+
   const isFood = category === 'Food & Drinks';
   const isHotel = category === 'Hotels';
   const isBasic = !isFood && !isHotel;
@@ -77,7 +93,10 @@ const PlaceCard = ({
   return (
     <View style={styles.cardWrapper}>
       <View style={styles.card}>
-        <View style={styles.imageContainer}>
+        <Pressable 
+          style={styles.imageContainer}
+          onPress={() => onPress && onPress(id, name, category)}
+        >
           <Image
             style={styles.image}
             contentFit="cover"
@@ -92,31 +111,35 @@ const PlaceCard = ({
               />
             </Pressable>
           </View>
-        </View>
+        </Pressable>
 
-        <View style={styles.contentContainer}>
+        <Pressable 
+          style={styles.contentContainer}
+          onPress={() => onPress && onPress(id, name, category)}
+        >
           <View style={styles.infoSection}>
             <Text style={styles.name} numberOfLines={1}>{name}</Text>
 
             <View style={styles.locationRateRow}>
               <Text style={styles.location} numberOfLines={1}>{location}</Text>
-              <View style={styles.ratingBox}>
-                <Ionicons name="star" size={10} color="#000" />
-                <Text style={styles.ratingText}>{rating.toFixed(2)}</Text>
-              </View>
+              {rating && !isNaN(rating) && rating > 0 && (
+                <View style={styles.ratingBox}>
+                  <Ionicons name="star" size={10} color="#000" />
+                  <Text style={styles.ratingText}>{rating}</Text>
+                </View>
+              )}
             </View>
             
             {renderMetaRow()}
             {renderPriceRow()}
           </View>
 
-          {/* Action Buttons: Removed Share Button */}
+          {/* Action Buttons */}
           <View style={styles.buttonContainer}>
             <Pressable style={[styles.button, styles.deleteButton]} onPress={onDelete}>
               <Text style={styles.deleteButtonText}>Delete</Text>
             </Pressable>
             
-            {/* 绑定 onSeeMore 回调，传递当前 category */}
             <Pressable 
               style={[styles.button, styles.seeMoreButton]} 
               onPress={() => onSeeMore && onSeeMore(category)}
@@ -124,7 +147,7 @@ const PlaceCard = ({
               <Text style={styles.seeMoreButtonText}>See more like this</Text>
             </Pressable>
           </View>
-        </View>
+        </Pressable>
       </View>
     </View>
   );

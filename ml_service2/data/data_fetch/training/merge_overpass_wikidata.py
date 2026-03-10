@@ -637,6 +637,11 @@ def calculate_popularity_score(row: pd.Series) -> float:
     
     # Apply multiplier to base score
     final_score = base_score * multiplier
+
+    if final_score >= 1:
+        final_score = 1
+    elif final_score <= 0:
+        final_score = 0
     
     return final_score
 

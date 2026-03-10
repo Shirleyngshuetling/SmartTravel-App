@@ -1,72 +1,358 @@
 # Database Integration Overview
 
-## 1️⃣ PostgreSQL — Structured, Relational Data (Core Entities)
+## Quick Navigation
+- [PostgreSQL Overview](#1-postgresql--structured-relational-data-core-entities)
+- [ER Diagram](#database-er-diagram)
+- [MongoDB](#2-mongodb-flexible-events-features-snapshots)
+- [Redis](#3️⃣-redis--high-speed-cache--real-time-layer)
+- [Integration Flow](#integration-flow)
+- [ML Lifecycle](#c-ml-training--model-lifecycle)
+
+## 1 PostgreSQL — Structured, Relational Data (Core Entities)
 Used for stable, transactional records such as users, destinations, bookings, and feedback.
 
 | Table                     | Key Columns / Fields                                                                                                                                                                                                                                                                                                             | Purpose                                                                                                                |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **cities**                | `city_id`, `city_name`, `country`, `lat`, `lon`, `geom`                                                                                                                                                                                                                                                                          | Stores basic city metadata. Supports geospatial operations via PostGIS.                                                |
-| **users**                 | `user_id`, `username`, `full_name`, `email`, `password_hash`, `age`, `preference`, `price_sensitivity`, `home_city`, `preferred_city_id`, `profile_image_url`, `signup_date`, `last_login`, `is_active`, `created_at`, `updated_at`                                                                                              | Stores user accounts, traveler attributes, and preference information for personalization.                             |
-| **places_of_interest**    | `place_id`, `city_id`, `place_name`, `description`, `category`, `address`, `place_rating`, `price_level`, `price_range`, `total_reviews`, `image_urls`, `typical_duration_minutes`, `opening_hours`, `tags`, `lat`, `lon`, `geom`, `created_at`, `updated_at`                                                                    | Core POI dataset used for Explore, Tripbag, itinerary generation, and ML recommendation features.                      |
-| **travel_plans**          | `plan_id`, `user_id`, `plan_name`, `city_id`, `start_date`, `end_date`, `number_of_travelers`, `budget_range`, `plan_status`, `wants_chill_cafe`, `wants_dining_nightlife`, `wants_art_history`, `wants_entertainment`, `wants_nature`, `wants_shopping`, `wants_accommodation`, `wants_attractions`, `created_at`, `updated_at` | Stores a user’s trip configuration and thematic preferences, defining the base structure for itinerary planning.       |
+| **users**                 | `user_id`, `username`, `full_name`, `email`, `password_hash`, `age`, `price_sensitivity`, `home_city`, `profile_image_url`, `signup_date`, `last_login`, `is_active`, `created_at`, `updated_at`                                                                                              | Stores user accounts, traveler attributes, and preference information for personalization.                             |
+| **places_of_interest**    | `place_id`, `google_id`, `city_id`, `place_name`, `description`, `category`, `category_type`, `popularity_score`, `image_urls`, `typical_duration_minutes`, `tags`, `cuisine`, `lat`, `lon`, `geom`, `created_at`, `updated_at`                                                                    | Core POI dataset used for Explore, Tripbag, itinerary generation, and ML recommendation features.                      |
+| **travel_plans**          | `plan_id`, `user_id`, `plan_name`, `city_id`, `start_date`, `end_date`, `wants_chill_cafe`, `wants_dining_nightlife`, `wants_art_history`, `wants_entertainment`, `wants_nature`, `wants_shopping`, `wants_accommodation`, `wants_attractions`, `created_at`, `updated_at` | Stores a user's trip configuration and thematic preferences, defining the base structure for itinerary planning.       |
 | **trip_days**             | `day_id`, `plan_id`, `day_number`, `date`                                                                                                                                                                                                                                                                                        | Represents individual days within a travel plan. Used to group scheduled activities chronologically.                   |
 | **user_place_feedback**   | `user_id`, `place_id`, `total_clicks`, `total_views`, `total_dwell_seconds`, `scroll_depth`, `last_interaction`, `implicit_rating`                                                                                                                                                                                               | Logs user interactions with POIs for analytics and ML training (e.g., DeepFM).                                         |
 | **tripbag_items**         | `tripbag_id`, `user_id`, `place_id`, `added_at`, `notes`, `user_rating`, `is_removed`, `removed_at`                                                                                                                                                                                                                              | Stores wishlist-style saved places (“Tripbag”). Supports soft-remove and optional personal notes.                      |
-| **schedule_entries**      | `schedule_id`, `day_id`, `tripbag_id`, `place_id`, `sequence_order`, `scheduled_time`, `estimated_duration_minutes`, `notes`, `is_completed`, `created_at`, `updated_at`                                                                                                                                                         | Represents itinerary items scheduled for each day. Supports ordering, time assignment, and completion status.          |
-| **schedule_links**        | `link_id`, `from_schedule_id`, `to_schedule_id`, `transport_mode`, `transport_duration_minutes`, `distance_km`, `route_polyline`, `created_at`                                                                                                                                                                                   | Stores transitions between itinerary items. Enables routing visualization and navigation between scheduled activities. |
+| **schedule_entries**      | `schedule_id`, `day_id`, `tripbag_id`, `place_id`, `sequence_order`, `notes`, `is_completed`, `created_at`, `updated_at`                                                                                                                                                         | Represents itinerary items scheduled for each day. Supports ordering and completion status.          |
+| **schedule_links**        | `link_id`, `from_schedule_id`, `to_schedule_id`, `created_at`                                                                                                                                                                                   | Stores transitions between itinerary items. Enables routing visualization and navigation between scheduled activities. |
 | **search_history**        | `search_id`, `user_id`, `search_query`, `search_filters`, `result_count`, `searched_at`                                                                                                                                                                                                                                          | Stores user search activity for personalization and UI history display.                                                |
-| **weather_context**       | `weather_id`, `city_id`, `date`, `condition`, `temp`, `provider`, `fetched_at`                                                                                                                                                                                                                                                   | Stores daily weather snapshots for recommendation context and UI trip weather display.                                 |
-| **recommendations**       | `rec_id`, `user_id`, `city_id`, `weather_id`, `generated_at`, `travel_date`, `algorithm`, `session_id`                                                                                                                                                                                                                           | Stores batches of generated recommendations along with metadata for debugging, analytics, and session-based history.   |
-| **recommendation_places** | `rec_id`, `place_id`, `rank`, `confidence_score`, `viewed`, `clicked`, `clicked_at`, `dwell_time_seconds`, `scroll_depth`, `impression_at`, `feedback_score`                                                                                                                                                                     | Logs impressions and interaction metrics for each recommended place. Supports tuning recommender performance.          |
-| **local_events**          | `event_id`, `city_id`, `event_name`, `category`, `start_date`, `end_date`, `event_rating`, `source`, `is_active`                                                                                                                                                                                                                 | Stores active city events for Explore, filtering, context-aware suggestions, and itinerary enrichment.                 |
+| **ai_insights_cache**     | `cache_id`, `place_id`, `context_hash`, `dynamic_tags`, `short_description`, `pro_tips`, `perfect_for`, `perfect_pairings`, `must_do_move`, `crowd_vibe_guess`, `walkability_score`, `area_vibe`, `combine_with`, `match_percentage`, `match_reasons`, `model_version`, `created_at`, `expires_at`, `updated_at`                                                                                                                                                                                                                                   | Caches LLM-generated AI insights for places with 24-hour TTL. Includes personalized recommendations and heuristic data.                                 |
+| **user_place_interactions** | `interaction_id`, `user_id`, `place_id`, `pre_visit_interest`, `pre_visit_at`, `post_visit_rating`, `post_visit_at`, `feedback_tags`, `feedback_notes`, `created_at`, `updated_at`                                                                                                                                                                                                                                     | Captures pre-visit interest and post-visit feedback for places. Supports AI insights personalization and learning.          |
 
 
 ---
 
+## Database ER diagram
 
-## 2️⃣ MongoDB (Flexible Events, Features, Snapshots)
+![ER diagram for database](admin_documents/Images/database_images/ER_diagram.png)
+
+The ER diagram shows the relational structure of the system’s PostgreSQL database. It highlights the entities, such as users, locations, and bookings, and shows how relationships such as one-to-many associations enforce referential integrity. We have included normalisation to redunce redundancy while ensuring an efficent database. 
+
+This ER diagram was used, using: https://dbdiagram.io/d 
+
+Code created in dbdiagram for the er diagrma:
+```
+Table cities {
+  city_id integer [primary key]
+  city_name varchar
+  country varchar
+  lat float
+  lon float
+  geom geometry
+}
+
+Table users {
+  user_id integer [primary key]
+  username varchar
+  full_name varchar
+  email var
+  password_hash varchar
+  age integer
+  price_sensitivity float
+  home_city integer
+  profile_image_url varchar
+  signup_date timestamp
+  last_login timestamp
+  is_active boolean
+  created_at tiemstamp
+  update_at timestamp
+}
+
+Table places_of_interest {
+  place_id integer [primary key]
+  google_id varchar
+  city_id integer
+  place_name varchar
+  description text
+  category varchar
+  category_type varchar
+  popularity_score float
+  image_urls text
+  typical_duration_minutes integer
+  tags text 
+  cuisine varchar
+  lat float
+  lon float
+  geom geometry 
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table travel_plans {
+  plan_id integer [primary key]
+  user_id integer
+  plan_name varchar
+  city_id integer
+  start_date date
+  end_date date 
+  wants_chill_cafe boolean
+  wants_dining_nightlife boolean
+  wants_art_history boolean
+  wants_entertainment boolean
+  wants_nature boolean 
+  wants_shopping boolean
+  wants_accommodation boolean
+  wants_attractions boolean
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table trip_days {
+  day_id integer [pk]
+  plan_id integer
+  day_number integer
+  date date
+}
+
+Table user_place_feedback {
+  user_id integer
+  place_id integer
+  total_clicks integer
+  total_views integer
+  total_dwell_seconds integer
+  scroll_depth float
+  last_interaction timestamp
+  implicit_rating float
+
+  Indexes {
+    (user_id, place_id) [pk]
+  }
+}
+
+Table tripbag_items {
+  tripbag_id integer [pk]
+  user_id integer
+  place_id integer
+  added_at timestamp
+  notes text
+  user_rating float
+  is_removed boolean
+  removed_at timestamp
+}
+
+Table schedule_entries {
+  schedule_id integer [pk]
+  day_id int
+  tripbag_id integer
+  place_id int
+  sequence_order int
+  notes text
+  is_completed boolean
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table schedule_links {
+  link_id int [pk]
+  from_schedule_id int
+  to_schedule_id int
+  created_at timestamp
+}
+
+Table search_history {
+  search_id int [pk]
+  user_id int
+  search_query varchar
+  search_filters text 
+  result_count int
+  searched_at timestamp
+}
+
+Table ai_insights_cache {
+  cache_id int [pk]
+  place_id int
+  context_hash varchar
+  dynamic_tags text 
+  short_description text 
+  pro_tips text
+  perfect_for text
+  perfect_pairings text
+  must_do_move text
+  crowd_vibe_guess varchar
+  walkability_score float
+  area_vibe varchar
+  combine_with text 
+  match_percentage float
+  match_reasons text
+  model_version varchar
+  created_at timestamp
+  expires_at timestamp
+  updated_at timestamp
+}
+
+Table user_place_interactions {
+  interactions_id int [pk]
+  user_id int
+  place_id int
+  pre_visit_interest float
+  pre_visit_at timestamp
+  post_visit_rating float
+  post_visit_at timestamp
+  feedback_tags text
+  feedback_notes text
+  created_at timestamp
+  updated_at timestamp
+}
+
+/* Relationships */
+
+Ref: users.home_city > cities.city_id
+Ref: places_of_interest.city_id > cities.city_id
+Ref: travel_plans.user_id > users.user_id
+Ref: travel_plans.city_id > cities.city_id
+Ref: trip_days.plan_id > travel_plans.plan_id
+Ref: user_place_feedback.user_id > users.user_id
+Ref: user_place_feedback.place_id > places_of_interest.place_id
+Ref: tripbag_items.user_id > users.user_id
+Ref: tripbag_items.place_id > places_of_interest.place_id
+Ref: schedule_entries.day_id > trip_days.day_id
+Ref: schedule_entries.tripbag_id > tripbag_items.tripbag_id
+Ref: schedule_entries.place_id > places_of_interest.place_id
+Ref: schedule_links.from_schedule_id > schedule_entries.schedule_id
+Ref: schedule_links.to_schedule_id > schedule_entries.schedule_id
+Ref: search_history.user_id > users.user_id
+Ref: ai_insights_cache.place_id > places_of_interest.place_id
+Ref: user_place_interactions.user_id > users.user_id
+Ref: user_place_interactions.place_id > places_of_interest.place_id
+```
+
+## 2 MongoDB (Flexible Events, Features, Snapshots)
 Tracks discrete final events.
 Use MongoDB for anything schema-fluid, high-volume, or append-only that we don’t want to constantly reshape in Postgres.
 
-### 1. `user_events` (Clickstream & Behaviour)
+### 1. `user_events` (Explore-Page Clickstream & Behaviour)
 
-Stores every UI action (impressions, views, clicks, dwell times, bookings). This is for downstream analytics & training datasets.
+Tracks every user interaction on the **Explore** page. Each document represents a single atomic event. Downstream consumers include the analytics dashboard, implicit-rating pipeline, and DeepFM retraining jobs.
+
+#### Event Types
+
+| `event` value | Trigger | Signal strength | Entity type |
+|---|---|---|---|
+| `card_impression` | POI card ≥ 50 % visible in viewport for ≥ 1 s | Weak positive (awareness) | `destination` |
+| `card_dwell` | POI card leaves viewport (carries `dwell_ms`) | Medium positive (attention) | `destination` |
+| `card_click` | User taps a POI card (opens PlaceInsightsModal) | Explicit interest | `destination` |
+| `modal_dwell` | PlaceInsightsModal closes (carries `dwell_ms`) | Strong engagement (reading AI insights) | `destination` |
+| `marker_click` | User taps a map marker | Explicit interest | `destination` |
+| `tripbag_add` | User adds POI to Tripbag | Strong positive | `destination` |
+| `tripbag_remove` | User removes POI from Tripbag | Negative / abandonment | `destination` |
+| `filter_click` | User switches category filter | Preference refinement | `filter` |
+| `scroll_depth` | User reaches 25 / 50 / 75 / 90 % scroll | Engagement depth | `page` |
+
+#### Document Example
 
 ```json
 {
-  "_id": { "$oid": "..." },         // MongoDB’s automatic document ID, unique identifier in collection
-  "rec_id": "55671",                // Later to be join with Recommendation logs' rec_id to measure click success per recommendation batch or retrain DeepFM properly.
-  "ts": { "$date": "2025-11-08T10:35:11Z" },    // when the action happened
-  "user_id": 123,
-  "session_id": "sess_9c6c...",     // which browsing session
-  "event": "click",                 // "impression" | "view" | "click" | "book" | "share" // what action
-  "entity_type": "destination",     // "destination" | "city" | "collection"  // what kind of thing they clicked
-  "entity_id": 987,                 // dest_id from Postgres (keep numeric FK)
-  "city_id": 5,                     // for easy filtering
-  "context": {
-    "travel_date": "2025-12-22",
-    "weather": { "condition": "Clear", "temp": 21.5 },
-    "events": [{ "event_id": 42, "rank": 4.8 }],
-    "surface": "home_recs",        // UI surface/placement
-    "rank": 2,                     // position in recommendation list shown to user
-    "algo": "deepfm"
+  "_id": { "$oid": "..." },
+  "ts": { "$date": "2025-11-08T10:35:11Z" },
+  "user_id": "u0001",
+  "session_id": "sess_9c6c...",
+  "event": "card_dwell",
+  "page": "explore",
+
+  "entity": {
+    "type": "destination",
+    "id": "378493707",
+    "name": "London Bridge",
+    "category": "Attraction"
   },
-  "metrics": {                      // Captures how strongly the user engaged.
-    "dwell_ms": 3200,                 
-    "scroll_depth": 0.75
-  }, // These can become continuous feedback signals (for weighted training or implicit rating strength).
-  "device": { "ua": "Chrome/141", "platform": "web" },
-  "ab": { "exp": "deepfm-model-comparison", "variant": "B" } // add later for feedback training and comparison of model
+
+  "ui": {
+    "surface": "Attraction",
+    "rank": 0,
+    "scroll_depth": 0.35,
+    "card_visible_pct": 0.92
+  },
+
+  "metrics": {
+    "dwell_ms": 3200
+  },
+
+  "device": {
+    "platform": "ios",
+    "model": "iPhone 15",
+    "screen": { "w": 393, "h": 852 }
+  }
+}
+```
+
+#### Other Event Examples
+
+**`filter_click`** — user switches from "All" to "Attraction":
+```json
+{
+  "event": "filter_click",
+  "page": "explore",
+  "entity": { "type": "filter", "id": "Attraction", "name": "Attraction" },
+  "metrics": { "filter_from": "All", "filter_to": "Attraction" }
+}
+```
+
+**`tripbag_add`** — user likes a POI:
+```json
+{
+  "event": "tripbag_add",
+  "page": "explore",
+  "entity": { "type": "destination", "id": "378493707", "name": "London Bridge", "category": "Attraction" }
+}
+```
+
+**`scroll_depth`** — user reaches 75 % scroll:
+```json
+{
+  "event": "scroll_depth",
+  "page": "explore",
+  "entity": { "type": "page", "id": "explore" },
+  "metrics": { "milestone": 0.75 }
+}
+```
+
+**`card_click`** — user taps a POI card (opens AI Insights modal):
+```json
+{
+  "event": "card_click",
+  "page": "explore",
+  "entity": { "type": "destination", "id": "378493707", "name": "London Bridge", "category": "Attraction" },
+  "ui": { "surface": "Attraction", "rank": 2, "scroll_depth": 0.35 }
+}
+```
+
+**`modal_dwell`** — user closes PlaceInsightsModal after reading insights:
+```json
+{
+  "event": "modal_dwell",
+  "page": "explore",
+  "entity": { "type": "destination", "id": "378493707", "name": "London Bridge", "category": "Attraction" },
+  "metrics": { "dwell_ms": 8500 }
+}
+```
+
+**`marker_click`** — user taps a map marker:
+```json
+{
+  "event": "marker_click",
+  "page": "explore",
+  "entity": { "type": "destination", "id": "378493707", "name": "London Bridge", "category": "Attraction" }
 }
 ```
 
 #### Indexes
 
-- `{ user_id: 1, ts: -1 }`
-- `{ event: 1, ts: -1 }`
-- `{ entity_type: 1, entity_id: 1, ts: -1 }`
+```js
+db.user_events.createIndex({ user_id: 1, ts: -1 });               // user timeline
+db.user_events.createIndex({ session_id: 1, ts: 1 });             // session replay
+db.user_events.createIndex({ event: 1, ts: -1 });                 // aggregate by event type
+db.user_events.createIndex({ "entity.id": 1, event: 1, ts: -1 }); // per-POI analytics
+db.user_events.createIndex({ page: 1, event: 1, ts: -1 });        // per-page breakdown
+```
 
-#### TTL (Optional for Raw Logs)
+#### TTL
 
 Expire after 90 days:
 
@@ -169,7 +455,8 @@ Precomputed user & destination feature vectors used for DeepFM serving and train
   "updated_at": { "$date": "2025-11-08T10:20:00Z" },
   "features": {
     "avg_click_rate": 0.27,
-    "preferred_categories": ["nature", "art"],
+    "learned_general_wants": "museum|cafe|park",
+    "learned_general_weights": "0.92|0.85|0.70",
     "time_decay_click_hist": { "museum": 5.2, "beach": 3.1 },
     "recency_days_since_last_trip": 42
   }
@@ -231,9 +518,9 @@ This supports both **ML training (needs history)** and **fast serving (needs cac
 Request path:
 ```scss
     Client → DeepFM service
-        └─→ Redis (instant)  ✅
-            └─→ Mongo (if Redis miss)  ⚡
-                └─→ API (only if Mongo miss) 🐢
+        └─→ Redis (instant)
+            └─→ Mongo (if Redis miss)
+                └─→ API (only if Mongo miss)
 ```
 
 ### 5. `location_interactions` (Fine-Grained UI Behaviour)
@@ -483,13 +770,13 @@ sess:{session_id}
         - Log to Mongo `user_events` (impression)
 
 
-## 🔁 Integration Flow
+## Integration Flow
 ### A. Request → Response (Serving Path)
 ```text
 Client → API Gateway
     ↓
     Redis: check rcache:rec:user:city:date:algo:ctx_hash
-        → HIT → return cached recommendations ✅
+        → HIT → return cached recommendations
         → MISS →
             ↳ Load minimal features from Redis ctx:user:123
                or Mongo feature_store (cold start)

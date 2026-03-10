@@ -1,16 +1,24 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Image,
+  Alert
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import BottomBar from '../components/BottomBar';
 import { FontFamily, Color } from '../GlobalStyles';
+import * as ImagePicker from 'expo-image-picker';
+import Constants from 'expo-constants';
+import { useAuth } from '../contexts/AuthContext';
+import { useApiClient } from '../utils/apiClient';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 /**
  * Profile screen component displaying user profile information and settings menu
@@ -20,15 +28,95 @@ import { FontFamily, Color } from '../GlobalStyles';
  * @returns {JSX.Element} Profile screen UI
  */
 const Profile = ({ navigation }) => {
+  const { user, isLoading } = useAuth();
+  const { apiFetch } = useApiClient();
+  const [profileImage, setProfileImage] = useState(null);
+
+  // Load profile image once the user is available
+  useEffect(() => {
+    if (user?.user_id) {
+      loadSavedImage(user.user_id);
+    }
+  }, [user?.user_id]);
+
+  /**
+   * Fetches image from DB for the logged-in user
+   */
+  const loadSavedImage = async (id) => {
+    try {
+      const data = await apiFetch(`${API_BASE_URL}/api/profile-image/get/${id}`);
+      if (data.image_data) {
+        const formatted = data.image_data.startsWith('data:')
+          ? data.image_data
+          : `data:image/jpeg;base64,${data.image_data}`;
+        setProfileImage(formatted);
+      }
+    } catch (error) {
+      // 404 (no image yet) or network error — not fatal
+      console.log('No profile image found:', error.message);
+    }
+  };
+
+  /**
+   * Opens image library and handles selection
+   */
+  const pickImage = async () => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Denied', 'Sorry, we need camera roll permissions to make this work!');
+        return;
+      }
+
+      let result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.3,
+        base64: true,
+      });
+
+      if (!result.canceled) {
+        const base64Image = `data:image/jpeg;base64,${result.assets[0].base64}`;
+        setProfileImage(base64Image);
+        saveImageToDB(base64Image);
+      }
+    } catch (error) {
+      console.error('Image picker error:', error);
+      Alert.alert('Error', 'Could not open image picker.');
+    }
+  };
+
+  /**
+   * Sends base64 image data to the backend
+   * @param {string} base64Data - Formatted base64 string
+   */
+  const saveImageToDB = async (base64Data) => {
+    if (!user?.user_id) return;
+    try {
+      await apiFetch(`${API_BASE_URL}/api/profile-image/upload`, {
+        method: 'POST',
+        body: JSON.stringify({
+          userId: user.user_id,
+          image: base64Data,
+        }),
+      });
+      Alert.alert('Success', 'Profile picture synced!');
+    } catch (error) {
+      console.error('Upload error:', error);
+      Alert.alert('Error', 'Server unreachable');
+    }
+  };
+
+
   // Menu items configuration
   const manageAccountItems = [
-    { id: 1, title: 'Personal details', icon: 'person-outline', screen: null },
-    { id: 2, title: 'Security settings', icon: 'shield-checkmark-outline', screen: null },
-    { id: 3, title: 'Manage family', icon: 'people-outline', screen: null },
+    { id: 1, title: 'Personal details', icon: 'person-outline', screen: 'PersonalSettings' },
+    { id: 2, title: 'Security settings', icon: 'shield-checkmark-outline', screen: 'SecuritySettings' },
   ];
 
   const preferencesItems = [
-    { id: 4, title: 'Language', icon: 'language-outline', screen: null },
+    { id: 4, title: 'Language', icon: 'language-outline', screen: 'LanguageSettings' },
     { id: 5, title: 'Distance Units', icon: 'resize-outline', screen: 'DistanceSettings' },
     { id: 6, title: 'Temperature units', icon: 'thermometer-outline', screen: 'TemperatureSettings' },
     { id: 7, title: 'Appearance', icon: 'color-palette-outline', screen: null },
@@ -36,19 +124,21 @@ const Profile = ({ navigation }) => {
   ];
 
   const privacySupportItems = [
-    { id: 9, title: 'Contact Customer services', icon: 'mail-outline', screen: null },
-    { id: 10, title: 'Privacy and data management', icon: 'lock-closed-outline', screen: null },
+    { id: 9, title: 'Contact Customer services', icon: 'mail-outline', screen: 'ContactSupport' },
+    { id: 10, title: 'Privacy and data management', icon: 'lock-closed-outline', screen: 'PrivacySettings' },
   ];
 
   /**
    * Handles menu item press events
    * @param {Object} item - Menu item object
-   * @param {string} item.screen - Target screen name for navigation
-   * @param {string} item.title - Menu item title for logging
    */
   const handleMenuPress = (item) => {
-    if (item.screen) {
-      // Navigate to specified screen if defined
+    if (item.screen === 'PersonalSettings') {
+      navigation.navigate('PersonalSettings', {
+        userId: user?.user_id,
+        onPhotoUpdate: (newPhoto) => setProfileImage(newPhoto),
+      });
+    } else if (item.screen) {
       navigation.navigate(item.screen);
     } else {
       console.log(`Maps to ${item.title}`);
@@ -90,17 +180,34 @@ const Profile = ({ navigation }) => {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled" // Crucial for making clicks work inside a ScrollView
       >
         {/* Profile Section */}
         <View style={styles.profileSection}>
           <View style={styles.profileImageContainer}>
-            <View style={styles.profileImageWrapper}>
-              <Ionicons name="person" size={60} color="#6b4c9a" />
-            </View>
+            <TouchableOpacity
+              onPress={pickImage}
+              style={styles.profileImageWrapper}
+              activeOpacity={0.8}
+            >
+              {profileImage ? (
+                <Image
+                  source={{ uri: profileImage }}
+                  style={styles.profileImage}
+                  pointerEvents="none"
+                />
+              ) : (
+                <Ionicons name="person" size={60} color="#6b4c9a" />
+              )}
+            </TouchableOpacity>
           </View>
           <View style={styles.profileInfo}>
-            <Text style={styles.username}>user1</Text>
-            <Text style={styles.email}>user1@travel.com</Text>
+            <Text style={styles.username}>
+              {isLoading ? 'Loading...' : user?.username ?? 'User'}
+            </Text>
+            <Text style={styles.email}>
+              {isLoading ? '' : user?.email ?? ''}
+            </Text>
           </View>
         </View>
 
@@ -132,10 +239,6 @@ const Profile = ({ navigation }) => {
   );
 };
 
-/**
- * Stylesheet for Profile component
- * @type {Object}
- */
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -161,45 +264,58 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 100, // Space for bottom nav
+    paddingBottom: 100,
   },
-  profileSection: {
-    alignItems: 'flex-start',
-    paddingHorizontal: 20,
-    paddingTop: 32,
-    paddingBottom: 24,
+profileSection: {
+    alignItems: 'center',
+    paddingVertical: 30,
+    backgroundColor: '#fff',
   },
   profileImageContainer: {
-    marginBottom: 16,
+    marginBottom: 15,
   },
   profileImageWrapper: {
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: '#d9c4f0',
-    alignItems: 'center',
+    backgroundColor: '#f3e8ff',
     justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 3,
+    borderColor: '#ae3cff',
+    overflow: 'hidden', // Ensures the image stays round
   },
   profileImage: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+    width: '100%',
+    height: '100%',
   },
   profileInfo: {
-    alignItems: 'flex-start',
+    alignItems: 'center',
   },
   username: {
-    fontSize: 24,
+    fontSize: 22,
     fontFamily: FontFamily.interSemiBold,
-    fontWeight: '600',
-    color: Color.colorBlack,
-    marginBottom: 4,
+    color: '#333',
   },
   email: {
-    fontSize: 16,
-    fontFamily: FontFamily.interRegular,
+    fontSize: 14,
     color: '#666',
+    marginTop: 4,
   },
+  editBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 5,
+    backgroundColor: '#6b4c9a',
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: 'white',
+  },
+ 
   section: {
     paddingHorizontal: 20,
     marginBottom: 20,

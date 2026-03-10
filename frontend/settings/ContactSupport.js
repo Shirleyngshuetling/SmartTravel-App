@@ -1,0 +1,109 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  ScrollView,
+  Alert,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { FontFamily, Color } from '../GlobalStyles';
+
+const ContactSupport = ({ navigation }) => {
+  const [subject, setSubject] = useState('');
+  const [message, setMessage] = useState('');
+  const supportEmail = "support@smarttravel.com";
+
+  const handleSendEmail = () => {
+    if (!subject || !message) {
+      Alert.alert("Error", "Please fill in both subject and message.");
+      return;
+    }
+    // Logic to integrate with MailComposer or API would go here
+    console.log(`Sending to ${supportEmail}: ${subject}`);
+    Alert.alert("Success", "Your message has been sent to our support team.");
+    navigation.goBack();
+  };
+
+  return (
+    <View style={styles.container}>
+      <LinearGradient
+        style={styles.topBar}
+        locations={[0, 0.76]}
+        colors={['#ae3cff', Color.colorPlum]}
+      >
+        <SafeAreaView edges={['top']} style={styles.safeArea}>
+          <View style={styles.headerContainer}>
+            <TouchableOpacity onPress={() => navigation.goBack()}>
+              <Ionicons name="arrow-back" size={24} color={Color.colorWhite} />
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>Customer Service</Text>
+            <View style={{ width: 32 }} />
+          </View>
+        </SafeAreaView>
+      </LinearGradient>
+
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.emailBadge}>
+          <Ionicons name="mail" size={20} color="#6b4c9a" />
+          <Text style={styles.emailText}>{supportEmail}</Text>
+        </View>
+
+        <Text style={styles.instruction}>
+          Send us an email and our team will get back to you within 24 hours.
+        </Text>
+
+        <View style={styles.inputGroup}>
+          <Text style={styles.label}>Subject</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="What do you need help with?"
+            value={subject}
+            onChangeText={setSubject}
+          />
+        </View>
+
+        <View style={styles.inputGroup}>
+          <Text style={styles.label}>Message</Text>
+          <TextInput
+            style={[styles.input, styles.textArea]}
+            placeholder="Describe your issue in detail..."
+            multiline
+            numberOfLines={6}
+            value={message}
+            onChangeText={setMessage}
+            textAlignVertical="top"
+          />
+        </View>
+
+        <TouchableOpacity style={styles.sendButton} onPress={handleSendEmail}>
+          <Text style={styles.sendButtonText}>Send Message</Text>
+          <Ionicons name="paper-plane" size={20} color={Color.colorWhite} />
+        </TouchableOpacity>
+      </ScrollView>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#fff' },
+  topBar: { width: '100%', paddingBottom: 12 },
+  headerContainer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
+  headerTitle: { fontSize: 20, fontFamily: FontFamily.interSemiBold, color: Color.colorWhite },
+  scrollContent: { padding: 20 },
+  emailBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f3e8ff', alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, marginBottom: 16 },
+  emailText: { marginLeft: 8, color: '#6b4c9a', fontFamily: FontFamily.interSemiBold, fontSize: 15 },
+  instruction: { textAlign: 'center', color: '#666', marginBottom: 24, lineHeight: 20 },
+  inputGroup: { marginBottom: 20 },
+  label: { fontSize: 14, fontFamily: FontFamily.interMedium, color: Color.colorBlack, marginBottom: 8 },
+  input: { backgroundColor: '#f8f8f8', borderRadius: 12, padding: 16, fontSize: 16, borderBottomWidth: 1, borderBottomColor: '#d9c4f0' },
+  textArea: { height: 150 },
+  sendButton: { backgroundColor: '#ae3cff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 18, borderRadius: 12, marginTop: 10, gap: 10 },
+  sendButtonText: { color: Color.colorWhite, fontSize: 16, fontFamily: FontFamily.interSemiBold },
+});
+
+export default ContactSupport;

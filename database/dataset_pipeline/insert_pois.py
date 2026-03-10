@@ -1,3 +1,4 @@
+import ast
 import csv
 import json
 import psycopg2
@@ -77,11 +78,18 @@ ON CONFLICT (place_id) DO UPDATE SET
 # -------------------------------------
 def parse_list(value):
     """Parse list-like CSV cells safely."""
-    if value is None or value == "" or value.lower() == "none":
+    if value is None or value == "":
         return []
+    if isinstance(value, str) and value.strip().lower() == "none":
+        return []
+    # Use ast.literal_eval to handle Python-style list literals (single-quoted strings,
+    # apostrophes in filenames, etc.) — much more robust than the json/replace hack.
     try:
-        return json.loads(value.replace("'", '"'))
-    except:
+        result = ast.literal_eval(value)
+        if isinstance(result, list):
+            return result
+        return [str(result)]
+    except Exception:
         return [value]
 
 
@@ -121,7 +129,14 @@ def insert_pois():
                     # CSV provides `place_popularity` (0-1); use it as place_rating when available
                     "popularity_score": (float(row.get("place_popularity"))
                                      if row.get("place_popularity") not in (None, "", "None") else None),
-                    "image_urls": (lambda urls: urls[0] if urls and urls[0].startswith(('http://', 'https://')) else None)(parse_list(row.get("image_urls"))),
+                    "image_urls": (lambda urls:
+                        urls[0] if urls and urls[0].startswith(('http://', 'https://'))
+                        # Bare Wikimedia filenames that weren't resolved at CSV-build time:
+                        # construct a Special:FilePath redirect URL so the record isn't lost.
+                        else ("https://commons.wikimedia.org/wiki/Special:FilePath/"
+                              + urls[0].strip().replace(" ", "_")
+                              if urls and urls[0] else None)
+                    )(parse_list(row.get("image_urls"))),
                     "typical_duration_minutes": (int(row.get("typical_duration_minutes"))
                                                  if row.get("typical_duration_minutes") else None),
                     "tags": parse_list(row.get("tags")),

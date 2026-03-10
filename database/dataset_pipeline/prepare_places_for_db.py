@@ -21,7 +21,6 @@ Matches DB schema:
 import ast
 import json
 import pandas as pd
-import re
 import requests
 from functools import lru_cache
 from pathlib import Path
@@ -88,23 +87,37 @@ def extract_tags_from_binary_columns(row, dataset_columns):
 # --------------------------
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"}
 # cap how many external fetches we perform in one run to avoid overloading the network
-MAX_WIKIMEDIA_FETCH = 1
+MAX_WIKIMEDIA_FETCH = 10000
 _fetch_stats = {"count": 0}
 
 
 @lru_cache(maxsize=4096)
 def _fetch_wikimedia_image_url_cached(image_name: str):
-    """Return the og:image URL from a Wikimedia File: page or None."""
+    """Return the direct image URL via Wikimedia Commons API or None."""
     if not image_name or not isinstance(image_name, str):
         return None
-    full_link = "https://commons.wikimedia.org/wiki/File:" + image_name
+    # Normalise spaces to underscores (Wikimedia convention)
+    normalised = image_name.strip().replace(" ", "_")
     try:
-        resp = requests.get(full_link, headers=HEADERS, timeout=10)
+        resp = requests.get(
+            "https://commons.wikimedia.org/w/api.php",
+            params={
+                "action": "query",
+                "titles": f"File:{normalised}",
+                "prop": "imageinfo",
+                "iiprop": "url",
+                "format": "json",
+            },
+            headers=HEADERS,
+            timeout=10,
+        )
         if resp.status_code != 200:
             return None
-        match = re.search(r'<meta property="og:image" content="([^\"]+)"', resp.text)
-        if match:
-            return match.group(1)
+        pages = resp.json().get("query", {}).get("pages", {})
+        for page in pages.values():
+            imageinfo = page.get("imageinfo", [])
+            if imageinfo:
+                return imageinfo[0].get("url")
     except Exception:
         return None
     return None
@@ -299,8 +312,14 @@ def prepare_places_for_db():
                 if url:
                     resolved_count[0] += 1
                     print(f"  ✅ [{resolved_count[0]}/{total_images}] Resolved: {it[:50]}{'...' if len(it) > 50 else ''}")
-                
-                resolved.append(url if url else it)
+
+                if not url:
+                    # Fall back to Special:FilePath redirect — works for most Wikimedia files
+                    # without an extra network request at resolve time
+                    encoded = it.strip().replace(" ", "_")
+                    url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{encoded}"
+
+                resolved.append(url)
                 
                 # Show progress for fetch limit
                 if _fetch_stats["count"] % 100 == 0 and _fetch_stats["count"] > 0:

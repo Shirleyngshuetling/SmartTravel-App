@@ -9,6 +9,7 @@ const GOOGLE_API_KEY = process.env.GOOGLE_PLACES_API_KEY;
  * @returns {Promise<Object|null>} The place details or null on error
  */
 export async function getPlaceDetails(googlePlaceId) {
+  if (process.env.ENABLE_GOOGLE_API !== 'true') return null;
   if (!googlePlaceId || !GOOGLE_API_KEY) return null;
   try {
     // New Places API (v1)

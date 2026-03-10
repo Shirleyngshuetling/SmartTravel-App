@@ -6,6 +6,7 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage"
@@ -20,6 +21,8 @@
     "jsonwebtoken": "^9.0.2",
     "mongodb": "^4.0.0",
     "morgan": "^1.10.1",
+    "nodemailer": "^8.0.1",
+    "nodemon": "^3.1.14",
     "pg": "^8.11.5",
     "uuid": "^13.0.0",
     "winston": "^3.19.0"

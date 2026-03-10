@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, Dimensions, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useTripContext } from '../contexts/TripContext';
 
 const { width } = Dimensions.get('window');
 
@@ -59,7 +60,7 @@ const CATEGORIES = [
   },
   { 
     id: '8', 
-    key: 'wants_attraction', 
+    key: 'wants_attractions', 
     label: 'Top Attractions', 
     subtitle: 'Must-see spots', 
     image: require('../assets/tindercards/attraction.png') 
@@ -69,6 +70,9 @@ const CATEGORIES = [
 const TindercardPage = ({ navigation, route }) => {
   const params = route.params || {};
   const { journeyName } = params;
+
+  // TripContext for saving vibes
+  const { updatePlanVibes } = useTripContext();
 
   // --- States ---
   const [showIntro, setShowIntro] = useState(true); 
@@ -104,6 +108,9 @@ const TindercardPage = ({ navigation, route }) => {
 
   // --- Logic 3: Finish & Navigation ---
   const finishJourney = (finalPreferences) => {
+    // Save vibes to the active plan
+    updatePlanVibes(finalPreferences);
+    
     setIsFinished(true);
     setTimeout(() => {
       navigateToExplore(finalPreferences);
