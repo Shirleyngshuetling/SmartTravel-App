@@ -504,7 +504,14 @@ const PlaceInsightsModal = ({
       );
       postVisitDirty.current = false;
     }
-    onClose();
+    // Pass the currently active place + ratings back so the parent can decide whether to show feedback popup
+    onClose({
+      id: activePlaceId,
+      name: activePlaceName,
+      category: activePlaceCategory,
+      preVisitInterest,
+      postVisitRating,
+    });
   }, [activePlaceId, activePlaceName, activePlaceCategory, preVisitInterest, postVisitRating, selectedFeedbackTags, onClose]);
 
   const getWalkabilityIcon = (score) => {
@@ -517,9 +524,17 @@ const PlaceInsightsModal = ({
   const hours = parseOpeningHours(placeOpenTime);
   const canGoBack = navStack.length > 0;
 
+  const handleRequestClose = useCallback(() => {
+    if (navStack.length > 0) {
+      handleGoBack();
+    } else {
+      handleModalClose();
+    }
+  }, [navStack, handleGoBack, handleModalClose]);
+
   // ════════════════ RENDER ════════════════
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={handleModalClose}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={handleRequestClose}>
       <View style={s.overlay}>
         <Animated.View style={[s.modalContainer, { transform: [{ translateY: slideAnim }] }]}>
           {/* ── Sticky top action buttons (Airbnb-style, always visible) ── */}

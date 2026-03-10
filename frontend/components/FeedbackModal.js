@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { FontFamily } from '../GlobalStyles';
 import analyticsService from '../utils/AnalyticsService';
+import { useApiClient } from '../utils/apiClient';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
@@ -56,6 +57,7 @@ const FeedbackModal = ({
   placeName,
   placeCategory,
 }) => {
+  const { apiFetch } = useApiClient();
   const [preVisitInterest, setPreVisitInterest] = useState(0);
   const [postVisitRating, setPostVisitRating] = useState(0);
   const [selectedFeedbackTags, setSelectedFeedbackTags] = useState([]);
@@ -80,33 +82,42 @@ const FeedbackModal = ({
 
   const fetchUserFeedback = async () => {
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/insights/${placeId}/feedback`,
-        { headers: { 'Content-Type': 'application/json' } }
+      const data = await apiFetch(
+        `${API_BASE_URL}/api/insights/${placeId}/feedback`
       );
-      if (response.ok) {
-        const data = await response.json();
-        if (data.pre_visit_interest) setPreVisitInterest(data.pre_visit_interest);
-        if (data.post_visit_rating) setPostVisitRating(data.post_visit_rating);
-        if (data.feedback_tags) setSelectedFeedbackTags(data.feedback_tags);
-      }
+      // Set ALL values from the response; use 0/[] for missing ones
+      // so stale data from a previous place is cleared, but existing
+      // ratings for THIS place are preserved.
+      setPreVisitInterest(data.pre_visit_interest || 0);
+      setPostVisitRating(data.post_visit_rating || 0);
+      setSelectedFeedbackTags(data.feedback_tags || []);
     } catch (err) {
+      // On error, clear everything to avoid showing stale data
+      setPreVisitInterest(0);
+      setPostVisitRating(0);
+      setSelectedFeedbackTags([]);
       console.error('Error fetching feedback:', err);
     }
   };
 
-  const submitFeedback = async () => {
+  /**
+   * Submit feedback — accepts explicit values to avoid stale-state closures.
+   */
+  const submitFeedback = async ({ preVisit, postVisit, tags } = {}) => {
+    const pre = preVisit !== undefined ? preVisit : preVisitInterest;
+    const post = postVisit !== undefined ? postVisit : postVisitRating;
+    const feedbackTags = tags !== undefined ? tags : selectedFeedbackTags;
     setFeedbackSubmitting(true);
     try {
-      await fetch(`${API_BASE_URL}/api/insights/${placeId}/feedback`, {
+      await apiFetch(`${API_BASE_URL}/api/insights/${placeId}/feedback`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          preVisitInterest: preVisitInterest || null,
-          postVisitRating: postVisitRating || null,
-          feedbackTags: selectedFeedbackTags.length > 0 ? selectedFeedbackTags : null,
+          preVisitInterest: pre || null,
+          postVisitRating: post || null,
+          feedbackTags: feedbackTags.length > 0 ? feedbackTags : null,
         }),
       });
+      console.log('[FeedbackModal] Saved successfully');
     } catch (err) {
       console.error('Error submitting feedback:', err);
     } finally {
@@ -125,9 +136,11 @@ const FeedbackModal = ({
     analyticsService.trackFeedbackSubmitted(
       { id: placeId, name: placeName, displayCategory: placeCategory },
       rating,
-      'pre_visit'
+      'pre_visit',
+      selectedFeedbackTags
     );
-    setTimeout(() => submitFeedback(), 500);
+    // Pass new rating directly to avoid stale closure
+    submitFeedback({ preVisit: rating });
   };
 
   const handlePostVisitRate = (rating) => {
@@ -135,14 +148,16 @@ const FeedbackModal = ({
     analyticsService.trackFeedbackSubmitted(
       { id: placeId, name: placeName, displayCategory: placeCategory },
       rating,
-      'post_visit'
+      'post_visit',
+      selectedFeedbackTags
     );
-    setTimeout(() => submitFeedback(), 500);
+    // Pass new rating directly to avoid stale closure
+    submitFeedback({ postVisit: rating });
   };
 
   const handleClose = () => {
-    // Submit any pending tag selections before closing
-    if (selectedFeedbackTags.length > 0) {
+    // Submit any pending feedback before closing
+    if (preVisitInterest > 0 || postVisitRating > 0 || selectedFeedbackTags.length > 0) {
       analyticsService.trackFeedbackSubmitted(
         { id: placeId, name: placeName, displayCategory: placeCategory },
         postVisitRating || preVisitInterest || 0,

@@ -673,9 +673,23 @@ const Tripbag = () => {
         {/* AI Insights Modal */}
         <PlaceInsightsModal
           visible={insightsModalVisible}
-          onClose={() => {
+          onClose={(activePlace) => {
             setInsightsModalVisible(false);
-            setShowFeedbackModal(true);
+            // Update selected place to whichever place was active when modal closed
+            if (activePlace?.id) {
+              setSelectedPlaceForInsights((prev) => ({
+                ...prev,
+                id: activePlace.id,
+                name: activePlace.name,
+                category: activePlace.category,
+                displayCategory: activePlace.category,
+              }));
+            }
+            // Only show feedback modal if both pre and post visit ratings aren't already set
+            const hasBothRatings = activePlace?.preVisitInterest > 0 && activePlace?.postVisitRating > 0;
+            if (!hasBothRatings) {
+              setShowFeedbackModal(true);
+            }
           }}
           placeId={selectedPlaceForInsights?.id}
           placeName={selectedPlaceForInsights?.name}

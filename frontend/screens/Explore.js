@@ -1109,12 +1109,27 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       {/* AI Insights Modal */}
       <PlaceInsightsModal
         visible={insightsModalVisible}
-        onClose={() => {
+        onClose={(activePlace) => {
           // Fire modal_dwell event before closing
           analyticsService.trackModalClose();
           setInsightsModalVisible(false);
-          // Show feedback modal after insights closes
-          setShowFeedbackModal(true);
+          // Update selected place to whichever place was active when modal closed
+          if (activePlace?.id) {
+            setSelectedPlaceForInsights((prev) => ({
+              ...prev,
+              id: activePlace.id,
+              place_id: activePlace.id,
+              title: activePlace.name,
+              name: activePlace.name,
+              displayCategory: activePlace.category,
+              tag: activePlace.category,
+            }));
+          }
+          // Only show feedback modal if both pre and post visit ratings aren't already set
+          const hasBothRatings = activePlace?.preVisitInterest > 0 && activePlace?.postVisitRating > 0;
+          if (!hasBothRatings) {
+            setShowFeedbackModal(true);
+          }
         }}
         placeId={selectedPlaceForInsights?.id || selectedPlaceForInsights?.place_id}
         placeName={selectedPlaceForInsights?.title || selectedPlaceForInsights?.name}
