@@ -616,13 +616,12 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // 15. feedback_submitted  (user submits a rating in PlaceInsightsModal)
   // ---------------------------------------------------------------------------
-  trackFeedbackSubmitted(placeData, rating, ratingType, feedbackTags = []) {
+  trackFeedbackSubmitted(placeData, rating, ratingType) {
     const event = this.buildEvent('feedback_submitted', {
       entity: this._buildEntity(placeData),
       metrics: {
         rating: rating,
         rating_type: ratingType,
-        ...(feedbackTags.length > 0 && { feedback_tags: feedbackTags }),
       },
       page: 'explore',
     });
