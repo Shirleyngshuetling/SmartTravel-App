@@ -37,6 +37,7 @@ import {
 import MapSection from './MapSection';
 import NearbyPlaceCard from './NearbyPlaceCard';
 import { useFavorites } from '../contexts/FavoritesContext';
+import { usePlaces } from '../contexts/PlacesContext';
 import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
 
@@ -142,6 +143,7 @@ const PlaceInsightsModal = ({
   placeData = {},
 }) => {
   const { apiFetch } = useApiClient();
+  const { fetchPlaceDetails } = usePlaces();
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState(null);
@@ -342,6 +344,23 @@ const PlaceInsightsModal = ({
     }
   };
 
+  const enrichNearbyPlace = async (place) => {
+    try {
+      const details = await fetchPlaceDetails(place.id);
+      return {
+        ...place,
+        rating: details.rating ?? details.place_rating ?? place.rating ?? place.place_rating,
+        opening_hours: (details.opening_hours && details.opening_hours !== 'None')
+          ? details.opening_hours
+          : place.opening_hours,
+        image_urls: details.images?.[0] || details.image_urls || details.image || place.image_urls || place.image,
+        address: details.address || details.location || place.address || place.location,
+      };
+    } catch {
+      return place;
+    }
+  };
+
   const fetchNearbyPlaces = async () => {
     if (nearbyFetched.current) return;
     const pid = internalPlaceId || placeId;
@@ -351,7 +370,12 @@ const PlaceInsightsModal = ({
       const data = await apiFetch(
         `${API_BASE_URL}/api/destination/nearby?id=${pid}`
       );
-      setNearbyPlaces(Array.isArray(data) ? data : data.nearby || []);
+      const raw = Array.isArray(data) ? data : data.nearby || [];
+      setNearbyPlaces(raw);
+      // Enrich with cached place details (rating, hours, image) in background
+      Promise.all(raw.map(enrichNearbyPlace)).then(enriched => {
+        setNearbyPlaces(enriched);
+      });
     } catch (err) {
       console.error('Error fetching nearby places:', err);
     } finally {
