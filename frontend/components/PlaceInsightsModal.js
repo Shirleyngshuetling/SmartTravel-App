@@ -143,7 +143,7 @@ const PlaceInsightsModal = ({
   placeData = {},
 }) => {
   const { apiFetch } = useApiClient();
-  const { fetchPlaceDetails } = usePlaces();
+  const { fetchPlaceDetails: fetchCachedPlaceDetails } = usePlaces();
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState(null);
@@ -346,7 +346,7 @@ const PlaceInsightsModal = ({
 
   const enrichNearbyPlace = async (place) => {
     try {
-      const details = await fetchPlaceDetails(place.id);
+      const details = await fetchCachedPlaceDetails(place.id);
       return {
         ...place,
         rating: details.rating ?? details.place_rating ?? place.rating ?? place.place_rating,
