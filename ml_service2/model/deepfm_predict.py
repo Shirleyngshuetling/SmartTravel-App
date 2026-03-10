@@ -141,6 +141,26 @@ class DeepFMPredictor:
             self.scaler = pickle.load(f)
         print(f"[INFO] Loaded dense feature scaler")
 
+        # Reconcile vocab_sizes against the actual checkpoint to survive config/model drift.
+        # (e.g. config regenerated from different data while .pth was trained on 6 categories)
+        if MODEL_PATH.exists():
+            try:
+                _ckpt = torch.load(MODEL_PATH, map_location="cpu")
+                for f in self.base_sparse_features:
+                    emb_key = f"embedding_dict.{f}.weight"
+                    if emb_key in _ckpt:
+                        actual_size = _ckpt[emb_key].shape[0]
+                        if f in self.vocab_sizes and self.vocab_sizes[f] != actual_size:
+                            print(
+                                f"[WARNING] vocab_size mismatch for '{f}': "
+                                f"config={self.vocab_sizes[f]}, checkpoint={actual_size}. "
+                                f"Using checkpoint size."
+                            )
+                            self.vocab_sizes[f] = actual_size
+                del _ckpt
+            except Exception as _e:
+                print(f"[WARNING] Could not pre-read checkpoint for vocab reconciliation: {_e}")
+
         # Build feature column definitions (MUST match training!)
         fixlen_feature_columns = []
         varlen_feature_columns = []
