@@ -1,6 +1,7 @@
 /**
- * This file comtains a sheet whete the users can veview and tweak an iteinerary times, 
- * then it will save all stops directly to their device calendar via the util -> calendarExort.js
+ * This file comtains a sheet where the users can review and change their itinerary times, 
+ * then it will save all stops directly to their device calendar via the util -> calendarExport.js
+ * @author @psyeh8
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -21,3 +22,594 @@ import {
     saveEventToCalendar,
     buildEventsFromDayAssignments,
     } from "../utils/calendarExport";
+
+const HOURS = Array.from({length: 24 }, (_, i) => i); // all 24 hours for the hour scroll picker!
+const MINUTES = [0,15,30,45]; //-> makes the code easier as it will be in quatre of an hour rather than unique times. someone can change that if they want haha!
+const pad = (n) => String(n).padStart(2, "0"); //zero pads a number to two digits, so rather than 7, it will be 07
+
+/**
+ * A function that picks the time
+ * @author @psyeh8
+ */
+const TimePicker = ({hour, minute, onChange}) => {
+    const [showPicker, setShowPicker] = useState(false);
+    return (
+        <View>
+          <TouchableOpacity
+            style={styles.timeChip}
+            onPress={() => setShowPicker((v) => !v)}
+          >
+            <Ionicons name="time-outline" size={13} color="#ae3cff" />
+            <Text style={styles.timeChipText}>
+              {pad(hour)}:{pad(minute)}
+            </Text>
+            <Ionicons
+              name={showPicker ? "chevron-up" : "chevron-down"}
+              size={11}
+              color="#ae3cff"
+            />
+          </TouchableOpacity>
+    
+          {showPicker && (
+            <View style={styles.timeDropdown}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.timeScrollRow}
+              >
+                {HOURS.map((h) => (
+                  <TouchableOpacity
+                    key={h}
+                    style={[styles.timeOption, h === hour && styles.timeOptionActive]}
+                    onPress={() => onChange(h, minute)}
+                  >
+                    <Text
+                      style={[
+                        styles.timeOptionText,
+                        h === hour && styles.timeOptionTextActive,
+                      ]}
+                    >
+                      {pad(h)}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+              <View style={styles.minuteRow}>
+                {MINUTES.map((m) => (
+                  <TouchableOpacity
+                    key={m}
+                    style={[
+                      styles.minuteOption,
+                      m === minute && styles.timeOptionActive,
+                    ]}
+                    onPress={() => {
+                      onChange(hour, m);
+                      setShowPicker(false);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.timeOptionText,
+                        m === minute && styles.timeOptionTextActive,
+                      ]}
+                    >
+                      :{pad(m)}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
+        </View>
+      );
+    };
+    
+/**
+ * This picks the duration
+ */
+    const DURATIONS = [30, 60, 90, 120];
+    const durationLabel = (mins) =>
+      mins < 60 ? `${mins}m` : mins === 60 ? "1h" : `${mins / 60}h`; //formats from minutes to a more readble value like 1.5
+    
+    /**
+    * Row of duration buttons (30m / 1h / 1.5h / 2h).
+    *
+    * @param {Object} props
+    * @param {number} props.value      - Currently selected duration in minutes
+    * @param {Function} props.onChange - Called with new duration in minutes
+    */
+    const DurationPicker = ({ value, onChange }) => (
+      <View style={styles.durationRow}>
+        {DURATIONS.map((d) => (
+          <TouchableOpacity
+            key={d}
+            style={[styles.durationChip, d === value && styles.durationChipActive]}
+            onPress={() => onChange(d)}
+          >
+            <Text
+              style={[
+                styles.durationChipText,
+                d === value && styles.durationChipTextActive,
+              ]}
+            >
+              {durationLabel(d)}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    );
+
+    /**
+     * This exports the progress of the user (small progress bar and label shown while events are being saved one by one)
+     */
+    const ExportProgress = ({ current, total }) => ( //current = number of events so far, total = number of events to save
+        <View style={styles.progressContainer}>
+          <View style={styles.progressBar}>
+            <View
+              style={[
+                styles.progressFill,
+                { width: `${Math.round((current / total) * 100)}%` },
+              ]}
+            />
+          </View>
+          <Text style={styles.progressText}>
+            Saving {current} of {total} stops…
+          </Text>
+        </View>
+      );
+      
+/**
+ * This is the calendar export modal -> what gets exported e.g. times, events
+ * This is show when the user taps the calendar FAB on the roadmap screen.
+ */
+const CalendarExportModal = ({
+    visible,
+    onClose,
+    dayAssignments,
+    startDate,
+    tripName,
+  }) => {
+    const [events, setEvents] = useState([]); //the list of event objects, one per itinerary stop
+    const [exporting, setExporting] = useState(false); // is the export currently running?
+    const [progress, setProgress] = useState({ current: 0, total: 0 }); // tracks how many events have been saved (for the progress bar)
+    const [done, setDone] = useState(false); // true only if all events have been saved successfully with no errors
+  
+    // Rebuild the event list when the model opens, so the dayAssignemnts (activities chosen), can be saved to calendar
+    useEffect(() => {
+      if (visible && dayAssignments && startDate) {
+        setDone(false);
+        setProgress({ current: 0, total: 0 });
+        const built = buildEventsFromDayAssignments(dayAssignments, startDate);
+        setEvents(built);
+      }
+    }, [visible, dayAssignments, startDate]);
+  
+    const updateEventTime = useCallback((index, hour, minute) => { //updates the start time for the specific event  by index
+      setEvents((prev) =>
+        prev.map((e, i) => (i === index ? { ...e, startHour: hour, startMinute: minute } : e)) //functional update to avoid a stale state!
+      );
+    }, []);
+  
+    const updateEventDuration = useCallback((index, durationMinutes) => {  //updates the duration time for a specific event by index
+      setEvents((prev) =>
+        prev.map((e, i) => (i === index ? { ...e, durationMinutes } : e)) 
+      );
+    }, []);
+  
+    /**
+     * Main export handler:
+     * 1. Check there is something to actual export...
+     * 2. Request calendar permission
+     * 3. Find or create a dedicated trip calendar
+     * 4. Save each event one by one with progress tracking
+     * 5. Lastly, show a sucess or partial failure alert to the user
+     */
+    const handleExport = async () => {
+      if (events.length === 0) { //No events, so length would be 0, so nothing to export, return.
+        Alert.alert("Nothing to export");
+        return;
+      }
+    
+      setExporting(true);
+      setProgress({ current: 0, total: events.length });
+    
+      try {
+        
+        const granted = await requestCalendarPermission(); //Requests permission to user, hence step 2
+       
+    
+        if (!granted) {
+          Alert.alert("Calendar Access Denied", "Please allow calendar access in your device settings.");
+          setExporting(false);
+          return;
+        }
+    
+        
+        const calendarId = await getOrCreateCalendar(tripName || "My Trip!"); //Finds or creates a dedicated calendar slot for the trip -> trip name or defaults to My Trip if no name added!
+        
+    
+        if (!calendarId) { //error handling!
+          Alert.alert("Calendar Error", "Couldn't create calendar.");
+          setExporting(false);
+          return;
+        }
+    
+      //Need to save each event one by one, plus update progress after each
+        let saved = 0;
+        let failed = 0;
+    
+        for (let i = 0; i < events.length; i++) {
+          
+          const result = await saveEventToCalendar(events[i], calendarId);
+          
+          if (result) saved++;
+          else failed++;
+          setProgress({ current: i + 1, total: events.length }); //updates the progress bar
+        }
+    
+        
+        setDone(true);
+    
+        // Lastly show the results to the user.
+     if (failed === 0) {
+        // A little delay so the user sees 100% on the progress bar before the alert!
+        setTimeout(() => {
+          Alert.alert(
+            'Added to Calendar!',
+            `${saved} stop${saved !== 1 ? 's' : ''} added to your "${tripName}" calendar. Open your calendar app to see them.`,
+            [{ text: 'Thank you!', onPress: onClose }]
+         );
+       }, 400);
+      } else {
+        Alert.alert(
+          'Partially Saved',
+          `${saved} stops saved, ${failed} failed. You can re-export to retry the missing ones.`
+        );
+      }
+    } catch (err) {
+      console.error('[CalendarExportModal] Export error:', err);
+      Alert.alert('Export Failed', err.message || 'Something went wrong. :( Please try again!');
+   } finally {
+      setExporting(false);
+    }
+  };
+    
+  
+    // Group events by day, e.g. Mon, Mar 25: [event, ...], ...
+    const eventsByDay = events.reduce((acc, event, index) => {
+      const dayKey = event.date.toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+      });
+      if (!acc[dayKey]) acc[dayKey] = [];
+      acc[dayKey].push({ ...event, _index: index }); //make sure updating the right event
+      return acc;
+    }, {});
+  
+
+    //Renders!
+    return (
+      <Modal
+        visible={visible}
+        transparent
+        animationType="slide"
+        onRequestClose={onClose}
+      >
+        <View style={styles.overlay}>
+          <View style={styles.sheet}>
+            <View style={styles.dragHandle} />
+  
+            {/* Header */}
+            <View style={styles.header}>
+              <View>
+                <Text style={styles.headerTitle}>Add to Calendar</Text>
+                <Text style={styles.headerSubtitle}>
+                  {events.length} stop{events.length !== 1 ? "s" : ""} · Tap times to adjust
+                </Text>
+              </View>
+              <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+                <Ionicons name="close" size={20} color="#555" />
+              </TouchableOpacity>
+            </View>
+  
+            {/* Calendar destination  */}
+            <View style={styles.calendarHint}>
+              <Ionicons name="calendar" size={14} color="#ae3cff" />
+              <Text style={styles.calendarHintText}>
+                Saves to a <Text style={styles.calendarHintBold}> {tripName || "My Trip"}</Text> calendar on your device
+              </Text>
+            </View>
+  
+            {/* Event List */}
+            <ScrollView
+              style={styles.eventList}
+              contentContainerStyle={styles.eventListContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {events.length === 0 ? (
+                <View style={styles.emptyState}>
+                  <Ionicons name="calendar-outline" size={40} color="#ddd" />
+                  <Text style={styles.emptyText}>No places scheduled yet</Text>
+                </View>
+              ) : (
+                Object.entries(eventsByDay).map(([dayLabel, dayEvents], dayIdx) => (
+                  <View key={dayLabel} style={styles.dayGroup}>
+                    <View style={styles.dayHeader}>
+                      <View style={styles.dayBadge}>
+                        <Text style={styles.dayBadgeText}>Day {dayIdx + 1}</Text>
+                      </View>
+                      <Text style={styles.dayLabel}>{dayLabel}</Text>
+                    </View>
+  
+                    {dayEvents.map((event) => (
+                      <View key={event._index} style={styles.eventCard}>
+                        <View style={styles.eventAccent} />
+                        <View style={styles.eventIconWrap}>
+                          <Ionicons name="location" size={16} color="#ae3cff" />
+                        </View>
+                        <View style={styles.eventContent}>
+                          <Text style={styles.eventTitle} numberOfLines={1}>
+                            {event.title}
+                          </Text>
+                          {event.location ? (
+                            <Text style={styles.eventLocation} numberOfLines={1}>
+                              {event.location}
+                            </Text>
+                          ) : null}
+                          <View style={styles.eventControls}>
+                            <TimePicker
+                              hour={event.startHour}
+                              minute={event.startMinute}
+                              onChange={(h, m) => updateEventTime(event._index, h, m)}
+                            />
+                            <DurationPicker
+                              value={event.durationMinutes}
+                              onChange={(d) => updateEventDuration(event._index, d)}
+                            />
+                          </View>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ))
+              )}
+            </ScrollView>
+  
+            {/* Footer */}
+            <View style={styles.footer}>
+              {exporting && (
+                <ExportProgress
+                  current={progress.current}
+                  total={progress.total}
+                />
+              )}
+              <TouchableOpacity
+                style={[styles.exportBtn, exporting && styles.exportBtnDisabled]}
+                onPress={handleExport}
+                disabled={exporting}
+              >
+                {exporting ? (
+                  <ActivityIndicator color="white" size="small" />
+                ) : (
+                  <>
+                    <Ionicons name="calendar" size={18} color="white" />
+                    <Text style={styles.exportBtnText}>
+                      Save to My Calendar
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+              <Text style={styles.footerHint}>
+                Creates an " {tripName || "My Trip"}" calendar with a 30-min reminder per stop
+              </Text>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    );
+  };
+  
+  
+  const styles = StyleSheet.create({
+    overlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.55)",
+      justifyContent: "flex-end",
+    },
+    sheet: {
+      backgroundColor: "white",
+      borderTopLeftRadius: 26,
+      borderTopRightRadius: 26,
+      maxHeight: "88%",
+      paddingBottom: 36,
+    },
+    dragHandle: {
+      width: 40,
+      height: 4,
+      backgroundColor: "#e0e0e0",
+      borderRadius: 2,
+      alignSelf: "center",
+      marginTop: 12,
+      marginBottom: 4,
+    },
+  
+    header: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+      paddingHorizontal: 20,
+      paddingVertical: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: "#f4f4f4",
+    },
+    headerTitle: { fontSize: 18, fontWeight: "700", color: "#1a1a1a" },
+    headerSubtitle: { fontSize: 13, color: "#999", marginTop: 2 },
+    closeBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: "#f4f4f4",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+  
+    calendarHint: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: "#F3E5FF",
+      marginHorizontal: 20,
+      marginTop: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: 12,
+    },
+    calendarHintText: { fontSize: 13, color: "#7b2fbe", flex: 1 },
+    calendarHintBold: { fontWeight: "700" },
+  
+    eventList: { flex: 1 },
+    eventListContent: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8 },
+  
+    emptyState: { alignItems: "center", paddingVertical: 40 },
+    emptyText: { color: "#bbb", fontSize: 14, marginTop: 10 },
+  
+    dayGroup: { marginBottom: 20 },
+    dayHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 10,
+      gap: 10,
+    },
+    dayBadge: {
+      backgroundColor: "#F3E5FF",
+      paddingHorizontal: 10,
+      paddingVertical: 3,
+      borderRadius: 10,
+    },
+    dayBadgeText: { fontSize: 12, fontWeight: "700", color: "#ae3cff" },
+    dayLabel: { fontSize: 13, color: "#888", fontWeight: "500" },
+  
+    eventCard: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      backgroundColor: "#fafafa",
+      borderRadius: 14,
+      marginBottom: 8,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: "#f0f0f0",
+    },
+    eventAccent: { width: 4, backgroundColor: "#ae3cff", alignSelf: "stretch" },
+    eventIconWrap: { padding: 14, paddingRight: 10, paddingTop: 16 },
+    eventContent: { flex: 1, paddingVertical: 12, paddingRight: 12 },
+    eventTitle: { fontSize: 14, fontWeight: "600", color: "#1a1a1a", marginBottom: 2 },
+    eventLocation: { fontSize: 12, color: "#aaa", marginBottom: 8 },
+    eventControls: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+  
+    timeChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: "#F3E5FF",
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 20,
+      gap: 4,
+    },
+    timeChipText: { fontSize: 13, fontWeight: "700", color: "#ae3cff" },
+    timeDropdown: {
+      marginTop: 6,
+      backgroundColor: "white",
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: "#f0f0f0",
+      padding: 8,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.08,
+      shadowRadius: 8,
+      elevation: 4,
+      zIndex: 999,
+    },
+    timeScrollRow: { marginBottom: 6 },
+    timeOption: {
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 8,
+      marginRight: 4,
+    },
+    timeOptionActive: { backgroundColor: "#ae3cff" },
+    timeOptionText: { fontSize: 13, color: "#555", fontWeight: "500" },
+    timeOptionTextActive: { color: "white", fontWeight: "700" },
+    minuteRow: { flexDirection: "row", gap: 6 },
+    minuteOption: {
+      flex: 1,
+      alignItems: "center",
+      paddingVertical: 6,
+      borderRadius: 8,
+    },
+  
+    durationRow: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
+    durationChip: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 20,
+      backgroundColor: "#f4f4f4",
+    },
+    durationChipActive: { backgroundColor: "#1a1a1a" },
+    durationChipText: { fontSize: 12, color: "#777", fontWeight: "600" },
+    durationChipTextActive: { color: "white" },
+  
+    progressContainer: { marginBottom: 12 },
+    progressBar: {
+      height: 4,
+      backgroundColor: "#f0f0f0",
+      borderRadius: 2,
+      overflow: "hidden",
+      marginBottom: 6,
+    },
+    progressFill: {
+      height: "100%",
+      backgroundColor: "#ae3cff",
+      borderRadius: 2,
+    },
+    progressText: { fontSize: 12, color: "#999", textAlign: "center" },
+  
+    footer: {
+      paddingHorizontal: 20,
+      paddingTop: 14,
+      borderTopWidth: 1,
+      borderTopColor: "#f4f4f4",
+    },
+    exportBtn: {
+      backgroundColor: "#ae3cff",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 16,
+      borderRadius: 30,
+      gap: 8,
+      shadowColor: "#ae3cff",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      elevation: 5,
+    },
+    exportBtnDisabled: { opacity: 0.6 },
+    exportBtnText: { color: "white", fontSize: 16, fontWeight: "700" },
+    footerHint: {
+      textAlign: "center",
+      fontSize: 12,
+      color: "#bbb",
+      marginTop: 10,
+    },
+  });
+  
+  export default CalendarExportModal;
+  
+  

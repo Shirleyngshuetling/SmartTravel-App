@@ -32,8 +32,11 @@ import AutoSaveIndicator from "../components/AutoSaveIndicator";
 import { useTripContext } from '../contexts/TripContext';
 import { FontFamily, Color } from "../GlobalStyles";
 import analyticsService from '../utils/AnalyticsService';
+import CalendarExportModal from "../components/CalendarExportModal";
+
 
 const { width, height } = Dimensions.get('window');
+
 
 /**
  * Roadmap component - Main trip planning interface
@@ -48,6 +51,8 @@ const { width, height } = Dimensions.get('window');
 const Roadmap = () => {
   const navigation = useNavigation();
   const { startDate, endDate, initializeTrip, updatePlanDates, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule, getActivePlanName, currentCity, activePlan, fetchPlanDetails, fetchUserPlans, savedPlans, isLoadingPlans, switchToPlan, saveStatus, retrySave } = useTripContext();
+
+  const [showICSExport, setShowICSExport] = useState(false);
 
   const [activeTab, setActiveTab] = useState("Overview");
   const [showCalendar, setShowCalendar] = useState(false);
@@ -423,6 +428,14 @@ const Roadmap = () => {
 
       {/* 4. GLOBAL FLOATING BUTTONS */}
       <View style={styles.fabContainer}>
+      {/*Calendar Export FAB */}
+      <TouchableOpacity
+        style={styles.fabCalendar}
+        onPress={() => setShowICSExport(true)}
+      >
+        <Ionicons name="calendar-outline" size={20} color="#ae3cff" />
+      </TouchableOpacity>
+
         <TouchableOpacity 
             style={styles.fabAI} 
             onPress={async () => {
@@ -472,6 +485,14 @@ const Roadmap = () => {
            <Ionicons name="add" size={26} color="white" />
         </TouchableOpacity>
       </View>
+
+      <CalendarExportModal
+        visible={showICSExport}
+        onClose={() => setShowICSExport(false)}
+        dayAssignments={dayAssignments}
+        startDate={startDate}
+        tripName={getActivePlanName()}
+      />
 
       <BottomBar activeTab="Roadmap" />
 
@@ -615,6 +636,13 @@ const styles = StyleSheet.create({
   // Add Button (Modified to match AI button size)
   fabAdd: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#ae3cff", alignItems: 'center', justifyContent: 'center', shadowColor: "#ae3cff", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6 },
 
+  fabCalendar: {
+    width: 48, height: 48, borderRadius: 24,
+    backgroundColor: "white", alignItems: 'center', justifyContent: 'center',
+    shadowColor: "#ae3cff", shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2, shadowRadius: 8, elevation: 6,
+  },
+  
   // Calendar Modal
   modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: 'flex-end' },
   calendarCard: { backgroundColor: 'white', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 40, paddingTop: 12 },

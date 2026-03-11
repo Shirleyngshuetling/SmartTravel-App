@@ -1,156 +1,154 @@
-
-import RNCalendarEvents from "react-native-calendar-events"; //user gives permission to use calendar, then will store events in here.
-
 /**
- * This function requests permissions from the user to access and save the itinerary to the users calendar.
- * @returns false - if permissions failed, otherwise return authorised. 
+ * This file requests calendar permission from the user, creates a dedicated trip calendar, and saves the itinerary stops as events on to the user's device e.g. Google/Apple/Samsung/etc... calendar
+ * @returns {Promise<boolean>} true if granted, false if denied
  * @author @psyeh8
  */
-export const requestCalendarPerms = async () => {
-    try {
-        const status = RNCalendarEvents.requestPermissions();
-        return status === "authorised";
-    } catch(err) {
-        console.error("Calendar export: Permission request failed");
-        return false;
-    }
+import * as Calendar from 'expo-calendar';
+import { Platform } from 'react-native';
+
+/**
+ * This function requests calendar permission from the user
+ * @returns granted if allowed, false if denied
+ */
+export const requestCalendarPermission = async () => {
+  try {
+    const { status } = await Calendar.requestCalendarPermissionsAsync();
+    return status === 'granted';
+  } catch (err) {
+    console.error('[calendarExport] Permission request failed:', err);
+    return false;
+  }
 };
 
 /**
- * This function finds or creates a calendar just for SmartTravel on the device. 
- * If one exists, it will reuse the existing one to void duplicates! 
- * @param {string} tripName - used as the calendar title
- * @returns - calendar id or null if there is an error caught
- *  @author @psyeh8
+ * Finds or creates a dedicated trip calendar on the device.
+ * @param {string} tripName
+ * @returns {Promise<string|null>} Calendar ID or null on failure
  */
 export const getOrCreateCalendar = async (tripName) => {
-    try {
-        const calendar =  await RNCalendarEvents.findCalendars();
-        const calTitle = '${tripName}';
+  try {
+    const calTitle = `${tripName}`;
+    const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
 
-        const existing = calendar.find((c) => c.title === calTitle && c.allowsModifications); //checking to see if the calendar still exists
-        if(existing) {
-            return existing.id;
-        }
+    // Reuse if already exists
+    const existing = calendars.find((c) => c.title === calTitle);
+    if (existing) return existing.id;
 
-        const writableSource = calendar.find((c) => c.allowsModifications && c.source); //finds a writable source to attach the new calendar to.
-
-        const newCalId = await RNCalendarEvents.saveCalendar({
-            title: calTitle,
-            color: "#ae3cff",
-            entityType: "event",  //needed for iOS
-            name: calTitle,
-            accessLevel: "owner",
-            ownerAccount: "primary",
-            source: writableSource
-                ? {name: writableSource.source, isLocalAccount: true}
-                : {name: "SmartTravel", isLocalAccount: true},
-        });
-
-        return newCalId;
-
-    } catch (err) {
-        console.error("Calendar creation failed: ", err);
-        return null;
+    // iOS: needs a source from the default calendar (like icloud)
+    if (Platform.OS === 'ios') {
+      const defaultCalendar = await Calendar.getDefaultCalendarAsync();
+      const newId = await Calendar.createCalendarAsync({
+        title: calTitle,
+        color: '#ae3cff',
+        entityType: Calendar.EntityTypes.EVENT,
+        sourceId: defaultCalendar.source.id,
+        source: defaultCalendar.source,
+        name: calTitle,
+        ownerAccount: 'personal',
+        accessLevel: Calendar.CalendarAccessLevel.OWNER,
+      });
+      return newId;
     }
+
+    // Android - google account to try to sync here. But, will send to local calendar if google account is not found
+    const newId = await Calendar.createCalendarAsync({
+      title: calTitle,
+      color: '#ae3cff',
+      entityType: Calendar.EntityTypes.EVENT,
+      name: calTitle,
+      ownerAccount: 'personal',
+      accessLevel: Calendar.CalendarAccessLevel.OWNER,
+      source: { isLocalAccount: true, name: 'SmartTravel', type: 'LOCAL' },
+    });
+    return newId;
+  } catch (err) { //error handling! if there is an issue creating calendar
+    console.error('[calendarExport] Calendar creation failed:', err);
+    return null;
+  }
 };
 
 /**
- * This function will convert a date, hour and minute into the ISO format required for this library (found in docs)
- * @param {Date} date  - calendar data (year, moth, day) used
- * @param {*} hour 
- * @param {*} minute 
- * @returns string 
- * @author @psyeh8
+ * Saves a single event to the device calendar.
+ * @param {{ title, location, description, date, startHour, startMinute, durationMinutes }} event
+ * @param {string} calendarId
+ * @returns {Promise<string|null>} Event ID or null on failure
  */
-const changeToISO = (date, hour, minute) => {
-    const d = new Date(date);
-    d.setHours(hour, minute, 0, 0);
-    return d.toISOString();
-};
+export const saveEventToCalendar = async (event, calendarId) => {
+  try {
+    const startDate = new Date(event.date);
+    startDate.setHours(event.startHour, event.startMinute, 0, 0);
 
-/**
- * This function will save an event (single) to the calendar app on device
- * @param {*} event 
- * @param {*} calendarID 
- * @returns event id or null if there is a failure!
- * @author @psyeh8
- */
-export const saveEventToCalendar = async(event, calendarID) => {
-    try {
-        const startISO = changeToISO(event.date, event.startHour, event.startMinute);
+    const endDate = new Date(startDate);
+    endDate.setMinutes(endDate.getMinutes() + (event.durationMinutes || 60));
 
-        const totalEndMins = event.startHour * 60 + event.startMinute + (event.durationMinutes || 60);
-        const endISO = changeToISO(event.date, Math.floor(totalEndMins / 60) % 24, totalEndMins % 60);
-
-        const eventId = await RNCalendarEvents.saveEvent(event.title, {
-            calendarID,
-            startDate: startISO,
-            endDate: endISO,
-            location: event.location || "",
-            notes: event.description || "Added via SmartTravelApp", //ios
-            description: event.description || "Added via SmartTracelApp", //android
-            alarms: [{date: -30}] // 30 min reminder before each stop?
-        });
-
-        return eventId;
-    } catch(err) {
-        console.error('Calendar export failed to save event: "${event.title}"', err);
-        return null;
-    }
-};
-
-/**
- * This converts dayEvents and startDate into a list to be exported. It uses existing scheduledTime on places where available, otherwise fills
- * gaps with some defaults like 9am start, 1hr per place and 30 min travel buffer (most average)
- * @param {*} dayEvents 
- * @param {*} tripStartDate 
- * @returns array of event objects
- * @author @psyeh8
- */
-export const buildEventsFromDaySchedule = (dayEvents, tripStartDate) => {
-    const events = [];
-
-    dayEvents.days.forEach((dayPlaces, dayIndex) =>{
-        const dayDate = new Date(tripStartDate);
-        dayDate.setDate(dayDate.getDate() + dayIndex);
-
-        let cursorHour = 9;
-        let cursorMinute = 0;
-
-        dayPlaces.forEach((place) => {
-            let startHour = cursorHour;
-            let startMinute = cursorMinute;
-
-            if(place.scheduledTime) {
-                if(typeof place.scheduleTime === "string") {
-                    const [h, m] = place.scheduleTime.split(":").map(Number);
-                    startHour = h;
-                    startMinute = m || 0;
-                } else if (typeof place.scheduleTime === "object") {
-                    startHour = place.scheduledTime.hour ?? cursorHour;
-                    startMinute = place.scheduleTime ?? 0;
-                 }
-            }
-
-            const durationMinutes = place.durationMinutes || 60;
-
-            events.push ({
-                title: place.title || place.name || "Visit",
-                location: place.address || place.location || "",
-                description: place.description || place.category || "",
-                date: dayDate,
-                startHour,
-                startMinute,
-                durationMinutes,
-            });
-
-            const totalMins = startHour * 60 + startMinute + durationMinutes + 30;
-            cursorHour = Math.floor(totalMins / 60) % 24;
-            cursorMinute = totalMins % 60;
-        });
+    const eventId = await Calendar.createEventAsync(calendarId, {
+      title: event.title,
+      location: event.location || '',
+      notes: event.description || 'Added via SmartTravelApp',
+      startDate,
+      endDate,
+      alarms: [{ relativeOffset: -30 }], // 30 min reminder before each stop
     });
 
-    return events;
+    return eventId;
+  } catch (err) {
+    console.error(`[calendarExport] Failed to save "${event.title}":`, err);
+    return null;
+  }
 };
 
+/**
+ * Converts dayAssignments + startDate into export-ready events.
+ * Uses existing scheduledTime where available, otherwise fills gaps
+ * with defaults (9am start, 1hr per place, 30min travel buffer).
+ *
+ * @param {{ days: Array<Array<Place>> }} dayAssignments
+ * @param {Date} tripStartDate
+ * @returns {Array} Flat array of event objects
+ */
+export const buildEventsFromDayAssignments = (dayAssignments, tripStartDate) => {
+  const events = [];
+
+  dayAssignments.days.forEach((dayPlaces, dayIndex) => {
+    const dayDate = new Date(tripStartDate);
+    dayDate.setDate(dayDate.getDate() + dayIndex);
+
+    let cursorHour = 9;
+    let cursorMinute = 0;
+
+    dayPlaces.forEach((place) => {
+      let startHour = cursorHour;
+      let startMinute = cursorMinute;
+
+      if (place.scheduledTime) {
+        if (typeof place.scheduledTime === 'string') {
+          const [h, m] = place.scheduledTime.split(':').map(Number);
+          startHour = h;
+          startMinute = m || 0;
+        } else if (typeof place.scheduledTime === 'object') {
+          startHour = place.scheduledTime.hour ?? cursorHour;
+          startMinute = place.scheduledTime.minute ?? 0;
+        }
+      }
+
+      const durationMinutes = place.durationMinutes || 60;
+
+      events.push({
+        title: place.title || place.name || 'Visit',
+        location: place.address || place.location || '',
+        description: place.description || place.category || '',
+        date: dayDate,
+        startHour,
+        startMinute,
+        durationMinutes,
+      });
+
+      // This will end the time and leave a 30 minute buffer between activities.
+      const totalMins = startHour * 60 + startMinute + durationMinutes + 30;
+      cursorHour = Math.floor(totalMins / 60) % 24;
+      cursorMinute = totalMins % 60;
+    });
+  });
+
+  return events;
+};
