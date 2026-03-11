@@ -40,6 +40,7 @@ import { useFavorites } from '../contexts/FavoritesContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
+import useCardTracker from '../hooks/useCardTracker';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
@@ -129,6 +130,27 @@ function openMapsNavigation(lat, lon, label) {
   Linking.openURL(url).catch((err) => console.error('Failed to open maps:', err));
 }
 
+/* ─────────────── Tracked wrapper for NearbyPlaceCard ─────────────── */
+function TrackedNearbyPlaceCard({ place, onPress, rank, onRegisterChecker }) {
+  const { cardRef, onLayout, checkVisibility } = useCardTracker(
+    {
+      id: place.id,
+      title: place.place_name || place.name || 'Place',
+      displayCategory: (place.category || '').split(';')[0].trim(),
+      rating: place.place_rating || place.rating,
+    },
+    { surface: 'place_insights', rank }
+  );
+
+  React.useEffect(() => {
+    const key = `${place.id}_${rank}`;
+    if (onRegisterChecker) onRegisterChecker(key, checkVisibility);
+    return () => { if (onRegisterChecker) onRegisterChecker(key, null); };
+  }, [onRegisterChecker, place.id, rank, checkVisibility]);
+
+  return <NearbyPlaceCard place={place} onPress={onPress} cardRef={cardRef} onLayout={onLayout} />;
+}
+
 /* ═══════════════════════════════════════════════════════
    MAIN COMPONENT
    ═══════════════════════════════════════════════════════ */
@@ -176,9 +198,32 @@ const PlaceInsightsModal = ({
   const searchSectionY = useRef(0);
   const nearbySectionY = useRef(0);
   const infoCardY = useRef(0);
+  // Tracks whether modal was already visible on the previous render of this effect,
+  // so we know when activePlaceId changes within an open modal vs the initial open.
+  const prevVisibleRef = useRef(false);
+  // Registry of checkVisibility fns for nearby place cards
+  const nearbyCheckers = useRef(new Map());
+  const lastNearbyCheckTime = useRef(0);
 
   // Favorites hook for like button
   const { isFavorite, addToTripbag, removeFromTripbag } = useFavorites();
+
+  // Register / unregister a nearby card's checkVisibility
+  const registerNearbyChecker = useCallback((key, fn) => {
+    if (fn) {
+      nearbyCheckers.current.set(key, fn);
+    } else {
+      nearbyCheckers.current.delete(key);
+    }
+  }, []);
+
+  // Throttled trigger: call all registered checkers (max once per 200ms)
+  const triggerNearbyChecks = useCallback(() => {
+    const now = Date.now();
+    if (now - lastNearbyCheckTime.current < 150) return;
+    lastNearbyCheckTime.current = now;
+    nearbyCheckers.current.forEach((fn) => fn());
+  }, []);
 
   // Use internal state if navigating to a nearby place, else use props
   const activePlaceId = internalPlaceId || placeId;
@@ -279,6 +324,17 @@ const PlaceInsightsModal = ({
   // Effects — fetch data when active place changes
   useEffect(() => {
     if (visible && activePlaceId) {
+      // If the modal was already open (navigation between places), close previous dwell
+      // and open a new one. Skip on first open — Explore's handleCardPress already
+      // called trackModalOpen for the initial place.
+      if (prevVisibleRef.current === true) {
+        analyticsService.trackModalClose();
+        analyticsService.trackModalOpen({
+          id: activePlaceId,
+          title: activePlaceName,
+          displayCategory: activePlaceCategory,
+        });
+      }
       setLoading(true);
       setError(null);
       setInsights(null);
@@ -303,12 +359,16 @@ const PlaceInsightsModal = ({
       }
       scrollRef.current?.scrollTo({ y: 0, animated: false });
     }
+    prevVisibleRef.current = visible;
   }, [visible, activePlaceId]);
 
   useEffect(() => {
     if (visible) {
+      // Set viewport bounds so useCardTracker visibility checks work within the modal
+      analyticsService.setViewportBounds(0, SCREEN_HEIGHT - 80);
       Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, tension: 65, friction: 11 }).start();
     } else {
+      nearbyCheckers.current.clear();
       Animated.timing(slideAnim, { toValue: SCREEN_HEIGHT, duration: 200, useNativeDriver: true }).start();
     }
   }, [visible]);
@@ -375,6 +435,8 @@ const PlaceInsightsModal = ({
       // Enrich with cached place details (rating, hours, image) in background
       Promise.all(raw.map(enrichNearbyPlace)).then(enriched => {
         setNearbyPlaces(enriched);
+        // Trigger visibility checks after enriched cards re-render
+        setTimeout(() => triggerNearbyChecks(), 300);
       });
     } catch (err) {
       console.error('Error fetching nearby places:', err);
@@ -469,6 +531,15 @@ const PlaceInsightsModal = ({
 
   // ── Navigate to a nearby place (push onto stack) ──
   const handleNearbyPress = (place) => {
+    // Track card_click for the tapped nearby card
+    analyticsService.trackCardClick({
+      id: place.id,
+      title: place.place_name || place.name || 'Place',
+      displayCategory: (place.category || '').split(';')[0].trim(),
+      rating: place.place_rating || place.rating,
+      surface: 'place_insights',
+      rank: nearbyPlaces.findIndex((p) => p.id === place.id),
+    });
     setNavStack((prev) => [
       ...prev,
       {
@@ -510,6 +581,8 @@ const PlaceInsightsModal = ({
 
   // ── Modal close with analytics tracking (dirty check) ──
   const handleModalClose = useCallback(() => {
+    // End modal_dwell tracking for the currently displayed place
+    analyticsService.trackModalClose();
     if (preVisitDirty.current && preVisitInterest !== 0) {
       analyticsService.trackFeedbackSubmitted(
         { id: activePlaceId, name: activePlaceName, displayCategory: activePlaceCategory },
@@ -619,6 +692,8 @@ const PlaceInsightsModal = ({
               style={s.scrollView}
               showsVerticalScrollIndicator={false}
               bounces={false}
+              onScroll={triggerNearbyChecks}
+              scrollEventThrottle={150}
             >
               {/* ════ HERO IMAGE CAROUSEL ════ */}
               <View style={s.heroWrap}>
@@ -978,11 +1053,13 @@ const PlaceInsightsModal = ({
                             <Text style={s.loadingLabel}>Finding nearby places...</Text>
                           </View>
                         ) : nearbyPlaces.length > 0 ? (
-                          nearbyPlaces.map((place) => (
-                            <NearbyPlaceCard
+                          nearbyPlaces.map((place, idx) => (
+                            <TrackedNearbyPlaceCard
                               key={place.id}
                               place={place}
-                              onPress={() => handleNearbyPress(place)}
+                              rank={idx}
+                              onPress={handleNearbyPress}
+                              onRegisterChecker={registerNearbyChecker}
                             />
                           ))
                         ) : (
