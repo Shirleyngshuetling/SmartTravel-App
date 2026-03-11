@@ -5,12 +5,9 @@
  * @description Manages user authentication state including user ID and token
  */
 
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 
 const AuthContext = createContext();
-
-const AUTH_STORAGE_KEY = '@smarttravel_auth';
 
 /**
  * Hook to access AuthContext
@@ -34,70 +31,29 @@ export const useAuth = () => {
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-
-  /**
-   * Load stored auth data on app start
-   */
-  useEffect(() => {
-    const loadStoredAuth = async () => {
-      try {
-        const storedAuth = await AsyncStorage.getItem(AUTH_STORAGE_KEY);
-        if (storedAuth) {
-          const { user: storedUser, token: storedToken } = JSON.parse(storedAuth);
-          setUser(storedUser);
-          setToken(storedToken);
-          setIsAuthenticated(true);
-          console.log('[AUTH] Restored session for user:', storedUser?.user_id);
-        }
-      } catch (error) {
-        console.error('[AUTH] Failed to load stored auth:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    loadStoredAuth();
-  }, []);
 
   /**
    * Log in the user and store auth data
    * @param {Object} userData - User data from backend (includes user_id, username, etc.)
    * @param {string} authToken - JWT token from backend
    */
-  const login = useCallback(async (userData, authToken) => {
-    try {
-      setUser(userData);
-      setToken(authToken);
-      setIsAuthenticated(true);
-
-      // Persist auth data
-      await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({
-        user: userData,
-        token: authToken,
-      }));
-
-      console.log('[AUTH] User logged in:', userData?.user_id);
-    } catch (error) {
-      console.error('[AUTH] Failed to store auth data:', error);
-    }
+  const login = useCallback((userData, authToken) => {
+    setUser(userData);
+    setToken(authToken);
+    setIsAuthenticated(true);
+    console.log('[AUTH] User logged in:', userData?.user_id);
   }, []);
 
   /**
    * Log out the user and clear stored auth data
    */
-  const logout = useCallback(async () => {
-    try {
-      setUser(null);
-      setToken(null);
-      setIsAuthenticated(false);
-
-      await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
-      console.log('[AUTH] User logged out');
-    } catch (error) {
-      console.error('[AUTH] Failed to clear auth data:', error);
-    }
+  const logout = useCallback(() => {
+    setUser(null);
+    setToken(null);
+    setIsAuthenticated(false);
+    console.log('[AUTH] User logged out');
   }, []);
 
   /**
