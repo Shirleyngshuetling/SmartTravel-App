@@ -883,13 +883,22 @@ function computeHeuristicInsights(place, nearbyPOIs, scheduledItems = []) {
  * @param {Object} planContext - User's plan context with preferences
  * @returns {Object} Match percentage and reasons
  */
-function calculateMatchScore(place, planContext) {
+function calculateMatchScore(place, planContext, deepfmPrediction = null) {
+  // Convert DeepFM prediction (1-5) to a 0-100 base score if available.
+  // Formula: ((prediction - 1) / 4) * 100  →  1.0→0, 3.0→50, 5.0→100
+  const baseScore = deepfmPrediction != null
+    ? Math.round(((Math.max(1, Math.min(5, deepfmPrediction)) - 1) / 4) * 100)
+    : 50;
+
   if (!planContext) {
-    return { match_percentage: 75, match_reasons: ['Based on general popularity'] };
+    return {
+      match_percentage: Math.min(100, baseScore),
+      match_reasons: [deepfmPrediction != null ? `Personalised score: ${baseScore}%` : 'Based on general popularity']
+    };
   }
   
   const reasons = [];
-  let score = 50; // Base score
+  let score = baseScore; // Base score from DeepFM or default 50
   
   // Parse compound tags (tags already come as array from DB, may include cuisine types)
   const placeTags = (place.tags || []).map(t => String(t).toLowerCase());
@@ -1082,7 +1091,7 @@ function calculateMatchScore(place, planContext) {
  * @param {number} planId - Plan ID (optional)
  * @returns {Promise<Object>} Complete insights object
  */
-async function getPlaceInsights(placeId, userId, planId = null) {
+async function getPlaceInsights(placeId, userId, planId = null, deepfmPrediction = null) {
   // Get place details
   const place = await getPlaceDetails(placeId);
   if (!place) {
@@ -1101,6 +1110,7 @@ async function getPlaceInsights(placeId, userId, planId = null) {
   // Cache context must match the columns returned by getPlanContext()
   const cacheContext = {
     placeId,
+    deepfmPrediction: deepfmPrediction != null ? Math.round(deepfmPrediction * 100) / 100 : null,
     userPrefs: planContext ? {
       wants_chill_cafe: planContext.wants_chill_cafe,
       wants_nightlife: planContext.wants_nightlife,
@@ -1146,7 +1156,7 @@ async function getPlaceInsights(placeId, userId, planId = null) {
   // Generate new insights
   const llmContent = await generateLLMContent(place, planContext, nearbyPOIs);
   const heuristicInsights = computeHeuristicInsights(place, nearbyPOIs, scheduledItems);
-  const matchScore = calculateMatchScore(place, planContext);
+  const matchScore = calculateMatchScore(place, planContext, deepfmPrediction);
   
   const insights = {
     ...llmContent,
