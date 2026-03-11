@@ -136,8 +136,7 @@ const FeedbackModal = ({
     analyticsService.trackFeedbackSubmitted(
       { id: placeId, name: placeName, displayCategory: placeCategory },
       rating,
-      'pre_visit',
-      selectedFeedbackTags
+      'pre_visit'
     );
     // Pass new rating directly to avoid stale closure
     submitFeedback({ preVisit: rating });
@@ -148,8 +147,7 @@ const FeedbackModal = ({
     analyticsService.trackFeedbackSubmitted(
       { id: placeId, name: placeName, displayCategory: placeCategory },
       rating,
-      'post_visit',
-      selectedFeedbackTags
+      'post_visit'
     );
     // Pass new rating directly to avoid stale closure
     submitFeedback({ postVisit: rating });
@@ -161,8 +159,7 @@ const FeedbackModal = ({
       analyticsService.trackFeedbackSubmitted(
         { id: placeId, name: placeName, displayCategory: placeCategory },
         postVisitRating || preVisitInterest || 0,
-        postVisitRating ? 'post_visit' : 'pre_visit',
-        selectedFeedbackTags
+        postVisitRating ? 'post_visit' : 'pre_visit'
       );
       submitFeedback();
     }

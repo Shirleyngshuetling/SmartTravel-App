@@ -19,7 +19,7 @@ function parseHoursSimple(hours) {
   return null;
 }
 
-export default function NearbyPlaceCard({ place, onPress }) {
+export default function NearbyPlaceCard({ place, onPress, cardRef, onLayout }) {
   const imageUrl = place.image_urls || place.image || PLACEHOLDER_IMAGE;
   const firstImage =
     typeof imageUrl === 'string' && imageUrl.includes(',')
@@ -34,8 +34,10 @@ export default function NearbyPlaceCard({ place, onPress }) {
 
   return (
     <TouchableOpacity
+      ref={cardRef}
       style={s.card}
       onPress={() => onPress?.(place)}
+      onLayout={onLayout}
       activeOpacity={0.7}
     >
       {/* Background container */}
