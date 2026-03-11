@@ -377,9 +377,13 @@ const PlaceInsightsModal = ({
   const fetchInsights = async () => {
     const pid = internalPlaceId || placeId;
     try {
+      const prediction = activeData?.prediction;
+      const predictionParam = prediction != null && !isNaN(parseFloat(prediction))
+        ? `&prediction=${parseFloat(prediction)}`
+        : '';
       const url = planId
-        ? `${API_BASE_URL}/api/insights/${pid}?planId=${planId}`
-        : `${API_BASE_URL}/api/insights/${pid}`;
+        ? `${API_BASE_URL}/api/insights/${pid}?planId=${planId}${predictionParam}`
+        : `${API_BASE_URL}/api/insights/${pid}${predictionParam ? `?${predictionParam.slice(1)}` : ''}`;
       const data = await apiFetch(url, {
         cache: 'no-store',
       });
