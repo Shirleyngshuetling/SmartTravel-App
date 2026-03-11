@@ -757,45 +757,6 @@ def _build_row(
 #  Merge with synthetic data
 # ===================================================================
 
-def merge_with_synthetic(real_df: pd.DataFrame, synthetic_ratio: float) -> pd.DataFrame:
-    """Optionally mix in existing synthetic training data."""
-    if synthetic_ratio <= 0:
-        return real_df
-
-    if not SYNTHETIC_PATH.exists():
-        logger.warning(
-            "No existing synthetic data at %s — skipping merge", SYNTHETIC_PATH
-        )
-        return real_df
-
-    # Deduplicate real data first so the ratio is based on unique rows
-    real_before = len(real_df)
-    real_df = real_df.drop_duplicates(subset=["user_id", "osm_id"], keep="first")
-    real_after = len(real_df)
-    if real_before != real_after:
-        logger.info(
-            "Deduplicated real data: %d → %d rows (%d duplicates removed)",
-            real_before, real_after, real_before - real_after,
-        )
-
-    synth_df = pd.read_csv(SYNTHETIC_PATH)
-    n_synth = min(len(synth_df), int(len(real_df) * synthetic_ratio))
-    if n_synth == 0:
-        return real_df
-
-    sampled = synth_df.sample(n=n_synth, random_state=42)
-    combined = pd.concat([real_df, sampled], ignore_index=True)
-
-    # Deduplicate after merge: keep first occurrence (real data placed first)
-    combined_before = len(combined)
-    combined = combined.drop_duplicates(subset=["user_id", "osm_id"], keep="first")
-    logger.info(
-        "Merged %d real + %d synthetic → %d total (after dedup, %d duplicates removed)",
-        len(real_df), n_synth, len(combined), combined_before - len(combined),
-    )
-    return combined
-
-
 # ===================================================================
 #  Main orchestrator
 # ===================================================================
@@ -1064,9 +1025,42 @@ def main():
     # ------------------------------------------------------------------
     # Step 7: Optionally merge with synthetic data
     # ------------------------------------------------------------------
+    real_df["is_synthetic"] = 0
+
     if args.synthetic_ratio > 0:
-        logger.info("\n--- Step 7: Merging with synthetic data ---")
-        real_df = merge_with_synthetic(real_df, args.synthetic_ratio)
+        logger.info("--- Step 7: Merging with synthetic data ---")
+
+        if not SYNTHETIC_PATH.exists():
+            logger.warning(
+                "No existing synthetic data at %s — skipping merge", SYNTHETIC_PATH
+            )
+        else:
+            # Deduplicate real data first so the ratio is based on unique rows
+            real_before = len(real_df)
+            real_df = real_df.drop_duplicates(subset=["user_id", "osm_id"], keep="first")
+            real_after = len(real_df)
+            if real_before != real_after:
+                logger.info(
+                    "Deduplicated real data: %d → %d rows (%d duplicates removed)",
+                    real_before, real_after, real_before - real_after,
+                )
+
+            synth_df = pd.read_csv(SYNTHETIC_PATH)
+            n_synth = min(len(synth_df), int(len(real_df) * args.synthetic_ratio))
+
+            if n_synth > 0:
+                sampled = synth_df.sample(n=n_synth, random_state=42)
+                sampled["is_synthetic"] = 1
+
+                real_df = pd.concat([real_df, sampled], ignore_index=True)
+
+                # Deduplicate after merge: keep first occurrence (real data placed first)
+                combined_before = len(real_df)
+                real_df = real_df.drop_duplicates(subset=["user_id", "osm_id"], keep="first")
+                logger.info(
+                    "Merged %d real + %d synthetic → %d total (after dedup, %d duplicates removed)",
+                    real_after, n_synth, len(real_df), combined_before - len(real_df),
+                )
 
     real_df = real_df.drop_duplicates(subset=["user_id", "osm_id"], keep="first")
 
