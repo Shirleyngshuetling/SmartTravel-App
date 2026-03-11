@@ -272,7 +272,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       tag: primaryCategoryType,
       cuisine: item.poi_cuisines && item.poi_cuisines !== '' ? item.poi_cuisines : null,
       openTime: item.currentOpeningHours && item.currentOpeningHours !== 'None' ? item.currentOpeningHours : null,
-      confidence: item.confidence,
+      prediction: item.prediction,
       date: item.date,
       lat: parseFloat(item.lat) || 0,
       lon: parseFloat(item.lon) || 0,

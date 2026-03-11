@@ -101,7 +101,7 @@ export async function recommendedHandler(req, res) {
         image: imageUrl,
         category: item.category || 'All',
         category_type: item.category_type || null,
-        confidence: item.prediction || item.score || 0,
+        prediction: item.prediction || item.score || 0,
         lat: item.lat || null,
         lon: item.lon || null,
         // POI metadata for analytics (DeepFM training)
