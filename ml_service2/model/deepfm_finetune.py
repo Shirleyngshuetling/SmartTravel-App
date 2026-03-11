@@ -245,9 +245,12 @@ def finetune(args):
             known = set(le.classes_)
             new_classes = [c for c in df[feat].unique() if c not in known]
             if new_classes:
-                le.classes_ = np.append(le.classes_, new_classes)
-                vocab_sizes[feat] = len(le.classes_)
+                le.classes_ = np.concatenate([le.classes_, new_classes])
+                le.classes_.sort()
                 print(f"[INFO] Extended encoder for '{feat}' with {len(new_classes)} new classes")
+            # Always sync vocab_sizes with actual encoder size (config may be stale
+            # from initial training if encoder was extended in a previous finetune)
+            vocab_sizes[feat] = len(le.classes_)
             df[feat] = df[feat].map(
                 lambda x, _le=le: _le.transform([x])[0] if x in _le.classes_ else 0
             )
@@ -284,11 +287,31 @@ def finetune(args):
     print(f"[INFO] Saved updated label encoders → {ENCODER_PATH}")
 
     # ------------------------------------------------------------------
-    # 5. Train/test split
+    # 5. Train/test split (stratified by real vs synthetic)
     # ------------------------------------------------------------------
     df["_orig_idx"] = np.arange(len(df))
-    train_df, test_df = train_test_split(df, test_size=0.2, random_state=42)
-    print(f"\n[INFO] Train/test split: {len(train_df)}/{len(test_df)}")
+
+    has_synthetic = "is_synthetic" in df.columns and (df["is_synthetic"] == 1).any()
+
+    if has_synthetic:
+        real_data = df[df["is_synthetic"] == 0]
+        synth_data = df[df["is_synthetic"] == 1]
+
+        real_train, real_test = train_test_split(real_data, test_size=0.2, random_state=42)
+        synth_train, synth_test = train_test_split(synth_data, test_size=0.2, random_state=42)
+
+        train_df = pd.concat([real_train, synth_train], ignore_index=True).sample(
+            frac=1, random_state=42
+        ).reset_index(drop=True)
+        test_df = pd.concat([real_test, synth_test], ignore_index=True)
+
+        print(f"\n[INFO] Train/test split (real + synthetic):")
+        print(f"   Real:      {len(real_train)} train / {len(real_test)} test")
+        print(f"   Synthetic: {len(synth_train)} train / {len(synth_test)} test")
+        print(f"   Combined:  {len(train_df)} train / {len(test_df)} test")
+    else:
+        train_df, test_df = train_test_split(df, test_size=0.2, random_state=42)
+        print(f"\n[INFO] Train/test split (real only): {len(train_df)}/{len(test_df)}")
 
     # ------------------------------------------------------------------
     # 6. Intelligent downsampling + oversampling
@@ -353,6 +376,19 @@ def finetune(args):
 
     train_df = train_df_balanced
     print(f"   Final training size: {len(train_df)}")
+
+    # Print mean and std of feedback_rating split by real vs synthetic after balancing
+    if "is_synthetic" in train_df.columns:
+        _real_sub = train_df[train_df["is_synthetic"] == 0][target]
+        print(f"\n[INFO] feedback_rating after balancing (real, n={len(_real_sub)}):")
+        print(f"   mean={_real_sub.mean():.4f}  std={_real_sub.std():.4f}")
+        if (train_df["is_synthetic"] == 1).any():
+            _synth_sub = train_df[train_df["is_synthetic"] == 1][target]
+            print(f"\n[INFO] feedback_rating after balancing (synthetic, n={len(_synth_sub)}):")
+            print(f"   mean={_synth_sub.mean():.4f}  std={_synth_sub.std():.4f}")
+    else:
+        print(f"\n[INFO] feedback_rating after balancing (n={len(train_df)}):")
+        print(f"   mean={train_df[target].mean():.4f}  std={train_df[target].std():.4f}")
 
     # ------------------------------------------------------------------
     # 7. Scale dense features
@@ -682,18 +718,43 @@ def finetune(args):
     preds = np.nan_to_num(preds, nan=3.0, posinf=5.0, neginf=1.0)
 
     true_labels = test_target
-    mse = mean_squared_error(true_labels, preds)
-    mae = mean_absolute_error(true_labels, preds)
-    rmse = np.sqrt(mse)
-    r2 = r2_score(true_labels, preds)
-    corr_coef, p_value = pearsonr(true_labels, preds)
 
-    print(f"\n[INFO] Final Evaluation:")
-    print(f"   MSE:  {mse:.4f}")
-    print(f"   RMSE: {rmse:.4f}")
-    print(f"   MAE:  {mae:.4f}")
-    print(f"   R²:   {r2:.4f}")
-    print(f"   Pearson Correlation: {corr_coef:.4f} (p={p_value:.2e})")
+    def _eval_metrics(y_true, y_pred, label=""):
+        """Print evaluation metrics for a subset."""
+        if len(y_true) == 0:
+            print(f"   {label}: no samples")
+            return {}
+        _mse = mean_squared_error(y_true, y_pred)
+        _mae = mean_absolute_error(y_true, y_pred)
+        _rmse = np.sqrt(_mse)
+        _ss_res = np.sum((y_true - y_pred) ** 2)
+        _ss_tot = np.sum((y_true - np.mean(y_true)) ** 2)
+        _r2 = r2_score(y_true, y_pred) if len(y_true) > 1 else float("nan")
+        _corr, _pval = pearsonr(y_true, y_pred) if len(y_true) > 2 else (float("nan"), float("nan"))
+        prefix = f"   {label} " if label else "   "
+        print(f"{prefix}MSE:  {_mse:.4f}")
+        print(f"{prefix}RMSE: {_rmse:.4f}")
+        print(f"{prefix}MAE:  {_mae:.4f}")
+        print(f"{prefix}SS_res: {_ss_res:.4f}")
+        print(f"{prefix}SS_tot: {_ss_tot:.4f}")
+        print(f"{prefix}R² (1 - SS_res/SS_tot): {_r2:.4f}")
+        print(f"{prefix}Pearson Correlation: {_corr:.4f} (p={_pval:.2e})")
+        return {"mse": _mse, "rmse": _rmse, "mae": _mae, "r2": _r2, "corr": _corr}
+
+    print(f"\n[INFO] Final Evaluation (combined):")
+    combined_metrics = _eval_metrics(true_labels, preds)
+
+    # Per-source evaluation
+    if has_synthetic:
+        test_is_synthetic = test_df["is_synthetic"].values
+        real_mask = test_is_synthetic == 0
+        synth_mask = test_is_synthetic == 1
+
+        print(f"\n[INFO] Real Data Evaluation (n={real_mask.sum()}):")
+        _eval_metrics(true_labels[real_mask], preds[real_mask], label="[Real]")
+
+        print(f"\n[INFO] Synthetic Data Evaluation (n={synth_mask.sum()}):")
+        _eval_metrics(true_labels[synth_mask], preds[synth_mask], label="[Synth]")
 
     # Per-rating-bin accuracy
     print(f"\n[INFO] Per-rating-bin RMSE:")
@@ -715,8 +776,8 @@ def finetune(args):
     print("=" * 70)
     print(f"Model: {MODEL_PATH}")
     print(f"Best Epoch: {best_epoch} (Val MSE: {best_val_mse:.4f})")
-    print(f"Final RMSE: {rmse:.4f}")
-    print(f"Final R²:   {r2:.4f}")
+    print(f"Final RMSE: {combined_metrics.get('rmse', 0):.4f}")
+    print(f"Final R²:   {combined_metrics.get('r2', 0):.4f}")
     print(f"Frozen params: {frozen_count:,} | Trained params: {trainable_count:,}")
     print("=" * 70)
 
