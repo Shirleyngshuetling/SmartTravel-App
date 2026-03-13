@@ -74,7 +74,7 @@ def mock_places_df():
             "osm_id": ["123", "456", "789"],
             "name": ["Tower Bridge", "Big Ben", "British Museum"],
             "category": ["attraction", "attraction", "museum"],
-            "category_type": ["tourism", "tourism", "culture"],
+            "tags": [["tourism"], ["tourism"], ["culture"]],
             "city": ["London", "London", "London"],
             "latitude": [51.5055, 51.5007, 51.5194],
             "longitude": [-0.0754, -0.1246, -0.1270],

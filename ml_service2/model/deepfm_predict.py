@@ -590,11 +590,11 @@ class DeepFMPredictor:
             #for idx, row in sample.iterrows():
                 #print(f"  {row['name']:<30} ({row['category']:<15}) -> {row['prediction']:.2f} stars")
 
-        # 8. Return top-k with category_type and POI metadata for analytics
+        # 8. Return top-k with POI metadata for analytics
         top_results = final_results_df.sort_values("prediction", ascending=False).head(top_k)
         
         # Base columns
-        result_cols = ["osm_id", "name", "category", "category_type", "city", "prediction"]
+        result_cols = ["osm_id", "name", "category", "city", "prediction"]
         
         # Add POI metadata columns if available (for frontend analytics)
         if "poi_tags" in top_results.columns:
@@ -771,7 +771,6 @@ class DeepFMPredictor:
         return {
             "place_name": place_info.get("name", "Unknown"),
             "category": place_info.get("category", "Unknown"),
-            "category_type": place_info.get("category_type", "Unknown"),
             "predicted_rating": score,
             "user_wants": user_wants[:10],
             "place_tags": place_tags[:10],

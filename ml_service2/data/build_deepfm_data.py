@@ -156,7 +156,7 @@ def fetch_postgres_places() -> dict:
     cur = conn.cursor()
     cur.execute("""
         SELECT
-            p.place_id, p.place_name, p.category, p.category_type,
+            p.place_id, p.place_name, p.category,
             c.city_name, p.popularity_score, p.tags, p.cuisine
         FROM places_of_interest p
         JOIN cities c ON p.city_id = c.city_id
@@ -168,8 +168,8 @@ def fetch_postgres_places() -> dict:
     result = {}
     for r in rows:
         place_id = str(r[0])
-        tags_list = r[6] if r[6] and isinstance(r[6], list) else []
-        cuisine_raw = r[7] or ""
+        tags_list = r[5] if r[5] and isinstance(r[5], list) else []
+        cuisine_raw = r[6] or ""
 
         # Convert to VarLen format
         valid_tags = [t for t in tags_list if t in VALID_WANTS_FEATURES]
@@ -188,9 +188,8 @@ def fetch_postgres_places() -> dict:
         result[place_id] = {
             "poi_name": r[1] or "Unknown",
             "poi_category": r[2] or "unknown",
-            "category_type": r[3] or "unknown",
-            "poi_city": r[4] or "unknown",
-            "poi_popularity_score": float(r[5]) if r[5] is not None else 0.5,
+            "poi_city": r[3] or "unknown",
+            "poi_popularity_score": float(r[4]) if r[4] is not None else 0.5,
             "poi_tags": poi_tags,
             "poi_tag_weights": poi_tag_weights,
             "poi_cuisines": poi_cuisines,
