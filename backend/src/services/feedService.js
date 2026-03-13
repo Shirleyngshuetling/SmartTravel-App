@@ -128,7 +128,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
   if (placeIds.length > 0) {
     try {
       const placesQuery = await pool.query(
-        `SELECT google_id, place_id, place_name, category, category_type, popularity_score, 
+        `SELECT google_id, place_id, place_name, category, popularity_score, 
          image_urls, lat, lon, description, tags, cuisine, typical_duration_minutes
          FROM places_of_interest
          WHERE place_id = ANY($1)`,

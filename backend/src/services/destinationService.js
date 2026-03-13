@@ -1,6 +1,6 @@
 import pool from "../utils/pgClient.js";
 import { getPlaceDetails, getPhotoUrl } from "../utils/googleClient.js";
-import { normalizeImageUrl, parseImageUrls, normalizePriceRange, parseCategoryTypes } from "../utils/placeHelpers.js";
+import { normalizeImageUrl, parseImageUrls, normalizePriceRange, parseTags } from "../utils/placeHelpers.js";
 import logger from "../utils/logger.js";
 
 /**
@@ -16,8 +16,8 @@ export const getDestinationDetails = async (destinationId) => {
 
     try {
         const res = await client.query( //fetches the destination info from postgreSQL
-            `SELECT place_id, place_name as name, description, category, category_type, 
-                    city_id, image_urls, cuisine, lat, lon, tags, 
+                `SELECT place_id, place_name as name, description, category,
+                    city_id, image_urls, cuisine, lat, lon, tags,
                     popularity_score, typical_duration_minutes, google_id
              FROM places_of_interest
              WHERE place_id = $1`,
@@ -49,8 +49,8 @@ export const getDestinationDetails = async (destinationId) => {
     place.images = images;
     place.image = images[0] || null;
 
-    // Parse category types
-    place.category_type = parseCategoryTypes(place.category_type);
+    // Normalize tags
+    place.tags = parseTags(place.tags);
 
     // Initialize Google-only fields
     place.rating = null;
@@ -126,7 +126,7 @@ export const getNearbyDestinations = async (destinationId) => {
 
         //Query nearby destinations within 5km radius, excluding the source.
         res = await client.query(
-            `SELECT place_id AS id, place_name, city_id, description, category_type as category,
+            `SELECT place_id AS id, place_name, city_id, description, category,
                     image_urls, lat, lon, tags, popularity_score, cuisine
              FROM places_of_interest
              WHERE ST_DWithin(geom, $1, 5000) AND place_id != $2

@@ -136,16 +136,22 @@ const CUISINE_CATEGORIES = {
 };
 
 /**
- * Parse compound category_type string into individual categories
- * Handles formats like: "attraction;museum", "cafe;building", "museum;archaeological_site"
- * @param {string} categoryType - The compound category type string
- * @returns {string[]} Array of individual category types
+ * Parse place tags into individual normalized tags
+ * Handles PostgreSQL TEXT[] and legacy delimited strings.
+ * @param {string|Array<string>|null} categoryInput - Tags input
+ * @returns {string[]} Array of normalized tags
  */
-function parseCompoundCategory(categoryType) {
-  if (!categoryType || typeof categoryType !== 'string') return [];
-  return categoryType
+function parseCompoundCategory(categoryInput) {
+  if (Array.isArray(categoryInput)) {
+    return categoryInput
+      .map(tag => String(tag).toLowerCase().trim())
+      .filter(tag => tag.length > 0);
+  }
+
+  if (!categoryInput || typeof categoryInput !== 'string') return [];
+  return categoryInput
     .toLowerCase()
-    .split(';')
+    .split(/[;|,]/)
     .map(c => c.trim())
     .filter(c => c.length > 0);
 }
@@ -166,12 +172,12 @@ function parseCompoundCuisine(cuisine) {
 }
 
 /**
- * Get all preference categories that a place matches based on its category_type
- * @param {string} categoryType - The compound category type
+ * Get all preference categories that a place matches based on tags
+ * @param {string|Array<string>|null} categoryInput - Place tags
  * @returns {Set<string>} Set of preference categories (chill_cafe, culture, entertainment, etc.)
  */
-function getPreferencesFromCategory(categoryType) {
-  const categories = parseCompoundCategory(categoryType);
+function getPreferencesFromCategory(categoryInput) {
+  const categories = parseCompoundCategory(categoryInput);
   const preferences = new Set();
   
   for (const cat of categories) {
@@ -184,13 +190,13 @@ function getPreferencesFromCategory(categoryType) {
 }
 
 /**
- * Get the primary (most specific) category from a compound category_type
+ * Get the primary (most specific) category from place tags
  * Priority: specific venue > attraction modifier > building type
- * @param {string} categoryType - The compound category type
+ * @param {string|Array<string>|null} categoryInput - Place tags input
  * @returns {string} The primary category
  */
-function getPrimaryCategory(categoryType) {
-  const categories = parseCompoundCategory(categoryType);
+function getPrimaryCategory(categoryInput) {
+  const categories = parseCompoundCategory(categoryInput);
   if (categories.length === 0) return 'place';
   
   // Priority order: specific venues first
@@ -212,11 +218,11 @@ function getPrimaryCategory(categoryType) {
 
 /**
  * Get human-readable category label for display
- * @param {string} categoryType - The compound category type
+ * @param {string|Array<string>|null} categoryInput - Place tags input
  * @returns {string} Human-readable label
  */
-function getCategoryLabel(categoryType) {
-  const primary = getPrimaryCategory(categoryType);
+function getCategoryLabel(categoryInput) {
+  const primary = getPrimaryCategory(categoryInput);
   const labels = {
     museum: 'Museum',
     gallery: 'Art Gallery',
@@ -310,7 +316,6 @@ async function getNearbyPOIs(placeId, radiusMeters = 500, limit = 10) {
       p2.place_id,
       p2.place_name as name,
       p2.category,
-      p2.category_type,
       p2.tags,
       p2.typical_duration_minutes,
       ST_Distance(
@@ -341,7 +346,7 @@ async function getNearbyPOIs(placeId, radiusMeters = 500, limit = 10) {
 async function getPlaceDetails(placeId) {
   const query = `
     SELECT 
-      place_id, place_name as name, category, category_type, tags, description,
+      place_id, place_name as name, category, tags, description,
       typical_duration_minutes, lat, lon, city_id, image_urls as image_url,
       popularity_score
     FROM places_of_interest
@@ -407,7 +412,7 @@ async function getPlanContext(userId, planId) {
 async function getScheduledItems(planId) {
   const query = `
     SELECT 
-      se.place_id, p.place_name as name, p.category, p.category_type,
+      se.place_id, p.place_name as name, p.category, p.tags,
       td.date
     FROM schedule_entries se
     JOIN trip_days td ON se.day_id = td.day_id
@@ -563,9 +568,9 @@ async function callOllama(prompt) {
  */
 async function generateLLMContent(place, context, nearbyPOIs) {
   // Parse compound categories and cuisines for better LLM context
-  const categories = parseCompoundCategory(place.category_type);
-  const primaryCategory = getPrimaryCategory(place.category_type);
-  const categoryLabel = getCategoryLabel(place.category_type);
+  const categories = parseCompoundCategory(place.tags);
+  const primaryCategory = getPrimaryCategory(place.tags);
+  const categoryLabel = getCategoryLabel(place.tags);
   const cuisineLabel = place.cuisine ? getCuisineLabel(place.cuisine) : null;
   const cuisines = parseCompoundCuisine(place.cuisine);
   
@@ -601,7 +606,7 @@ ${context?.wants_attractions ? '- Looking for must-see attractions and landmarks
 
 Nearby Places (for pairing suggestions):
 ${nearbyPOIs.slice(0, 5).map(p => {
-  const nearbyLabel = getCategoryLabel(p.category_type);
+  const nearbyLabel = getCategoryLabel(p.tags);
   return `- ${p.name} (${nearbyLabel}, ${Math.round(p.distance_meters)}m away)`;
 }).join('\n')}
 
@@ -779,7 +784,7 @@ function computeHeuristicInsights(place, nearbyPOIs, scheduledItems = []) {
   // Determine area vibe based on nearby categories (handle compound categories)
   const categoryCount = {};
   nearbyPOIs.forEach(p => {
-    const primaryCat = getPrimaryCategory(p.category_type);
+    const primaryCat = getPrimaryCategory(p.tags);
     categoryCount[primaryCat] = (categoryCount[primaryCat] || 0) + 1;
   });
   
@@ -825,11 +830,11 @@ function computeHeuristicInsights(place, nearbyPOIs, scheduledItems = []) {
   
   // Suggest different primary category types for variety
   const usedPrimaryCategories = new Set();
-  const currentPlacePrimary = getPrimaryCategory(place.category_type);
+  const currentPlacePrimary = getPrimaryCategory(place.tags);
   
   for (const poi of complementaryPOIs) {
-    const poiPrimaryCategory = getPrimaryCategory(poi.category_type);
-    const poiCategoryLabel = getCategoryLabel(poi.category_type);
+    const poiPrimaryCategory = getPrimaryCategory(poi.tags);
+    const poiCategoryLabel = getCategoryLabel(poi.tags);
     
     // Skip if we've already suggested this primary category type
     // or if it's the same as the current place
@@ -878,7 +883,7 @@ function computeHeuristicInsights(place, nearbyPOIs, scheduledItems = []) {
 
 /**
  * Calculate match score and reasons
- * Handles compound category_types (e.g., "attraction;museum") and cuisines (e.g., "french;fine_dining")
+ * Handles place tags and cuisines (e.g., "french;fine_dining")
  * @param {Object} place - Place details
  * @param {Object} planContext - User's plan context with preferences
  * @returns {Object} Match percentage and reasons
@@ -894,16 +899,16 @@ function calculateMatchScore(place, planContext) {
   // Parse compound tags (tags already come as array from DB, may include cuisine types)
   const placeTags = (place.tags || []).map(t => String(t).toLowerCase());
   
-  // Parse compound category_type (e.g., "attraction;museum;building")
-  const placeCategories = parseCompoundCategory(place.category_type);
-  const placePreferences = getPreferencesFromCategory(place.category_type);
+  // Parse place tags
+  const placeCategories = parseCompoundCategory(place.tags);
+  const placePreferences = getPreferencesFromCategory(place.tags);
   
   // Parse cuisine if available (e.g., "french;fine_dining")
   const placeCuisines = parseCompoundCuisine(place.cuisine);
   
   // Get primary category for descriptive reasons
-  const primaryCategory = getPrimaryCategory(place.category_type);
-  const categoryLabel = getCategoryLabel(place.category_type);
+  const primaryCategory = getPrimaryCategory(place.tags);
+  const categoryLabel = getCategoryLabel(place.tags);
   
   // ==========================================================================
   // Check preference matches based on actual travel_plans columns
@@ -1137,7 +1142,7 @@ async function getPlaceInsights(placeId, userId, planId = null) {
     return {
       place_id: placeId,
       place_name: place.name,
-      place_category: place.category_type,
+      place_category: place.tags,
       ...cached,
       cached: true
     };
@@ -1160,7 +1165,7 @@ async function getPlaceInsights(placeId, userId, planId = null) {
   return {
     place_id: placeId,
     place_name: place.name,
-    place_category: place.category_type,
+    place_category: place.tags,
     ...insights,
     cached: false
   };
