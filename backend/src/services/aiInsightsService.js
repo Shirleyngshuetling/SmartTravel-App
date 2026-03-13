@@ -883,7 +883,7 @@ function computeHeuristicInsights(place, nearbyPOIs, scheduledItems = []) {
  * @param {Object} planContext - User's plan context with preferences
  * @returns {Object} Match percentage and reasons
  */
-function calculateMatchScore(place, _planContext, deepfmPrediction = null) {
+function calculateMatchScore(place, deepfmPrediction = null) {
   // Use DeepFM prediction directly when available.
   // Formula: ((prediction - 1) / 4) * 100  →  1.0→0, 3.0→50, 5.0→100
   if (deepfmPrediction != null) {
@@ -977,7 +977,7 @@ async function getPlaceInsights(placeId, userId, planId = null, deepfmPrediction
   // Generate new insights
   const llmContent = await generateLLMContent(place, planContext, nearbyPOIs);
   const heuristicInsights = computeHeuristicInsights(place, nearbyPOIs, scheduledItems);
-  const matchScore = calculateMatchScore(place, planContext, deepfmPrediction);
+  const matchScore = calculateMatchScore(place, deepfmPrediction);
   
   const insights = {
     ...llmContent,
