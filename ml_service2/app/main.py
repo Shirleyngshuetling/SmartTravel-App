@@ -111,7 +111,6 @@ def load_places() -> pd.DataFrame:
                     p.place_id as osm_id,
                     p.place_name as name,
                     p.category,
-                    p.category_type,
                     c.city_name as city,
                     p.lat as latitude,
                     p.lon as longitude,
@@ -132,7 +131,7 @@ def load_places() -> pd.DataFrame:
             
             # Convert to DataFrame
             df = pd.DataFrame(rows, columns=[
-                'osm_id', 'name', 'category', 'category_type', 'city',
+                'osm_id', 'name', 'category', 'city',
                 'latitude', 'longitude', 'popularity_score', 'tags', 'cuisine', 'description'
             ])
             
@@ -141,7 +140,6 @@ def load_places() -> pd.DataFrame:
             
             # Fill NaN values
             df['popularity_score'] = df['popularity_score'].fillna(0.5)
-            df['category_type'] = df['category_type'].fillna('unknown')
             
             # =====================================================
             # Convert PostgreSQL arrays directly to VarLen format
@@ -742,7 +740,7 @@ def get_recommended(
     # VarLen features (poi_tags, poi_cuisines) are already in the DataFrame
     # from load_places() - no need to generate from binary columns
     required_place_columns = [
-        "osm_id", "name", "category", "category_type", "city",
+        "osm_id", "name", "category", "city",
         "latitude", "longitude", "distance_from_home_km",
         "popularity_score", "poi_tags", "poi_cuisines"
     ]
@@ -792,7 +790,6 @@ def get_recommended(
                 "place_id": row["osm_id"],
                 "name": row["name"],
                 "category": row["category"],
-                "category_type": row.get("category_type", "unknown"),
                 "city": row["city"],
                 "prediction": float(row["popularity_score"]) * 5.0,  # Scale to 1-5 range
                 "poi_tags": row.get("poi_tags", ""),
@@ -893,7 +890,6 @@ def get_recommended(
                 "place_id": row["osm_id"],
                 "name": row["name"],
                 "category": row["category"],
-                "category_type": row.get("category_type", "unknown"),
                 "city": row["city"],
                 "prediction": 0.0,
                 "poi_tags": row.get("poi_tags", ""),
@@ -1006,7 +1002,7 @@ def get_related_destinations(category: str, city: str):
     if city_places.empty:
         raise HTTPException(404, f"No places found in {city}")
     
-    # Search in poi_tags, poi_cuisines, category, and category_type
+    # Search in poi_tags, poi_cuisines, and category
     category_lower = category.lower()
     
     def matches_category(row):
@@ -1020,8 +1016,6 @@ def get_related_destinations(category: str, city: str):
             return True
         # Check category fields
         if category_lower in str(row.get('category', '')).lower():
-            return True
-        if category_lower in str(row.get('category_type', '')).lower():
             return True
         return False
     

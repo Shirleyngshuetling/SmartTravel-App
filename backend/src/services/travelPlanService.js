@@ -110,7 +110,6 @@ export async function getTravelPlan(planId) {
                     poi.lon,
                     poi.image_urls,
                     poi.category,
-                    poi.category_type,
                     poi.typical_duration_minutes,
                     poi.tags,
                     poi.description,

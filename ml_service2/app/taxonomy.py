@@ -1,7 +1,7 @@
 """taxonomy — single source of truth for category / tag / wants_* mappings
 ==========================================================================
 
-Every dictionary that maps between PostgreSQL ``category_type`` values,
+Every dictionary that maps between PostgreSQL ``tags`` values,
 the DeepFM model's 71 ``wants_*`` features, the 30 ``tag_*`` features,
 and the 8 onboarding swipe cards lives here.  All other modules import
 from this file instead of defining their own copies.
@@ -120,13 +120,13 @@ VALID_WANTS_FEATURES: Set[str] = {
 #  Maps the display category arriving from user_events (entity.category)
 #  into the wants_* feature names the model consumes.
 #
-#  Most categories map 1:1 (pub → ["pub"]).  Compound DB values like
+#  Most categories map 1:1 (pub → ["pub"]).  Compound tag payloads like
 #  "attraction;castle" are split by normalise_category(); only the first
 #  token is looked up here.  Categories not in this dict are used as-is
 #  if they match a known wants_* feature (see _resolve_wants_features).
 # ==========================================================================
 CATEGORY_TO_WANTS: Dict[str, List[str]] = {
-    # --- Direct 1:1 mappings (category_type value == wants_* name) ---
+    # --- Direct 1:1 mappings (tag value == wants_* name) ---
     "pub":               ["pub"],
     "park":              ["park"],
     "library":           ["library"],
@@ -394,11 +394,11 @@ def normalise_category(raw: str) -> str:
 
     * ``formatCategoryType()`` replaces underscores with spaces and
       title-cases (e.g. ``fast_food`` → ``Fast Food``).  We reverse this.
-    * Tripbag / Roadmap screens may pass the **raw** compound
-      ``category_type`` from PostgreSQL (e.g. ``attraction;castle``).
-      We take only the **first** token before ``;``.
+        * Tripbag / Roadmap screens may pass compound tag payloads
+            (e.g. ``attraction;castle`` or ``attraction|castle``).
+            We take only the **first** token.
     """
     if not raw:
         return ""
-    token = raw.split(";")[0]
+        token = str(raw).split(";")[0].split("|")[0]
     return token.lower().strip().replace(" ", "_")

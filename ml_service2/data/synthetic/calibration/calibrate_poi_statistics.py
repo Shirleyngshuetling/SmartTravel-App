@@ -154,7 +154,8 @@ def calibrate_price_distributions(pois_df: pd.DataFrame) -> Dict[str, Dict[int, 
     print("\n[INFO] Price distributions (using category-based defaults - pricing data too sparse)...")
     
     categories = normalize_category(pois_df.get("category", pd.Series(dtype=str)))
-    category_types = pois_df.get("category_type", pd.Series(dtype=str)).fillna("unknown").str.lower()
+    tag_source = pois_df.get("tags", pois_df.get("category_type", pd.Series(dtype=str)))
+    category_types = tag_source.fillna("unknown").astype(str).str.lower()
     
     price_stats: Dict[str, Dict[int, float]] = {}
     
