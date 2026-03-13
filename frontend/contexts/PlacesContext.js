@@ -29,6 +29,7 @@ export const PlacesProvider = ({ children }) => {
   /**
    * Store an array of place objects into the cache.
    * Merges with any existing cached data for each place (newer fields overwrite).
+   * Preserves existing `prediction` unless the incoming object explicitly provides one.
    */
   const cachePlaces = useCallback((places) => {
     if (!Array.isArray(places)) return;
@@ -36,7 +37,16 @@ export const PlacesProvider = ({ children }) => {
       const id = String(place.id || place.place_id);
       if (!id) continue;
       const existing = cache.current.get(id);
-      cache.current.set(id, existing ? { ...existing, ...place } : { ...place });
+      if (existing) {
+        // Merge but preserve prediction if the new data doesn't carry one
+        const merged = { ...existing, ...place };
+        if (place.prediction == null && existing.prediction != null) {
+          merged.prediction = existing.prediction;
+        }
+        cache.current.set(id, merged);
+      } else {
+        cache.current.set(id, { ...place });
+      }
     }
   }, []);
 
