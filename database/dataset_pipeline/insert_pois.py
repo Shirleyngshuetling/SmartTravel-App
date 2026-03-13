@@ -90,6 +90,47 @@ def parse_list(value):
         return [value]
 
 
+def _normalize_text_label(text):
+    normalized = str(text).strip()
+    if (normalized.startswith('"') and normalized.endswith('"')) or (
+        normalized.startswith("'") and normalized.endswith("'")
+    ):
+        normalized = normalized[1:-1].strip()
+    normalized = normalized.replace('_', ' ')
+    return ' '.join(word.capitalize() for word in normalized.split())
+
+
+def parse_tags(value):
+    tags = parse_list(value)
+    if len(tags) == 1 and isinstance(tags[0], str):
+        text = tags[0].strip()
+        if any(delim in text for delim in [';', '|', ',']):
+            tags = [t.strip() for t in text.replace(';', ',').replace('|', ',').split(',') if t.strip()]
+    normalized = []
+    for tag in tags:
+        text = _normalize_text_label(tag)
+        if text:
+            normalized.append(text)
+    return normalized
+
+
+def parse_cuisines(value):
+    cuisines = parse_list(value)
+    # Handle bare delimited strings that parse_list returns as a single element.
+    if len(cuisines) == 1 and isinstance(cuisines[0], str):
+        text = cuisines[0].strip()
+        if any(delim in text for delim in [';', '|', ',']):
+            cuisines = [c.strip() for c in text.replace(';', ',').replace('|', ',').split(',') if c.strip()]
+    formatted = []
+    for cuisine in cuisines:
+        text = _normalize_text_label(cuisine)
+        if not text:
+            continue
+        if text:
+            formatted.append(text)
+    return formatted
+
+
 def parse_json(value):
     """Parse JSONB cell safely."""
     if value in ("", None, "None"):
@@ -135,9 +176,8 @@ def insert_pois():
                     )(parse_list(row.get("image_urls"))),
                     "typical_duration_minutes": (int(row.get("typical_duration_minutes"))
                                                  if row.get("typical_duration_minutes") else None),
-                    "tags": parse_list(row.get("tags")),
-                    # some cuisine values are bare strings (e.g. pizza); keep as-is or None
-                    "cuisine": row.get("cuisine") or None,
+                    "tags": parse_tags(row.get("tags")) or None,
+                    "cuisine": parse_cuisines(row.get("cuisine")) or None,
                     # lat/lon columns exist in this CSV
                     "lat": float(row.get("lat")) if row.get("lat") else None,
                     "lon": float(row.get("lon")) if row.get("lon") else None,

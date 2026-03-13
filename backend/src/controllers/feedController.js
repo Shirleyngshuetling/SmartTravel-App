@@ -5,6 +5,7 @@ import {
   mlGetDestinationDetails,
 } from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
+import { parseCuisines, parseTags } from '../utils/placeHelpers.js';
 
 /**
  * Get recommended feed for a user.
@@ -86,9 +87,10 @@ export async function recommendedHandler(req, res) {
     const recommendations = (result.recommendations || []).map((item, index) => {
       // image_urls comes as a simple TEXT field from database
       const imageUrl = normalizeImageUrl(item.image_urls || '');
-
       const priceRange = normalizePriceRange(item.price_range);
-      
+      const cuisineArray = parseCuisines(item.cuisine);
+      const tagsArray = parseTags(item.tags);
+
       return {
         id: item.place_id || String(index + 1),
         google_id: item.google_id || null,
@@ -97,16 +99,17 @@ export async function recommendedHandler(req, res) {
         rating: item.google_rating || item.popularity_score || 0,
         currentOpeningHours: item.opening_hours || 'None',
         price: priceRange,
+        tags: tagsArray,
         date: travel_date,
         image: imageUrl,
         category: item.category || 'All',
-        tags: Array.isArray(item.tags) ? item.tags : [],
+        cuisine: cuisineArray,
         confidence: item.prediction || item.score || 0,
         lat: item.lat || null,
         lon: item.lon || null,
         // POI metadata for analytics (DeepFM training)
         poi_tags: item.poi_tags || '',
-        poi_cuisines: item.poi_cuisines || '',
+        poi_cuisines: item.poi_cuisines || cuisineArray.join('|'),
         popularity_score: item.popularity_score || null,
         city: city
       };

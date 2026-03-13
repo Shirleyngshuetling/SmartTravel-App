@@ -21,7 +21,7 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1506905925346-21bda4d3
  * @param {string} props.location - Place location
  * @param {string} props.rating - Place rating
  * @param {string} props.tag - Place tag/category
- * @param {string} props.cuisine - Cuisine type
+ * @param {string|string[]} props.cuisine - Cuisine type(s)
  * @param {string} props.openTime - Opening hours
  * @param {string} props.price - Price information
  * @param {string} props.image - Image URL
@@ -47,7 +47,7 @@ export default function RecommendationCard({
 }) {
   const [imageError, setImageError] = useState(false);
 
-  const label = cuisine || tag;
+  const label = Array.isArray(cuisine) ? (cuisine.find(Boolean) || tag) : (cuisine || tag);
 
   /**
    * Parses opening hours object and returns formatted string for current day

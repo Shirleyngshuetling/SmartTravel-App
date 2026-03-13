@@ -46,7 +46,7 @@ CREATE TABLE places_of_interest (
     image_urls TEXT,
     typical_duration_minutes INTEGER,
     tags TEXT[], 
-    cuisine VARCHAR(100),
+    cuisine TEXT[],
     lat DECIMAL(10, 8),
     lon DECIMAL(11, 8),
     geom GEOGRAPHY(Point, 4326),
