@@ -33,6 +33,7 @@ import SimilarPlacesSection from "../components/SimilarPlacesSection";
 import PlaceInsightsModal from "../components/PlaceInsightsModal";
 import FeedbackModal from "../components/FeedbackModal";
 import { useFavorites } from '../contexts/FavoritesContext';
+import { usePlaces } from '../contexts/PlacesContext';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
 import {
@@ -59,6 +60,7 @@ const Tripbag = () => {
 
   // Context hooks for favorites and trip management
   const { favoritePlaces, toggleFavorite, fetchTripbagByCity, isLoading: isTripbagLoading, removeFromTripbag } = useFavorites();
+  const { getPlace } = usePlaces();
   const { 
     addPlaceToTrip,
     currentCity,
@@ -226,6 +228,7 @@ const Tripbag = () => {
       status: status,
       closeTime: closeTime,
       checked: selectedForArrange[place.id] || false,
+      prediction: place.prediction ?? null,
     };
   });
 
@@ -359,6 +362,8 @@ const Tripbag = () => {
   const handlePlacePress = (placeId, placeName, placeCategory) => {
     // Find full place data from favorites for image, rating, location, etc.
     const fullPlace = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
+    // Prediction: prefer value already on the tripbag item, fall back to PlacesContext cache
+    const prediction = fullPlace?.prediction ?? getPlace(placeId)?.prediction ?? null;
     setSelectedPlaceForInsights({
       id: placeId,
       name: placeName,
@@ -371,6 +376,7 @@ const Tripbag = () => {
       lon: fullPlace?.lon,
       tag: fullPlace?.tag,
       displayCategory: placeCategory,
+      prediction,
     });
     setInsightsModalVisible(true);
   };
@@ -700,6 +706,7 @@ const Tripbag = () => {
             setInsightsModalVisible(false);
             const place = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
             if (place) {
+              const prediction = place.prediction ?? getPlace(placeId)?.prediction ?? null;
               setTimeout(() => {
                 setSelectedPlaceForInsights({
                   id: placeId,
@@ -713,6 +720,7 @@ const Tripbag = () => {
                   lon: place.lon,
                   tag: place.tag,
                   displayCategory: place.category,
+                  prediction,
                 });
                 setInsightsModalVisible(true);
               }, 300);

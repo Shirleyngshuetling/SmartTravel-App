@@ -21,7 +21,7 @@ export const useFavorites = () => {
 export const FavoritesProvider = ({ children }) => {
   const { token } = useAuth();
   const { apiFetch } = useApiClient();
-  const { fetchPlaceDetails } = usePlaces();
+  const { fetchPlaceDetails, getPlace, cachePlaces } = usePlaces();
   const [favorites, setFavorites] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -76,29 +76,34 @@ export const FavoritesProvider = ({ children }) => {
       const data = await apiFetch(url, { method: 'GET' });
 
       // Build base items from tripbag response, then enrich via PlacesContext
-      const baseItems = (data.items || []).map(item => ({
-        id: item.place_id,
-        place_id: item.place_id,
-        tripbag_id: item.tripbag_id,
-        name: item.place_name,
-        title: item.place_name,
-        description: item.description,
-        category: item.category,
-        displayCategory: item.category_type,
-        rating: item.popularity_score,
-        image: item.image_urls ? { uri: resolveImageUrl(item.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
-        duration: item.typical_duration_minutes,
-        tags: item.tags || [],
-        cuisine: item.cuisine,
-        lat: item.lat,
-        lon: item.lon,
-        city_id: item.city_id,
-        city_name: item.city_name,
-        country: item.country,
-        added_at: item.added_at,
-        notes: item.notes,
-        user_rating: item.user_rating,
-      }));
+      // Merge prediction from PlacesContext cache (set when Explore feed was fetched)
+      const baseItems = (data.items || []).map(item => {
+        const cached = getPlace(item.place_id);
+        return {
+          id: item.place_id,
+          place_id: item.place_id,
+          tripbag_id: item.tripbag_id,
+          name: item.place_name,
+          title: item.place_name,
+          description: item.description,
+          category: item.category,
+          displayCategory: item.category_type,
+          rating: item.popularity_score,
+          image: item.image_urls ? { uri: resolveImageUrl(item.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
+          duration: item.typical_duration_minutes,
+          tags: item.tags || [],
+          cuisine: item.cuisine,
+          lat: item.lat,
+          lon: item.lon,
+          city_id: item.city_id,
+          city_name: item.city_name,
+          country: item.country,
+          added_at: item.added_at,
+          notes: item.notes,
+          user_rating: item.user_rating,
+          prediction: cached?.prediction ?? null,
+        };
+      });
 
       // Show items immediately with basic data
       setFavorites(baseItems);
@@ -121,6 +126,40 @@ export const FavoritesProvider = ({ children }) => {
       }));
 
       setFavorites(enriched);
+
+      // Fetch DeepFM prediction for items that don't have one from the PlacesContext cache.
+      // These are places the user saved but ML never recommended (excluded from feed).
+      const needsPrediction = enriched.filter(item => item.prediction == null);
+      if (needsPrediction.length > 0) {
+        Promise.all(needsPrediction.map(async (item) => {
+          try {
+            const data = await apiFetch(
+              `${API_BASE_URL}/api/destination/recommendation_score?place_id=${item.place_id}`
+            );
+            return { ...item, prediction: data.prediction ?? null };
+          } catch {
+            return item;
+          }
+        })).then((withPredictions) => {
+          // Merge predictions back and update PlacesContext cache
+          const predictionMap = new Map();
+          withPredictions.forEach(p => {
+            if (p.prediction != null) predictionMap.set(p.id, p.prediction);
+          });
+
+          if (predictionMap.size > 0) {
+            cachePlaces(
+              [...predictionMap.entries()].map(([id, prediction]) => ({ id, prediction }))
+            );
+            setFavorites(prev => prev.map(item =>
+              predictionMap.has(item.id)
+                ? { ...item, prediction: predictionMap.get(item.id) }
+                : item
+            ));
+          }
+        });
+      }
+
       return enriched;
     } catch (error) {
       console.error('[FAIL] Failed to fetch tripbag:', error);
@@ -128,7 +167,7 @@ export const FavoritesProvider = ({ children }) => {
     } finally {
       setIsLoading(false);
     }
-  }, [apiFetch, fetchPlaceDetails]);
+  }, [apiFetch, fetchPlaceDetails, getPlace, cachePlaces]);
 
   /**
    * Add a place to the backend tripbag
