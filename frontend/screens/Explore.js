@@ -60,6 +60,7 @@ const SCROLL_THRESHOLD = 400;          // px from bottom to trigger next page lo
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 const TEST_MODE = Constants.expoConfig?.extra?.testModeFrontend === 'true';
 
+
 /**
  * Convert popularity score (0-1) to 5-star rating rounded to nearest 0.5
  * Only for backend popularity scores, not Google API ratings
@@ -1126,8 +1127,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             }));
           }
           // Only show feedback modal if both pre and post visit ratings aren't already set
+                    
           const hasBothRatings = activePlace?.preVisitInterest > 0 && activePlace?.postVisitRating > 0;
-          if (!hasBothRatings) {
+          if (!hasBothRatings && Math.random() < 0.5) {
             setShowFeedbackModal(true);
           }
         }}
