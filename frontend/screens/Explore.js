@@ -74,7 +74,7 @@ const convertPopularityToRating = (score) => {
 };
 
 /**
- * Helper function to format category_type strings for display
+ * Helper function to format tag strings for display
  */
 const formatCategoryType = (categoryType) => {
   if (!categoryType) return 'Other';
@@ -255,8 +255,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const transformRecommendation = (item) => {
     const imageUrl = resolveImageUrl(item.image) || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
 
-    const primaryCategoryType = item.category_type && item.category_type.length > 0
-      ? formatCategoryType(item.category_type[0])
+    const tags = Array.isArray(item.tags) ? item.tags : [];
+
+    const primaryCategoryType = tags.length > 0
+      ? formatCategoryType(tags[0])
       : 'Other';
 
     // If backend returned a Google rating (> 1, already 0-5 scale), use directly.
@@ -271,7 +273,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       price: item.price && item.price !== 'None' ? item.price : null,
       image: imageUrl,
       category: item.category,
-      categoryTypes: item.category_type || [],
+      categoryTypes: tags,
       displayCategory: primaryCategoryType,
       tag: primaryCategoryType,
       cuisine: item.poi_cuisines && item.poi_cuisines !== '' ? item.poi_cuisines : null,
@@ -492,8 +494,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         id: rec.place_id,
         title: rec.name,
         category: rec.category,
-        tag: formatCategoryType(rec.category_type),
-        categoryType: formatCategoryType(rec.category_type),
+        tag: formatCategoryType(Array.isArray(rec.tags) && rec.tags.length > 0 ? rec.tags[0] : null),
+        categoryType: formatCategoryType(Array.isArray(rec.tags) && rec.tags.length > 0 ? rec.tags[0] : null),
         location: rec.city,
         city: rec.city,
         prediction: rec.prediction,

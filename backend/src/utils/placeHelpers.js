@@ -92,16 +92,21 @@ export const parseImageUrls = (imageUrls) => {
 };
 
 /**
- * Split category_type by semicolon into an array
- * @param {string|Array|null} categoryType - Category type string or array
- * @returns {Array<string>} Array of category types
+ * Normalize tags payload into an array
+ * Accepts array payloads from PostgreSQL TEXT[] and legacy delimited strings.
+ * @param {string|Array|null} tags - Tags array or legacy delimited string
+ * @returns {Array<string>} Array of normalized tags
  */
-export const parseCategoryTypes = (categoryType) => {
-  if (Array.isArray(categoryType)) return categoryType;
-  
-  if (categoryType && typeof categoryType === 'string') {
-    return categoryType.split(';').map(cat => cat.trim()).filter(cat => cat);
+export const parseTags = (tags) => {
+  if (Array.isArray(tags)) return tags;
+
+  if (tags && typeof tags === 'string') {
+    const delimiter = tags.includes('|') ? '|' : ';';
+    return tags
+      .split(delimiter)
+      .map(tag => tag.trim())
+      .filter(tag => tag);
   }
-  
+
   return [];
 };

@@ -100,7 +100,7 @@ export async function recommendedHandler(req, res) {
         date: travel_date,
         image: imageUrl,
         category: item.category || 'All',
-        category_type: item.category_type || null,
+        tags: Array.isArray(item.tags) ? item.tags : [],
         confidence: item.prediction || item.score || 0,
         lat: item.lat || null,
         lon: item.lon || null,
@@ -112,19 +112,17 @@ export async function recommendedHandler(req, res) {
       };
     });
 
-    // Split category_type by semicolon into an array
+    // Normalize tags into arrays
     recommendations.forEach(item => {
-      if (item.category_type && typeof item.category_type === 'string') {
-        item.category_type = item.category_type.split(';').map(cat => cat.trim()).filter(cat => cat);
-      } else if (!item.category_type) {
-        item.category_type = [];
+      if (!Array.isArray(item.tags)) {
+        item.tags = [];
       }
     });
-    // Count category_types and get top 5
+    // Count tags and get top 5
     const categoryCount = {};
     recommendations.forEach(item => {
-      if (Array.isArray(item.category_type)) {
-      item.category_type.forEach(category => {
+      if (Array.isArray(item.tags)) {
+      item.tags.forEach(category => {
         categoryCount[category] = (categoryCount[category] || 0) + 1;
       });
       }
