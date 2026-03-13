@@ -4,6 +4,7 @@ import { useAuth } from './AuthContext';
 import { useApiClient } from '../utils/apiClient';
 import { usePlaces } from './PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
+import { normalizeCuisineArray } from '../utils/placeDataNormalization';
 
 const FavoritesContext = createContext();
 
@@ -89,7 +90,7 @@ export const FavoritesProvider = ({ children }) => {
         image: item.image_urls ? { uri: resolveImageUrl(item.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
         duration: item.typical_duration_minutes,
         tags: item.tags || [],
-        cuisine: item.cuisine,
+        cuisine: normalizeCuisineArray(item.cuisine),
         lat: item.lat,
         lon: item.lon,
         city_id: item.city_id,
@@ -111,7 +112,9 @@ export const FavoritesProvider = ({ children }) => {
             ...item,
             rating: details.rating ?? item.rating,
             image: details.images?.[0] ? { uri: resolveImageUrl(details.images[0]) } : item.image,
-            cuisine: details.cuisine || item.cuisine,
+            cuisine: normalizeCuisineArray(details.cuisine).length > 0
+              ? normalizeCuisineArray(details.cuisine)
+              : item.cuisine,
             tags: details.tags || item.tags,
             duration: details.typical_duration_minutes || item.duration,
           };

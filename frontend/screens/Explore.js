@@ -45,6 +45,7 @@ import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
 import { usePlaces } from '../contexts/PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
+import { normalizeCuisineArray } from '../utils/placeDataNormalization';
 
 // Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -265,6 +266,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     // Otherwise treat as popularity_score (0-1) and convert to 0-5.
     const rating = item.rating > 1 ? item.rating : convertPopularityToRating(item.rating);
 
+    const cuisineArray = normalizeCuisineArray(item.cuisine ?? item.poi_cuisines);
+
     return {
       id: item.id,
       title: item.title,
@@ -276,15 +279,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       categoryTypes: tags,
       displayCategory: primaryCategoryType,
       tag: primaryCategoryType,
-      cuisine: item.poi_cuisines && item.poi_cuisines !== '' ? item.poi_cuisines : null,
+      cuisine: cuisineArray,
       openTime: item.currentOpeningHours && item.currentOpeningHours !== 'None' ? item.currentOpeningHours : null,
       confidence: item.confidence,
       date: item.date,
       lat: parseFloat(item.lat) || 0,
       lon: parseFloat(item.lon) || 0,
       // POI metadata for analytics
-      poi_tags: item.poi_tags || null,
-      poi_cuisines: item.poi_cuisines || null,
+      poi_tags: tags,
+      poi_cuisines: cuisineArray,
       popularity_score: item.popularity_score || null,
       city: item.city || item.location || null,
     };
@@ -307,7 +310,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         price: details.price && details.price !== 'None' ? details.price : item.price,
         openTime: details.opening_hours && details.opening_hours !== 'None' ? details.opening_hours : item.openTime,
         image: resolveImageUrl(details.images?.[0] || details.image) || item.image,
-        cuisine: details.cuisine || item.cuisine,
+        cuisine: normalizeCuisineArray(details.cuisine).length > 0 ? normalizeCuisineArray(details.cuisine) : item.cuisine,
         tags: details.tags || item.tags,
         popularity_score: details.popularity_score || item.popularity_score,
       };
@@ -501,7 +504,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         prediction: rec.prediction,
         image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
         rating: null,
-        cuisine: null,
+        cuisine: [],
         openTime: null,
         price: null,
         tags: null,
@@ -670,8 +673,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           if (place.displayCategory === selectedFilter) return true;
           if (Array.isArray(place.categoryTypes) &&
               place.categoryTypes.map(c => formatCategoryType(c)).includes(selectedFilter)) return true;
-          if (place.cuisine) {
-            return place.cuisine.split(',').map(c => c.trim()).includes(selectedFilter);
+          if (Array.isArray(place.cuisine)) {
+            return place.cuisine.includes(selectedFilter);
           }
           return false;
         })
@@ -763,14 +766,16 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         categorySet.add(place.displayCategory);
       }
       // Also collect individual cuisine values
-      if (place.cuisine) {
-        place.cuisine.split(',').map(c => c.trim()).filter(Boolean).forEach(c => cuisineSet.add(c));
+      if (Array.isArray(place.cuisine)) {
+        place.cuisine.filter(Boolean).forEach(c => cuisineSet.add(c));
       }
     });
 
-    const sortedCategories = Array.from(categorySet).sort((a, b) => a.localeCompare(b));
-    const sortedCuisines = Array.from(cuisineSet).sort((a, b) => a.localeCompare(b));
-    return ['All', ...sortedCategories, ...sortedCuisines];
+    const sortedFilters = Array.from(new Set([
+      ...Array.from(categorySet),
+      ...Array.from(cuisineSet),
+    ])).sort((a, b) => a.localeCompare(b));
+    return ['All', ...sortedFilters];
   }, [recommendedPlaces, infiniteScrollPlaces, categoryFilters]);
 
   /**
