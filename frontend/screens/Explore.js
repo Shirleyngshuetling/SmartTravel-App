@@ -60,6 +60,8 @@ const SCROLL_THRESHOLD = 400;          // px from bottom to trigger next page lo
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 const TEST_MODE = Constants.expoConfig?.extra?.testModeFrontend === 'true';
 
+// Random chance of feedback modal
+const FEEDBACK_MODAL_CHANCE = 0.5       // the chance of a feedback modal popping up after clicking on a place
 
 /**
  * Convert popularity score (0-1) to 5-star rating rounded to nearest 0.5
@@ -1129,7 +1131,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           // Only show feedback modal if both pre and post visit ratings aren't already set
                     
           const hasBothRatings = activePlace?.preVisitInterest > 0 && activePlace?.postVisitRating > 0;
-          if (!hasBothRatings && Math.random() < 0.5) {
+          if (!hasBothRatings && Math.random() < FEEDBACK_MODAL_CHANCE) {
             setShowFeedbackModal(true);
           }
         }}
