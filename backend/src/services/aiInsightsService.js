@@ -883,204 +883,25 @@ function computeHeuristicInsights(place, nearbyPOIs, scheduledItems = []) {
  * @param {Object} planContext - User's plan context with preferences
  * @returns {Object} Match percentage and reasons
  */
-function calculateMatchScore(place, planContext, deepfmPrediction = null) {
-  // Convert DeepFM prediction (1-5) to a 0-100 base score if available.
+function calculateMatchScore(place, _planContext, deepfmPrediction = null) {
+  // Use DeepFM prediction directly when available.
   // Formula: ((prediction - 1) / 4) * 100  →  1.0→0, 3.0→50, 5.0→100
-  const baseScore = deepfmPrediction != null
-    ? Math.round(((Math.max(1, Math.min(5, deepfmPrediction)) - 1) / 4) * 100)
-    : 50;
-
-  if (!planContext) {
+  if (deepfmPrediction != null) {
+    const score = Math.round(((Math.max(1, Math.min(5, deepfmPrediction)) - 1) / 4) * 100);
     return {
-      match_percentage: Math.min(100, baseScore),
-      match_reasons: [deepfmPrediction != null ? `Personalised score: ${baseScore}%` : 'Based on general popularity']
+      match_percentage: score,
+      match_reasons: [`Personalised score: ${score}%`]
     };
   }
-  
-  const reasons = [];
-  let score = baseScore; // Base score from DeepFM or default 50
-  
-  // Parse compound tags (tags already come as array from DB, may include cuisine types)
-  const placeTags = (place.tags || []).map(t => String(t).toLowerCase());
-  
-  // Parse compound category_type (e.g., "attraction;museum;building")
-  const placeCategories = parseCompoundCategory(place.category_type);
-  const placePreferences = getPreferencesFromCategory(place.category_type);
-  
-  // Parse cuisine if available (e.g., "french;fine_dining")
-  const placeCuisines = parseCompoundCuisine(place.cuisine);
-  
-  // Get primary category for descriptive reasons
-  const primaryCategory = getPrimaryCategory(place.category_type);
-  const categoryLabel = getCategoryLabel(place.category_type);
-  
-  // ==========================================================================
-  // Check preference matches based on actual travel_plans columns
-  // ==========================================================================
-  
-  // CHILL CAFE preference
-  if (planContext.wants_chill_cafe) {
-    const cafeCategories = ['cafe', 'coffee', 'tea', 'patisserie', 'coffee_shop'];
-    const cafeCuisines = ['coffee_shop', 'tea', 'cake', 'danish', 'bubble_tea', 'patisserie'];
-    
-    if (placeCategories.some(c => cafeCategories.includes(c)) ||
-        placeTags.some(t => cafeCategories.includes(t)) ||
-        placeCuisines.some(c => cafeCuisines.includes(c)) ||
-        placePreferences.has('chill_cafe')) {
-      score += 15;
-      if (placeCuisines.length > 0) {
-        const cuisineLabel = getCuisineLabel(place.cuisine);
-        reasons.push(`Perfect ${cuisineLabel || 'café'} for your chill mood`);
-      } else {
-        reasons.push('Perfect spot for your chill café mood');
-      }
-    }
-  }
-  
-  // CULTURE/ART/HISTORY preference (maps from wants_art_history)
-  if (planContext.wants_culture) {
-    const cultureCategories = [
-      'museum', 'gallery', 'art_gallery', 'arts_centre', 'library', 'church',
-      'castle', 'archaeological_site', 'memorial', 'monument', 'ruins', 'tomb',
-      'manor', 'stately_home', 'temple', 'place_of_worship', 'folly', 'historical'
-    ];
-    
-    if (placeCategories.some(c => cultureCategories.includes(c)) ||
-        placeTags.some(t => ['culture', 'history', 'art', 'heritage', 'historic'].includes(t)) ||
-        placePreferences.has('culture')) {
-      score += 15;
-      reasons.push(`${categoryLabel} - great for cultural exploration`);
-    }
-  }
-  
-  // ENTERTAINMENT preference
-  if (planContext.wants_entertainment) {
-    const entertainmentCategories = [
-      'attraction', 'amusement_arcade', 'cinema', 'theatre', 'theme_park',
-      'casino', 'aquarium', 'zoo', 'playground', 'sports_centre', 'fitness_centre',
-      'stadium', 'swimming_pool', 'golf_course'
-    ];
-    
-    if (placeCategories.some(c => entertainmentCategories.includes(c)) ||
-        placeTags.some(t => ['entertainment', 'fun', 'activity', 'attraction', 'family'].includes(t)) ||
-        placePreferences.has('entertainment')) {
-      score += 15;
-      reasons.push(`Fun ${categoryLabel.toLowerCase()} for entertainment`);
-    }
-  }
-  
-  // NATURE preference
-  if (planContext.wants_nature) {
-    const natureCategories = ['park', 'garden', 'viewpoint', 'marina', 'beach'];
-    
-    if (placeCategories.some(c => natureCategories.includes(c)) ||
-        placeTags.some(t => ['nature', 'green', 'scenic', 'outdoor', 'landscape'].includes(t)) ||
-        placePreferences.has('nature')) {
-      score += 15;
-      reasons.push('Nature lover\'s pick');
-    }
-  }
-  
-  // DINING & NIGHTLIFE preference (maps from wants_dining_nightlife)
-  if (planContext.wants_nightlife) {
-    const nightlifeCategories = [
-      'restaurant', 'bar', 'pub', 'nightclub', 'fast_food', 'ice_cream',
-      'deli', 'confectionery', 'gastropub', 'social_club'
-    ];
-    
-    // Check if it's a dining venue
-    const isDiningVenue = placeCategories.some(c => nightlifeCategories.includes(c)) ||
-        placePreferences.has('nightlife');
-    
-    // Check cuisine matches for better scoring
-    const hasCuisine = placeCuisines.length > 0;
-    
-    if (isDiningVenue || hasCuisine) {
-      score += 15;
-      if (hasCuisine) {
-        const cuisineLabel = getCuisineLabel(place.cuisine);
-        // Special handling for fine dining
-        if (placeCuisines.includes('fine_dining') || placeCuisines.includes('gastropub')) {
-          reasons.push(`${cuisineLabel} fine dining experience`);
-        } else if (placeCuisines.includes('pub') || placeCategories.includes('pub')) {
-          reasons.push(`Classic ${cuisineLabel || 'British'} pub`);
-        } else {
-          reasons.push(`Great ${cuisineLabel} dining option`);
-        }
-      } else if (placeCategories.includes('bar') || placeCategories.includes('nightclub')) {
-        reasons.push('Great for nightlife');
-      } else {
-        reasons.push('Great dining spot');
-      }
-    }
-  }
-  
-  // SHOPPING preference
-  if (planContext.wants_shopping) {
-    const shoppingCategories = [
-      'mall', 'marketplace', 'market', 'gift', 'books', 'florist', 'cheese',
-      'wine', 'clothes', 'shoes', 'department_store', 'shop'
-    ];
-    
-    if (placeCategories.some(c => shoppingCategories.includes(c)) ||
-        placeTags.some(t => ['shopping', 'boutique', 'retail'].includes(t)) ||
-        placePreferences.has('shopping')) {
-      score += 15;
-      reasons.push(`${categoryLabel} - shopping opportunity`);
-    }
-  }
-  
-  // ATTRACTIONS preference
-  if (planContext.wants_attractions) {
-    const attractionCategories = [
-      'attraction', 'landmark', 'windmill', 'ship', 'locomotive', 'aircraft',
-      'townhall', 'university', 'exhibition_centre', 'viewpoint'
-    ];
-    
-    if (placeCategories.some(c => attractionCategories.includes(c)) ||
-        placeTags.some(t => ['landmark', 'popular', 'must-see', 'iconic'].includes(t)) ||
-        placePreferences.has('attractions')) {
-      score += 15;
-      reasons.push(`Must-see ${categoryLabel.toLowerCase()}`);
-    }
-  }
-  
-  // ==========================================================================
-  // Bonus scoring
-  // ==========================================================================
-  
-  // Popularity bonus
-  if (place.popularity_score > 0.8) {
-    score += 5;
-    reasons.push('Highly rated by visitors');
-  } else if (place.popularity_score > 0.6) {
-    score += 3;
-  }
-  
-  // Cuisine variety bonus - places with interesting cuisine combinations
-  if (placeCuisines.length > 1) {
-    score += 2;
-  }
-  
-  // Multi-purpose venue bonus (e.g., museum;cafe, hotel;restaurant)
-  if (placeCategories.length > 1 && placePreferences.size > 1) {
-    score += 3;
-    if (reasons.length > 0) {
-      reasons.push('Versatile venue with multiple offerings');
-    }
-  }
-  
-  // Cap at 100
-  score = Math.min(score, 100);
-  
-  // Add default reason if none matched
-  if (reasons.length === 0) {
-    reasons.push(`${categoryLabel} - popular in the area`);
-  }
-  
+
+  // Fallback: no DeepFM prediction available — use general popularity
+  const score = place.popularity_score != null
+    ? Math.round(parseFloat(place.popularity_score) * 100)
+    : 50;
+
   return {
-    match_percentage: score,
-    match_reasons: reasons
+    match_percentage: Math.min(100, score),
+    match_reasons: ['Based on general popularity']
   };
 }
 
