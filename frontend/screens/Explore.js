@@ -61,13 +61,14 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.9
 const TEST_MODE = Constants.expoConfig?.extra?.testModeFrontend === 'true';
 
 /**
- * Convert popularity score (0-1) to 5-star rating rounded to nearest 0.5
- * Only for backend popularity scores, not Google API ratings
+ * Convert popularity score (0-1) to 5-star rating rounded to 1 decimal.
+ * Matches the backend conversion in destinationService.js.
+ * Only used for initial display before enrichment replaces it with backend value.
  */
 const convertPopularityToRating = (score) => {
   if (score == null || isNaN(score)) return 0;
   const parsed = parseFloat(score);
-  return Math.round(parsed * 5 * 2) / 2;
+  return Math.round(parsed * 5 * 10) / 10;
 };
 
 /**
@@ -98,7 +99,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const { currentCity, selectCity, startDate, endDate, updatePlanDates, activePlan } = useTripContext();
   const { apiFetch } = useApiClient();
   const { token } = useAuth();
-  const { fetchPlaceDetails } = usePlaces();
+  const { fetchPlaceDetails, cachePlaces, getPlace } = usePlaces();
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
@@ -291,13 +292,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const enrichWithDetails = async (item) => {
     try {
       const details = await fetchPlaceDetails(item.id);
-      const googleRating = details.rating
-        ? details.rating
-        : (details.popularity_score != null ? convertPopularityToRating(details.popularity_score) : null);
 
       return {
         ...item,
-        rating: googleRating ?? item.rating,
+        // details.rating is already 0-5 (Google rating or popularity-derived) from backend
+        rating: details.rating ?? item.rating,
         price: details.price && details.price !== 'None' ? details.price : item.price,
         openTime: details.opening_hours && details.opening_hours !== 'None' ? details.opening_hours : item.openTime,
         image: resolveImageUrl(details.images?.[0] || details.image) || item.image,
@@ -361,6 +360,12 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       
       const transformedData = data.recommendations.map(transformRecommendation);
 
+      // Cache place data in PlacesContext so all card types (Tripbag, Insights, Nearby) can look them up
+      cachePlaces(transformedData.map(p => ({
+        id: p.id, prediction: p.prediction, lat: p.lat, lon: p.lon,
+        category: p.category, cuisine: p.cuisine, tag: p.tag,
+      })));
+
       // Track all initial place IDs so infinite scroll can exclude them
       const initialIds = new Set(transformedData.map(p => p.id));
       seenPlaceIdsRef.current = initialIds;
@@ -423,6 +428,12 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         hasMorePagesRef.current = false;
         setHasMorePages(false);
       } else {
+        // Cache place data for infinite-scroll places
+        cachePlaces(newPlaces.map(p => ({
+          id: p.id, prediction: p.prediction, lat: p.lat, lon: p.lon,
+          category: p.category, cuisine: p.cuisine, tag: p.tag,
+        })));
+
         // Update ref immediately so next call sees updated IDs
         newPlaces.forEach(p => seenPlaceIdsRef.current.add(p.id));
         setSeenPlaceIds(new Set(seenPlaceIdsRef.current));
@@ -501,6 +512,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         tags: null,
         popularity_score: null,
       }));
+
+      // Cache place data for smart recommendations
+      cachePlaces(baseItems.map(p => ({
+        id: p.id, prediction: p.prediction, category: p.category, tag: p.tag,
+      })));
 
       const enrichedItems = await Promise.all(baseItems.map(enrichWithDetails));
 
