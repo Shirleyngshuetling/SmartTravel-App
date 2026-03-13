@@ -605,7 +605,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Gets filtered sections based on selected filter
    */
   const getFilteredSections = () => {
-    if (recommendedPlaces.length === 0) {
+    if (recommendedPlaces.length === 0 && infiniteScrollPlaces.length === 0) {
       return [];
     }
 
@@ -659,10 +659,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       return sections;
     } else {
-      const filtered = recommendedPlaces.filter(place => {
-        return place.categoryTypes.some(catType => 
-          formatCategoryType(catType) === selectedFilter
-        ) || place.displayCategory === selectedFilter;
+      // Include both initial recommendations and infinite-scroll loaded places
+      // so category filters always reflect all currently loaded POIs.
+      const allLoadedPlaces = [...recommendedPlaces, ...infiniteScrollPlaces];
+      const filtered = allLoadedPlaces.filter(place => {
+        return place.displayCategory === selectedFilter;
       });
       
       if (filtered.length === 0) {
@@ -701,12 +702,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       analyticsService.trackFilterClick(selectedFilter, filter);
     }
     setSelectedFilter(filter);
-    // Reset infinite scroll when filter changes
-    setInfiniteScrollPlaces([]);
-    hasMorePagesRef.current = true;
-    setHasMorePages(true);
-    seenPlaceIdsRef.current = new Set();
-    setSeenPlaceIds(new Set());
     if (scrollViewRef.current) {
         scrollViewRef.current.scrollTo({ y: 0, animated: true });
     }
