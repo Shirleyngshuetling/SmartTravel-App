@@ -665,9 +665,28 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       // Include both initial recommendations and infinite-scroll loaded places
       // so category filters always reflect all currently loaded POIs.
       const allLoadedPlaces = [...recommendedPlaces, ...infiniteScrollPlaces];
-      const filtered = allLoadedPlaces.filter(place => {
-        return place.displayCategory === selectedFilter;
-      });
+      const filtered = allLoadedPlaces
+        .filter(place => {
+          if (place.displayCategory === selectedFilter) return true;
+          if (Array.isArray(place.categoryTypes) &&
+              place.categoryTypes.map(c => formatCategoryType(c)).includes(selectedFilter)) return true;
+          if (place.cuisine) {
+            return place.cuisine.split(',').map(c => c.trim()).includes(selectedFilter);
+          }
+          return false;
+        })
+        .map(place => {
+          // If matched via a category/tag filter, override the displayed tag to always
+          // match the active filter (avoids e.g. "Social Club" showing under "Pub" filter)
+          const matchesCategoryFilter =
+            place.displayCategory === selectedFilter ||
+            (Array.isArray(place.categoryTypes) &&
+             place.categoryTypes.map(c => formatCategoryType(c)).includes(selectedFilter));
+          if (matchesCategoryFilter) {
+            return { ...place, tag: selectedFilter };
+          }
+          return place;
+        });
       
       if (filtered.length === 0) {
         return [];
@@ -735,16 +754,23 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
     const categorySet = new Set();
 
+    const cuisineSet = new Set();
+
     allLoadedPlaces.forEach((place) => {
       if (Array.isArray(place.categoryTypes) && place.categoryTypes.length > 0) {
         place.categoryTypes.forEach((catType) => categorySet.add(formatCategoryType(catType)));
       } else if (place.displayCategory) {
         categorySet.add(place.displayCategory);
       }
+      // Also collect individual cuisine values
+      if (place.cuisine) {
+        place.cuisine.split(',').map(c => c.trim()).filter(Boolean).forEach(c => cuisineSet.add(c));
+      }
     });
 
     const sortedCategories = Array.from(categorySet).sort((a, b) => a.localeCompare(b));
-    return ['All', ...sortedCategories];
+    const sortedCuisines = Array.from(cuisineSet).sort((a, b) => a.localeCompare(b));
+    return ['All', ...sortedCategories, ...sortedCuisines];
   }, [recommendedPlaces, infiniteScrollPlaces, categoryFilters]);
 
   /**
