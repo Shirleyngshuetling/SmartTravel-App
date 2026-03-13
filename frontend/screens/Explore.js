@@ -5,7 +5,7 @@
  * @module screens/ExploreScreen
  */
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -106,6 +106,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
   const [isCityModalVisible, setCityModalVisible] = useState(false);
+  const [isCategoryDropdownVisible, setCategoryDropdownVisible] = useState(false);
   const [isSearchModalVisible, setSearchModalVisible] = useState(false);
   const [isDatePickerVisible, setDatePickerVisible] = useState(false);
   const [recommendedPlaces, setRecommendedPlaces] = useState([]);
@@ -723,6 +724,27 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   // Calculate grid card width for responsive layout
   const gridCardWidth = (SCREEN_WIDTH - (SIDE_PADDING * 2) - GAP) / 2;
 
+  const availableDropdownCategories = useMemo(() => {
+    const allLoadedPlaces = [...recommendedPlaces, ...infiniteScrollPlaces];
+
+    if (allLoadedPlaces.length === 0) {
+      return categoryFilters;
+    }
+
+    const categorySet = new Set();
+
+    allLoadedPlaces.forEach((place) => {
+      if (Array.isArray(place.categoryTypes) && place.categoryTypes.length > 0) {
+        place.categoryTypes.forEach((catType) => categorySet.add(formatCategoryType(catType)));
+      } else if (place.displayCategory) {
+        categorySet.add(place.displayCategory);
+      }
+    });
+
+    const sortedCategories = Array.from(categorySet).sort((a, b) => a.localeCompare(b));
+    return ['All', ...sortedCategories];
+  }, [recommendedPlaces, infiniteScrollPlaces, categoryFilters]);
+
   /**
    * Handles city change and resets UI state
    */
@@ -815,33 +837,45 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           </TouchableOpacity>
         </View>
 
-        {/* Filter Scroll Bar */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.filterScrollView}
-          contentContainerStyle={styles.filterScrollContent}
-        >
-          {categoryFilters.map((filter) => (
-            <TouchableOpacity
-              key={filter}
-              onPress={() => handleFilterChange(filter)}
-              style={[
-                styles.filterButton,
-                selectedFilter === filter && styles.filterButtonActive,
-              ]}
-            >
-              <Text
+        {/* Filter Scroll Bar + Category Dropdown */}
+        <View style={styles.filterControlsRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.filterScrollView}
+            contentContainerStyle={styles.filterScrollContent}
+          >
+            {categoryFilters.map((filter) => (
+              <TouchableOpacity
+                key={filter}
+                onPress={() => handleFilterChange(filter)}
                 style={[
-                  styles.filterButtonText,
-                  selectedFilter === filter && styles.filterButtonTextActive,
+                  styles.filterButton,
+                  selectedFilter === filter && styles.filterButtonActive,
                 ]}
               >
-                {filter}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+                <Text
+                  style={[
+                    styles.filterButtonText,
+                    selectedFilter === filter && styles.filterButtonTextActive,
+                  ]}
+                >
+                  {filter}
+                </Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity
+            style={styles.categoryDropdownButton}
+            onPress={() => setCategoryDropdownVisible(true)}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="list-outline" size={14} color={Color.colorLemonchiffon} />
+            <Text style={styles.categoryDropdownButtonText}>Categories</Text>
+            <Ionicons name="chevron-down" size={12} color={Color.colorLemonchiffon} />
+          </TouchableOpacity>
+          </ScrollView>
+          
+        </View>
       </LinearGradient>
 
       {/* City Selection Modal */}
@@ -876,6 +910,51 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                     )}
                   </TouchableOpacity>
                 ))}
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* Category Dropdown Modal */}
+      <Modal
+        visible={isCategoryDropdownVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setCategoryDropdownVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setCategoryDropdownVisible(false)}>
+          <View style={styles.categoryModalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.categoryModalContent}>
+                <Text style={styles.modalTitle}>Available Categories</Text>
+                <ScrollView showsVerticalScrollIndicator={false}>
+                  {availableDropdownCategories.map((category) => (
+                    <TouchableOpacity
+                      key={category}
+                      style={[
+                        styles.cityOption,
+                        selectedFilter === category && styles.cityOptionSelected,
+                      ]}
+                      onPress={() => {
+                        handleFilterChange(category);
+                        setCategoryDropdownVisible(false);
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.cityOptionText,
+                          selectedFilter === category && styles.cityOptionTextSelected,
+                        ]}
+                      >
+                        {category}
+                      </Text>
+                      {selectedFilter === category && (
+                        <Ionicons name="checkmark" size={18} color={Color.colorPlum} />
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
               </View>
             </TouchableWithoutFeedback>
           </View>
@@ -1274,12 +1353,33 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   filterScrollView: {
-    marginTop: 12,
+    flex: 1,
     paddingHorizontal: 16,
   },
   filterScrollContent: {
     gap: 8,
     paddingRight: 16,
+  },
+  filterControlsRow: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: 16,
+  },
+  categoryDropdownButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  categoryDropdownButtonText: {
+    fontSize: 11,
+    color: Color.colorLemonchiffon,
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '600',
   },
   dateRangeButton: {
     flexDirection: 'row',
@@ -1506,6 +1606,26 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
     width: 200,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  categoryModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-start',
+    paddingTop: 100,
+    paddingRight: 20,
+    alignItems: 'flex-end',
+  },
+  categoryModalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    width: 240,
+    maxHeight: 360,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
