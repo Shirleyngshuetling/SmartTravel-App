@@ -169,7 +169,7 @@ def fetch_postgres_places() -> dict:
     for r in rows:
         place_id = str(r[0])
         tags_list = r[5] if r[5] and isinstance(r[5], list) else []
-        cuisine_raw = r[6] or ""
+        cuisine_raw = r[6]
 
         # Convert to VarLen format
         valid_tags = [t for t in tags_list if t in VALID_WANTS_FEATURES]
@@ -177,11 +177,16 @@ def fetch_postgres_places() -> dict:
         poi_tag_weights = "|".join(["1.0"] * len(valid_tags))
 
         cuisines = []
-        if cuisine_raw:
-            for c in cuisine_raw.lower().split(","):
-                c = c.strip()
-                if c in CUISINE_KEYWORDS:
-                    cuisines.append(c)
+        if isinstance(cuisine_raw, list):
+            for c in cuisine_raw:
+                normalized = str(c).strip().lower()
+                if normalized in CUISINE_KEYWORDS:
+                    cuisines.append(normalized)
+        elif cuisine_raw:
+            for c in str(cuisine_raw).lower().replace(';', ',').replace('|', ',').split(","):
+                normalized = c.strip()
+                if normalized in CUISINE_KEYWORDS:
+                    cuisines.append(normalized)
         poi_cuisines = "|".join(cuisines)
         poi_cuisine_weights = "|".join(["1.0"] * len(cuisines))
 
