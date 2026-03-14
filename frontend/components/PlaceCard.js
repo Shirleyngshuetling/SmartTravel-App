@@ -7,16 +7,6 @@ import {
   FontFamily,
 } from "../GlobalStyles";
 
-/**
- * Convert popularity score (0-1) to 5-star rating rounded to nearest 0.5.
- * Matches the same conversion used in ExploreScreen for RecommendationCard.
- */
-const convertPopularityToRating = (score) => {
-  if (score == null || isNaN(score)) return 0;
-  const parsed = parseFloat(score);
-  return Math.round(parsed * 5 * 2) / 2;
-};
-
 const getCuisineLabel = (cuisine) => {
   if (Array.isArray(cuisine)) {
     return cuisine.find(Boolean) || null;
@@ -33,7 +23,7 @@ const PlaceCard = ({
   image,
   category,
   location,
-  rating: rawRating,
+  rating,    // Expected 0-5 scale (converted by backend)
   status,
   closeTime,
   tag,
@@ -45,10 +35,6 @@ const PlaceCard = ({
   onSeeMore,
   onPress,   // New: callback for opening AI Insights modal
 }) => {
-  // Scale 0-1 popularity score to 0-5 star rating
-  const rating = rawRating != null && rawRating <= 1
-    ? convertPopularityToRating(rawRating)
-    : rawRating;
 
   const isFood = category === 'Food & Drinks';
   const isHotel = category === 'Hotels';

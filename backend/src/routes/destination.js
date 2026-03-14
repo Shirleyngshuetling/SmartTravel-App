@@ -2,8 +2,10 @@ import express from "express";
 import {
     destinationDetailsHandler,
     nearbyDestinationsHandler,
-    destinationSearchHandler
+    destinationSearchHandler,
+    recommendationScoreHandler
 } from "../controllers/destinationController.js";
+import { authenticateToken } from "../middleware/authMiddleware.js";
 
 
 /**
@@ -20,6 +22,9 @@ router.get("/nearby", nearbyDestinationsHandler);
 
 // GET /api/destination/search
 router.get("/search", destinationSearchHandler);
+
+// GET /api/destination/recommendation_score?place_id=...
+router.get("/recommendation_score", authenticateToken, recommendationScoreHandler);
 
 export default router;
 

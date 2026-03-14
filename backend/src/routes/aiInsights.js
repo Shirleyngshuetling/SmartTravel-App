@@ -24,7 +24,7 @@ const router = express.Router();
 router.get('/:placeId', authenticateToken, async (req, res) => {
   try {
     const { placeId } = req.params;
-    const { planId } = req.query;
+    const { planId, prediction } = req.query;
     // Hardcoded user ID since auth is not yet done
     // TODO: Update after adding authentication
     const userId = req.user.user_id;
@@ -32,11 +32,17 @@ router.get('/:placeId', authenticateToken, async (req, res) => {
     if (!placeId || isNaN(parseInt(placeId))) {
       return res.status(400).json({ error: 'Valid place ID is required' });
     }
+
+    // Optional DeepFM prediction score (1-5 scale) passed from the feed
+    const deepfmPrediction = prediction != null && !isNaN(parseFloat(prediction))
+      ? parseFloat(prediction)
+      : null;
     
     const insights = await getPlaceInsights(
       parseInt(placeId),
       userId,
-      planId || null
+      planId || null,
+      deepfmPrediction
     );
     
     res.json(insights);

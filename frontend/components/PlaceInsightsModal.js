@@ -165,7 +165,7 @@ const PlaceInsightsModal = ({
   placeData = {},
 }) => {
   const { apiFetch } = useApiClient();
-  const { fetchPlaceDetails: fetchCachedPlaceDetails } = usePlaces();
+  const { fetchPlaceDetails: fetchCachedPlaceDetails, getPlace, cachePlaces } = usePlaces();
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState(null);
@@ -354,9 +354,7 @@ const PlaceInsightsModal = ({
       fetchInsights();
       fetchNearbyPlaces();
       fetchUserFeedback();
-      if (!activeData.image || !activeData.lat) {
-        fetchPlaceDetails();
-      }
+      fetchPlaceDetails();
       scrollRef.current?.scrollTo({ y: 0, animated: false });
     }
     prevVisibleRef.current = visible;
@@ -377,13 +375,21 @@ const PlaceInsightsModal = ({
   const fetchInsights = async () => {
     const pid = internalPlaceId || placeId;
     try {
+      const prediction = activeData?.prediction;
+      const predictionParam = prediction != null && !isNaN(parseFloat(prediction))
+        ? `&prediction=${parseFloat(prediction)}`
+        : '';
       const url = planId
-        ? `${API_BASE_URL}/api/insights/${pid}?planId=${planId}`
-        : `${API_BASE_URL}/api/insights/${pid}`;
+        ? `${API_BASE_URL}/api/insights/${pid}?planId=${planId}${predictionParam}`
+        : `${API_BASE_URL}/api/insights/${pid}${predictionParam ? `?${predictionParam.slice(1)}` : ''}`;
       const data = await apiFetch(url, {
         cache: 'no-store',
       });
       setInsights(data);
+      // Cache the match percentage as prediction so other cards/screens can use it
+      if (data?.match_percentage != null) {
+        cachePlaces([{ id: pid, matchPercentage: data.match_percentage }]);
+      }
     } catch (err) {
       console.error('Error fetching insights:', err);
       setError('Unable to load insights. Please try again.');
@@ -409,7 +415,7 @@ const PlaceInsightsModal = ({
       const details = await fetchCachedPlaceDetails(place.id);
       return {
         ...place,
-        rating: details.rating ?? details.place_rating ?? place.rating ?? place.place_rating,
+        rating: details.rating ?? place.rating,
         opening_hours: (details.opening_hours && details.opening_hours !== 'None')
           ? details.opening_hours
           : place.opening_hours,
@@ -435,6 +441,30 @@ const PlaceInsightsModal = ({
       // Enrich with cached place details (rating, hours, image) in background
       Promise.all(raw.map(enrichNearbyPlace)).then(enriched => {
         setNearbyPlaces(enriched);
+        // Cache enriched nearby places so handleNearbyPress can access rating/prediction
+        cachePlaces(enriched.map(p => ({
+          id: p.id,
+          rating: p.rating,
+        })));
+        // Fetch predictions for nearby places that don't have one
+        const needsPrediction = enriched.filter(p => getPlace(p.id)?.prediction == null);
+        if (needsPrediction.length > 0) {
+          Promise.all(needsPrediction.map(async (p) => {
+            try {
+              const data = await apiFetch(
+                `${API_BASE_URL}/api/destination/recommendation_score?place_id=${p.id}`
+              );
+              return { id: p.id, prediction: data.prediction ?? null };
+            } catch {
+              return { id: p.id, prediction: null };
+            }
+          })).then((results) => {
+            const withPrediction = results.filter(r => r.prediction != null);
+            if (withPrediction.length > 0) {
+              cachePlaces(withPrediction.map(r => ({ id: r.id, prediction: r.prediction })));
+            }
+          });
+        }
         // Trigger visibility checks after enriched cards re-render
         setTimeout(() => triggerNearbyChecks(), 300);
       });
@@ -552,11 +582,15 @@ const PlaceInsightsModal = ({
     setInternalPlaceId(place.id);
     setInternalPlaceName(place.place_name || place.name || 'Place');
     setInternalPlaceCategory((place.category || '').split(';')[0].trim());
+    // Include prediction from PlacesContext cache so insights modal can use it
+    const cached = getPlace(place.id);
     setInternalPlaceData({
       image: place.image_urls || place.image,
       lat: place.lat,
       lon: place.lon,
-      rating: place.place_rating || place.rating,
+      // rating is already 0-5 from enrichment (backend converts popularity if needed)
+      rating: place.rating || cached?.rating || null,
+      prediction: cached?.prediction ?? null,
     });
   };
 
@@ -807,8 +841,16 @@ const PlaceInsightsModal = ({
                           <Text style={s.ratingDot}> · </Text>
                         </>
                       )}
-                      {insights?.match_percentage != null && (
-                        <Text style={s.matchVal}>{insights.match_percentage}% Match</Text>
+                      {insights?.match_percentage != null && insights.match_percentage >= 60 && (
+                        <Text style={[s.matchVal, {color:"rgb(0, 162, 255)"}]}>
+                          {insights.match_percentage >= 90
+                            ? 'Excellent Match'
+                            : insights.match_percentage >= 80
+                              ? 'Great Match'
+                              : insights.match_percentage >= 70
+                                ? 'Good Match'
+                                : 'Decent Match'}
+                        </Text>
                       )}
                     </View>
 

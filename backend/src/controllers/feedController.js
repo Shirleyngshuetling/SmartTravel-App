@@ -103,8 +103,9 @@ export async function recommendedHandler(req, res) {
         date: travel_date,
         image: imageUrl,
         category: item.category || 'All',
+        tags: Array.isArray(item.tags) ? item.tags : [],
+        prediction: item.prediction || item.score || 0,
         cuisine: cuisineArray,
-        confidence: item.prediction || item.score || 0,
         lat: item.lat || null,
         lon: item.lon || null,
         // POI metadata for analytics (DeepFM training)
