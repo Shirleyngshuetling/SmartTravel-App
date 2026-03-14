@@ -25,7 +25,7 @@ from typing import Optional, Tuple, Union
 # ==========================================================
 # Path setup
 # ==========================================================
-BASE_DIR = Path(__file__).resolve().parents[2]  # mlservice2/data/
+BASE_DIR = Path(__file__).resolve().parents[2]  # mlservice/data/
 PROCESSED_DIR = BASE_DIR / "processed"
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
