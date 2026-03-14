@@ -17,6 +17,16 @@ const convertPopularityToRating = (score) => {
   return Math.round(parsed * 5 * 2) / 2;
 };
 
+const getCuisineLabel = (cuisine) => {
+  if (Array.isArray(cuisine)) {
+    return cuisine.find(Boolean) || null;
+  }
+  if (typeof cuisine === 'string' && cuisine.trim()) {
+    return cuisine.trim();
+  }
+  return null;
+};
+
 const PlaceCard = ({
   id,        // Place ID for AI Insights
   name,
@@ -45,7 +55,7 @@ const PlaceCard = ({
   const isBasic = !isFood && !isHotel;
 
   const renderMetaRow = () => {
-    const label = isFood ? cuisine : tag;
+    const label = isFood ? getCuisineLabel(cuisine) : tag;
     const hasOpeningInfo = status && closeTime;
     
     // Determine status color

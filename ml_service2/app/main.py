@@ -9,6 +9,7 @@ Provides AI-driven recommendations and place info to the main backend.
 """
 
 import sys
+import re
 from pathlib import Path
 from datetime import datetime
 from contextlib import asynccontextmanager
@@ -151,8 +152,19 @@ def load_places() -> pd.DataFrame:
                 lambda x: '|'.join(x) if x and isinstance(x, list) else ''
             )
             
-            # Convert cuisine to VarLen format (single value)
-            df['poi_cuisines'] = df['cuisine'].fillna('')
+            # Convert cuisine array (TEXT[]) to VarLen format
+            def cuisines_to_varlen(value):
+                if isinstance(value, list):
+                    return '|'.join(str(v).strip().lower() for v in value if str(v).strip())
+                if isinstance(value, str) and value.strip():
+                    return '|'.join(
+                        token.strip().lower()
+                        for token in re.split(r'[;|,]', value)
+                        if token.strip()
+                    )
+                return ''
+
+            df['poi_cuisines'] = df['cuisine'].apply(cuisines_to_varlen)
             
             # Count unique tags for logging
             all_tags = set()
@@ -163,7 +175,17 @@ def load_places() -> pd.DataFrame:
             _cached_places = df
             print(f"[SUCCESS] Loaded {len(df)} places from PostgreSQL")
             print(f"           Tags: {len(all_tags)} unique tags")
-            print(f"           Cuisines: {df['cuisine'].nunique()} unique cuisines")
+            unique_cuisines = set()
+            for cuisine_value in df['cuisine']:
+                if isinstance(cuisine_value, list):
+                    unique_cuisines.update(str(v).strip().lower() for v in cuisine_value if str(v).strip())
+                elif isinstance(cuisine_value, str) and cuisine_value.strip():
+                    unique_cuisines.update(
+                        token.strip().lower()
+                        for token in re.split(r'[;|,]', cuisine_value)
+                        if token.strip()
+                    )
+            print(f"           Cuisines: {len(unique_cuisines)} unique cuisines")
             
         except Exception as e:
             print(f"[ERROR] Failed to load places from PostgreSQL: {e}")
