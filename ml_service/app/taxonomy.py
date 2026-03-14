@@ -400,5 +400,5 @@ def normalise_category(raw: str) -> str:
     """
     if not raw:
         return ""
-        token = str(raw).split(";")[0].split("|")[0]
+    token = str(raw).split(";")[0].split("|")[0]
     return token.lower().strip().replace(" ", "_")
