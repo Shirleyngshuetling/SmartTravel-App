@@ -4,6 +4,7 @@ import {
     getNearbyDestinations,
     searchDestinations
 } from "../services/destinationService.js";
+import { mlGetRecommendationScore } from "../clients/mlClient.js";
 
 /**
  * Get details for a destination by id.
@@ -49,6 +50,30 @@ export const destinationSearchHandler = async (req, res) => {
     if (!query) return res.status(400).json({ message: "Search query is required" });
 
     const searchResults = await searchDestinations(query);
-    
+
     res.json(searchResults);
+}
+
+/**
+ * Get DeepFM recommendation score for a user/place pair.
+ * @param {Object} req - Express request (expects query.place_id, user from JWT)
+ * @param {Object} res - Express response
+ * @returns {Promise<void>} JSON response with prediction score
+ */
+export const recommendationScoreHandler = async (req, res) => {
+    const { place_id } = req.query;
+    const user_id = req.user?.user_id;
+    if (!place_id) return res.status(400).json({ message: "place_id is required" });
+    if (!user_id) return res.status(401).json({ message: "Authentication required" });
+
+    try {
+        const result = await mlGetRecommendationScore({ user_id, place_id });
+        res.json(result);
+    } catch (error) {
+        console.error('Recommendation score error:', error.message);
+        res.status(error.response?.status || 500).json({
+            message: "Failed to get recommendation score",
+            details: error.response?.data || error.message,
+        });
+    }
 }

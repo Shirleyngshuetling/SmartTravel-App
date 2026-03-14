@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import Constants from 'expo-constants';
 import { useAuth } from './AuthContext';
 import { useApiClient } from '../utils/apiClient';
@@ -20,11 +20,16 @@ export const useFavorites = () => {
 };
 
 export const FavoritesProvider = ({ children }) => {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { apiFetch } = useApiClient();
-  const { fetchPlaceDetails } = usePlaces();
+  const { fetchPlaceDetails, getPlace, cachePlaces } = usePlaces();
   const [favorites, setFavorites] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+
+  // Clear favorites when user changes (login/logout) so predictions don't leak between users
+  useEffect(() => {
+    setFavorites([]);
+  }, [user?.user_id]);
 
   // Toggle favorite status of a place
   const toggleFavorite = useCallback((placeId, placeData = null) => {
@@ -99,6 +104,7 @@ export const FavoritesProvider = ({ children }) => {
         added_at: item.added_at,
         notes: item.notes,
         user_rating: item.user_rating,
+        prediction: cached?.prediction ?? null,
       }));
 
       // Show items immediately with basic data
@@ -124,6 +130,40 @@ export const FavoritesProvider = ({ children }) => {
       }));
 
       setFavorites(enriched);
+
+      // Fetch DeepFM prediction for items that don't have one from the PlacesContext cache.
+      // These are places the user saved but ML never recommended (excluded from feed).
+      const needsPrediction = enriched.filter(item => item.prediction == null);
+      if (needsPrediction.length > 0) {
+        Promise.all(needsPrediction.map(async (item) => {
+          try {
+            const data = await apiFetch(
+              `${API_BASE_URL}/api/destination/recommendation_score?place_id=${item.place_id}`
+            );
+            return { ...item, prediction: data.prediction ?? null };
+          } catch {
+            return item;
+          }
+        })).then((withPredictions) => {
+          // Merge predictions back and update PlacesContext cache
+          const predictionMap = new Map();
+          withPredictions.forEach(p => {
+            if (p.prediction != null) predictionMap.set(p.id, p.prediction);
+          });
+
+          if (predictionMap.size > 0) {
+            cachePlaces(
+              [...predictionMap.entries()].map(([id, prediction]) => ({ id, prediction }))
+            );
+            setFavorites(prev => prev.map(item =>
+              predictionMap.has(item.id)
+                ? { ...item, prediction: predictionMap.get(item.id) }
+                : item
+            ));
+          }
+        });
+      }
+
       return enriched;
     } catch (error) {
       console.error('[FAIL] Failed to fetch tripbag:', error);
@@ -131,7 +171,7 @@ export const FavoritesProvider = ({ children }) => {
     } finally {
       setIsLoading(false);
     }
-  }, [apiFetch, fetchPlaceDetails]);
+  }, [apiFetch, fetchPlaceDetails, getPlace, cachePlaces]);
 
   /**
    * Add a place to the backend tripbag
