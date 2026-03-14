@@ -8,7 +8,7 @@ from pathlib import Path
 # -------------------------------------
 # CONFIG
 # -------------------------------------
-CSV_PATH = Path("../../ml_service2/data/processed/places_for_db.csv")
+CSV_PATH = Path("../../ml_service/data/processed/places_for_db.csv")
 
 DB_CONFIG = {
     "dbname": "smarttravel",

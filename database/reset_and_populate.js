@@ -78,8 +78,8 @@ async function resetAndPopulateDatabase() {
     // Read users CSV file (try multiple likely locations)
     console.log('\n📄 Locating users.csv file...');
     const possibleCsvPaths = [
-      path.join(__dirname, '../ml_service2/data/processed/users.csv'),
-      path.join(__dirname, '../ml_service2/data/users.csv'),
+      path.join(__dirname, '../ml_service/data/processed/users.csv'),
+      path.join(__dirname, '../ml_service/data/users.csv'),
       path.join(__dirname, '../data/users.csv'),
       path.join(__dirname, './users.csv')
     ];

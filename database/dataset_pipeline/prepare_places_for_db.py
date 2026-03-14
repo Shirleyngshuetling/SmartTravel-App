@@ -26,7 +26,7 @@ from pathlib import Path
 import time
 
 BASE_DIR = Path(__file__).resolve().parents[2]
-DATA_DIR = BASE_DIR / "ml_service2"/"data"/"processed"
+DATA_DIR = BASE_DIR / "ml_service"/"data"/"processed"
 
 # path for new deepfm CSV
 DATASET_PATH = DATA_DIR / "deepfm_training_dataset.csv"
