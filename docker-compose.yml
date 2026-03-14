@@ -33,11 +33,11 @@ services:
 
   ml_service:
     build:
-      context: ./ml_service2 #CHANGED
+      context: ./ml_service
       dockerfile: Dockerfile
-    working_dir: /app/ml_service2  # 👈 this is the key CHANGED
+    working_dir: /app/ml_service
     volumes:
-      - ./ml_service2:/app/ml_service2 #only mount the ml_service2 into the container
+      - ./ml_service:/app/ml_service
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     env_file:
       - .env #read variables from your local .env file
