@@ -931,7 +931,6 @@ async function getPlaceInsights(placeId, userId, planId = null, deepfmPrediction
   // Cache context must match the columns returned by getPlanContext()
   const cacheContext = {
     placeId,
-    deepfmPrediction: deepfmPrediction != null ? Math.round(deepfmPrediction * 100) / 100 : null,
     userPrefs: planContext ? {
       wants_chill_cafe: planContext.wants_chill_cafe,
       wants_nightlife: planContext.wants_nightlife,
@@ -953,6 +952,7 @@ async function getPlaceInsights(placeId, userId, planId = null, deepfmPrediction
     placeId,
     fullContextHash: contextHash, // Show FULL hash
     contextHashFirst12: contextHash.substring(0, 12),
+    deepfmPrediction: deepfmPrediction != null ? Math.round(deepfmPrediction * 100) / 100 : null,
     preferences: cacheContext.userPrefs
   });
 
@@ -965,11 +965,15 @@ async function getPlaceInsights(placeId, userId, planId = null, deepfmPrediction
   });
 
   if (cached) {
+    // Keep heavy insights shared from cache, but always compute personalised
+    // match score per request/user based on the current DeepFM prediction.
+    const matchScore = calculateMatchScore(place, deepfmPrediction);
     return {
       place_id: placeId,
       place_name: place.name,
       place_category: place.category_type,
       ...cached,
+      ...matchScore,
       cached: true
     };
   }
