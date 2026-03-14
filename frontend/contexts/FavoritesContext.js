@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import Constants from 'expo-constants';
 import { useAuth } from './AuthContext';
 import { useApiClient } from '../utils/apiClient';
@@ -19,11 +19,16 @@ export const useFavorites = () => {
 };
 
 export const FavoritesProvider = ({ children }) => {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { apiFetch } = useApiClient();
   const { fetchPlaceDetails, getPlace, cachePlaces } = usePlaces();
   const [favorites, setFavorites] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+
+  // Clear favorites when user changes (login/logout) so predictions don't leak between users
+  useEffect(() => {
+    setFavorites([]);
+  }, [user?.user_id]);
 
   // Toggle favorite status of a place
   const toggleFavorite = useCallback((placeId, placeData = null) => {

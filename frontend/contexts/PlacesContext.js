@@ -1,6 +1,7 @@
-import { createContext, useContext, useRef, useCallback } from 'react';
+import { createContext, useContext, useRef, useCallback, useEffect } from 'react';
 import Constants from 'expo-constants';
 import { useApiClient } from '../utils/apiClient';
+import { useAuth } from './AuthContext';
 
 const PlacesContext = createContext();
 
@@ -16,8 +17,14 @@ export const usePlaces = () => {
 
 export const PlacesProvider = ({ children }) => {
   const { apiFetch } = useApiClient();
+  const { user } = useAuth();
   // Map<place_id, place details object>
   const cache = useRef(new Map());
+
+  // Clear cache when user changes (login/logout) so predictions don't leak between users
+  useEffect(() => {
+    cache.current.clear();
+  }, [user?.user_id]);
 
   /**
    * Get a cached place by ID, or null if not cached.
