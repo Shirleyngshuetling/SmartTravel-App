@@ -29,7 +29,6 @@ INSERT INTO places_of_interest (
     place_name,
     description,
     category,
-    category_type,
     popularity_score,
     image_urls,
     typical_duration_minutes,
@@ -45,7 +44,6 @@ INSERT INTO places_of_interest (
     %(place_name)s,
     %(description)s,
     %(category)s,
-    %(category_type)s,
     %(popularity_score)s,
     %(image_urls)s,
     %(typical_duration_minutes)s,
@@ -61,7 +59,6 @@ ON CONFLICT (place_id) DO UPDATE SET
     place_name = EXCLUDED.place_name,
     description = EXCLUDED.description,
     category = EXCLUDED.category,
-    category_type = EXCLUDED.category_type,
     popularity_score = EXCLUDED.popularity_score,
     image_urls = EXCLUDED.image_urls,
     typical_duration_minutes = EXCLUDED.typical_duration_minutes,
@@ -125,7 +122,6 @@ def insert_pois():
                     "place_name": row.get("place_name"),
                     "description": None,                         # CSV has no description column
                     "category": row.get("category"),
-                    "category_type": row.get("category_type"),
                     # CSV provides `place_popularity` (0-1); use it as place_rating when available
                     "popularity_score": (float(row.get("place_popularity"))
                                      if row.get("place_popularity") not in (None, "", "None") else None),

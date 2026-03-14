@@ -8,7 +8,6 @@ Matches DB schema:
     city_id
     place_name
     category
-    category_type
     place_popularity
     image_urls[]
     opening_hours JSONB // for some
@@ -193,7 +192,6 @@ def prepare_places_for_db():
                 "place_name": dataset.get("name"),
                 "city": dataset.get("city"),
                 "category": dataset.get("category"),
-                "category_type": dataset.get("category_type") if "category_type" in dataset.columns and dataset.get("category_type").notna().any() else dataset.get("category"),
                 "popularity_score": dataset.get("popularity_score"),
                 "opening_hours": dataset.get("opening_hours").apply(
                     lambda x: safe_list(x) if isinstance(x, str) else None
@@ -220,14 +218,12 @@ def prepare_places_for_db():
     print(f"📊 Total combined POIs: {len(df)}")
 
     # ======================================================
-    # Ensure new DB schema fields: category_type, place_popularity
+    # Ensure new DB schema fields: tags, place_popularity
     # ======================================================
     if not df.empty:
         # derive tags into lists if necessary
         if "tags" not in df.columns:
             df["tags"] = [[] for _ in range(len(df))]
-
-        # derive category_type from tags/category
 
         # derive place_popularity from best available columns
         if "place_popularity" not in df.columns or df["place_popularity"].isnull().all():
@@ -256,7 +252,6 @@ def prepare_places_for_db():
             "city_id",
             "place_name",
             "category",
-            "category_type",
             "place_popularity",
             "image_urls",
             "opening_hours",

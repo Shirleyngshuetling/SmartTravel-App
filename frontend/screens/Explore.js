@@ -5,7 +5,7 @@
  * @module screens/ExploreScreen
  */
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -60,6 +60,9 @@ const SCROLL_THRESHOLD = 400;          // px from bottom to trigger next page lo
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 const TEST_MODE = Constants.expoConfig?.extra?.testModeFrontend === 'true';
 
+// Random chance of feedback modal
+const FEEDBACK_MODAL_CHANCE = 0.5       // the chance of a feedback modal popping up after clicking on a place
+
 /**
  * Convert popularity score (0-1) to 5-star rating rounded to 1 decimal.
  * Matches the backend conversion in destinationService.js.
@@ -72,7 +75,7 @@ const convertPopularityToRating = (score) => {
 };
 
 /**
- * Helper function to format category_type strings for display
+ * Helper function to format tag strings for display
  */
 const formatCategoryType = (categoryType) => {
   if (!categoryType) return 'Other';
@@ -104,6 +107,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
   const [isCityModalVisible, setCityModalVisible] = useState(false);
+  const [isCategoryDropdownVisible, setCategoryDropdownVisible] = useState(false);
   const [isSearchModalVisible, setSearchModalVisible] = useState(false);
   const [isDatePickerVisible, setDatePickerVisible] = useState(false);
   const [recommendedPlaces, setRecommendedPlaces] = useState([]);
@@ -252,8 +256,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const transformRecommendation = (item) => {
     const imageUrl = resolveImageUrl(item.image) || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
 
-    const primaryCategoryType = item.category_type && item.category_type.length > 0
-      ? formatCategoryType(item.category_type[0])
+    const tags = Array.isArray(item.tags) ? item.tags : [];
+
+    const primaryCategoryType = tags.length > 0
+      ? formatCategoryType(tags[0])
       : 'Other';
 
     // If backend returned a Google rating (> 1, already 0-5 scale), use directly.
@@ -268,7 +274,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       price: item.price && item.price !== 'None' ? item.price : null,
       image: imageUrl,
       category: item.category,
-      categoryTypes: item.category_type || [],
+      categoryTypes: tags,
       displayCategory: primaryCategoryType,
       tag: primaryCategoryType,
       cuisine: item.poi_cuisines && item.poi_cuisines !== '' ? item.poi_cuisines : null,
@@ -499,8 +505,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         id: rec.place_id,
         title: rec.name,
         category: rec.category,
-        tag: formatCategoryType(rec.category_type),
-        categoryType: formatCategoryType(rec.category_type),
+        tag: formatCategoryType(Array.isArray(rec.tags) && rec.tags.length > 0 ? rec.tags[0] : null),
+        categoryType: formatCategoryType(Array.isArray(rec.tags) && rec.tags.length > 0 ? rec.tags[0] : null),
         location: rec.city,
         city: rec.city,
         prediction: rec.prediction,
@@ -618,7 +624,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Gets filtered sections based on selected filter
    */
   const getFilteredSections = () => {
-    if (recommendedPlaces.length === 0) {
+    if (recommendedPlaces.length === 0 && infiniteScrollPlaces.length === 0) {
       return [];
     }
 
@@ -672,10 +678,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       return sections;
     } else {
-      const filtered = recommendedPlaces.filter(place => {
-        return place.categoryTypes.some(catType => 
-          formatCategoryType(catType) === selectedFilter
-        ) || place.displayCategory === selectedFilter;
+      // Include both initial recommendations and infinite-scroll loaded places
+      // so category filters always reflect all currently loaded POIs.
+      const allLoadedPlaces = [...recommendedPlaces, ...infiniteScrollPlaces];
+      const filtered = allLoadedPlaces.filter(place => {
+        return place.displayCategory === selectedFilter;
       });
       
       if (filtered.length === 0) {
@@ -714,12 +721,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       analyticsService.trackFilterClick(selectedFilter, filter);
     }
     setSelectedFilter(filter);
-    // Reset infinite scroll when filter changes
-    setInfiniteScrollPlaces([]);
-    hasMorePagesRef.current = true;
-    setHasMorePages(true);
-    seenPlaceIdsRef.current = new Set();
-    setSeenPlaceIds(new Set());
     if (scrollViewRef.current) {
         scrollViewRef.current.scrollTo({ y: 0, animated: true });
     }
@@ -740,6 +741,27 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   // Calculate grid card width for responsive layout
   const gridCardWidth = (SCREEN_WIDTH - (SIDE_PADDING * 2) - GAP) / 2;
+
+  const availableDropdownCategories = useMemo(() => {
+    const allLoadedPlaces = [...recommendedPlaces, ...infiniteScrollPlaces];
+
+    if (allLoadedPlaces.length === 0) {
+      return categoryFilters;
+    }
+
+    const categorySet = new Set();
+
+    allLoadedPlaces.forEach((place) => {
+      if (Array.isArray(place.categoryTypes) && place.categoryTypes.length > 0) {
+        place.categoryTypes.forEach((catType) => categorySet.add(formatCategoryType(catType)));
+      } else if (place.displayCategory) {
+        categorySet.add(place.displayCategory);
+      }
+    });
+
+    const sortedCategories = Array.from(categorySet).sort((a, b) => a.localeCompare(b));
+    return ['All', ...sortedCategories];
+  }, [recommendedPlaces, infiniteScrollPlaces, categoryFilters]);
 
   /**
    * Handles city change and resets UI state
@@ -833,33 +855,45 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           </TouchableOpacity>
         </View>
 
-        {/* Filter Scroll Bar */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.filterScrollView}
-          contentContainerStyle={styles.filterScrollContent}
-        >
-          {categoryFilters.map((filter) => (
-            <TouchableOpacity
-              key={filter}
-              onPress={() => handleFilterChange(filter)}
-              style={[
-                styles.filterButton,
-                selectedFilter === filter && styles.filterButtonActive,
-              ]}
-            >
-              <Text
+        {/* Filter Scroll Bar + Category Dropdown */}
+        <View style={styles.filterControlsRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.filterScrollView}
+            contentContainerStyle={styles.filterScrollContent}
+          >
+            {categoryFilters.map((filter) => (
+              <TouchableOpacity
+                key={filter}
+                onPress={() => handleFilterChange(filter)}
                 style={[
-                  styles.filterButtonText,
-                  selectedFilter === filter && styles.filterButtonTextActive,
+                  styles.filterButton,
+                  selectedFilter === filter && styles.filterButtonActive,
                 ]}
               >
-                {filter}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+                <Text
+                  style={[
+                    styles.filterButtonText,
+                    selectedFilter === filter && styles.filterButtonTextActive,
+                  ]}
+                >
+                  {filter}
+                </Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity
+            style={styles.categoryDropdownButton}
+            onPress={() => setCategoryDropdownVisible(true)}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="list-outline" size={14} color={Color.colorLemonchiffon} />
+            <Text style={styles.categoryDropdownButtonText}>Categories</Text>
+            <Ionicons name="chevron-down" size={12} color={Color.colorLemonchiffon} />
+          </TouchableOpacity>
+          </ScrollView>
+          
+        </View>
       </LinearGradient>
 
       {/* City Selection Modal */}
@@ -894,6 +928,51 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                     )}
                   </TouchableOpacity>
                 ))}
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* Category Dropdown Modal */}
+      <Modal
+        visible={isCategoryDropdownVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setCategoryDropdownVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setCategoryDropdownVisible(false)}>
+          <View style={styles.categoryModalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.categoryModalContent}>
+                <Text style={styles.modalTitle}>Available Categories</Text>
+                <ScrollView showsVerticalScrollIndicator={false}>
+                  {availableDropdownCategories.map((category) => (
+                    <TouchableOpacity
+                      key={category}
+                      style={[
+                        styles.cityOption,
+                        selectedFilter === category && styles.cityOptionSelected,
+                      ]}
+                      onPress={() => {
+                        handleFilterChange(category);
+                        setCategoryDropdownVisible(false);
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.cityOptionText,
+                          selectedFilter === category && styles.cityOptionTextSelected,
+                        ]}
+                      >
+                        {category}
+                      </Text>
+                      {selectedFilter === category && (
+                        <Ionicons name="checkmark" size={18} color={Color.colorPlum} />
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
               </View>
             </TouchableWithoutFeedback>
           </View>
@@ -1142,8 +1221,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             }));
           }
           // Only show feedback modal if both pre and post visit ratings aren't already set
+                    
           const hasBothRatings = activePlace?.preVisitInterest > 0 && activePlace?.postVisitRating > 0;
-          if (!hasBothRatings) {
+          if (!hasBothRatings && Math.random() < FEEDBACK_MODAL_CHANCE) {
             setShowFeedbackModal(true);
           }
         }}
@@ -1291,12 +1371,33 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   filterScrollView: {
-    marginTop: 12,
+    flex: 1,
     paddingHorizontal: 16,
   },
   filterScrollContent: {
     gap: 8,
     paddingRight: 16,
+  },
+  filterControlsRow: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: 16,
+  },
+  categoryDropdownButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  categoryDropdownButtonText: {
+    fontSize: 11,
+    color: Color.colorLemonchiffon,
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '600',
   },
   dateRangeButton: {
     flexDirection: 'row',
@@ -1523,6 +1624,26 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
     width: 200,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  categoryModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-start',
+    paddingTop: 100,
+    paddingRight: 20,
+    alignItems: 'flex-end',
+  },
+  categoryModalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    width: 240,
+    maxHeight: 360,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,

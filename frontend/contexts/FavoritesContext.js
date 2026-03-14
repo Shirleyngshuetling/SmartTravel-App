@@ -92,7 +92,7 @@ export const FavoritesProvider = ({ children }) => {
           title: item.place_name,
           description: item.description,
           category: item.category,
-          displayCategory: item.category_type,
+          displayCategory: Array.isArray(item.tags) && item.tags.length > 0 ? item.tags[0] : item.category,
           rating: item.popularity_score,
           image: item.image_urls ? { uri: resolveImageUrl(item.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
           duration: item.typical_duration_minutes,

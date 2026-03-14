@@ -42,7 +42,6 @@ CREATE TABLE places_of_interest (
     place_name VARCHAR(255) NOT NULL,
     description TEXT,
     category VARCHAR(100),
-    category_type VARCHAR(100),
     popularity_score DECIMAL(4,3),
     image_urls TEXT,
     typical_duration_minutes INTEGER,
