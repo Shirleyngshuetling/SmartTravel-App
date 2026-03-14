@@ -23,7 +23,7 @@ Used for stable, transactional records such as users, destinations, bookings, an
 | **schedule_entries**      | `schedule_id`, `day_id`, `tripbag_id`, `place_id`, `sequence_order`, `notes`, `is_completed`, `created_at`, `updated_at`                                                                                                                                                         | Represents itinerary items scheduled for each day. Supports ordering and completion status.          |
 | **schedule_links**        | `link_id`, `from_schedule_id`, `to_schedule_id`, `created_at`                                                                                                                                                                                   | Stores transitions between itinerary items. Enables routing visualization and navigation between scheduled activities. |
 | **search_history**        | `search_id`, `user_id`, `search_query`, `search_filters`, `result_count`, `searched_at`                                                                                                                                                                                                                                          | Stores user search activity for personalization and UI history display.                                                |
-| **ai_insights_cache**     | `cache_id`, `place_id`, `context_hash`, `dynamic_tags`, `short_description`, `pro_tips`, `perfect_for`, `perfect_pairings`, `must_do_move`, `crowd_vibe_guess`, `walkability_score`, `area_vibe`, `combine_with`, `match_percentage`, `match_reasons`, `model_version`, `created_at`, `expires_at`, `updated_at`                                                                                                                                                                                                                                   | Caches LLM-generated AI insights for places with 24-hour TTL. Includes personalized recommendations and heuristic data.                                 |
+| **ai_insights_cache**     | `cache_id`, `place_id`, `context_hash`, `dynamic_tags`, `short_description`, `pro_tips`, `crowd_vibe_guess`, `match_percentage`, `created_at`, `expires_at`, `updated_at`                                                                                                                                                                                                                                   | Caches AI insights for places with 24-hour TTL, aligned to the current Place Insights modal payload.                                 |
 | **user_place_interactions** | `interaction_id`, `user_id`, `place_id`, `pre_visit_interest`, `pre_visit_at`, `post_visit_rating`, `post_visit_at`, `feedback_tags`, `feedback_notes`, `created_at`, `updated_at`                                                                                                                                                                                                                                     | Captures pre-visit interest and post-visit feedback for places. Supports AI insights personalization and learning.          |
 
 
@@ -171,16 +171,8 @@ Table ai_insights_cache {
   dynamic_tags text 
   short_description text 
   pro_tips text
-  perfect_for text
-  perfect_pairings text
-  must_do_move text
   crowd_vibe_guess varchar
-  walkability_score float
-  area_vibe varchar
-  combine_with text 
   match_percentage float
-  match_reasons text
-  model_version varchar
   created_at timestamp
   expires_at timestamp
   updated_at timestamp
