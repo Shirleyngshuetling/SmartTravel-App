@@ -98,7 +98,7 @@ export const FavoritesProvider = ({ children }) => {
           image: item.image_urls ? { uri: resolveImageUrl(item.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
           duration: item.typical_duration_minutes,
           tags: item.tags || [],
-          cuisine: item.cuisine,
+          cuisine: normalizeCuisineArray(item.cuisine),
           lat: item.lat,
           lon: item.lon,
           city_id: item.city_id,
