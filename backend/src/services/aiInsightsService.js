@@ -157,16 +157,22 @@ function parseCompoundCategory(categoryInput) {
 }
 
 /**
- * Parse compound cuisine string into individual cuisines
- * Handles formats like: "burger;chicken", "french;fine_dining", "coffee_shop;pizza"
- * @param {string} cuisine - The compound cuisine string
+ * Parse cuisine payload into individual cuisines
+ * Handles PostgreSQL TEXT[] and legacy delimited strings.
+ * @param {string|Array<string>|null} cuisineInput - The cuisine payload
  * @returns {string[]} Array of individual cuisines
  */
-function parseCompoundCuisine(cuisine) {
-  if (!cuisine || typeof cuisine !== 'string') return [];
-  return cuisine
+function parseCompoundCuisine(cuisineInput) {
+  if (Array.isArray(cuisineInput)) {
+    return cuisineInput
+      .map(c => String(c).toLowerCase().trim().replace(/\s+/g, '_'))
+      .filter(c => c.length > 0);
+  }
+
+  if (!cuisineInput || typeof cuisineInput !== 'string') return [];
+  return cuisineInput
     .toLowerCase()
-    .split(';')
+    .split(/[;|,]/)
     .map(c => c.trim().replace(/\s+/g, '_'))
     .filter(c => c.length > 0);
 }

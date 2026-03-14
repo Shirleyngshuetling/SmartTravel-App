@@ -261,7 +261,9 @@ export const recordUserEvent = async (raw) => {
             doc.entity.poi_tags = String(raw.entity.poi_tags);
         }
         if (raw.entity.poi_cuisines != null) {
-            doc.entity.poi_cuisines = String(raw.entity.poi_cuisines);
+            doc.entity.poi_cuisines = Array.isArray(raw.entity.poi_cuisines)
+                ? raw.entity.poi_cuisines.map(c => String(c).trim()).filter(Boolean).join('|')
+                : String(raw.entity.poi_cuisines);
         }
         if (raw.entity.poi_popularity != null) {
             // Use BSON Double explicitly: the driver encodes integer JS numbers as Int32

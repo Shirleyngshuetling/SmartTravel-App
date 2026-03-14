@@ -16,6 +16,7 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { Platform, Dimensions } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
+import { normalizeCuisineArray, normalizeTagArray } from './placeDataNormalization';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.82.158:5000';
 const BATCH_SIZE = 10;
@@ -287,11 +288,17 @@ class AnalyticsService {
     };
     // POI metadata for DeepFM training (per init_mongo.js schema)
     // Handle both naming conventions: poi_tags/tags, poi_cuisines/cuisine
-    const tags = d.poi_tags ?? d.tags;
-    const cuisines = d.poi_cuisines ?? d.cuisine ?? d.cuisines;
+      const tags = Array.isArray(d.poi_tags)
+        ? normalizeTagArray(d.poi_tags)
+        : (Array.isArray(d.tags) ? normalizeTagArray(d.tags) : []);
+      const cuisines = Array.isArray(d.poi_cuisines)
+        ? normalizeCuisineArray(d.poi_cuisines)
+        : (Array.isArray(d.cuisine)
+          ? normalizeCuisineArray(d.cuisine)
+          : (Array.isArray(d.cuisines) ? normalizeCuisineArray(d.cuisines) : []));
     const popularity = d.popularity_score ?? d.poi_popularity;
-    if (tags != null) entity.poi_tags = Array.isArray(tags) ? tags.join('|') : String(tags);
-    if (cuisines != null) entity.poi_cuisines = Array.isArray(cuisines) ? cuisines.join('|') : String(cuisines);
+      if (tags.length > 0) entity.poi_tags = tags.join('|');
+      if (cuisines.length > 0) entity.poi_cuisines = cuisines.join('|');
     if (popularity != null) entity.poi_popularity = Number(popularity);
     if (d.city != null) entity.poi_city = String(d.city);
     return entity;

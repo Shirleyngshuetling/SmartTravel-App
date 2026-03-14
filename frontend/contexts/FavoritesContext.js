@@ -4,6 +4,7 @@ import { useAuth } from './AuthContext';
 import { useApiClient } from '../utils/apiClient';
 import { usePlaces } from './PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
+import { normalizeCuisineArray } from '../utils/placeDataNormalization';
 
 const FavoritesContext = createContext();
 
@@ -81,34 +82,30 @@ export const FavoritesProvider = ({ children }) => {
       const data = await apiFetch(url, { method: 'GET' });
 
       // Build base items from tripbag response, then enrich via PlacesContext
-      // Merge prediction from PlacesContext cache (set when Explore feed was fetched)
-      const baseItems = (data.items || []).map(item => {
-        const cached = getPlace(item.place_id);
-        return {
-          id: item.place_id,
-          place_id: item.place_id,
-          tripbag_id: item.tripbag_id,
-          name: item.place_name,
-          title: item.place_name,
-          description: item.description,
-          category: item.category,
-          displayCategory: Array.isArray(item.tags) && item.tags.length > 0 ? item.tags[0] : item.category,
-          rating: item.popularity_score,
-          image: item.image_urls ? { uri: resolveImageUrl(item.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
-          duration: item.typical_duration_minutes,
-          tags: item.tags || [],
-          cuisine: item.cuisine,
-          lat: item.lat,
-          lon: item.lon,
-          city_id: item.city_id,
-          city_name: item.city_name,
-          country: item.country,
-          added_at: item.added_at,
-          notes: item.notes,
-          user_rating: item.user_rating,
-          prediction: cached?.prediction ?? null,
-        };
-      });
+      const baseItems = (data.items || []).map(item => ({
+        id: item.place_id,
+        place_id: item.place_id,
+        tripbag_id: item.tripbag_id,
+        name: item.place_name,
+        title: item.place_name,
+        description: item.description,
+        category: item.category,
+        displayCategory: Array.isArray(item.tags) && item.tags.length > 0 ? item.tags[0] : item.category,
+        rating: item.popularity_score,
+        image: item.image_urls ? { uri: resolveImageUrl(item.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
+        duration: item.typical_duration_minutes,
+        tags: item.tags || [],
+        cuisine: normalizeCuisineArray(item.cuisine),
+        lat: item.lat,
+        lon: item.lon,
+        city_id: item.city_id,
+        city_name: item.city_name,
+        country: item.country,
+        added_at: item.added_at,
+        notes: item.notes,
+        user_rating: item.user_rating,
+        prediction: cached?.prediction ?? null,
+      }));
 
       // Show items immediately with basic data
       setFavorites(baseItems);
@@ -121,7 +118,9 @@ export const FavoritesProvider = ({ children }) => {
             ...item,
             rating: details.rating ?? item.rating,
             image: details.images?.[0] ? { uri: resolveImageUrl(details.images[0]) } : item.image,
-            cuisine: details.cuisine || item.cuisine,
+            cuisine: normalizeCuisineArray(details.cuisine).length > 0
+              ? normalizeCuisineArray(details.cuisine)
+              : item.cuisine,
             tags: details.tags || item.tags,
             duration: details.typical_duration_minutes || item.duration,
           };

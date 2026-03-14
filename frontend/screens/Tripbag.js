@@ -36,6 +36,7 @@ import { useFavorites } from '../contexts/FavoritesContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
+import { normalizeCuisineArray } from '../utils/placeDataNormalization';
 import {
   FontFamily,
   Color,
@@ -215,6 +216,8 @@ const Tripbag = () => {
 
     const rawPrice = place.price; 
     
+    const cuisines = normalizeCuisineArray(place.cuisine);
+
     return {
       id: place.id,
       name: place.title,
@@ -223,7 +226,7 @@ const Tripbag = () => {
       location: place.location,
       rating: place.rating,
       tag: place.tag,         
-      cuisine: place.cuisine, 
+      cuisine: cuisines,
       price: rawPrice,        
       status: status,
       closeTime: closeTime,
@@ -245,7 +248,7 @@ const Tripbag = () => {
     
     tripbagPlaces.forEach(place => {
       const isFood = place.category === 'Food & Drinks';
-      const key = isFood ? place.cuisine : place.tag;
+      const key = isFood ? (Array.isArray(place.cuisine) ? place.cuisine[0] : null) : place.tag;
 
       if (key) {
         if (!groups[key]) {
