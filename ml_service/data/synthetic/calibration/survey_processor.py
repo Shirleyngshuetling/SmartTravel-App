@@ -8,6 +8,7 @@ Input: survey_responses.csv (from Google Forms/Typeform)
 Output: survey_calibration.pkl (used by generate_realistic_behavior.py)
 """
 
+import argparse
 import pandas as pd
 import numpy as np
 import pickle
@@ -24,6 +25,113 @@ CALIBRATION_DIR = DATA_DIR / "synthetic" / "calibration"
 # Input/Output
 SURVEY_RESPONSES_CSV = CALIBRATION_DIR / "survey_responses.csv"
 SURVEY_CALIBRATION_PKL = CALIBRATION_DIR / "survey_calibration.pkl"
+
+
+RAW_TO_CANONICAL_COLUMNS = {
+    "select your number 1 preference when travelling:": "q2_1_trip_style",
+    "when exploring a city, how far from your accommodation are you typically willing to travel for an activity?": "q3_1_exploration_radius",
+    "what are your time preferences (please select all the times you're typically active during a trip)?": "q3_2_active_hours",
+    "how much does the weather affect your travel plans?": "q5_1_weather",
+    "if there is a local event (e.g. festival, concert, market, etc...), how likely are you to attend": "q5_2_events",
+    "when browsing places in a travel app, how long do you typically spend viewing each place's details page - for places you're very interested in:": "q6_1_very_interested",
+    "when browsing places in a travel app, how long do you typically spend viewing each place's details page - for places you're somewhat interested in:": "q6_1_somewhat_interested",
+    "when browsing places in a travel app, how long do you typically spend viewing each place's details page - for places you're not interested in:": "q6_1_not_interested",
+    "how often do you check reviews before visiting a place?": "q6_2_review_frequency",
+    "what's the minimum average rating you'd accept?": "q6_3_min_rating",
+    "when you visit a place that meets your expectations, how do you typically rate it... after a good experience (met expectations):": "q7_1_good_experience",
+    "when you visit a place that meets your expectations, how do you typically rate it... after a great experience (exceeded expectations):": "q7_1_great_experience",
+    "when you visit a place that meets your expectations, how do you typically rate it... after a poor experience (below expectations):": "q7_1_poor_experience",
+    "when a place has features you're specifically looking for, how much does it influence your satisfaction? example: if you love \"outdoor activities\" and a park has tags like \"hiking\", \"scenic views\", \"n": "q8_1_tag_matching",
+    "if a place has features you actively dislike/avoid, how much does it hurt your rating? example: you avoid \"crowded\" places, but a popular tourist spot is tagged as \"very crowded\"": "q8_2_negative_tags",
+    "how important is it that a place is considered a \"must-see\" destination vs. off-the-beaten-path?": "q9_2_destination_preference",
+}
+
+RAW_RANK_COLUMNS = {
+    "what are your points of interest categories (rank top 5)? .museums and galleries": "q4_2_rank_museum",
+    "what are your points of interest categories (rank top 5)? .historical sites and monuments": "q4_2_rank_historic",
+    "what are your points of interest categories (rank top 5)? .parks and gardens": "q4_2_rank_park",
+    "what are your points of interest categories (rank top 5)? .beaches and waterfronts": "q4_2_rank_beach",
+    "what are your points of interest categories (rank top 5)? .viewpoints and landmarks": "q4_2_rank_viewpoint",
+    "what are your points of interest categories (rank top 5)? .markets and shopping districts": "q4_2_rank_shopping",
+    "what are your points of interest categories (rank top 5)? .restaurants and cafes": "q4_2_rank_restaurant",
+    "what are your points of interest categories (rank top 5)? .bars and nightlife venues": "q4_2_rank_bar",
+    "what are your points of interest categories (rank top 5)? .religious/spirtiual sites": "q4_2_rank_church",
+    "what are your points of interest categories (rank top 5)? .theatres and entertainment venues": "q4_2_rank_theatre",
+    "what are your points of interest categories (rank top 5)? .sport facilities": "q4_2_rank_sports",
+    "what are your points of interest categories (rank top 5)? .adventure/outdoor activities": "q4_2_rank_outdoor",
+    "what are your points of interest categories (rank top 5)? .spas and wellness centers": "q4_2_rank_wellness",
+    "what are your points of interest categories (rank top 5)? .zoos and aquariums": "q4_2_rank_zoo",
+    "what are your points of interest categories (rank top 5)? .theme parks and attractions": "q4_2_rank_attraction",
+}
+
+
+def _clean_text(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, float) and pd.isna(value):
+        return ""
+    return str(value).replace("\xa0", " ").replace("\n", " ").strip()
+
+
+def _canonicalize_text(value: Any) -> str:
+    return " ".join(_clean_text(value).lower().split())
+
+
+def _map_series(responses: pd.Series, mapping: Dict[str, Any]) -> pd.Series:
+    normalized_map = {_canonicalize_text(k): v for k, v in mapping.items()}
+    return responses.apply(lambda v: normalized_map.get(_canonicalize_text(v), np.nan))
+
+
+def normalize_survey_dataframe(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Normalize raw Google Form exports into the internal q* column format.
+
+    This keeps backward compatibility with already-normalized CSVs while also
+    allowing raw survey exports to be processed directly.
+    """
+    df = df.dropna(how="all").copy()
+
+    if "Id" in df.columns:
+        df = df[df["Id"].notna()].copy()
+
+    rename_map = {}
+    for column in df.columns:
+        canon = _canonicalize_text(column)
+        if canon in RAW_TO_CANONICAL_COLUMNS:
+            rename_map[column] = RAW_TO_CANONICAL_COLUMNS[canon]
+        elif canon in RAW_RANK_COLUMNS:
+            rename_map[column] = RAW_RANK_COLUMNS[canon]
+
+    if rename_map:
+        df = df.rename(columns=rename_map)
+
+    if "q2_1_trip_style" in df.columns:
+        trip_style_map = {
+            "Culture and History": "Culture & History",
+            "Nature and Outdoors": "Nature & Outdoors",
+            "Nightlife and Entertainment": "Nightlife & Entertainment",
+            "Relaxation and Wellness": "Relaxation & Wellness",
+            "Adventure and Sports": "Adventure & Sports",
+            "Food and Dining": "Food & Dining",
+            "Family-friendly Activities": "Family-friendly Activities",
+            "Shopping": "Shopping",
+        }
+        df["q2_1_trip_style"] = df["q2_1_trip_style"].apply(
+            lambda v: trip_style_map.get(_clean_text(v), _clean_text(v)) or np.nan
+        )
+
+    rank_value_map = {
+        "1st Interest": 1,
+        "2nd Interest": 2,
+        "3rd Interest": 3,
+        "4th interest": 4,
+        "5th Interest": 5,
+    }
+    for column in df.columns:
+        if column.startswith("q4_2_rank_"):
+            df[column] = _map_series(df[column], rank_value_map)
+
+    return df
 
 
 # ==========================================================
@@ -91,13 +199,16 @@ def process_exploration_radius(responses: pd.Series) -> Dict[str, float]:
     """
     radius_map = {
         "< 1 km (walking only)": 1,
-        "1-3 km (short transit/bike ride)": 2,
-        "3-5 km": 4,
-        "5-10 km": 7.5,
-        "10+ km (distance not a concern)": 15
+        "1–3 km (short transit/bike ride)": 2,
+        "1-3 km (short public transit/bike ride)": 2,
+        "3–5 km": 4,
+        "3-5 km (moderate travel acceptable)": 4,
+        "5–10 km": 7.5,
+        "5-10 km (willing to travel across the city)": 7.5,
+        "10+ km (distance not a concern)": 15,
     }
     
-    values = responses.map(radius_map).dropna()
+    values = _map_series(responses, radius_map).dropna()
     
     return {
         "mean": float(values.mean()),
@@ -130,6 +241,22 @@ def process_active_hours(responses_df: pd.DataFrame) -> Dict[str, float]:
         "9pm-12am",
         "After 12am"
     ]
+    selection_map = {
+        "6am–9am": "6am–9am",
+        "Early morning (6-9am)": "6am–9am",
+        "9am–12pm": "9am–12pm",
+        "Late morning (9am-12pm)": "9am–12pm",
+        "12pm–3pm": "12pm–3pm",
+        "Afternoon (12-3pm)": "12pm–3pm",
+        "3pm–6pm": "3pm–6pm",
+        "Late Afternoon (3-6pm)": "3pm–6pm",
+        "6pm–9pm": "6pm–9pm",
+        "Evening (6-9pm)": "6pm–9pm",
+        "9pm–12am": "9pm–12am",
+        "Night (9pm-12am)": "9pm–12am",
+        "After 12am": "After 12am",
+        "Late night (after 12am)": "After 12am",
+    }
     
     time_probs = {}
     
@@ -138,7 +265,10 @@ def process_active_hours(responses_df: pd.DataFrame) -> Dict[str, float]:
         all_selections = []
         for response in responses_df["q3_2_active_hours"].dropna():
             if isinstance(response, str):
-                all_selections.extend(response.split("|"))
+                for selection in response.replace("|", ";").split(";"):
+                    normalized = selection_map.get(_clean_text(selection))
+                    if normalized:
+                        all_selections.append(normalized)
         
         total = len(all_selections)
         for period in time_periods:
@@ -175,9 +305,9 @@ def process_poi_category_ranking(responses_df: pd.DataFrame) -> Dict[str, float]
     for category in categories:
         col_name = f"q4_2_rank_{category}"
         if col_name in responses_df.columns:
-            ranks = responses_df[col_name].dropna()
+            ranks = pd.to_numeric(responses_df[col_name], errors="coerce").dropna()
             if len(ranks) > 0:
-                # Convert rank to weight: rank 1 = 1.0, rank 5 = 0.2
+                # Convert rank to weight: rank 1 = 1.0, rank 5 = 0.0
                 avg_rank = ranks.mean()
                 weight = max(0, 1.0 - (avg_rank - 1) / 4)  # Maps 1→1.0, 5→0.0
                 category_scores[category] = float(weight)
@@ -207,12 +337,19 @@ def process_review_checking(responses_df: pd.DataFrame) -> Dict[str, Any]:
     if "q6_2_review_frequency" in responses_df.columns:
         freq_map = {
             "Always": 1.0,
+            "Always (won't go without checking)": 1.0,
             "Usually": 0.75,
+            "Usually (for important decisions)": 0.75,
             "Sometimes": 0.5,
+            "Sometimes (for unfamiliar places)": 0.5,
+            "Occasionally (For special places)": 0.35,
             "Rarely": 0.25,
+            "Rarely (Quick glance at best)": 0.25,
             "Never": 0.0
+            ,
+            "Never (I don't use reviews)": 0.0,
         }
-        values = responses_df["q6_2_review_frequency"].map(freq_map).dropna()
+        values = _map_series(responses_df["q6_2_review_frequency"], freq_map).dropna()
         if len(values) > 0:
             result["review_check_probability"] = float(values.mean())
     
@@ -220,12 +357,18 @@ def process_review_checking(responses_df: pd.DataFrame) -> Dict[str, Any]:
     if "q6_3_min_rating" in responses_df.columns:
         rating_map = {
             "Any rating": 0.0,
+            "Any rating (I'm adventurous)": 0.0,
             "3.0+": 3.0,
+            "3.0+ stars": 3.0,
             "3.5+": 3.5,
+            "3.5+ stars": 3.5,
             "4.0+": 4.0,
+            "4.0+ stars": 4.0,
             "4.5+": 4.5
+            ,
+            "4.5+ stars": 4.5,
         }
-        values = responses_df["q6_3_min_rating"].map(rating_map).dropna()
+        values = _map_series(responses_df["q6_3_min_rating"], rating_map).dropna()
         if len(values) > 0:
             result["min_acceptable_rating"] = float(values.mean())
     
@@ -240,12 +383,16 @@ def process_destination_preference(responses: pd.Series) -> Dict[str, float]:
     pref_map = {
         "Only famous destinations": 1.0,
         "Prefer popular places but open to hidden gems": 0.7,
+        "I prefer well-known destinations but open to hidden gems": 0.7,
         "Balanced mix": 0.5,
+        "Balanced mix of both": 0.5,
         "Prefer lesser-known places": 0.3,
-        "Avoid tourist hotspots": 0.0
+        "I prefer lesser-known places": 0.3,
+        "Avoid tourist hotspots": 0.0,
+        "I actively avoid tourist hotspots": 0.0,
     }
     
-    values = responses.map(pref_map).dropna()
+    values = _map_series(responses, pref_map).dropna()
     
     return {
         "popularity_preference": float(values.mean()),
@@ -275,6 +422,7 @@ def process_dwell_time(responses_df: pd.DataFrame) -> Dict[str, Any]:
         "Thorough review (30-60 seconds)": (30, 60),
         "Detailed research (1-2 minutes)": (60, 120),
         "Deep dive (2+ minutes - reading all reviews, checking photos, maps)": (120, 240),
+        "Deep dive (2+ minutes - read lots of reviews, check photos and maps)": (120, 240),
         
         # Somewhat interested
         "Medium browse (30-60 seconds)": (30, 60),
@@ -285,26 +433,51 @@ def process_dwell_time(responses_df: pd.DataFrame) -> Dict[str, Any]:
         "Quick glance (5-10 seconds)": (5, 10),
         "Brief look (10-20 seconds)": (10, 20),
     }
+    canonical_response_map = {
+        "Quick glance (< 10 seconds)": "Quick glance (< 10 seconds)",
+        "Brief look (10-30 seconds)": "Brief look (10-30 seconds)",
+        "Thorough review (30-60 seconds)": "Thorough review (30-60 seconds)",
+        "Detailed research (1-2 minutes)": "Detailed research (1-2 minutes)",
+        "Deep dive (2+ minutes - reading all reviews, checking photos, maps)": "Deep dive (2+ minutes - reading all reviews, checking photos, maps)",
+        "Deep dive (2+ minutes - read lots of reviews, check photos and maps)": "Deep dive (2+ minutes - reading all reviews, checking photos, maps)",
+        "Medium browse (30-60 seconds)": "Medium browse (30-60 seconds)",
+        "Detailed review (1-2 minutes)": "Detailed review (1-2 minutes)",
+        "Instant skip (< 5 seconds)": "Instant skip (< 5 seconds)",
+        "Quick glance (5-10 seconds)": "Quick glance (5-10 seconds)",
+        "Brief look (10-20 seconds)": "Brief look (10-20 seconds)",
+    }
     
     # Process each interest level separately
     result = {}
     
     if "q6_1_very_interested" in responses_df.columns:
-        very_interested = responses_df["q6_1_very_interested"].value_counts(normalize=True)
+        very_interested = (
+            responses_df["q6_1_very_interested"]
+            .apply(lambda v: canonical_response_map.get(_clean_text(v), _clean_text(v)))
+            .value_counts(normalize=True)
+        )
         result["very_interested"] = {
             "ranges": time_map,
             "probabilities": very_interested.to_dict()
         }
     
     if "q6_1_somewhat_interested" in responses_df.columns:
-        somewhat = responses_df["q6_1_somewhat_interested"].value_counts(normalize=True)
+        somewhat = (
+            responses_df["q6_1_somewhat_interested"]
+            .apply(lambda v: canonical_response_map.get(_clean_text(v), _clean_text(v)))
+            .value_counts(normalize=True)
+        )
         result["somewhat_interested"] = {
             "ranges": time_map,
             "probabilities": somewhat.to_dict()
         }
     
     if "q6_1_not_interested" in responses_df.columns:
-        not_interested = responses_df["q6_1_not_interested"].value_counts(normalize=True)
+        not_interested = (
+            responses_df["q6_1_not_interested"]
+            .apply(lambda v: canonical_response_map.get(_clean_text(v), _clean_text(v)))
+            .value_counts(normalize=True)
+        )
         result["not_interested"] = {
             "ranges": time_map,
             "probabilities": not_interested.to_dict()
@@ -329,31 +502,71 @@ def process_rating_behavior(responses_df: pd.DataFrame) -> Dict[str, Any]:
         distributions used by the simulator.
     """
     rating_behavior = {}
+
+    def observed_or_default(
+        counts: pd.Series,
+        options: list[str],
+        default: float,
+    ) -> float:
+        observed = sum(counts.get(option, 0.0) for option in options)
+        return float(observed if observed > 0 else default)
     
     # Good experience rating distribution
     if "q7_1_good_experience" in responses_df.columns:
-        good_exp = responses_df["q7_1_good_experience"].value_counts(normalize=True)
+        good_exp = responses_df["q7_1_good_experience"].apply(_clean_text).value_counts(normalize=True)
         rating_behavior["good_experience"] = {
-            "3 stars": good_exp.get("3 stars (it was okay)", 0.15),
-            "4 stars": good_exp.get("4 stars (it was good)", 0.60),
-            "5 stars": good_exp.get("5 stars (it met my expectations)", 0.25)
+            "3 stars": observed_or_default(
+                good_exp,
+                ["3 stars", "3 stars (it was okay)"],
+                0.15,
+            ),
+            "4 stars": observed_or_default(
+                good_exp,
+                ["4 stars", "4 stars (it was good)"],
+                0.60,
+            ),
+            "5 stars": observed_or_default(
+                good_exp,
+                ["5 stars", "5 stars (it met my expectations)"],
+                0.25,
+            ),
         }
     
     # Great experience rating
     if "q7_1_great_experience" in responses_df.columns:
-        great_exp = responses_df["q7_1_great_experience"].value_counts(normalize=True)
+        great_exp = responses_df["q7_1_great_experience"].apply(_clean_text).value_counts(normalize=True)
         rating_behavior["great_experience"] = {
-            "4 stars": great_exp.get("4 stars (very good)", 0.20),
-            "5 stars": great_exp.get("5 stars (excellent)", 0.80)
+            "4 stars": observed_or_default(
+                great_exp,
+                ["4 stars", "4 stars (very good)", "4 stars (it was very good)"],
+                0.20,
+            ),
+            "5 stars": observed_or_default(
+                great_exp,
+                ["5 stars", "5 stars (excellent)"],
+                0.80,
+            ),
         }
     
     # Poor experience rating
     if "q7_1_poor_experience" in responses_df.columns:
-        poor_exp = responses_df["q7_1_poor_experience"].value_counts(normalize=True)
+        poor_exp = responses_df["q7_1_poor_experience"].apply(_clean_text).value_counts(normalize=True)
         rating_behavior["poor_experience"] = {
-            "1 star": poor_exp.get("1 star (terrible)", 0.30),
-            "2 stars": poor_exp.get("2 stars (disappointing)", 0.50),
-            "3 stars": poor_exp.get("3 stars (mediocre)", 0.20)
+            "1 star": observed_or_default(
+                poor_exp,
+                ["1 star", "1 star (terrible)"],
+                0.30,
+            ),
+            "2 stars": observed_or_default(
+                poor_exp,
+                ["2 stars", "2 stars (disappointing)"],
+                0.50,
+            ),
+            "3 stars": observed_or_default(
+                poor_exp,
+                ["3 stars", "3 stars (mediocre)"],
+                0.20,
+            ),
         }
     
     return rating_behavior
@@ -381,7 +594,7 @@ def process_tag_matching_influence(responses: pd.Series) -> Dict[str, float]:
         "Critical influence (I mainly care about matching features)": 1.0
     }
     
-    values = responses.map(influence_map).dropna()
+    values = _map_series(responses, influence_map).dropna()
     
     return {
         "mean": float(values.mean()),
@@ -412,7 +625,7 @@ def process_negative_tag_penalty(responses: pd.Series) -> Dict[str, float]:
         "Deal breaker (Would rate very poorly)": -1.5
     }
     
-    values = responses.map(penalty_map).dropna()
+    values = _map_series(responses, penalty_map).dropna()
     
     return {
         "mean": float(values.mean()),
@@ -437,13 +650,17 @@ def process_weather_sensitivity(responses: pd.Series) -> Dict[str, float]:
     """
     weather_map = {
         "Not at all (I go regardless of weather)": 0.0,
+        "Not at all (I go regardless of the weather)": 0.0,
         "Slightly (I might adjust but still go out)": 0.25,
         "Moderately (I choose indoor vs outdoor based on weather)": 0.5,
+        "Moderately (I choose indoor vs outdoor activities based on weather)": 0.5,
         "Significantly (Bad weather keeps me indoors)": 0.75,
-        "Completely (Weather dictates my entire day)": 1.0
+        "Significantly (Bad weather keeps me indoors only)": 0.75,
+        "Completely (Weather dictates my entire day)": 1.0,
+        "Very significantly (Weather dictates my entire day, including not going at all)": 1.0,
     }
     
-    values = responses.map(weather_map).dropna()
+    values = _map_series(responses, weather_map).dropna()
     
     return {
         "mean": float(values.mean()),
@@ -468,12 +685,15 @@ def process_event_interest(responses: pd.Series) -> Dict[str, float]:
     event_map = {
         "Very unlikely (I prefer my planned itinerary)": 0.0,
         "Unlikely (Only if it's highly relevant)": 0.25,
+        "Somewhat unlikely (Only if it's highly relevant)": 0.25,
         "Neutral (Might check it out)": 0.5,
+        "Neither likely nor unlikely (Might check it out)": 0.5,
         "Likely (I enjoy spontaneous events)": 0.75,
+        "Somewhat likely (I enjoy spontaneous events)": 0.75,
         "Very likely (Events are highlights of my trips)": 1.0
     }
     
-    values = responses.map(event_map).dropna()
+    values = _map_series(responses, event_map).dropna()
     
     return {
         "mean": float(values.mean()),
@@ -504,9 +724,11 @@ def process_survey_responses(csv_path: Path) -> Dict[str, Any]:
     print("[INFO] PROCESSING SURVEY RESPONSES")
     print("=" * 70)
     
-    # Load responses
-    df = pd.read_csv(csv_path)
-    print(f"\n[SUCCESS] Loaded {len(df)} survey responses")
+    # Load responses. Google Form exports sometimes include BOM and extra
+    # whitespace/newlines in headers, so normalize before feature extraction.
+    df = pd.read_csv(csv_path, encoding="utf-8-sig")
+    df = normalize_survey_dataframe(df)
+    print(f"\n[SUCCESS] Loaded {len(df)} valid survey responses")
     
     calibration = {
         "response_count": len(df),
@@ -686,21 +908,41 @@ def generate_default_calibration() -> Dict[str, Any]:
 # Main Execution
 # ==========================================================
 if __name__ == "__main__":
-    if SURVEY_RESPONSES_CSV.exists():
+    parser = argparse.ArgumentParser(
+        description="Process survey responses into survey calibration data."
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=SURVEY_RESPONSES_CSV,
+        help="Path to the survey CSV export.",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=SURVEY_CALIBRATION_PKL,
+        help="Path to write the calibration pickle.",
+    )
+    args = parser.parse_args()
+
+    if args.input.exists():
         # Process real survey data
-        calibration = process_survey_responses(SURVEY_RESPONSES_CSV)
+        calibration = process_survey_responses(args.input)
     else:
         # Generate defaults
-        print("[WARNING] No survey responses found. Generating default calibration...")
+        print(
+            f"[WARNING] Survey responses not found at {args.input}. "
+            "Generating default calibration..."
+        )
         calibration = generate_default_calibration()
     
     # Save
-    save_calibration(calibration, SURVEY_CALIBRATION_PKL)
+    save_calibration(calibration, args.output)
     
     print("\n" + "=" * 70)
     print("[SUCCESS] SURVEY CALIBRATION COMPLETE")
     print("=" * 70)
     print(f"\nCalibration parameters saved to:")
-    print(f"  {SURVEY_CALIBRATION_PKL}")
+    print(f"  {args.output}")
     print(f"\nThis file will be used by generate_realistic_behavior.py")
     print("=" * 70)
