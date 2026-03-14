@@ -1,4 +1,4 @@
-"""ml_service2.data.data_fetch.runtime.fetch_event_predictHQ
+"""ml_service.data.data_fetch.runtime.fetch_event_predictHQ
 -----------------------------------------------------------
 Utilities to fetch events from the PredictHQ API for SmartTravel.
 
@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional
 # ==========================================================
 # 0 - Path setup
 # ==========================================================
-BASE_DIR = Path(__file__).resolve().parents[2]  # mlservice2/data/
+BASE_DIR = Path(__file__).resolve().parents[2]  # mlservice/data/
 PROCESSED_DIR = BASE_DIR / "processed"
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 

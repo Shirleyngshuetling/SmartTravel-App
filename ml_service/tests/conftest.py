@@ -2,7 +2,7 @@
 Pytest Configuration and Shared Fixtures
 =========================================
 
-Shared fixtures and configuration for ml_service2 tests.
+Shared fixtures and configuration for ml_service tests.
 Focused on main.py API and predictor interface.
 """
 

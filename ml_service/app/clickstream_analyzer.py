@@ -17,7 +17,7 @@ External dependencies (runtime):
 
 Usage summary::
 
-    from ml_service2.app.clickstream_analyzer import clickstream_analyzer
+    from ml_service.app.clickstream_analyzer import clickstream_analyzer
     clickstream_analyzer.log_event(session_id, event)
     insights = clickstream_analyzer.get_session_insights(session_id)
 

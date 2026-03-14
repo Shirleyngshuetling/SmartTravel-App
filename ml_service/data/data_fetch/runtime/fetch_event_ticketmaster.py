@@ -1,4 +1,4 @@
-"""ml_service2.data.data_fetch.runtime.fetch_event_ticketmaster
+"""ml_service.data.data_fetch.runtime.fetch_event_ticketmaster
 --------------------------------------------------------------
 Runtime utilities to fetch events from the Ticketmaster Discovery API.
 
@@ -30,7 +30,7 @@ from typing import Any, Dict, List, Optional
 # ==========================================================
 # 0 - Path setup
 # ==========================================================
-BASE_DIR = Path(__file__).resolve().parents[2]  # mlservice2/data/
+BASE_DIR = Path(__file__).resolve().parents[2]  # mlservice/data/
 PROCESSED_DIR = BASE_DIR / "processed"
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 

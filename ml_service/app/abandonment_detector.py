@@ -1,5 +1,5 @@
 # app/abandonment_detector.py
-"""ml_service2.app.abandonment_detector
+"""ml_service.app.abandonment_detector
 =====================================
 
 Utilities to detect and log user session abandonment risk in real-time.

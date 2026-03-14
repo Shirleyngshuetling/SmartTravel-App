@@ -20,7 +20,7 @@ import torch
 # ==========================================================
 # Path Configuration
 # ==========================================================
-ROOT = Path(__file__).resolve().parents[1]  # → mlservice2/
+ROOT = Path(__file__).resolve().parents[1]  # → mlservice/
 DATA_DIR = ROOT / "data"
 MODEL_DIR = ROOT / "model"
 MODEL_DIR.mkdir(parents=True, exist_ok=True)

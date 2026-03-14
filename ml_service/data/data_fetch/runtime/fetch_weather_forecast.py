@@ -1,4 +1,4 @@
-"""ml_service2.data.data_fetch.runtime.fetch_weather_forecast
+"""ml_service.data.data_fetch.runtime.fetch_weather_forecast
 -----------------------------------------------------------------
 Utilities to fetch short-term (OpenWeather) and long-term (Open-Meteo)
 weather data for SmartTravel cities.

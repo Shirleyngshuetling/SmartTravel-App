@@ -6,7 +6,7 @@
 # ==========================================================
 
 set -e  # stop if any step fails
-cd "$(dirname "$0")"  # ensure we're in mlservice2/
+cd "$(dirname "$0")"  # ensure we're in mlservice/
 
 echo "Starting SmartTravel ML pipeline..."
 

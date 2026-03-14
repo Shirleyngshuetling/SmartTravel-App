@@ -25,7 +25,7 @@ from typing import Dict, Tuple
 # ==========================================================
 # Paths
 # ==========================================================
-BASE_DIR = Path(__file__).resolve().parents[3]  # ml_service2/
+BASE_DIR = Path(__file__).resolve().parents[3]  # ml_service/
 DATA_DIR = BASE_DIR / "data"
 PROCESSED_DIR = DATA_DIR / "processed"
 CALIBRATION_DIR = DATA_DIR / "synthetic" / "calibration"

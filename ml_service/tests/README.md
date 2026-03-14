@@ -44,7 +44,7 @@ tests/
 ### Quick Start
 ```bash
 # Run all tests
-cd ml_service2
+cd ml_service
 pytest tests/ -v
 
 # Expected output: 24 passed in ~10s
@@ -80,10 +80,10 @@ pytest tests/ -n auto                           # Requires pytest-xdist
 
 ```bash
 # Local test runner (if available)
-./ml_service2/run_tests.sh                      # All tests
-./ml_service2/run_tests.sh --unit               # Unit tests only
-./ml_service2/run_tests.sh --coverage           # With coverage report
-./ml_service2/run_tests.sh --verbose            # Detailed output
+./ml_service/run_tests.sh                      # All tests
+./ml_service/run_tests.sh --unit               # Unit tests only
+./ml_service/run_tests.sh --coverage           # With coverage report
+./ml_service/run_tests.sh --verbose            # Detailed output
 ```
 
 ### Docker Test Execution
@@ -137,7 +137,7 @@ Fixtures are defined in `conftest.py` and available to all tests.
 
 | Fixture | Scope | Description |
 |---------|-------|-------------|
-| `project_root` | session | Path to ml_service2 directory |
+| `project_root` | session | Path to ml_service directory |
 | `sample_user_data` | function | Minimal user DataFrame (3 users) |
 | `sample_place_data` | function | Minimal POI DataFrame (3 places) |
 | `sample_context` | function | Context dict (season, weather, time) |
@@ -285,12 +285,12 @@ docker-compose -f docker-compose.test.yml down -v
 The test container is configured in `docker-compose.test.yml`:
 ```yaml
 ml-service-test:
-  build: ./ml_service2
+  build: ./ml_service
   command: pytest tests/ -v --tb=short --color=yes
   environment:
     - PYTEST_RUNNING=1
   volumes:
-    - ./ml_service2:/app
+    - ./ml_service:/app
   working_dir: /app
 ```
 
