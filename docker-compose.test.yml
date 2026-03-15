@@ -31,7 +31,7 @@ services:
 
   ml-service-api:
     build:
-      context: ./ml_service2
+      context: ./ml_service
       dockerfile: Dockerfile
     working_dir: /app
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000
@@ -51,7 +51,7 @@ services:
 
   ml-service-test:
     build:
-      context: ./ml_service2
+      context: ./ml_service
       dockerfile: Dockerfile.test
     working_dir: /app
     env_file:
@@ -67,7 +67,7 @@ services:
       postgres-test:
         condition: service_started
     volumes:
-      - ./ml_service2:/app
+      - ./ml_service:/app
     networks:
       - test-network
 
