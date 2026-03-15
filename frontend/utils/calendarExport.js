@@ -6,6 +6,39 @@
 import * as Calendar from 'expo-calendar';
 import { Platform } from 'react-native';
 
+const isWritableCalendar = (calendar) => {
+  if (!calendar) return false;
+  if (calendar.allowsModifications === false) return false;
+  return true;
+};
+
+const findWritableCalendar = async (tripName) => {
+  const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
+  const preferredTitle = `${tripName}`;
+
+  const existingTripCalendar = calendars.find(
+    (calendar) => calendar.title === preferredTitle && isWritableCalendar(calendar)
+  );
+  if (existingTripCalendar) return existingTripCalendar;
+
+  try {
+    const defaultCalendar = await Calendar.getDefaultCalendarAsync();
+    if (isWritableCalendar(defaultCalendar)) return defaultCalendar;
+  } catch (err) {
+    console.warn('[calendarExport] Default calendar lookup failed:', err?.message || err);
+  }
+
+  const localWritable = calendars.find(
+    (calendar) =>
+      isWritableCalendar(calendar) &&
+      (calendar.source?.isLocalAccount || calendar.source?.type === 'LOCAL')
+  );
+  if (localWritable) return localWritable;
+
+  const anyWritable = calendars.find((calendar) => isWritableCalendar(calendar));
+  return anyWritable || null;
+};
+
 /**
  * This function requests calendar permission from the user
  * @returns granted if allowed, false if denied
@@ -31,36 +64,53 @@ export const getOrCreateCalendar = async (tripName) => {
     const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
 
     // Reuse if already exists
-    const existing = calendars.find((c) => c.title === calTitle);
+    const existing = calendars.find((c) => c.title === calTitle && isWritableCalendar(c));
     if (existing) return existing.id;
 
-    // iOS: needs a source from the default calendar (like icloud)
+    const fallbackCalendar = await findWritableCalendar(tripName);
+
+    // iOS: creation can fail for some account types (Exchange/managed/restricted)
+    // so we attempt creation first, then fall back to an existing writable calendar.
     if (Platform.OS === 'ios') {
-      const defaultCalendar = await Calendar.getDefaultCalendarAsync();
+      try {
+        const defaultCalendar = await Calendar.getDefaultCalendarAsync();
+        const source = defaultCalendar?.source;
+
+        if (source?.id) {
+          const newId = await Calendar.createCalendarAsync({
+            title: calTitle,
+            color: '#ae3cff',
+            entityType: Calendar.EntityTypes.EVENT,
+            sourceId: source.id,
+            source,
+            name: calTitle,
+          });
+          return newId;
+        }
+      } catch (err) {
+        console.warn('[calendarExport] iOS calendar creation not allowed, using fallback calendar:', err?.message || err);
+      }
+
+      return fallbackCalendar?.id || null;
+    }
+
+    // Android: some devices have no calendar account/app configured.
+    // Try creating local calendar, then fall back to any writable existing calendar.
+    try {
       const newId = await Calendar.createCalendarAsync({
         title: calTitle,
         color: '#ae3cff',
         entityType: Calendar.EntityTypes.EVENT,
-        sourceId: defaultCalendar.source.id,
-        source: defaultCalendar.source,
         name: calTitle,
         ownerAccount: 'personal',
         accessLevel: Calendar.CalendarAccessLevel.OWNER,
+        source: { isLocalAccount: true, name: 'SmartTravel', type: 'LOCAL' },
       });
       return newId;
+    } catch (err) {
+      console.warn('[calendarExport] Android local calendar creation failed, using fallback calendar:', err?.message || err);
+      return fallbackCalendar?.id || null;
     }
-
-    // Android - google account to try to sync here. But, will send to local calendar if google account is not found
-    const newId = await Calendar.createCalendarAsync({
-      title: calTitle,
-      color: '#ae3cff',
-      entityType: Calendar.EntityTypes.EVENT,
-      name: calTitle,
-      ownerAccount: 'personal',
-      accessLevel: Calendar.CalendarAccessLevel.OWNER,
-      source: { isLocalAccount: true, name: 'SmartTravel', type: 'LOCAL' },
-    });
-    return newId;
   } catch (err) { //error handling! if there is an issue creating calendar
     console.error('[calendarExport] Calendar creation failed:', err);
     return null;
