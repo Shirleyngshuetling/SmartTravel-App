@@ -219,11 +219,6 @@ const CalendarExportModal = ({
         const built = buildEventsFromDayAssignments(dayAssignments, startDate);
         setEvents(built);
       }
-<<<<<<< HEAD
-     }, [visible, dayAssignments, startDate]);
-    
-   
-=======
     }, [visible, dayAssignments, startDate]);
 
     useEffect(() => {
@@ -250,7 +245,6 @@ const CalendarExportModal = ({
         active = false;
       };
     }, [visible, loadCalendarOptions]);
->>>>>>> f0d0fe372de0d30ef3aaa406736e819f529f6bb3
   
     const updateEventTime = useCallback((index, hour, minute) => { //updates the start time for the specific event  by index
       setEvents((prev) =>
