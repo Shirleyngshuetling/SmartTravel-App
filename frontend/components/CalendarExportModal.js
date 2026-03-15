@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import {
     requestCalendarPermission,
     getOrCreateCalendar,
+  getWritableCalendars,
     saveEventToCalendar,
     buildEventsFromDayAssignments,
     } from "../utils/calendarExport";
@@ -173,6 +174,42 @@ const CalendarExportModal = ({
     const [exporting, setExporting] = useState(false); // is the export currently running?
     const [progress, setProgress] = useState({ current: 0, total: 0 }); // tracks how many events have been saved (for the progress bar)
     const [done, setDone] = useState(false); // true only if all events have been saved successfully with no errors
+    const [calendarOptions, setCalendarOptions] = useState([]);
+    const [selectedCalendarId, setSelectedCalendarId] = useState(null);
+    const [loadingCalendars, setLoadingCalendars] = useState(false);
+
+    const selectedCalendar = calendarOptions.find((c) => c.id === selectedCalendarId) || null;
+
+    const loadCalendarOptions = useCallback(async () => {
+      setLoadingCalendars(true);
+      try {
+        const calendars = await getWritableCalendars();
+        setCalendarOptions(calendars);
+
+        if (calendars.length === 0) {
+          setSelectedCalendarId(null);
+          return;
+        }
+
+        setSelectedCalendarId((prev) => {
+          if (prev && calendars.some((calendar) => calendar.id === prev)) return prev;
+
+          const googleCandidate = calendars.find((calendar) => calendar.isGoogleLike && !calendar.isLocal);
+          if (googleCandidate) return googleCandidate.id;
+
+          const nonLocalCandidate = calendars.find((calendar) => !calendar.isLocal);
+          if (nonLocalCandidate) return nonLocalCandidate.id;
+
+          return calendars[0].id;
+        });
+      } catch (err) {
+        console.error('[CalendarExportModal] Failed loading writable calendars:', err);
+        setCalendarOptions([]);
+        setSelectedCalendarId(null);
+      } finally {
+        setLoadingCalendars(false);
+      }
+    }, []);
   
     // Rebuild the event list when the model opens, so the dayAssignemnts (activities chosen), can be saved to calendar
     useEffect(() => {
@@ -182,9 +219,38 @@ const CalendarExportModal = ({
         const built = buildEventsFromDayAssignments(dayAssignments, startDate);
         setEvents(built);
       }
+<<<<<<< HEAD
      }, [visible, dayAssignments, startDate]);
     
    
+=======
+    }, [visible, dayAssignments, startDate]);
+
+    useEffect(() => {
+      let active = true;
+
+      const prepareCalendars = async () => {
+        if (!visible) return;
+
+        const granted = await requestCalendarPermission();
+        if (!active) return;
+
+        if (!granted) {
+          setCalendarOptions([]);
+          setSelectedCalendarId(null);
+          return;
+        }
+
+        await loadCalendarOptions();
+      };
+
+      prepareCalendars();
+
+      return () => {
+        active = false;
+      };
+    }, [visible, loadCalendarOptions]);
+>>>>>>> f0d0fe372de0d30ef3aaa406736e819f529f6bb3
   
     const updateEventTime = useCallback((index, hour, minute) => { //updates the start time for the specific event  by index
       setEvents((prev) =>
@@ -227,11 +293,18 @@ const CalendarExportModal = ({
         }
     
         
-        const calendarId = await getOrCreateCalendar(tripName || "My Trip!"); //Finds or creates a dedicated calendar slot for the trip -> trip name or defaults to My Trip if no name added!
+        let calendarId = selectedCalendarId;
+
+        if (!calendarId) {
+          calendarId = await getOrCreateCalendar(tripName || "My Trip!"); //Finds or creates a dedicated calendar slot for the trip -> trip name or defaults to My Trip if no name added!
+        }
         
     
         if (!calendarId) { //error handling!
-          Alert.alert("Calendar Error", "Couldn't create calendar.");
+          Alert.alert(
+            "Calendar Error",
+            "No writable calendar was found on this device. Please enable an iCloud/Google/local calendar account and try again."
+          );
           setExporting(false);
           return;
         }
@@ -319,8 +392,56 @@ const CalendarExportModal = ({
             <View style={styles.calendarHint}>
               <Ionicons name="calendar" size={14} color="#ae3cff" />
               <Text style={styles.calendarHintText}>
-                Saves to a <Text style={styles.calendarHintBold}> {tripName || "My Trip"}</Text> calendar on your device
+                Destination: <Text style={styles.calendarHintBold}>{selectedCalendar ? selectedCalendar.title : "Auto-select"}</Text>
               </Text>
+            </View>
+
+            <View style={styles.calendarSelectCard}>
+              <View style={styles.calendarSelectHeader}>
+                <Text style={styles.calendarSelectTitle}>Choose calendar</Text>
+                <TouchableOpacity onPress={loadCalendarOptions} disabled={loadingCalendars}>
+                  <Text style={styles.refreshCalendarsText}>{loadingCalendars ? "Loading..." : "Refresh"}</Text>
+                </TouchableOpacity>
+              </View>
+
+              {calendarOptions.length === 0 ? (
+                <Text style={styles.calendarSelectEmpty}>No writable calendars loaded yet.</Text>
+              ) : (
+                <>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.calendarChipRow}>
+                    {calendarOptions.map((calendar) => {
+                      const selected = calendar.id === selectedCalendarId;
+                      return (
+                        <TouchableOpacity
+                          key={calendar.id}
+                          style={[styles.calendarChip, selected && styles.calendarChipActive]}
+                          onPress={() => setSelectedCalendarId(calendar.id)}
+                        >
+                          <Text style={[styles.calendarChipTitle, selected && styles.calendarChipTitleActive]} numberOfLines={1}>
+                            {calendar.title}
+                          </Text>
+                          <Text style={[styles.calendarChipMeta, selected && styles.calendarChipMetaActive]} numberOfLines={1}>
+                            {calendar.ownerAccount || calendar.sourceName || 'Calendar'}
+                          </Text>
+                          {calendar.isGoogleLike ? (
+                            <Text style={[styles.calendarChipTag, selected && styles.calendarChipTagActive]}>Google</Text>
+                          ) : calendar.isLocal ? (
+                            <Text style={[styles.calendarChipTag, selected && styles.calendarChipTagActive]}>Local</Text>
+                          ) : null}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                  {selectedCalendar?.isLocal ? (
+                    <View style={styles.localWarningBox}>
+                      <Ionicons name="warning-outline" size={14} color="#b06a00" />
+                      <Text style={styles.localWarningText}>
+                        Local calendars may not appear in the Google Calendar app.
+                      </Text>
+                    </View>
+                  ) : null}
+                </>
+              )}
             </View>
   
             {/* Event List */}
@@ -403,7 +524,7 @@ const CalendarExportModal = ({
                 )}
               </TouchableOpacity>
               <Text style={styles.footerHint}>
-                Creates an " {tripName || "My Trip"}" calendar with a 30-min reminder per stop
+                Exports to your selected calendar with a 30-min reminder per stop
               </Text>
             </View>
           </View>
@@ -469,6 +590,98 @@ const CalendarExportModal = ({
     },
     calendarHintText: { fontSize: 13, color: "#7b2fbe", flex: 1 },
     calendarHintBold: { fontWeight: "700" },
+
+    calendarSelectCard: {
+      marginHorizontal: 20,
+      marginTop: 10,
+      marginBottom: 2,
+      backgroundColor: "#fafafa",
+      borderWidth: 1,
+      borderColor: "#f0f0f0",
+      borderRadius: 12,
+      padding: 10,
+    },
+    calendarSelectHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 8,
+    },
+    calendarSelectTitle: {
+      fontSize: 13,
+      color: "#666",
+      fontWeight: "700",
+    },
+    refreshCalendarsText: {
+      fontSize: 12,
+      color: "#ae3cff",
+      fontWeight: "700",
+    },
+    calendarSelectEmpty: {
+      fontSize: 12,
+      color: "#999",
+    },
+    calendarChipRow: {
+      gap: 8,
+      paddingRight: 2,
+    },
+    calendarChip: {
+      minWidth: 160,
+      maxWidth: 210,
+      backgroundColor: "#fff",
+      borderWidth: 1,
+      borderColor: "#ececec",
+      borderRadius: 10,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+    },
+    calendarChipActive: {
+      borderColor: "#ae3cff",
+      backgroundColor: "#F3E5FF",
+    },
+    calendarChipTitle: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: "#3a3a3a",
+    },
+    calendarChipTitleActive: {
+      color: "#7b2fbe",
+    },
+    calendarChipMeta: {
+      fontSize: 11,
+      color: "#888",
+      marginTop: 2,
+    },
+    calendarChipMetaActive: {
+      color: "#7b2fbe",
+    },
+    calendarChipTag: {
+      fontSize: 10,
+      color: "#666",
+      marginTop: 4,
+      fontWeight: "700",
+    },
+    calendarChipTagActive: {
+      color: "#7b2fbe",
+    },
+    localWarningBox: {
+      marginTop: 10,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      backgroundColor: "#FFF6E5",
+      borderWidth: 1,
+      borderColor: "#F3D199",
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 6,
+    },
+    localWarningText: {
+      flex: 1,
+      fontSize: 12,
+      color: "#8a5a00",
+      fontWeight: "500",
+    },
   
     eventList: { flex: 1 },
     eventListContent: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8 },
