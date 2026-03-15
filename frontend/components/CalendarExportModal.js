@@ -16,6 +16,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Platform } from 'react-native';
 import * as Calendar from 'expo-calendar';
 import {
     requestCalendarPermission,
@@ -191,6 +192,40 @@ const TimePicker = ({hour, minute, onChange}) => {
           return false;
         }
       };
+
+      const createLocalCalendar = async (name) => {
+        try {
+          if (Platform.OS === 'ios') {
+            const defaultCalendar = await Calendar.getDefaultCalendarAsync();
+            const newId = await Calendar.createCalendarAsync({
+              title: name,
+              color: '#ae3cff',
+              entityType: Calendar.EntityTypes.EVENT,
+              sourceId: defaultCalendar.source.id,
+              source: defaultCalendar.source,
+              name,
+              ownerAccount: 'personal',
+              accessLevel: Calendar.CalendarAccessLevel.OWNER,
+            });
+            return newId;
+          }
+       
+          // Android — local type
+          const newId = await Calendar.createCalendarAsync({
+            title: name,
+            color: '#ae3cff',
+            entityType: Calendar.EntityTypes.EVENT,
+            name,
+            ownerAccount: 'personal',
+            accessLevel: Calendar.CalendarAccessLevel.OWNER,
+            source: { isLocalAccount: true, name: 'SmartTravel', type: 'LOCAL' },
+          });
+          return newId;
+        } catch (err) {
+          console.error('[CalendarExportModal] createLocalCalendar failed:', err);
+          return null;
+        }
+      };
       
 /**
  * This is the calendar export modal -> what gets exported e.g. times, events
@@ -210,6 +245,10 @@ const CalendarExportModal = ({
     const [calendarOptions, setCalendarOptions] = useState([]);
     const [selectedCalendarId, setSelectedCalendarId] = useState(null);
     const [loadingCalendars, setLoadingCalendars] = useState(false);
+
+    const [showCreateLocal, setShowCreateLocal] = useState(false);   // show/hide input
+    const [newCalendarName, setNewCalendarName] = useState('');       // typed name
+    const [creatingCalendar, setCreatingCalendar] = useState(false);  // loading state
 
     const selectedCalendar = calendarOptions.find((c) => c.id === selectedCalendarId) || null;
 
@@ -244,7 +283,7 @@ const CalendarExportModal = ({
       }
     }, []);
   
-    // Rebuild the event list when the model opens, so the dayAssignemnts (activities chosen), can be saved to calendar
+    //Rebuild the event list when the model opens, so the dayAssignemnts (activities chosen), can be saved to calendar
     useEffect(() => {
       if (visible && dayAssignments && startDate) {
         setDone(false);
@@ -253,6 +292,8 @@ const CalendarExportModal = ({
         setEvents(built);
       }
     }, [visible, dayAssignments, startDate]);
+
+  
 
     useEffect(() => {
       let active = true;
@@ -290,6 +331,41 @@ const CalendarExportModal = ({
         prev.map((e, i) => (i === index ? { ...e, durationMinutes } : e)) 
       );
     }, []);
+
+    /**
+   * Creates a new local calendar with a provided name, then: adds to the list, auto chooses it and closes the creation panel.
+   */
+  const handleCreateLocalCalendar = async () => {
+    setCreatingCalendar(true);
+    try {
+      const name = tripName || 'My Trip';
+      const newId = await createLocalCalendar(name);
+ 
+      if (!newId) {
+        Alert.alert('Error', "Couldn't create the calendar. Please try again.");
+        return;
+      }
+ 
+      // Add the new calendar to the chip list and select it
+      const newCalendar = {
+        id: newId,
+        title: name,
+        ownerAccount: 'personal',
+        sourceName: 'Local',
+        isLocal: true,
+        isGoogleLike: false,
+      };
+ 
+      setCalendarOptions((prev) => [...prev, newCalendar]);
+      setSelectedCalendarId(newId);
+    } catch (err) {
+      console.error('[CalendarExportModal] handleCreateLocalCalendar error:', err);
+      Alert.alert('Error', 'Something went wrong creating the calendar.');
+    } finally {
+      setCreatingCalendar(false);
+    }
+  };
+
   
     /**
      * Main export handler:
@@ -304,6 +380,7 @@ const CalendarExportModal = ({
         Alert.alert("Nothing to export");
         return;
       }
+      
     
       setExporting(true);
       setProgress({ current: 0, total: events.length });
@@ -411,16 +488,11 @@ const CalendarExportModal = ({
 
     //Renders!
     return (
-      <Modal
-        visible={visible}
-        transparent
-        animationType="slide"
-        onRequestClose={onClose}
-      >
+      <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
         <View style={styles.overlay}>
           <View style={styles.sheet}>
             <View style={styles.dragHandle} />
-  
+   
             {/* Header */}
             <View style={styles.header}>
               <View>
@@ -433,28 +505,38 @@ const CalendarExportModal = ({
                 <Ionicons name="close" size={20} color="#555" />
               </TouchableOpacity>
             </View>
-  
-            {/* Calendar destination  */}
+   
+            {/* Destination banner */}
             <View style={styles.calendarHint}>
               <Ionicons name="calendar" size={14} color="#ae3cff" />
               <Text style={styles.calendarHintText}>
-                Destination: <Text style={styles.calendarHintBold}>{selectedCalendar ? selectedCalendar.title : "Auto-select"}</Text>
+                Destination: <Text style={styles.calendarHintBold}>
+                  {selectedCalendar ? selectedCalendar.title : "Auto-select"}
+                </Text>
               </Text>
             </View>
-
+   
+            {/* Calendar picker */}
             <View style={styles.calendarSelectCard}>
               <View style={styles.calendarSelectHeader}>
                 <Text style={styles.calendarSelectTitle}>Choose calendar</Text>
                 <TouchableOpacity onPress={loadCalendarOptions} disabled={loadingCalendars}>
-                  <Text style={styles.refreshCalendarsText}>{loadingCalendars ? "Loading..." : "Refresh"}</Text>
+                  <Text style={styles.refreshCalendarsText}>
+                    {loadingCalendars ? "Loading..." : "Refresh"}
+                  </Text>
                 </TouchableOpacity>
               </View>
-
+   
               {calendarOptions.length === 0 ? (
                 <Text style={styles.calendarSelectEmpty}>No writable calendars loaded yet.</Text>
               ) : (
                 <>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.calendarChipRow}>
+                  {/* Existing calendar chips */}
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.calendarChipRow}
+                  >
                     {calendarOptions.map((calendar) => {
                       const selected = calendar.id === selectedCalendarId;
                       return (
@@ -463,21 +545,33 @@ const CalendarExportModal = ({
                           style={[styles.calendarChip, selected && styles.calendarChipActive]}
                           onPress={() => setSelectedCalendarId(calendar.id)}
                         >
-                          <Text style={[styles.calendarChipTitle, selected && styles.calendarChipTitleActive]} numberOfLines={1}>
+                          <Text
+                            style={[styles.calendarChipTitle, selected && styles.calendarChipTitleActive]}
+                            numberOfLines={1}
+                          >
                             {calendar.title}
                           </Text>
-                          <Text style={[styles.calendarChipMeta, selected && styles.calendarChipMetaActive]} numberOfLines={1}>
+                          <Text
+                            style={[styles.calendarChipMeta, selected && styles.calendarChipMetaActive]}
+                            numberOfLines={1}
+                          >
                             {calendar.ownerAccount || calendar.sourceName || 'Calendar'}
                           </Text>
                           {calendar.isGoogleLike ? (
-                            <Text style={[styles.calendarChipTag, selected && styles.calendarChipTagActive]}>Google</Text>
+                            <Text style={[styles.calendarChipTag, selected && styles.calendarChipTagActive]}>
+                              Google
+                            </Text>
                           ) : calendar.isLocal ? (
-                            <Text style={[styles.calendarChipTag, selected && styles.calendarChipTagActive]}>Local</Text>
+                            <Text style={[styles.calendarChipTag, selected && styles.calendarChipTagActive]}>
+                              Local
+                            </Text>
                           ) : null}
                         </TouchableOpacity>
                       );
                     })}
                   </ScrollView>
+   
+                  {/* Warning only shown when a local calendar is selected */}
                   {selectedCalendar?.isLocal ? (
                     <View style={styles.localWarningBox}>
                       <Ionicons name="warning-outline" size={14} color="#b06a00" />
@@ -488,9 +582,27 @@ const CalendarExportModal = ({
                   ) : null}
                 </>
               )}
+   
+              {/* One-tap local calendar creation — uses trip name automatically, no input needed */}
+              <TouchableOpacity
+                style={styles.createLocalBtn}
+                onPress={handleCreateLocalCalendar}
+                disabled={creatingCalendar}
+              >
+                {creatingCalendar ? (
+                  <ActivityIndicator size="small" color="#ae3cff" />
+                ) : (
+                  <>
+                    <Ionicons name="add-circle-outline" size={15} color="#ae3cff" />
+                    <Text style={styles.createLocalBtnText}>
+                      Create local "{tripName || 'My Trip'}" calendar
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
             </View>
-  
-            {/* Event List */}
+   
+            {/* Event list */}
             <ScrollView
               style={styles.eventList}
               contentContainerStyle={styles.eventListContent}
@@ -510,7 +622,7 @@ const CalendarExportModal = ({
                       </View>
                       <Text style={styles.dayLabel}>{dayLabel}</Text>
                     </View>
-  
+   
                     {dayEvents.map((event) => (
                       <View key={event._index} style={styles.eventCard}>
                         <View style={styles.eventAccent} />
@@ -518,13 +630,9 @@ const CalendarExportModal = ({
                           <Ionicons name="location" size={16} color="#ae3cff" />
                         </View>
                         <View style={styles.eventContent}>
-                          <Text style={styles.eventTitle} numberOfLines={1}>
-                            {event.title}
-                          </Text>
+                          <Text style={styles.eventTitle} numberOfLines={1}>{event.title}</Text>
                           {event.location ? (
-                            <Text style={styles.eventLocation} numberOfLines={1}>
-                              {event.location}
-                            </Text>
+                            <Text style={styles.eventLocation} numberOfLines={1}>{event.location}</Text>
                           ) : null}
                           <View style={styles.eventControls}>
                             <TimePicker
@@ -544,14 +652,11 @@ const CalendarExportModal = ({
                 ))
               )}
             </ScrollView>
-  
+   
             {/* Footer */}
             <View style={styles.footer}>
               {exporting && (
-                <ExportProgress
-                  current={progress.current}
-                  total={progress.total}
-                />
+                <ExportProgress current={progress.current} total={progress.total} />
               )}
               <TouchableOpacity
                 style={[styles.exportBtn, exporting && styles.exportBtnDisabled]}
@@ -563,9 +668,7 @@ const CalendarExportModal = ({
                 ) : (
                   <>
                     <Ionicons name="calendar" size={18} color="white" />
-                    <Text style={styles.exportBtnText}>
-                      Save to My Calendar
-                    </Text>
+                    <Text style={styles.exportBtnText}>Save to My Calendar</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -578,14 +681,9 @@ const CalendarExportModal = ({
       </Modal>
     );
   };
-  
-  
+   
   const styles = StyleSheet.create({
-    overlay: {
-      flex: 1,
-      backgroundColor: "rgba(0,0,0,0.55)",
-      justifyContent: "flex-end",
-    },
+    overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
     sheet: {
       backgroundColor: "white",
       borderTopLeftRadius: 26,
@@ -594,282 +692,135 @@ const CalendarExportModal = ({
       paddingBottom: 36,
     },
     dragHandle: {
-      width: 40,
-      height: 4,
-      backgroundColor: "#e0e0e0",
-      borderRadius: 2,
-      alignSelf: "center",
-      marginTop: 12,
-      marginBottom: 4,
+      width: 40, height: 4, backgroundColor: "#e0e0e0", borderRadius: 2,
+      alignSelf: "center", marginTop: 12, marginBottom: 4,
     },
-  
     header: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "flex-start",
-      paddingHorizontal: 20,
-      paddingVertical: 16,
-      borderBottomWidth: 1,
-      borderBottomColor: "#f4f4f4",
+      flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start",
+      paddingHorizontal: 20, paddingVertical: 16,
+      borderBottomWidth: 1, borderBottomColor: "#f4f4f4",
     },
     headerTitle: { fontSize: 18, fontWeight: "700", color: "#1a1a1a" },
     headerSubtitle: { fontSize: 13, color: "#999", marginTop: 2 },
     closeBtn: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      backgroundColor: "#f4f4f4",
-      alignItems: "center",
-      justifyContent: "center",
+      width: 32, height: 32, borderRadius: 16,
+      backgroundColor: "#f4f4f4", alignItems: "center", justifyContent: "center",
     },
-  
     calendarHint: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      backgroundColor: "#F3E5FF",
-      marginHorizontal: 20,
-      marginTop: 12,
-      paddingHorizontal: 14,
-      paddingVertical: 9,
-      borderRadius: 12,
+      flexDirection: "row", alignItems: "center", gap: 6,
+      backgroundColor: "#F3E5FF", marginHorizontal: 20, marginTop: 12,
+      paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12,
     },
     calendarHintText: { fontSize: 13, color: "#7b2fbe", flex: 1 },
     calendarHintBold: { fontWeight: "700" },
-
     calendarSelectCard: {
-      marginHorizontal: 20,
-      marginTop: 10,
-      marginBottom: 2,
-      backgroundColor: "#fafafa",
-      borderWidth: 1,
-      borderColor: "#f0f0f0",
-      borderRadius: 12,
-      padding: 10,
+      marginHorizontal: 20, marginTop: 10, marginBottom: 2,
+      backgroundColor: "#fafafa", borderWidth: 1, borderColor: "#f0f0f0",
+      borderRadius: 12, padding: 10,
     },
     calendarSelectHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      marginBottom: 8,
+      flexDirection: "row", alignItems: "center",
+      justifyContent: "space-between", marginBottom: 8,
     },
-    calendarSelectTitle: {
-      fontSize: 13,
-      color: "#666",
-      fontWeight: "700",
-    },
-    refreshCalendarsText: {
-      fontSize: 12,
-      color: "#ae3cff",
-      fontWeight: "700",
-    },
-    calendarSelectEmpty: {
-      fontSize: 12,
-      color: "#999",
-    },
-    calendarChipRow: {
-      gap: 8,
-      paddingRight: 2,
-    },
+    calendarSelectTitle: { fontSize: 13, color: "#666", fontWeight: "700" },
+    refreshCalendarsText: { fontSize: 12, color: "#ae3cff", fontWeight: "700" },
+    calendarSelectEmpty: { fontSize: 12, color: "#999" },
+    calendarChipRow: { gap: 8, paddingRight: 2 },
     calendarChip: {
-      minWidth: 160,
-      maxWidth: 210,
-      backgroundColor: "#fff",
-      borderWidth: 1,
-      borderColor: "#ececec",
-      borderRadius: 10,
-      paddingVertical: 8,
-      paddingHorizontal: 10,
+      minWidth: 160, maxWidth: 210, backgroundColor: "#fff",
+      borderWidth: 1, borderColor: "#ececec", borderRadius: 10,
+      paddingVertical: 8, paddingHorizontal: 10,
     },
-    calendarChipActive: {
-      borderColor: "#ae3cff",
-      backgroundColor: "#F3E5FF",
-    },
-    calendarChipTitle: {
-      fontSize: 12,
-      fontWeight: "700",
-      color: "#3a3a3a",
-    },
-    calendarChipTitleActive: {
-      color: "#7b2fbe",
-    },
-    calendarChipMeta: {
-      fontSize: 11,
-      color: "#888",
-      marginTop: 2,
-    },
-    calendarChipMetaActive: {
-      color: "#7b2fbe",
-    },
-    calendarChipTag: {
-      fontSize: 10,
-      color: "#666",
-      marginTop: 4,
-      fontWeight: "700",
-    },
-    calendarChipTagActive: {
-      color: "#7b2fbe",
-    },
+    calendarChipActive: { borderColor: "#ae3cff", backgroundColor: "#F3E5FF" },
+    calendarChipTitle: { fontSize: 12, fontWeight: "700", color: "#3a3a3a" },
+    calendarChipTitleActive: { color: "#7b2fbe" },
+    calendarChipMeta: { fontSize: 11, color: "#888", marginTop: 2 },
+    calendarChipMetaActive: { color: "#7b2fbe" },
+    calendarChipTag: { fontSize: 10, color: "#666", marginTop: 4, fontWeight: "700" },
+    calendarChipTagActive: { color: "#7b2fbe" },
     localWarningBox: {
-      marginTop: 10,
-      borderRadius: 8,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-      backgroundColor: "#FFF6E5",
-      borderWidth: 1,
-      borderColor: "#F3D199",
-      flexDirection: "row",
-      alignItems: "flex-start",
-      gap: 6,
+      marginTop: 10, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8,
+      backgroundColor: "#FFF6E5", borderWidth: 1, borderColor: "#F3D199",
+      flexDirection: "row", alignItems: "flex-start", gap: 6,
     },
-    localWarningText: {
-      flex: 1,
-      fontSize: 12,
-      color: "#8a5a00",
-      fontWeight: "500",
+    localWarningText: { flex: 1, fontSize: 12, color: "#8a5a00", fontWeight: "500" },
+   
+    // One-tap create local calendar button (no panel/input needed)
+    createLocalBtn: {
+      flexDirection: "row", alignItems: "center", gap: 6,
+      marginTop: 10, paddingVertical: 4,
     },
-  
+    createLocalBtnText: { fontSize: 12, color: "#ae3cff", fontWeight: "600" },
+   
     eventList: { flex: 1 },
     eventListContent: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8 },
-  
     emptyState: { alignItems: "center", paddingVertical: 40 },
     emptyText: { color: "#bbb", fontSize: 14, marginTop: 10 },
-  
     dayGroup: { marginBottom: 20 },
-    dayHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      marginBottom: 10,
-      gap: 10,
-    },
+    dayHeader: { flexDirection: "row", alignItems: "center", marginBottom: 10, gap: 10 },
     dayBadge: {
-      backgroundColor: "#F3E5FF",
-      paddingHorizontal: 10,
-      paddingVertical: 3,
-      borderRadius: 10,
+      backgroundColor: "#F3E5FF", paddingHorizontal: 10,
+      paddingVertical: 3, borderRadius: 10,
     },
     dayBadgeText: { fontSize: 12, fontWeight: "700", color: "#ae3cff" },
     dayLabel: { fontSize: 13, color: "#888", fontWeight: "500" },
-  
     eventCard: {
-      flexDirection: "row",
-      alignItems: "flex-start",
-      backgroundColor: "#fafafa",
-      borderRadius: 14,
-      marginBottom: 8,
-      overflow: "hidden",
-      borderWidth: 1,
-      borderColor: "#f0f0f0",
+      flexDirection: "row", alignItems: "flex-start", backgroundColor: "#fafafa",
+      borderRadius: 14, marginBottom: 8, overflow: "hidden",
+      borderWidth: 1, borderColor: "#f0f0f0",
     },
     eventAccent: { width: 4, backgroundColor: "#ae3cff", alignSelf: "stretch" },
     eventIconWrap: { padding: 14, paddingRight: 10, paddingTop: 16 },
     eventContent: { flex: 1, paddingVertical: 12, paddingRight: 12 },
     eventTitle: { fontSize: 14, fontWeight: "600", color: "#1a1a1a", marginBottom: 2 },
     eventLocation: { fontSize: 12, color: "#aaa", marginBottom: 8 },
-    eventControls: {
-      flexDirection: "row",
-      alignItems: "flex-start",
-      flexWrap: "wrap",
-      gap: 8,
-    },
-  
+    eventControls: { flexDirection: "row", alignItems: "flex-start", flexWrap: "wrap", gap: 8 },
     timeChip: {
-      flexDirection: "row",
-      alignItems: "center",
-      backgroundColor: "#F3E5FF",
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 20,
-      gap: 4,
+      flexDirection: "row", alignItems: "center", backgroundColor: "#F3E5FF",
+      paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, gap: 4,
     },
     timeChipText: { fontSize: 13, fontWeight: "700", color: "#ae3cff" },
     timeDropdown: {
-      marginTop: 6,
-      backgroundColor: "white",
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: "#f0f0f0",
-      padding: 8,
-      shadowColor: "#000",
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.08,
-      shadowRadius: 8,
-      elevation: 4,
-      zIndex: 999,
+      marginTop: 6, backgroundColor: "white", borderRadius: 12,
+      borderWidth: 1, borderColor: "#f0f0f0", padding: 8,
+      shadowColor: "#000", shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.08, shadowRadius: 8, elevation: 4, zIndex: 999,
     },
     timeScrollRow: { marginBottom: 6 },
-    timeOption: {
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: 8,
-      marginRight: 4,
-    },
+    timeOption: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, marginRight: 4 },
     timeOptionActive: { backgroundColor: "#ae3cff" },
     timeOptionText: { fontSize: 13, color: "#555", fontWeight: "500" },
     timeOptionTextActive: { color: "white", fontWeight: "700" },
     minuteRow: { flexDirection: "row", gap: 6 },
-    minuteOption: {
-      flex: 1,
-      alignItems: "center",
-      paddingVertical: 6,
-      borderRadius: 8,
-    },
-  
+    minuteOption: { flex: 1, alignItems: "center", paddingVertical: 6, borderRadius: 8 },
     durationRow: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
     durationChip: {
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 20,
-      backgroundColor: "#f4f4f4",
+      paddingHorizontal: 10, paddingVertical: 5,
+      borderRadius: 20, backgroundColor: "#f4f4f4",
     },
     durationChipActive: { backgroundColor: "#1a1a1a" },
     durationChipText: { fontSize: 12, color: "#777", fontWeight: "600" },
     durationChipTextActive: { color: "white" },
-  
     progressContainer: { marginBottom: 12 },
     progressBar: {
-      height: 4,
-      backgroundColor: "#f0f0f0",
-      borderRadius: 2,
-      overflow: "hidden",
-      marginBottom: 6,
+      height: 4, backgroundColor: "#f0f0f0", borderRadius: 2,
+      overflow: "hidden", marginBottom: 6,
     },
-    progressFill: {
-      height: "100%",
-      backgroundColor: "#ae3cff",
-      borderRadius: 2,
-    },
+    progressFill: { height: "100%", backgroundColor: "#ae3cff", borderRadius: 2 },
     progressText: { fontSize: 12, color: "#999", textAlign: "center" },
-  
     footer: {
-      paddingHorizontal: 20,
-      paddingTop: 14,
-      borderTopWidth: 1,
-      borderTopColor: "#f4f4f4",
+      paddingHorizontal: 20, paddingTop: 14,
+      borderTopWidth: 1, borderTopColor: "#f4f4f4",
     },
     exportBtn: {
-      backgroundColor: "#ae3cff",
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      paddingVertical: 16,
-      borderRadius: 30,
-      gap: 8,
-      shadowColor: "#ae3cff",
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.3,
-      shadowRadius: 8,
-      elevation: 5,
+      backgroundColor: "#ae3cff", flexDirection: "row", alignItems: "center",
+      justifyContent: "center", paddingVertical: 16, borderRadius: 30, gap: 8,
+      shadowColor: "#ae3cff", shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3, shadowRadius: 8, elevation: 5,
     },
     exportBtnDisabled: { opacity: 0.6 },
     exportBtnText: { color: "white", fontSize: 16, fontWeight: "700" },
-    footerHint: {
-      textAlign: "center",
-      fontSize: 12,
-      color: "#bbb",
-      marginTop: 10,
-    },
+    footerHint: { textAlign: "center", fontSize: 12, color: "#bbb", marginTop: 10 },
   });
-  
+   
   export default CalendarExportModal;
-  
