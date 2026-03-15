@@ -72,7 +72,6 @@ afterEach(async () => {
         trip_days,
         tripbag_items,
         schedule_entries,
-        schedule_links,
         search_history
       RESTART IDENTITY CASCADE
     `);
