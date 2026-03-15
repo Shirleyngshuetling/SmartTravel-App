@@ -176,13 +176,15 @@ const CalendarExportModal = ({
   
     // Rebuild the event list when the model opens, so the dayAssignemnts (activities chosen), can be saved to calendar
     useEffect(() => {
-      if (visible && dayAssignments && startDate) {
+       if (visible && dayAssignments && startDate) {
         setDone(false);
         setProgress({ current: 0, total: 0 });
         const built = buildEventsFromDayAssignments(dayAssignments, startDate);
         setEvents(built);
       }
-    }, [visible, dayAssignments, startDate]);
+     }, [visible, dayAssignments, startDate]);
+    
+   
   
     const updateEventTime = useCallback((index, hour, minute) => { //updates the start time for the specific event  by index
       setEvents((prev) =>
