@@ -114,14 +114,6 @@ CREATE TABLE schedule_entries (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE schedule_links (
-    link_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
-    from_schedule_id TEXT NOT NULL REFERENCES schedule_entries(schedule_id) ON DELETE CASCADE,
-    to_schedule_id TEXT NOT NULL REFERENCES schedule_entries(schedule_id) ON DELETE CASCADE,
-
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
 CREATE TABLE search_history (
     search_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
