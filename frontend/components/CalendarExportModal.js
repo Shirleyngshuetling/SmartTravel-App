@@ -229,7 +229,10 @@ const CalendarExportModal = ({
         
     
         if (!calendarId) { //error handling!
-          Alert.alert("Calendar Error", "Couldn't create calendar.");
+          Alert.alert(
+            "Calendar Error",
+            "No writable calendar was found on this device. Please enable an iCloud/Google/local calendar account and try again."
+          );
           setExporting(false);
           return;
         }
