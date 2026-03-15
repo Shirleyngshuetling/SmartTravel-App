@@ -16,6 +16,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Calendar from 'expo-calendar';
 import {
     requestCalendarPermission,
     getOrCreateCalendar,
@@ -158,6 +159,38 @@ const TimePicker = ({hour, minute, onChange}) => {
           </Text>
         </View>
       );
+
+      /**
+       * This checks whether an event with the same event title already exists in the chosen calendar on the same day.
+       * Therefore, there should be no duplication. Also, if the check itself fails, then they can proceed instead of blocking
+       * @param {*} calendarId 
+       * @param {*} title 
+       * @param {*} date 
+       * @returns 
+       */
+      const eventAlreadyExists = async (calendarId, title, date) => {
+        try {
+          const startOfDay = new Date(date);
+          startOfDay.setHours(0, 0, 0, 0);
+       
+          const endOfDay = new Date(date);
+          endOfDay.setHours(23, 59, 59, 999);
+       
+          const existingEvents = await Calendar.getEventsAsync(
+            [calendarId],
+            startOfDay,
+            endOfDay
+          );
+       
+          // Case-insensitive title match on the same day
+          return existingEvents.some(
+            (e) => e.title?.toLowerCase().trim() === title?.toLowerCase().trim()
+          );
+        } catch (err) { // the check!
+          console.warn('[CalendarExportModal] Duplicate check failed, proceeding anyway:', err);
+          return false;
+        }
+      };
       
 /**
  * This is the calendar export modal -> what gets exported e.g. times, events
@@ -306,13 +339,21 @@ const CalendarExportModal = ({
       //Need to save each event one by one, plus update progress after each
         let saved = 0;
         let failed = 0;
+        let skipped = 0;
     
         for (let i = 0; i < events.length; i++) {
-          
-          const result = await saveEventToCalendar(events[i], calendarId);
-          
-          if (result) saved++;
-          else failed++;
+          const event = events[i];
+
+          const isDuplicate = await eventAlreadyExists(calendarId, event.title, event.date);
+ 
+          if (isDuplicate) {
+            console.log(`[CalendarExportModal] Skipping duplicate: "${event.title}"`);
+            skipped++;
+          } else {
+            const result = await saveEventToCalendar(event, calendarId);
+            if (result) saved++;
+            else failed++;
+          }
           setProgress({ current: i + 1, total: events.length }); //updates the progress bar
         }
     
@@ -320,15 +361,26 @@ const CalendarExportModal = ({
         setDone(true);
     
         // Lastly show the results to the user.
-     if (failed === 0) {
+     if (skipped > 0 && saved === 0) {
         // A little delay so the user sees 100% on the progress bar before the alert!
         setTimeout(() => {
           Alert.alert(
+            'Already in Calendar!',
+            `All ${skipped} stop${skipped !== 1 ? 's are' : ' is'} already in your "${tripName}" calendar.`,
+            [{ text: 'Got it!', onPress: onClose }]
+          );
+        }, 400);
+      } else if (failed === 0) {
+        // All new events saved
+        setTimeout(() => {
+          Alert.alert(
             'Added to Calendar!',
-            `${saved} stop${saved !== 1 ? 's' : ''} added to your "${tripName}" calendar. Open your calendar app to see them.`,
+            `${saved} stop${saved !== 1 ? 's' : ''} added to your "${tripName}" calendar.${
+              skipped > 0 ? ` (${skipped} already existed, skipped)` : ''
+            } Open your calendar app to see them.`,
             [{ text: 'Thank you!', onPress: onClose }]
-         );
-       }, 400);
+          );
+        }, 400);
       } else {
         Alert.alert(
           'Partially Saved',
