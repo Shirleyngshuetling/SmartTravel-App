@@ -6,10 +6,60 @@
 import * as Calendar from 'expo-calendar';
 import { Platform } from 'react-native';
 
+const isLocalCalendar = (calendar) => {
+  if (!calendar) return false;
+  return calendar.source?.isLocalAccount === true || calendar.source?.type === 'LOCAL';
+};
+
+const isGoogleLikeCalendar = (calendar) => {
+  if (!calendar) return false;
+  const sourceName = (calendar.source?.name || '').toLowerCase();
+  const ownerAccount = (calendar.ownerAccount || '').toLowerCase();
+  const title = (calendar.title || '').toLowerCase();
+  return (
+    sourceName.includes('google') ||
+    sourceName.includes('gmail') ||
+    ownerAccount.includes('gmail.com') ||
+    ownerAccount.includes('google') ||
+    title.includes('@gmail.com')
+  );
+};
+
+const findExistingTripCalendar = (calendars, calTitle) => {
+  const matches = (calendars || []).filter(
+    (calendar) => calendar.title === calTitle && isWritableCalendar(calendar)
+  );
+
+  if (matches.length === 0) return null;
+
+  if (Platform.OS === 'android') {
+    const googleMatch = matches.find((calendar) => isGoogleLikeCalendar(calendar));
+    if (googleMatch) return googleMatch;
+
+    const nonLocalMatch = matches.find((calendar) => !isLocalCalendar(calendar));
+    if (nonLocalMatch) return nonLocalMatch;
+  }
+
+  return matches[0];
+};
+
 const isWritableCalendar = (calendar) => {
   if (!calendar) return false;
   if (calendar.allowsModifications === false) return false;
   return true;
+};
+
+const findPreferredAndroidCreationSource = (calendars) => {
+  const writableCalendars = (calendars || []).filter(isWritableCalendar);
+  if (writableCalendars.length === 0) return null;
+
+  const googleCalendar = writableCalendars.find((calendar) => isGoogleLikeCalendar(calendar));
+  if (googleCalendar) return googleCalendar;
+
+  const nonLocalCalendar = writableCalendars.find((calendar) => !isLocalCalendar(calendar));
+  if (nonLocalCalendar) return nonLocalCalendar;
+
+  return writableCalendars[0];
 };
 
 const findWritableCalendar = async (tripName) => {
@@ -21,11 +71,13 @@ const findWritableCalendar = async (tripName) => {
   );
   if (existingTripCalendar) return existingTripCalendar;
 
-  try {
-    const defaultCalendar = await Calendar.getDefaultCalendarAsync();
-    if (isWritableCalendar(defaultCalendar)) return defaultCalendar;
-  } catch (err) {
-    console.warn('[calendarExport] Default calendar lookup failed:', err?.message || err);
+  if (Platform.OS !== 'android') {
+    try {
+      const defaultCalendar = await Calendar.getDefaultCalendarAsync();
+      if (isWritableCalendar(defaultCalendar)) return defaultCalendar;
+    } catch (err) {
+      console.warn('[calendarExport] Default calendar lookup failed:', err?.message || err);
+    }
   }
 
   const localWritable = calendars.find(
@@ -37,6 +89,44 @@ const findWritableCalendar = async (tripName) => {
 
   const anyWritable = calendars.find((calendar) => isWritableCalendar(calendar));
   return anyWritable || null;
+};
+
+/**
+ * Returns writable calendars for explicit user selection.
+ * Sorted by: Google-like first, then non-local, then local.
+ * @returns {Promise<Array<{id: string, title: string, ownerAccount: string, sourceName: string, isLocal: boolean, isGoogleLike: boolean}>>}
+ */
+export const getWritableCalendars = async () => {
+  try {
+    const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
+    const writable = calendars.filter(isWritableCalendar);
+
+    const sorted = [...writable].sort((left, right) => {
+      const leftGoogle = isGoogleLikeCalendar(left) ? 1 : 0;
+      const rightGoogle = isGoogleLikeCalendar(right) ? 1 : 0;
+      if (leftGoogle !== rightGoogle) return rightGoogle - leftGoogle;
+
+      const leftNonLocal = isLocalCalendar(left) ? 0 : 1;
+      const rightNonLocal = isLocalCalendar(right) ? 0 : 1;
+      if (leftNonLocal !== rightNonLocal) return rightNonLocal - leftNonLocal;
+
+      return (left.title || '').localeCompare(right.title || '');
+    });
+
+    const normalized = sorted.map((calendar) => ({
+      id: calendar.id,
+      title: calendar.title,
+      ownerAccount: calendar.ownerAccount || '',
+      sourceName: calendar.source?.name || '',
+      isLocal: isLocalCalendar(calendar),
+      isGoogleLike: isGoogleLikeCalendar(calendar),
+    }));
+
+    return normalized;
+  } catch (err) {
+    console.error('[calendarExport] getWritableCalendars failed:', err);
+    return [];
+  }
 };
 
 /**
@@ -64,7 +154,7 @@ export const getOrCreateCalendar = async (tripName) => {
     const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
 
     // Reuse if already exists
-    const existing = calendars.find((c) => c.title === calTitle && isWritableCalendar(c));
+    const existing = findExistingTripCalendar(calendars, calTitle);
     if (existing) return existing.id;
 
     const fallbackCalendar = await findWritableCalendar(tripName);
@@ -94,8 +184,30 @@ export const getOrCreateCalendar = async (tripName) => {
       return fallbackCalendar?.id || null;
     }
 
-    // Android: some devices have no calendar account/app configured.
-    // Try creating local calendar, then fall back to any writable existing calendar.
+    // Android: prefer creating with an existing writable source (Google on many devices).
+    // If that fails, fall back to any writable existing calendar.
+    const androidSourceCalendar = findPreferredAndroidCreationSource(calendars);
+
+    if (androidSourceCalendar?.source?.id) {
+      try {
+        const newId = await Calendar.createCalendarAsync({
+          title: calTitle,
+          color: '#ae3cff',
+          entityType: Calendar.EntityTypes.EVENT,
+          name: calTitle,
+          ownerAccount:
+            androidSourceCalendar.ownerAccount || androidSourceCalendar.source.name || 'personal',
+          accessLevel: Calendar.CalendarAccessLevel.OWNER,
+          sourceId: androidSourceCalendar.source.id,
+          source: androidSourceCalendar.source,
+        });
+        return newId;
+      } catch (err) {
+        console.warn('[calendarExport] Android source calendar creation failed, using fallback calendar:', err?.message || err);
+      }
+    }
+
+    // Some devices expose only local writable source for creation.
     try {
       const newId = await Calendar.createCalendarAsync({
         title: calTitle,
@@ -130,6 +242,7 @@ export const saveEventToCalendar = async (event, calendarId) => {
 
     const endDate = new Date(startDate);
     endDate.setMinutes(endDate.getMinutes() + (event.durationMinutes || 60));
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
     const eventId = await Calendar.createEventAsync(calendarId, {
       title: event.title,
@@ -137,6 +250,7 @@ export const saveEventToCalendar = async (event, calendarId) => {
       notes: event.description || 'Added via SmartTravelApp',
       startDate,
       endDate,
+      timeZone: timezone,
       alarms: [{ relativeOffset: -30 }], // 30 min reminder before each stop
     });
 
