@@ -2,8 +2,6 @@ import {
     createTravelPlan,
     deleteTravelPlan,
     updateTravelPlan,
-    createScheduleLink,
-    deleteScheduleLink,
     updateScheduleEntry,
     deleteScheduleEntry,
     getUserTravelPlans,
@@ -168,50 +166,6 @@ export async function updateTravelPlanHandler(req, res) {
     } catch (error) {
         console.error("Error updating travel plan:", error);
         res.status(500).json({ error: "Failed to update travel plan" });
-    }
-}
-
-/**
- * Creates a link between two schedule entries.
- * @param req - express request object
- * @param res - express response object
- * @returns {Promise<void>} - created schedule link or an error response
- */
-export async function createScheduleLinkHandler(req, res) {
-    try {
-        const { from_schedule_id, to_schedule_id } = req.body;
-
-        if (!from_schedule_id || !to_schedule_id) {
-            return res.status(400).json({ error: "from_schedule_id and to_schedule_id are required" });
-        }
-
-        const link = await createScheduleLink(from_schedule_id, to_schedule_id);
-        res.status(201).json(link);
-    } catch (error) {
-        console.error("Error creating schedule link:", error);
-        res.status(500).json({ error: "Failed to create schedule link" });
-    }
-}
-
-/**
- * Deletes a schedule link by its ID.
- * @param req - express request object
- * @param res - express response object
- * @returns {Promise<void>} - success message or an error response
- */
-export async function deleteScheduleLinkHandler(req, res) {
-    try {
-        const { linkId } = req.params;
-
-        if (!linkId) {
-            return res.status(400).json({ error: "linkId is required" });
-        }
-
-        const result = await deleteScheduleLink(linkId);
-        res.status(200).json(result);
-    } catch (error) {
-        console.error("Error deleting schedule link:", error);
-        res.status(500).json({ error: "Failed to delete schedule link" });
     }
 }
 

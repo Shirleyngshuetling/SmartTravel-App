@@ -645,13 +645,6 @@ const PlaceInsightsModal = ({
     });
   }, [activePlaceId, activePlaceName, activePlaceCategory, preVisitInterest, postVisitRating, selectedFeedbackTags, onClose]);
 
-  const getWalkabilityIcon = (score) => {
-    if (score >= 80) return { icon: 'walk', color: '#ae3cff', label: 'Excellent' };
-    if (score >= 60) return { icon: 'walk', color: '#90EE90', label: 'Good' };
-    if (score >= 40) return { icon: 'walk', color: '#FFD93D', label: 'Moderate' };
-    return { icon: 'car', color: '#FF6B6B', label: 'Limited' };
-  };
-
   const hours = parseOpeningHours(placeOpenTime);
   const canGoBack = navStack.length > 0;
 

@@ -6,8 +6,6 @@ import {
     createTravelPlanHandler,
     deleteTravelPlanHandler,
     updateTravelPlanHandler,
-    createScheduleLinkHandler,
-    deleteScheduleLinkHandler,
     updateScheduleEntryHandler,
     deleteScheduleEntryHandler
 } from "../controllers/travelPlanController.js";
@@ -43,12 +41,5 @@ router.patch("/schedule/:scheduleId", authenticateToken, updateScheduleEntryHand
 
 // DELETE /api/travelplan/schedule/:scheduleId - Deletes a schedule entry
 router.delete("/schedule/:scheduleId", authenticateToken, deleteScheduleEntryHandler);
-
-// Schedule Link routes
-// POST /api/travelplan/link - Creates a link between two schedule entries
-router.post("/link", authenticateToken, createScheduleLinkHandler);
-
-// DELETE /api/travelplan/link/:linkId - Deletes a schedule link
-router.delete("/link/:linkId", authenticateToken, deleteScheduleLinkHandler);
 
 export default router;

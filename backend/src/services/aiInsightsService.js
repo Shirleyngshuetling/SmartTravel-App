@@ -411,26 +411,6 @@ async function getPlanContext(userId, planId) {
 }
 
 /**
- * Get user's scheduled items for context
- * @param {number} planId - Plan ID
- * @returns {Promise<Array>} Scheduled entries
- */
-async function getScheduledItems(planId) {
-  const query = `
-    SELECT 
-      se.place_id, p.place_name as name, p.category, p.tags,
-      td.date
-    FROM schedule_entries se
-    JOIN trip_days td ON se.day_id = td.day_id
-    JOIN places_of_interest p ON se.place_id = p.place_id
-    WHERE td.plan_id = $1
-    ORDER BY td.date
-  `;
-  const result = await pgClient.query(query, [planId]);
-  return result.rows;
-}
-
-/**
  * Check for cached insights
  * @param {number} placeId - Place ID
  * @param {string} contextHash - Context hash for cache key
@@ -451,10 +431,8 @@ async function getCachedInsights(placeId, contextHash) {
   // Fall back to Postgres cache
   const query = `
     SELECT 
-      dynamic_tags, short_description, pro_tips, perfect_for,
-      perfect_pairings, must_do_move, crowd_vibe_guess,
-      walkability_score, area_vibe, combine_with,
-      match_percentage, match_reasons
+      dynamic_tags, short_description, pro_tips,
+      crowd_vibe_guess, match_percentage
     FROM ai_insights_cache
     WHERE place_id = $1 AND context_hash = $2 AND expires_at > NOW()
   `;
@@ -484,24 +462,15 @@ async function cacheInsights(placeId, contextHash, insights) {
   const query = `
     INSERT INTO ai_insights_cache (
       place_id, context_hash, dynamic_tags, short_description,
-      pro_tips, perfect_for, perfect_pairings, must_do_move,
-      crowd_vibe_guess, walkability_score, area_vibe, combine_with,
-      match_percentage, match_reasons
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      pro_tips, crowd_vibe_guess, match_percentage
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7)
     ON CONFLICT (place_id, context_hash) 
     DO UPDATE SET
       dynamic_tags = EXCLUDED.dynamic_tags,
       short_description = EXCLUDED.short_description,
       pro_tips = EXCLUDED.pro_tips,
-      perfect_for = EXCLUDED.perfect_for,
-      perfect_pairings = EXCLUDED.perfect_pairings,
-      must_do_move = EXCLUDED.must_do_move,
       crowd_vibe_guess = EXCLUDED.crowd_vibe_guess,
-      walkability_score = EXCLUDED.walkability_score,
-      area_vibe = EXCLUDED.area_vibe,
-      combine_with = EXCLUDED.combine_with,
       match_percentage = EXCLUDED.match_percentage,
-      match_reasons = EXCLUDED.match_reasons,
       expires_at = NOW() + INTERVAL '${CACHE_TTL_HOURS} hours',
       updated_at = NOW()
   `;
@@ -511,15 +480,8 @@ async function cacheInsights(placeId, contextHash, insights) {
     insights.dynamic_tags,
     insights.short_description,
     insights.pro_tips,
-    insights.perfect_for,
-    insights.perfect_pairings,
-    insights.must_do_move,
     insights.crowd_vibe_guess,
-    insights.walkability_score,
-    insights.area_vibe,
-    JSON.stringify(insights.combine_with),
-    insights.match_percentage,
-    insights.match_reasons
+    insights.match_percentage
   ]);
   
   // Also cache in Redis
@@ -621,9 +583,6 @@ Based on the venue type and user preferences, generate insights in this exact JS
   "dynamic_tags": ["tag1", "tag2", "tag3"],
   "short_description": "A catchy 1-2 sentence description (max 100 chars)",
   "pro_tips": ["tip1", "tip2"],
-  "perfect_for": ["type of traveler 1", "type of traveler 2"],
-  "perfect_pairings": "Suggested food/drink pairing based on venue type",
-  "must_do_move": "One signature thing to do here",
   "crowd_vibe_guess": "Expected crowd type and vibe"
 }
 
@@ -735,156 +694,13 @@ Return ONLY the JSON object, no other text.`;
       }
     }
     
-    // Generate cuisine-aware pairings
-    let pairingsSuggestion = 'Try local specialties nearby';
-    if (cuisines.includes('italian') || cuisines.includes('italian_pizza')) {
-      pairingsSuggestion = 'Pair with a classic Italian wine or espresso';
-    } else if (cuisines.includes('british') || cuisines.includes('pub')) {
-      pairingsSuggestion = 'Enjoy with a pint of local ale';
-    } else if (cuisines.includes('japanese') || cuisines.includes('sushi')) {
-      pairingsSuggestion = 'Try sake or Japanese green tea';
-    } else if (cuisines.includes('indian')) {
-      pairingsSuggestion = 'Complement with mango lassi or masala chai';
-    } else if (cuisines.includes('french')) {
-      pairingsSuggestion = 'Pair with French wine or a café crème';
-    } else if (cuisines.includes('coffee_shop') || cuisines.includes('tea')) {
-      pairingsSuggestion = 'Try their signature specialty drinks';
-    }
-    
     return {
       dynamic_tags: fallbackTags.slice(0, 3),
       short_description: place.description?.substring(0, 100) || `A wonderful ${categoryLabel.toLowerCase()} worth visiting`,
       pro_tips: ['Visit during off-peak hours for a better experience', `Allow ${place.typical_duration_minutes || 60} minutes to fully enjoy`],
-      perfect_for: ['Curious travelers', categories.includes('museum') ? 'History buffs' : 'Adventure seekers'],
-      perfect_pairings: pairingsSuggestion,
-      must_do_move: `Experience the best of this ${categoryLabel.toLowerCase()}`,
       crowd_vibe_guess: 'Mixed crowd, welcoming atmosphere'
     };
   }
-}
-
-/**
- * Compute heuristic-based insights (walkability, combine-with)
- * @param {Object} place - Place details
- * @param {Array} nearbyPOIs - Nearby places
- * @param {Array} scheduledItems - Already scheduled items
- * @returns {Object} Heuristic insights
- */
-function computeHeuristicInsights(place, nearbyPOIs, scheduledItems = []) {
-  // Calculate walkability score based on nearby POIs (1-100)
-  const walkablePOIs = nearbyPOIs.filter(p => p.distance_meters <= 300);
-  const nearbyCount = nearbyPOIs.length;
-  const walkableCount = walkablePOIs.length;
-  
-  let walkabilityScore;
-  if (walkableCount >= 5) {
-    walkabilityScore = 90;  // excellent
-  } else if (walkableCount >= 3) {
-    walkabilityScore = 75;  // good
-  } else if (nearbyCount >= 3) {
-    walkabilityScore = 50;  // moderate
-  } else {
-    walkabilityScore = 25;  // limited
-  }
-  
-  // Determine area vibe based on nearby categories (handle compound categories)
-  const categoryCount = {};
-  nearbyPOIs.forEach(p => {
-    const primaryCat = getPrimaryCategory(p.tags);
-    categoryCount[primaryCat] = (categoryCount[primaryCat] || 0) + 1;
-  });
-  
-  const dominantCategory = Object.entries(categoryCount)
-    .sort((a, b) => b[1] - a[1])[0];
-  
-  let areaVibe = 'diverse neighborhood';
-  if (dominantCategory) {
-    const vibeMap = {
-      'restaurant': 'foodie district',
-      'cafe': 'trendy cafe area',
-      'museum': 'cultural quarter',
-      'gallery': 'arts district',
-      'park': 'green oasis',
-      'garden': 'green oasis',
-      'bar': 'nightlife hub',
-      'pub': 'classic pub area',
-      'nightclub': 'entertainment district',
-      'shop': 'shopping district',
-      'mall': 'shopping district',
-      'marketplace': 'bustling market area',
-      'market': 'bustling market area',
-      'church': 'historic quarter',
-      'castle': 'historic quarter',
-      'memorial': 'historic quarter',
-      'theatre': 'theatre district',
-      'cinema': 'entertainment zone',
-      'hotel': 'tourist area',
-      'attraction': 'tourist hotspot',
-      'viewpoint': 'scenic area'
-    };
-    areaVibe = vibeMap[dominantCategory[0]] || 'diverse neighborhood';
-  }
-  
-  // Generate combine-with suggestions using primary categories
-  const combineWith = [];
-  const scheduledPlaceIds = new Set(scheduledItems.map(s => s.place_id));
-  
-  // Find complementary nearby places not already scheduled
-  const complementaryPOIs = nearbyPOIs
-    .filter(p => !scheduledPlaceIds.has(p.place_id))
-    .filter(p => p.distance_meters <= 400);
-  
-  // Suggest different primary category types for variety
-  const usedPrimaryCategories = new Set();
-  const currentPlacePrimary = getPrimaryCategory(place.tags);
-  
-  for (const poi of complementaryPOIs) {
-    const poiPrimaryCategory = getPrimaryCategory(poi.tags);
-    const poiCategoryLabel = getCategoryLabel(poi.tags);
-    
-    // Skip if we've already suggested this primary category type
-    // or if it's the same as the current place
-    if (usedPrimaryCategories.has(poiPrimaryCategory) || 
-        poiPrimaryCategory === currentPlacePrimary ||
-        combineWith.length >= 3) {
-      continue;
-    }
-    
-    const totalTime = (place.typical_duration_minutes || 60) + (poi.typical_duration_minutes || 60);
-    const walkTime = Math.round(poi.distance_meters / 80); // ~80m/min walking speed
-    
-    // Generate a contextual reason based on category
-    let reason;
-    if (['restaurant', 'cafe', 'pub', 'bar'].includes(poiPrimaryCategory)) {
-      reason = `Perfect for a ${poiCategoryLabel.toLowerCase()} break, just ${walkTime} min walk`;
-    } else if (['museum', 'gallery', 'castle'].includes(poiPrimaryCategory)) {
-      reason = `Continue exploring at this ${poiCategoryLabel.toLowerCase()}, ${walkTime} min away`;
-    } else if (['park', 'garden', 'viewpoint'].includes(poiPrimaryCategory)) {
-      reason = `Unwind at this ${poiCategoryLabel.toLowerCase()}, ${walkTime} min walk`;
-    } else if (['shop', 'mall', 'marketplace'].includes(poiPrimaryCategory)) {
-      reason = `Great ${poiCategoryLabel.toLowerCase()} nearby, ${walkTime} min walk`;
-    } else {
-      reason = `Worth visiting ${poiCategoryLabel.toLowerCase()}, just ${walkTime} min away`;
-    }
-
-    combineWith.push({
-      place_id: poi.place_id,
-      name: poi.name,
-      category: poiCategoryLabel,
-      primary_category: poiPrimaryCategory,
-      distance_meters: Math.round(poi.distance_meters),
-      walk_time_minutes: walkTime,
-      combined_duration_minutes: totalTime,
-      reason: reason
-    });
-    usedPrimaryCategories.add(poiPrimaryCategory);
-  }
-  
-  return {
-    walkability_score: walkabilityScore,
-    area_vibe: areaVibe,
-    combine_with: combineWith
-  };
 }
 
 /**
@@ -935,7 +751,6 @@ async function getPlaceInsights(placeId, userId, planId = null, deepfmPrediction
   console.log(`[AI INSIGHTS PLANID]: ${planId}`);
   const planContext = userId ? await getPlanContext(userId, planId) : null;
   const nearbyPOIs = await getNearbyPOIs(placeId, 500, 15);
-  const scheduledItems = planContext?.plan_id ? await getScheduledItems(planContext.plan_id) : [];
   
   console.log(`[AI PLAN CONTEXT]: ${planContext}`);
   // Generate context hash for caching
@@ -991,12 +806,10 @@ async function getPlaceInsights(placeId, userId, planId = null, deepfmPrediction
   
   // Generate new insights
   const llmContent = await generateLLMContent(place, planContext, nearbyPOIs);
-  const heuristicInsights = computeHeuristicInsights(place, nearbyPOIs, scheduledItems);
   const matchScore = calculateMatchScore(place, deepfmPrediction);
   
   const insights = {
     ...llmContent,
-    ...heuristicInsights,
     ...matchScore
   };
   
