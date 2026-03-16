@@ -14,7 +14,7 @@ export async function getUserProfile(userId) {
     try {
         //Query the user by their ID
         res = await client.query(
-            `SELECT user_id, username, full_name, email, signup_date, preferred_city_id, created_at, updated_at, last_login, is_active, profile_image_url
+            `SELECT user_id, username, full_name, age, email, signup_date, preferred_city_id, created_at, updated_at, last_login, is_active, profile_image_url
             FROM users
             WHERE user_id = $1` ,
             [userId]
@@ -54,7 +54,7 @@ export async function updateUserProfile(userId, updates) {
         UPDATE users
         SET ${fields.join(", ")}, updated_at = NOW()
         WHERE user_id = $${idx}
-        RETURNING user_id, username, full_name, email, signup_date, preferred_city_id, created_at, updated_at, last_login, is_active, profile_image_url
+        RETURNING user_id, username, full_name, age, email, signup_date, preferred_city_id, created_at, updated_at, last_login, is_active, profile_image_url
     `;
 
     try {

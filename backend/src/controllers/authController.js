@@ -115,3 +115,69 @@ export const loginUserHandler = async (req, res) => {
     }
 
   }
+
+  /**
+ * Handles resetting a user's password.
+ * @param req - Express request object containing email and newPassword
+ * @param res - Express response object
+ */
+export const resetPasswordHandler = async (req, res) => {
+    const { email, newPassword } = req.body;
+
+    if (!email || !newPassword) {
+        return res.status(400).json({ message: "Email and new password are required" });
+    }
+
+    let client;
+    try {
+        const saltRounds = parseInt(process.env.SALT_ROUNDS) || 10;
+        const hashedPassword = await bcrypt.hash(newPassword, saltRounds);
+
+        client = await pool.connect();
+        
+        // Update the password_hash column in your users table
+        const result = await client.query(
+            `UPDATE users 
+             SET password_hash = $1, updated_at = NOW() 
+             WHERE email = $2`,
+            [hashedPassword, email.toLowerCase()]
+        );
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({ message: "User not found with this email" });
+        }
+
+        res.status(200).json({ message: "Password updated successfully!" });
+    } catch (err) {
+        console.error("Reset password error:", err);
+        res.status(500).json({ error: "Internal server error" });
+    } finally {
+        if (client) client.release();
+    }
+};
+
+export const updateEmailHandler = async (req, res) => {
+    const { userId, currentPassword, newEmail } = req.body;
+
+    try {
+        const client = await pool.connect();
+        
+        // 1. Get user's current hash from DB
+        const userRes = await client.query('SELECT password_hash FROM users WHERE user_id = $1', [userId]);
+        const user = userRes.rows[0];
+
+        // 2. Verify current password
+        const isMatch = await bcrypt.compare(currentPassword, user.password_hash);
+        if (!isMatch) {
+            return res.status(401).json({ message: "Incorrect current password" });
+        }
+
+        // 3. Update email
+        await client.query('UPDATE users SET email = $1 WHERE user_id = $2', [newEmail.toLowerCase(), userId]);
+        
+        res.status(200).json({ message: "Email updated successfully" });
+        client.release();
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+};

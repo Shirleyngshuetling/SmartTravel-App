@@ -28,6 +28,10 @@ router.get("/profile/wishlist", authenticateToken, getUserWishlistHandler); //Re
 // POST /api/user/onboarding
 router.post("/onboarding", authenticateToken, submitOnboardingPreferencesHandler); //Initial tinder style preference submission 
 
+// GET /api/user/details/:userId
+router.get("/details/:userId", authenticateToken, getUserProfileHandler); // Fetches the full user record for a given user ID (used by PersonalSettings.js)
+
+
 export default router;
 /**
  * ----------------------------------------------------------------
