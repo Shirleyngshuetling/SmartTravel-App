@@ -9,8 +9,8 @@ import Constants from 'expo-constants';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
-const ForgotPassword = ({ navigation }) => {
-  const [email, setEmail] = useState('');
+const ForgotPassword = ({ navigation, route }) => {
+const [email, setEmail] = useState(route.params?.email || '');
   const [isLoading, setIsLoading] = useState(false);
 
   const OTP_API_URL = `${API_BASE_URL}/api/otp/send_recovery_email`;

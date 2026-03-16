@@ -4,27 +4,55 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { useAuth } from '../contexts/AuthContext';
+import { useTranslation } from 'react-i18next';
 
 const SecuritySettings = ({ navigation }) => {
+  const { user } = useAuth();
+  const { t } = useTranslation(); // 1. Hook must be called first
+
+  // 2. Define the array INSIDE the component so it can use the 't' function
   const securityItems = [
-    { title: 'Change Password', icon: 'key-outline' },
-    { title: 'Two-Factor Authentication', icon: 'phone-portrait-outline' },
-    { title: 'Face ID / Biometrics', icon: 'scan-outline' },
+    { 
+      title: t('change_password'), 
+      key: 'change_password', // Better to use a static key for logic checks
+      icon: 'key-outline', 
+      screen: 'ForgotPassword' 
+    },
+    { 
+      title: t('change_email'), 
+      key: 'change_email', 
+      icon: 'mail-outline', 
+      screen: 'ChangeEmail' 
+    },
   ];
 
   return (
     <View style={styles.container}>
       <LinearGradient style={styles.topBar} colors={['#ae3cff', Color.colorPlum]}>
         <SafeAreaView edges={['top']} style={styles.headerContainer}>
-          <TouchableOpacity onPress={() => navigation.goBack()}><Ionicons name="arrow-back" size={24} color={Color.colorWhite} /></TouchableOpacity>
-          <Text style={styles.headerTitle}>Security</Text>
-          <View style={{ width: 32 }} />
+          <TouchableOpacity onPress={() => navigation.goBack()}>
+            <Ionicons name="arrow-back" size={24} color={Color.colorWhite} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>{t('security')}</Text>
+          <View style={{ width: 24 }} />
         </SafeAreaView>
       </LinearGradient>
 
       <View style={styles.content}>
         {securityItems.map((item, index) => (
-          <TouchableOpacity key={index} style={styles.securityItem}>
+          <TouchableOpacity 
+            key={index} 
+            style={styles.securityItem}
+            onPress={() => {
+              // Logic check: Use the screen name or a key instead of the translated title
+              if (item.screen === 'ForgotPassword') {
+                navigation.navigate('ForgotPassword', { email: user?.email });
+              } else {
+                navigation.navigate(item.screen);
+              }
+            }}
+          >
             <View style={styles.row}>
               <Ionicons name={item.icon} size={22} color="#6b4c9a" style={{ marginRight: 15 }} />
               <Text style={styles.securityText}>{item.title}</Text>

@@ -17,31 +17,41 @@ import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
 import { useAuth } from '../contexts/AuthContext';
 import { useApiClient } from '../utils/apiClient';
+import { useTranslation } from 'react-i18next';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
-/**
- * Profile screen component displaying user profile information and settings menu
- * @component
- * @param {Object} props - Component props
- * @param {Object} props.navigation - Navigation object for screen transitions
- * @returns {JSX.Element} Profile screen UI
- */
 const Profile = ({ navigation }) => {
+  const { t } = useTranslation();
   const { user, isLoading } = useAuth();
   const { apiFetch } = useApiClient();
   const [profileImage, setProfileImage] = useState(null);
 
-  // Load profile image once the user is available
+  // 1. Define Menu Items INSIDE the component to use the 't' function
+  const manageAccountItems = [
+    { id: 1, title: t('personal_details'), icon: 'person-outline', screen: 'PersonalSettings' },
+    { id: 2, title: t('security_settings'), icon: 'shield-checkmark-outline', screen: 'SecuritySettings' },
+  ];
+
+  const preferencesItems = [
+    { id: 4, title: t('language'), icon: 'language-outline', screen: 'LanguageSettings' },
+    { id: 5, title: t('distance_units'), icon: 'resize-outline', screen: 'DistanceSettings' },
+    { id: 6, title: t('temperature_units'), icon: 'thermometer-outline', screen: 'TemperatureSettings' },
+    { id: 7, title: t('appearance'), icon: 'color-palette-outline', screen: null },
+    { id: 8, title: t('currency'), icon: 'cash-outline', screen: 'CurrencySettings' },
+  ];
+
+  const privacySupportItems = [
+    { id: 9, title: t('contact_customer_services'), icon: 'mail-outline', screen: 'ContactSupport' },
+    { id: 10, title: t('privacy_and_data_management'), icon: 'lock-closed-outline', screen: 'PrivacySettings' },
+  ];
+
   useEffect(() => {
     if (user?.user_id) {
       loadSavedImage(user.user_id);
     }
   }, [user?.user_id]);
 
-  /**
-   * Fetches image from DB for the logged-in user
-   */
   const loadSavedImage = async (id) => {
     try {
       const data = await apiFetch(`${API_BASE_URL}/api/profile-image/get/${id}`);
@@ -52,19 +62,15 @@ const Profile = ({ navigation }) => {
         setProfileImage(formatted);
       }
     } catch (error) {
-      // 404 (no image yet) or network error — not fatal
       console.log('No profile image found:', error.message);
     }
   };
 
-  /**
-   * Opens image library and handles selection
-   */
   const pickImage = async () => {
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'Sorry, we need camera roll permissions to make this work!');
+        Alert.alert(t('error'), t('permission_denied_msg'));
         return;
       }
 
@@ -82,15 +88,10 @@ const Profile = ({ navigation }) => {
         saveImageToDB(base64Image);
       }
     } catch (error) {
-      console.error('Image picker error:', error);
-      Alert.alert('Error', 'Could not open image picker.');
+      Alert.alert(t('error'), t('picker_error'));
     }
   };
 
-  /**
-   * Sends base64 image data to the backend
-   * @param {string} base64Data - Formatted base64 string
-   */
   const saveImageToDB = async (base64Data) => {
     if (!user?.user_id) return;
     try {
@@ -101,37 +102,12 @@ const Profile = ({ navigation }) => {
           image: base64Data,
         }),
       });
-      Alert.alert('Success', 'Profile picture synced!');
+      Alert.alert(t('success'), t('profile_picture_synced'));
     } catch (error) {
-      console.error('Upload error:', error);
-      Alert.alert('Error', 'Server unreachable');
+      Alert.alert(t('error'), t('server_unreachable'));
     }
   };
 
-
-  // Menu items configuration
-  const manageAccountItems = [
-    { id: 1, title: 'Personal details', icon: 'person-outline', screen: 'PersonalSettings' },
-    { id: 2, title: 'Security settings', icon: 'shield-checkmark-outline', screen: 'SecuritySettings' },
-  ];
-
-  const preferencesItems = [
-    { id: 4, title: 'Language', icon: 'language-outline', screen: 'LanguageSettings' },
-    { id: 5, title: 'Distance Units', icon: 'resize-outline', screen: 'DistanceSettings' },
-    { id: 6, title: 'Temperature units', icon: 'thermometer-outline', screen: 'TemperatureSettings' },
-    { id: 7, title: 'Appearance', icon: 'color-palette-outline', screen: null },
-    { id: 8, title: 'Currency', icon: 'cash-outline', screen: 'CurrencySettings' },
-  ];
-
-  const privacySupportItems = [
-    { id: 9, title: 'Contact Customer services', icon: 'mail-outline', screen: 'ContactSupport' },
-    { id: 10, title: 'Privacy and data management', icon: 'lock-closed-outline', screen: 'PrivacySettings' },
-  ];
-
-  /**
-   * Handles menu item press events
-   * @param {Object} item - Menu item object
-   */
   const handleMenuPress = (item) => {
     if (item.screen === 'PersonalSettings') {
       navigation.navigate('PersonalSettings', {
@@ -140,16 +116,9 @@ const Profile = ({ navigation }) => {
       });
     } else if (item.screen) {
       navigation.navigate(item.screen);
-    } else {
-      console.log(`Maps to ${item.title}`);
     }
   };
 
-  /**
-   * Renders individual menu item
-   * @param {Object} item - Menu item object
-   * @returns {JSX.Element} Menu item component
-   */
   const renderMenuItem = (item) => (
     <TouchableOpacity
       key={item.id}
@@ -164,7 +133,6 @@ const Profile = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      {/* Top Bar with Gradient - Matching SmartTravel branding */}
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
@@ -175,27 +143,16 @@ const Profile = ({ navigation }) => {
         </SafeAreaView>
       </LinearGradient>
 
-      {/* Scrollable Content */}
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled" // Crucial for making clicks work inside a ScrollView
       >
-        {/* Profile Section */}
         <View style={styles.profileSection}>
           <View style={styles.profileImageContainer}>
-            <TouchableOpacity
-              onPress={pickImage}
-              style={styles.profileImageWrapper}
-              activeOpacity={0.8}
-            >
+            <TouchableOpacity onPress={pickImage} style={styles.profileImageWrapper}>
               {profileImage ? (
-                <Image
-                  source={{ uri: profileImage }}
-                  style={styles.profileImage}
-                  pointerEvents="none"
-                />
+                <Image source={{ uri: profileImage }} style={styles.profileImage} />
               ) : (
                 <Ionicons name="person" size={60} color="#6b4c9a" />
               )}
@@ -203,7 +160,7 @@ const Profile = ({ navigation }) => {
           </View>
           <View style={styles.profileInfo}>
             <Text style={styles.username}>
-              {isLoading ? 'Loading...' : user?.username ?? 'User'}
+              {isLoading ? t('loading') : user?.username ?? t('user')}
             </Text>
             <Text style={styles.email}>
               {isLoading ? '' : user?.email ?? ''}
@@ -211,144 +168,49 @@ const Profile = ({ navigation }) => {
           </View>
         </View>
 
-        {/* Manage Account Section */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Manage account</Text>
+          <Text style={styles.sectionTitle}>{t('manage_account')}</Text>
           {manageAccountItems.map(renderMenuItem)}
         </View>
 
-        {/* Preferences Section */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Preferences</Text>
+          <Text style={styles.sectionTitle}>{t('preferences')}</Text>
           {preferencesItems.map(renderMenuItem)}
         </View>
 
-        {/* Privacy and Support Section */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Privacy and Support</Text>
+          <Text style={styles.sectionTitle}>{t('privacy_and_support')}</Text>
           {privacySupportItems.map(renderMenuItem)}
         </View>
 
-        {/* Bottom spacing for scroll */}
         <View style={styles.bottomSpacer} />
       </ScrollView>
 
-      {/* Bottom Navigation Bar */}
       <BottomBar activeTab="Profile" />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  topBar: {
-    width: '100%',
-    paddingBottom: 12,
-  },
-  safeArea: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 6,
-    paddingBottom: 16,
-  },
-  smarttravel: {
-    fontSize: 20,
-    fontFamily: 'OceanTrace',
-    color: Color.colorWhite,
-    fontWeight: '500',
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 100,
-  },
-profileSection: {
-    alignItems: 'center',
-    paddingVertical: 30,
-    backgroundColor: '#fff',
-  },
-  profileImageContainer: {
-    marginBottom: 15,
-  },
-  profileImageWrapper: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: '#f3e8ff',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 3,
-    borderColor: '#ae3cff',
-    overflow: 'hidden', // Ensures the image stays round
-  },
-  profileImage: {
-    width: '100%',
-    height: '100%',
-  },
-  profileInfo: {
-    alignItems: 'center',
-  },
-  username: {
-    fontSize: 22,
-    fontFamily: FontFamily.interSemiBold,
-    color: '#333',
-  },
-  email: {
-    fontSize: 14,
-    color: '#666',
-    marginTop: 4,
-  },
-  editBadge: {
-    position: 'absolute',
-    right: 0,
-    bottom: 5,
-    backgroundColor: '#6b4c9a',
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: 'white',
-  },
- 
-  section: {
-    paddingHorizontal: 20,
-    marginBottom: 20,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontFamily: FontFamily.interSemiBold,
-    fontWeight: '600',
-    color: Color.colorBlack,
-    marginBottom: 12,
-  },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#e8dff5',
-    borderRadius: 12,
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    marginBottom: 8,
-  },
-  menuIcon: {
-    marginRight: 12,
-  },
-  menuItemText: {
-    flex: 1,
-    fontSize: 15,
-    fontFamily: FontFamily.interMedium,
-    fontWeight: '500',
-    color: Color.colorBlack,
-  },
-  bottomSpacer: {
-    height: 20,
-  },
+  container: { flex: 1, backgroundColor: '#fff' },
+  topBar: { width: '100%', paddingBottom: 12 },
+  safeArea: { alignItems: 'center', justifyContent: 'center', paddingTop: 6, paddingBottom: 16 },
+  smarttravel: { fontSize: 20, fontFamily: 'OceanTrace', color: Color.colorWhite, fontWeight: '500' },
+  scrollView: { flex: 1 },
+  scrollContent: { paddingBottom: 100 },
+  profileSection: { alignItems: 'center', paddingVertical: 30, backgroundColor: '#fff' },
+  profileImageContainer: { marginBottom: 15 },
+  profileImageWrapper: { width: 120, height: 120, borderRadius: 60, backgroundColor: '#f3e8ff', justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#ae3cff', overflow: 'hidden' },
+  profileImage: { width: '100%', height: '100%' },
+  profileInfo: { alignItems: 'center' },
+  username: { fontSize: 22, fontFamily: FontFamily.interSemiBold, color: '#333' },
+  email: { fontSize: 14, color: '#666', marginTop: 4 },
+  section: { paddingHorizontal: 20, marginBottom: 20 },
+  sectionTitle: { fontSize: 18, fontFamily: FontFamily.interSemiBold, color: Color.colorBlack, marginBottom: 12 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e8dff5', borderRadius: 12, paddingVertical: 16, paddingHorizontal: 16, marginBottom: 8 },
+  menuIcon: { marginRight: 12 },
+  menuItemText: { flex: 1, fontSize: 15, fontFamily: FontFamily.interMedium, color: Color.colorBlack },
+  bottomSpacer: { height: 20 },
 });
 
 export default Profile;

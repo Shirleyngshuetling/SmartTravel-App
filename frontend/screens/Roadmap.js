@@ -32,6 +32,7 @@ import AutoSaveIndicator from "../components/AutoSaveIndicator";
 import { useTripContext } from '../contexts/TripContext';
 import { FontFamily, Color } from "../GlobalStyles";
 import analyticsService from '../utils/AnalyticsService';
+import { useTranslation } from 'react-i18next';
 
 const { width, height } = Dimensions.get('window');
 
@@ -46,10 +47,11 @@ const { width, height } = Dimensions.get('window');
  * <Roadmap />
  */
 const Roadmap = () => {
+  const { t } = useTranslation();
   const navigation = useNavigation();
   const { startDate, endDate, initializeTrip, updatePlanDates, addDay, aiAutoArrange, aiOptimizeDay, dayAssignments, loadPlanSchedule, getActivePlanName, currentCity, activePlan, fetchPlanDetails, fetchUserPlans, savedPlans, isLoadingPlans, switchToPlan, saveStatus, retrySave } = useTripContext();
 
-  const [activeTab, setActiveTab] = useState("Overview");
+  const [activeTab, setActiveTab] = useState(t("overview"));
   const [showCalendar, setShowCalendar] = useState(false);
   const [mapHeight, setMapHeight] = useState(280);
 
@@ -220,13 +222,13 @@ const Roadmap = () => {
   };
 
   // Generate tabs: Overview + Day 1, Day 2, etc.
-  const tabs = ["Overview", ...dayAssignments.days.map((_, i) => `Day ${i + 1}`)];
+  const tabs = [t("overview"), ...dayAssignments.days.map((_, i) => `Day ${i + 1}`)];
 
   // Compute locations for the map based on active tab
   const mapLocations = useMemo(() => {
     let places = [];
     
-    if (activeTab === "Overview") {
+    if (activeTab === t("overview")) {
       // Show all scheduled places from all days
       dayAssignments.days.forEach((dayPlaces) => {
         places = [...places, ...dayPlaces];
@@ -267,7 +269,7 @@ const Roadmap = () => {
           ) : savedPlans.length > 0 ? (
             <>
               <Text style={styles.noPlanSubtitle}>
-                Select an existing plan or create a new one to start planning.
+                {t('select_existing_plan')}
               </Text>
               <ScrollView style={styles.planListContainer} contentContainerStyle={styles.planListContent}>
                 {savedPlans.map((plan) => (
@@ -295,7 +297,7 @@ const Roadmap = () => {
             </>
           ) : (
             <Text style={styles.noPlanSubtitle}>
-              Create a travel plan to start building your itinerary and organizing your trip.
+              {t('create_travel_plan')}
             </Text>
           )}
 
@@ -304,13 +306,13 @@ const Roadmap = () => {
             onPress={() => navigation.navigate('WherePage')}
           >
             <Ionicons name="add-circle-outline" size={20} color="white" />
-            <Text style={styles.createPlanButtonText}>Create a Travel Plan</Text>
+            <Text style={styles.createPlanButtonText}>{t('create_travel_plan_button')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.goBackButton}
             onPress={() => navigation.navigate('Explore')}
           >
-            <Text style={styles.goBackButtonText}>Back To Explore</Text>
+            <Text style={styles.goBackButtonText}>{t('back_to_explore')}</Text>
           </TouchableOpacity>
         </SafeAreaView>
         <BottomBar activeTab="Roadmap" />
@@ -328,14 +330,14 @@ const Roadmap = () => {
           <MapSection 
             key={activeTab}
             locations={mapLocations}
-            showRoute={activeTab !== "Overview" && mapLocations.length >= 2}
+            showRoute={activeTab !== t("overview") && mapLocations.length >= 2}
             itineraryMode={true}
           />
         ) : (
           <>
             <View style={styles.emptyMapOverlay}>
               <Ionicons name="map-outline" size={40} color="rgba(255,255,255,0.8)" />
-              <Text style={styles.emptyMapText}>Add places to see them on the map</Text>
+              <Text style={styles.emptyMapText}>{t('add_places_to_map')}</Text>
             </View>
           </>
         )}
@@ -347,11 +349,11 @@ const Roadmap = () => {
         </SafeAreaView>
 
         <View style={styles.tripInfoOverlay} pointerEvents="box-none">
-            <Text style={styles.cityText}>{currentCity}</Text>
+            <Text style={styles.cityText}>{t('current_city')}: {currentCity}</Text>
             <TouchableOpacity onPress={() => setShowCalendar(true)} style={styles.dateButtonGlass}>
                 <Ionicons name="calendar" size={14} color="white" />
                 <Text style={styles.dateTextWhite}>
-                    {startDate ? `${formatDate(startDate)} - ${formatDate(endDate)}` : "Select Dates"}
+                    {startDate ? `${formatDate(startDate)} - ${formatDate(endDate)}` : t("select_dates")}
                 </Text>
                 <Ionicons name="chevron-down" size={12} color="rgba(255,255,255,0.8)" />
             </TouchableOpacity>
@@ -362,7 +364,7 @@ const Roadmap = () => {
       <View style={styles.resizeHandleContainer} {...panResponder.panHandlers}>
         <View style={styles.resizeHandle}>
           <View style={styles.handleBar} />
-          <Text style={styles.handleHint}>Drag to resize</Text>
+          <Text style={styles.handleHint}>{t('drag_to_resize')}</Text>
         </View>
       </View>
 
@@ -387,15 +389,15 @@ const Roadmap = () => {
                 const result = await addDay();
                 if (result && result.needsDateSelection) {
                   Alert.alert(
-                    "Select Dates First",
-                    "Please select start and end dates for your trip before adding days.",
+                    t("select_dates_first"),
+                    t("please_select_dates"),
                     [
                       {
-                        text: "Select Dates",
+                        text: t("select_dates"),
                         onPress: () => setShowCalendar(true)
                       },
                       {
-                        text: "Cancel",
+                        text: t("cancel"),
                         style: "cancel"
                       }
                     ]
@@ -412,7 +414,7 @@ const Roadmap = () => {
 
       {/* 3. Main Content Area */}
       <View style={styles.contentArea}>
-        {activeTab === "Overview" ? (
+        {activeTab === t("overview") ? (
           <RoadmapOverview onChangeTab={setActiveTab} />
         ) : (
           <RoadmapDay 
@@ -428,33 +430,33 @@ const Roadmap = () => {
             onPress={async () => {
                 console.log('AI button pressed, activeTab:', activeTab);
                 
-                if (activeTab === "Overview") {
+                if (activeTab === t("overview")) {
                   // Overview mode: arrange unscheduled places
                   if (dayAssignments.unscheduled.length === 0) {
-                    Alert.alert("Nothing to Schedule", "No unscheduled places to arrange. Add places from Explore first.");
+                    Alert.alert(t("nothing_to_schedule"), t("no_unscheduled_places"));
                     return;
                   }
                   analyticsService.trackAiSortUsed('auto_arrange');
                   await aiAutoArrange();
-                  Alert.alert("✨ AI Magic Complete!", "Your places have been organized across your trip days.");
+                  Alert.alert(t("ai_magic_complete"), t("places_organized"));
                 } else {
                   // Day mode: optimize current day
                   const dayIndex = parseInt(activeTab.split(" ")[1]) - 1;
                   const dayPlaces = dayAssignments.days[dayIndex] || [];
                   
                   if (dayPlaces.length === 0) {
-                    Alert.alert("Nothing to Optimize", `Day ${dayIndex + 1} has no places yet. Add places from Overview first.`);
+                    Alert.alert(t("nothing_to_optimize"), t("day_has_no_places"));
                     return;
                   }
                   
                   if (dayPlaces.length === 1) {
-                    Alert.alert("Only One Place", "Need at least 2 places to optimize the route.");
+                    Alert.alert(t("only_one_place"), t("need_at_least_two_places"));
                     return;
                   }
                   
                   analyticsService.trackAiSortUsed('optimize_day', dayIndex);
                   await aiOptimizeDay(dayIndex);
-                  Alert.alert("✨ Day Optimized!", `Day ${dayIndex + 1} has been reordered for the shortest walking route.`);
+                  Alert.alert(t("day_optimized"), t("day_reordered"));
                 }
             }}
         >
@@ -464,8 +466,8 @@ const Roadmap = () => {
         <TouchableOpacity 
             style={styles.fabAdd} 
             onPress={() => {
-                Alert.alert("Explore", "Redirecting to Explore page...", [
-                    { text: "OK", onPress: () => navigation.navigate('Explore') }
+                Alert.alert(t("explore"), t("redirecting_to_explore"), [
+                    { text: t("ok"), onPress: () => navigation.navigate('Explore') }
                 ]);
             }}
         >
@@ -548,7 +550,7 @@ const Roadmap = () => {
             
             <View style={styles.modalFooter}>
                 <TouchableOpacity onPress={handleConfirmDate} style={styles.confirmButtonFull}>
-                    <Text style={styles.confirmButtonText}>Confirm Schedule</Text>
+                    <Text style={styles.confirmButtonText}>{t("confirm_schedule")}</Text>
                 </TouchableOpacity>
             </View>
           </TouchableOpacity>

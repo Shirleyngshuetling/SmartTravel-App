@@ -4,8 +4,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { useTranslation } from 'react-i18next';
 
 const PrivacySettings = ({ navigation }) => {
+  const { t } = useTranslation();
+
   const [analytics, setAnalytics] = useState(true);
   const [personalizedAds, setPersonalizedAds] = useState(false);
 
@@ -31,7 +34,7 @@ const PrivacySettings = ({ navigation }) => {
           <TouchableOpacity onPress={() => navigation.goBack()}>
             <Ionicons name="arrow-back" size={24} color={Color.colorWhite} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Privacy</Text>
+          <Text style={styles.headerTitle}>{t('privacy')}</Text>
           <View style={{ width: 32 }} />
         </SafeAreaView>
       </LinearGradient>
@@ -40,15 +43,15 @@ const PrivacySettings = ({ navigation }) => {
         <Text style={styles.sectionLabel}>Data Preferences</Text>
         
         <PrivacyOption 
-          title="Usage Analytics" 
-          description="Help us improve SmartTravel by sharing anonymous usage data."
+          title={t('usage_analytics')} 
+          description={t('analytics_desc')}
           value={analytics}
           onValueChange={setAnalytics}
         />
 
         <PrivacyOption 
-          title="Personalized Recommendations" 
-          description="Allow us to use your search history to suggest better trips."
+          title={t('personalized_recommendations')} 
+          description={t('recommendations_desc')}
           value={personalizedAds}
           onValueChange={setPersonalizedAds}
         />
@@ -57,12 +60,12 @@ const PrivacySettings = ({ navigation }) => {
         
         <TouchableOpacity style={styles.actionItem}>
           <Ionicons name="download-outline" size={20} color="#6b4c9a" />
-          <Text style={styles.actionText}>Download my data</Text>
+          <Text style={styles.actionText}>{t('download_data')}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.actionItem}>
           <Ionicons name="trash-outline" size={20} color="#ff4d4d" />
-          <Text style={[styles.actionText, { color: '#ff4d4d' }]}>Delete account</Text>
+          <Text style={[styles.actionText, { color: '#ff4d4d' }]}>{t('delete_account')}</Text>
         </TouchableOpacity>
       </ScrollView>
     </View>
