@@ -551,10 +551,10 @@ const PlaceInsightsModal = ({
   // ── Like toggle ──
   const handleToggleLike = async () => {
     if (isLiked) {
-      const success = await removeFromTripbag(null, activePlaceId);
+      const success = await removeFromTripbag(activePlaceId);
       if (!success) Alert.alert('Error', 'Failed to remove from tripbag');
     } else {
-      const success = await addToTripbag(null, activePlaceId, activeData);
+      const success = await addToTripbag(activePlaceId, activeData);
       if (!success) Alert.alert('Error', 'Failed to add to tripbag');
     }
   };
