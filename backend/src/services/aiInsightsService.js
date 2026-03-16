@@ -872,10 +872,31 @@ async function getUserFeedback(userId, placeId) {
   return result.rows[0] || null;
 }
 
+/**
+ * Clear user's saved pre/post visit ratings for a place
+ * @param {number} userId - User ID
+ * @param {number} placeId - Place ID
+ * @returns {Promise<boolean>} Whether a row was updated
+ */
+async function deleteUserRating(userId, placeId) {
+  const query = `
+    UPDATE user_place_interactions
+    SET pre_visit_interest = NULL,
+        pre_visit_at = NULL,
+        post_visit_rating = NULL,
+        post_visit_at = NULL,
+        updated_at = NOW()
+    WHERE user_id = $1 AND place_id = $2
+  `;
+  const result = await pgClient.query(query, [userId, placeId]);
+  return result.rowCount > 0;
+}
+
 export {
   getPlaceInsights,
   recordUserFeedback,
   getUserFeedback,
+  deleteUserRating,
   getNearbyPOIs,
   generateContextHash,
   // Category/cuisine parsing utilities
