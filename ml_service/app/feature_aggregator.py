@@ -328,6 +328,8 @@ def aggregate_user(
     wants_ignore_intent_scores: Dict[str, float] = {}  # Points from post-commitment actions
     wants_impressions: Dict[str, int] = {}  # Impression counts per tag
     wants_engagements: Dict[str, int] = {}  # Engagement counts (clicks, adds, removes)
+    wants_adds: Dict[str, int] = {}  # Add counts per tag (tripbag_add + itinerary_add)
+    wants_removes: Dict[str, int] = {}  # Remove counts per tag (tripbag_remove + itinerary_remove)
 
     # Global counters
     total_clicks = 0
@@ -510,11 +512,19 @@ def aggregate_user(
                 wants_impressions[f] = wants_impressions.get(f, 0) + 1
         
         # Track engagements (active interactions)
-        if event_type in {"card_click", "tripbag_add", "tripbag_remove", 
+        if event_type in {"card_click", "tripbag_add", "tripbag_remove",
                           "itinerary_add", "itinerary_remove", "navigate_click"} and category:
             features = _resolve_wants_features(category)
             for f in features:
                 wants_engagements[f] = wants_engagements.get(f, 0) + 1
+
+        # Track per-tag adds and removes for contradiction detection
+        if event_type in {"tripbag_add", "itinerary_add"} and category:
+            for f in _resolve_wants_features(category):
+                wants_adds[f] = wants_adds.get(f, 0) + 1
+        if event_type in {"tripbag_remove", "itinerary_remove"} and category:
+            for f in _resolve_wants_features(category):
+                wants_removes[f] = wants_removes.get(f, 0) + 1
 
     # ---------------------------------------------------------------------------
     # Compute preferred_categories with Evidence-Based Scoring
@@ -586,6 +596,27 @@ def aggregate_user(
             "adds": int(stats["adds"]),
             "removes": int(stats["removes"]),
         }
+
+    # ---------------------------------------------------------------------------
+    # Compute per-tag contradiction scores (add/remove oscillation)
+    #
+    # contradiction_score = removes / adds  (0 = no contradiction, 1 = full reversal)
+    # Only computed for tags that have at least one add event — tags with
+    # removes but zero adds are not meaningful (likely data from before the
+    # tag was properly tracked).
+    #
+    # High contradiction (> 0.4) signals user indecision about a category.
+    # Downstream, the ranking endpoint can dampen scores for contradictory tags.
+    # ---------------------------------------------------------------------------
+    contradiction_scores: Dict[str, float] = {}
+    all_contradiction_tags = set(wants_adds.keys()) | set(wants_removes.keys())
+    for feat in all_contradiction_tags:
+        adds = wants_adds.get(feat, 0)
+        removes = wants_removes.get(feat, 0)
+        if adds > 0 and removes > 0:
+            contradiction_scores[feat] = round(
+                min(removes / adds, 1.0), 4
+            )
 
     # ---------------------------------------------------------------------------
     # Compute per-category average dwell
@@ -679,6 +710,7 @@ def aggregate_user(
 
         # Raw counts
         "category_interactions": category_interactions,
+        "contradiction_scores": contradiction_scores,  # per-tag add/remove oscillation (0-1)
         "avg_dwell_ms_by_category": avg_dwell_ms_by_category,
 
         # Engagement
