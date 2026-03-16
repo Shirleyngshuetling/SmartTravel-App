@@ -244,8 +244,9 @@ const PlaceInsightsModal = ({
     }
     return [rawImage];
   }, [rawImage]);
+  const cachedActivePlace = getPlace(activePlaceId);
   const placeRating = activeData.rating || details?.rating || null;
-  const placeAddress = activeData.location || activeData.address || details?.address || null;
+  const placeAddress = cachedActivePlace?.address || activeData.location || null;
   const placeOpenTime = activeData.openTime || activeData.opening_hours || details?.opening_hours || null;
   const placeLat = activeData.lat || details?.lat || null;
   const placeLon = activeData.lon || details?.lon || null;
@@ -401,9 +402,7 @@ const PlaceInsightsModal = ({
   const fetchPlaceDetails = async () => {
     const pid = internalPlaceId || placeId;
     try {
-      const data = await apiFetch(
-        `${API_BASE_URL}/api/destination/details?id=${pid}`
-      );
+      const data = await fetchCachedPlaceDetails(pid);
       setDetails(data);
     } catch (err) {
       console.error('Error fetching place details:', err);
@@ -607,6 +606,7 @@ const PlaceInsightsModal = ({
       image: place.image_urls || place.image,
       lat: place.lat,
       lon: place.lon,
+      address: place.address,
       // rating is already 0-5 from enrichment (backend converts popularity if needed)
       rating: place.rating || cached?.rating || null,
       prediction: cached?.prediction ?? null,
@@ -872,33 +872,38 @@ const PlaceInsightsModal = ({
                     {/* Opening hours */}
                     <View style={s.detailRow}>
                       <Text style={s.detailLabel}>Opening hours:</Text>
-                      <Text
-                        style={[
-                          s.detailValue,
-                          hours.isOpen === true && { color: '#419600' },
-                          hours.isOpen === false && { color: '#ff4444' },
-                        ]}
-                      >
-                        {hours.text}
-                      </Text>
+                      <View style={s.detailContent}>
+                        <Text
+                          style={[
+                            s.detailValue,
+                            hours.isOpen === true && { color: '#419600' },
+                            hours.isOpen === false && { color: '#ff4444' },
+                          ]}
+                        >
+                          {hours.text}
+                        </Text>
+                      </View>
                     </View>
 
                     {/* Address + Map link */}
                     {placeAddress && (
                       <View style={s.detailRow}>
-                        <Text style={s.detailLabel} numberOfLines={1}>
-                          {placeAddress}
-                        </Text>
-                        {placeLat && placeLon && (
-                          <TouchableOpacity
-                            style={s.mapLink}
-                            onPress={() => openMapsNavigation(placeLat, placeLon, activePlaceName)}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          >
-                            <Ionicons name="map-outline" size={14} color="#ae3cff" />
-                            <Text style={s.mapLinkText}>Map</Text>
-                          </TouchableOpacity>
-                        )}
+                        <Text style={s.detailLabel}>Address:</Text>
+                        <View style={s.detailContentWithLink}>
+                          <Text style={s.detailValue} numberOfLines={3}>
+                            {placeAddress}
+                          </Text>
+                          {placeLat && placeLon && (
+                            <TouchableOpacity
+                              style={s.mapLink}
+                              onPress={() => openMapsNavigation(placeLat, placeLon, activePlaceName)}
+                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                              <Ionicons name="map-outline" size={14} color="#ae3cff" />
+                              <Text style={s.mapLinkText}>Map</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
                       </View>
                     )}
 
@@ -906,9 +911,11 @@ const PlaceInsightsModal = ({
                     {insights?.crowd_vibe_guess && (
                       <View style={s.detailRow}>
                         <Text style={s.detailLabel}>Crowded Vibe:</Text>
-                        <Text style={s.detailValue} numberOfLines={2}>
-                          {insights.crowd_vibe_guess}
-                        </Text>
+                        <View style={s.detailContent}>
+                          <Text style={s.detailValue} numberOfLines={3}>
+                            {insights.crowd_vibe_guess}
+                          </Text>
+                        </View>
                       </View>
                     )}
 
@@ -1343,7 +1350,7 @@ const s = StyleSheet.create({
   /* Detail rows (label: value) */
   detailRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: 10,
     paddingHorizontal: 4,
   },
@@ -1352,20 +1359,35 @@ const s = StyleSheet.create({
     color: '#000',
     fontWeight: '500',
     fontFamily: FontFamily.interMedium,
-    marginRight: 6,
-    flexShrink: 1,
+    width: 96,
+    marginRight: 8,
+    paddingTop: 1,
+    flexShrink: 0,
+  },
+  detailContent: {
+    flex: 1,
+    minWidth: 0,
+  },
+  detailContentWithLink: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
   },
   detailValue: {
     fontSize: 12,
     color: '#878787',
     fontFamily: FontFamily.interRegular,
     flex: 1,
+    minWidth: 0,
+    lineHeight: 17,
   },
   mapLink: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    marginLeft: 'auto',
+    marginTop: 1,
   },
   mapLinkText: {
     fontSize: 11,
