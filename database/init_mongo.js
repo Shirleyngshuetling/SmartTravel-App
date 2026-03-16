@@ -431,6 +431,16 @@ db.createCollection("feature_store", {
           additionalProperties: true
         },
 
+        // Per-tag contradiction scores (add/remove oscillation)
+        // Computed as: removes / adds per wants_* tag (0 = consistent, 1 = full reversal)
+        // Only tags with both adds AND removes are included (sparse).
+        // High values (> 0.4) signal user indecision — ranking can dampen these tags.
+        contradiction_scores: {
+          bsonType: ["object", "null"],
+          description: "{ tag: contradiction_ratio } e.g. { 'museum': 0.5, 'pub': 0.33 }",
+          additionalProperties: true
+        },
+
         avg_dwell_ms_by_category: {
           bsonType: "object",
           description: "{ category: avg_dwell_ms }",
