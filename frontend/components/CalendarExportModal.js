@@ -498,7 +498,7 @@ const CalendarExportModal = ({
               <View>
                 <Text style={styles.headerTitle}>Add to Calendar</Text>
                 <Text style={styles.headerSubtitle}>
-                  {events.length} stop{events.length !== 1 ? "s" : ""} · Tap times to adjust
+                  {events.length} stop{events.length !== 1 ? "s" : ""} 
                 </Text>
               </View>
               <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
