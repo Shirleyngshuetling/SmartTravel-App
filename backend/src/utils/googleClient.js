@@ -4,7 +4,7 @@ import logger from '../utils/logger.js';
 const GOOGLE_API_KEY = process.env.GOOGLE_PLACES_API_KEY;
 
 /**
- * Get photos, opening hours and price range for a place from Google Places API.
+ * Get photos, opening hours, formatted address and price range for a place from Google Places API.
  * @param {string} googlePlaceId - Google place identifier
  * @returns {Promise<Object|null>} The place details or null on error
  */
@@ -17,7 +17,7 @@ export async function getPlaceDetails(googlePlaceId) {
     const response = await axios.get(url, {
       headers: {
         'X-Goog-Api-Key': GOOGLE_API_KEY,
-        'X-Goog-FieldMask': 'photos,currentOpeningHours,priceRange,rating'
+        'X-Goog-FieldMask': 'photos,currentOpeningHours,priceRange,rating,formattedAddress'
       }
     });
 
