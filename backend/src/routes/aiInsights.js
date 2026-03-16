@@ -7,7 +7,8 @@ import express from 'express';
 import {
   getPlaceInsights,
   recordUserFeedback,
-  getUserFeedback
+  getUserFeedback,
+  deleteUserRating
 } from '../services/aiInsightsService.js';
 import { authenticateToken } from '../middleware/authMiddleware.js';
 
@@ -125,6 +126,34 @@ router.get('/:placeId/feedback', authenticateToken, async (req, res) => {
   } catch (error) {
     console.error('Error getting feedback:', error);
     res.status(500).json({ error: 'Failed to get feedback' });
+  }
+});
+
+/**
+ * @route DELETE /api/insights/:placeId/feedback/rating
+ * @description Clear user's pre/post visit ratings for a place
+ * @param {number} placeId - The place ID
+ * @author Shirley Ng and Elizabeth Hickmott
+ */
+router.delete('/:placeId/feedback/rating', authenticateToken, async (req, res) => {
+  try {
+    const { placeId } = req.params;
+    const userId = req.user.user_id;
+
+    if (!placeId || isNaN(parseInt(placeId))) {
+      return res.status(400).json({ error: 'Valid place ID is required' });
+    }
+
+    const deleted = await deleteUserRating(userId, parseInt(placeId));
+
+    if (!deleted) {
+      return res.status(404).json({ error: 'No rating found to delete' });
+    }
+
+    res.json({ success: true, message: 'Ratings cleared successfully' });
+  } catch (error) {
+    console.error('Error clearing rating:', error);
+    res.status(500).json({ error: 'Failed to clear rating' });
   }
 });
 
