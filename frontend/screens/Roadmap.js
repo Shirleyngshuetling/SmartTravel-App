@@ -527,9 +527,10 @@ const Roadmap = () => {
                   <Text key={i} style={styles.weekHeader}>{d}</Text>
               ))}
             </View>
+          
 
             <View style={styles.calendarGrid}>
-              {(() => {
+              {(() => {   
                 // Chunk the flat 42-cell array into 6 rows of 7 so each row is
                 // a flex container — this guarantees perfect column alignment
                 // regardless of screen width (no fractional-pixel drift).
