@@ -8,6 +8,7 @@ import {
     updateTripbagItemHandler
 } from "../controllers/tripbagController.js";
 
+
 const router = express.Router();
 
 /**
@@ -58,5 +59,6 @@ router.delete("/:placeId", authenticateToken, removeFromTripbagHandler);
  * @author Ethan Williamson (logic and docs) and Elizabeth Hickmott (docs)
  */
 router.post("/smart_recommend", authenticateToken, getSmartRecommendationsHandler);
+
 
 export default router;

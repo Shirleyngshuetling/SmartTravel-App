@@ -12,7 +12,7 @@ services:
       - ./backend/package.json:/app/package.json
       - ./backend/package-lock.json:/app/package-lock.json
     ports:
-      - "5000:5000"
+      - "5001:5000"
     command: nodemon --legacy-watch src/index.js
     stdin_open: true
     tty: true
@@ -71,7 +71,7 @@ services:
     # Fallback for non-GPU systems - comment out deploy section above if no GPU
 
   mongo:
-    image: mongo:latest
+    image: mongo:7.0
     ports:
       - "27017:27017"
     volumes:

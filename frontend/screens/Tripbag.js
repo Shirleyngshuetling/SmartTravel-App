@@ -591,6 +591,7 @@ const Tripbag = () => {
                   Arrange your map ({selectedCount} places)
                 </Text>
               </TouchableOpacity>
+
             </View>
 
             {/* Filter Tabs */}
@@ -742,10 +743,13 @@ const Tripbag = () => {
           placeName={selectedPlaceForInsights?.name}
           placeCategory={selectedPlaceForInsights?.category || ''}
         />
+
       </KeyboardAvoidingView>
     </View>
   );
 };
+
+ 
 
 /**
  * Stylesheet for Tripbag component

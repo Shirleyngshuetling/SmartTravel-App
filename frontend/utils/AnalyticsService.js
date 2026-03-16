@@ -18,7 +18,7 @@ import { Platform, Dimensions } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { normalizeCuisineArray, normalizeTagArray } from './placeDataNormalization';
 
-const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.82.158:5000';
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.132.193.150:5000';
 const BATCH_SIZE = 10;
 const BATCH_INTERVAL = 5000; // ms
 const MAX_RETRY_ATTEMPTS = 3;
