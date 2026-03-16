@@ -31,11 +31,9 @@ import BottomBar from "../components/BottomBar";
 import PlaceCard from "../components/PlaceCard";
 import SimilarPlacesSection from "../components/SimilarPlacesSection"; 
 import PlaceInsightsModal from "../components/PlaceInsightsModal";
-import TripFeedbackModal from "../components/TripFeedbackModal";
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   FontFamily,
   Color,
@@ -87,9 +85,6 @@ const Tripbag = () => {
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
   const [selectedPlaceForInsights, setSelectedPlaceForInsights] = useState(null);
 
-  //Trip feedback modal
-  const [tripFeedbackVisible, setTripFeedbackVisible] = useState(false);
-
   // Fetch plans when modal opens
   useEffect(() => {
     if (isPlanModalVisible) {
@@ -117,25 +112,6 @@ const Tripbag = () => {
     
     loadTripbag();
   }, [currentCityId, activePlan?.cityId, currentCity, fetchTripbagByCity]);
-
-  useEffect(() => {
-    const checkTripCompletion = async () => {
-      if (!activePlan?.endDate) return;
-  
-      const today = new Date();
-      const tripEnd = new Date(activePlan.endDate);
-  
-      const feedbackKey = `trip_feedback_${activePlan.id}`;
-      const alreadyReviewed = await AsyncStorage.getItem(feedbackKey);
-  
-      if (today > tripEnd && !alreadyReviewed) {
-        console.log("[TRIP] Trip ended — prompting feedback");
-        setTripFeedbackVisible(true);
-      }
-    };
-  
-    checkTripCompletion();
-  }, [activePlan]);
 
   // === 1. Data Transformation Logic ===
   
@@ -589,16 +565,6 @@ const Tripbag = () => {
                 </Text>
               </TouchableOpacity>
 
-              {activePlan && (
-                <TouchableOpacity
-                style={styles.completeTripButton}
-                onPress={() => setTripFeedbackVisible(true)}
-              >
-                <Text style={styles.completeTripText}>
-                  Mark Trip as Completed
-                </Text>
-              </TouchableOpacity>
-            )}  
             </View>
 
             {/* Filter Tabs */}
@@ -712,11 +678,6 @@ const Tripbag = () => {
           }}
         />
 
-        <TripFeedbackModal
-          visible={tripFeedbackVisible}
-          onClose={() => setTripFeedbackVisible(false)}
-          tripId={activePlan?.id}
-        />
       </KeyboardAvoidingView>
     </View>
   );
@@ -826,20 +787,6 @@ const styles = StyleSheet.create({
     color: Color.colorWhite,
     fontWeight: "600",
     textAlign: "center",
-  },
-  completeTripButton: {
-    backgroundColor: "#4CAF50",
-    borderRadius: 25,
-    paddingVertical: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 10,
-  },
-  completeTripText: {
-    color: "#fff",
-    fontSize: 14,
-    fontFamily: FontFamily.interSemiBold,
-    testAlign: "center",
   },
   filterContainer: {
     paddingVertical: 12,
