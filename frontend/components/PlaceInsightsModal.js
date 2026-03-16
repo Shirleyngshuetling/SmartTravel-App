@@ -548,6 +548,25 @@ const PlaceInsightsModal = ({
     });
   };
 
+  const handleClearRating = async () => {
+    if (postVisitRating === 0 && preVisitInterest === 0) return;
+    setFeedbackSubmitting(true);
+    try {
+      await apiFetch(`${API_BASE_URL}/api/insights/${activePlaceId}/feedback/rating`, {
+        method: 'DELETE',
+      });
+      setPreVisitInterest(0);
+      setPostVisitRating(0);
+      preVisitDirty.current = false;
+      postVisitDirty.current = false;
+    } catch (err) {
+      console.error('Error clearing rating:', err);
+      Alert.alert('Error', 'Failed to clear rating. Please try again.');
+    } finally {
+      setFeedbackSubmitting(false);
+    }
+  };
+
   // ── Like toggle ──
   const handleToggleLike = async () => {
     if (isLiked) {
@@ -899,6 +918,16 @@ const PlaceInsightsModal = ({
                     {/* ════ INLINE FEEDBACK SECTION (pre + post visit ratings) ════ */}
                     <View style={s.feedbackInlineSection}>
                       <Text style={s.sectionHeader}>My Rating</Text>
+                      <TouchableOpacity
+                        style={[s.clearRatingBtn, postVisitRating === 0 && preVisitInterest === 0 && s.clearRatingBtnDisabled]}
+                        onPress={handleClearRating}
+                        disabled={(postVisitRating === 0 && preVisitInterest === 0) || feedbackSubmitting}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Text style={[s.clearRatingText, postVisitRating === 0 && preVisitInterest === 0 && s.clearRatingTextDisabled]}>
+                          Clear rating
+                        </Text>
+                      </TouchableOpacity>
 
                       {/* Pre-visit interest */}
                       <View style={s.feedbackRow}>
@@ -1403,6 +1432,24 @@ const s = StyleSheet.create({
     fontFamily: FontFamily.interSemiBold,
     marginBottom: 12,
     paddingHorizontal: 2,
+  },
+  clearRatingBtn: {
+    alignSelf: 'flex-end',
+    marginTop: -6,
+    marginBottom: 8,
+    paddingVertical: 2,
+    paddingHorizontal: 2,
+  },
+  clearRatingBtnDisabled: {
+    opacity: 0.45,
+  },
+  clearRatingText: {
+    fontSize: 12,
+    color: '#ae3cff',
+    fontFamily: FontFamily.interMedium,
+  },
+  clearRatingTextDisabled: {
+    color: '#a1a1aa',
   },
 
   /* ── Online Search ── */

@@ -214,12 +214,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     const viewportHeight = layoutMeasurement.height;
     const contentHeight = contentSize.height;
 
-    // Calculate and track scroll depth (0 to 1)
-    const scrollDepth = Math.min(
-      (scrollY + viewportHeight) / contentHeight,
-      1
-    );
-    analyticsService.trackScroll(scrollDepth);
+    // Track pixel-based scroll depth (bottom-most visible pixel)
+    const scrollDepthPx = Math.max(0, scrollY + viewportHeight);
+    analyticsService.trackScroll(scrollDepthPx, contentHeight);
 
     // Check visibility of all cards
     triggerVisibilityChecks();
@@ -589,9 +586,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Handle card press - fires card_click analytics, opens AI Insights modal
    */
   const handleCardPress = useCallback((cardData) => {
-    // Fire card_click event
-    analyticsService.trackCardClick(cardData);
-
     // Pass full card data so PlaceInsightsModal can display image, rating, etc.
     setSelectedPlaceForInsights(cardData);
 
@@ -604,6 +598,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       surface: cardData.surface,
     };
     analyticsService.trackModalOpen(placeInfo);
+    analyticsService.trackCardClickDeferred(cardData);
     setInsightsModalVisible(true);
   }, []);
 
