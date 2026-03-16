@@ -110,7 +110,6 @@ export async function getTravelPlan(planId) {
                     poi.lon,
                     poi.image_urls,
                     poi.category,
-                    poi.category_type,
                     poi.typical_duration_minutes,
                     poi.tags,
                     poi.description,
@@ -274,27 +273,6 @@ export async function deleteTravelPlan(planId) {
 
     try {
         await client.query("BEGIN");
-
-        // Get all day_ids for this plan to delete schedule_links
-        const daysRes = await client.query(
-            `SELECT day_id FROM trip_days WHERE plan_id = $1`,
-            [planId]
-        );
-        const dayIds = daysRes.rows.map(row => row.day_id);
-
-        if (dayIds.length > 0) {
-            // Delete schedule_links associated with schedule_entries of this plan
-            await client.query(
-                `DELETE FROM schedule_links
-                 WHERE from_schedule_id IN (
-                     SELECT schedule_id FROM schedule_entries WHERE day_id = ANY($1)
-                 )
-                 OR to_schedule_id IN (
-                     SELECT schedule_id FROM schedule_entries WHERE day_id = ANY($1)
-                 )`,
-                [dayIds]
-            );
-        }
 
         // Delete travel plan (trip_days and schedule_entries cascade)
         const result = await client.query(
@@ -476,18 +454,6 @@ export async function updateTravelPlan(planId, updates) {
             const existingDayIds = existingDaysRes.rows.map(row => row.day_id);
 
             if (existingDayIds.length > 0) {
-                // Delete schedule_links for existing entries
-                await client.query(
-                    `DELETE FROM schedule_links
-                     WHERE from_schedule_id IN (
-                         SELECT schedule_id FROM schedule_entries WHERE day_id = ANY($1)
-                     )
-                     OR to_schedule_id IN (
-                         SELECT schedule_id FROM schedule_entries WHERE day_id = ANY($1)
-                     )`,
-                    [existingDayIds]
-                );
-
                 // Delete existing schedule_entries
                 await client.query(
                     `DELETE FROM schedule_entries WHERE day_id = ANY($1)`,
@@ -593,52 +559,6 @@ export async function updateTravelPlan(planId, updates) {
 }
 
 /**
- * Creates a link between two schedule entries.
- * @param {string} fromScheduleId - The source schedule entry id
- * @param {string} toScheduleId - The destination schedule entry id
- * @returns {Promise<object>} - The created schedule link
- */
-export async function createScheduleLink(fromScheduleId, toScheduleId) {
-    const client = await pool.connect();
-
-    try {
-        const res = await client.query(
-            `INSERT INTO schedule_links (from_schedule_id, to_schedule_id)
-             VALUES ($1, $2)
-             RETURNING *`,
-            [fromScheduleId, toScheduleId]
-        );
-        return res.rows[0];
-    } finally {
-        client.release();
-    }
-}
-
-/**
- * Deletes a schedule link by its id.
- * @param {string} linkId - The id of the schedule link to delete
- * @returns {Promise<{message: string}>} - Confirmation message
- */
-export async function deleteScheduleLink(linkId) {
-    const client = await pool.connect();
-
-    try {
-        const result = await client.query(
-            `DELETE FROM schedule_links WHERE link_id = $1 RETURNING link_id`,
-            [linkId]
-        );
-
-        if (result.rowCount === 0) {
-            return { message: "Schedule link not found" };
-        }
-
-        return { message: "Schedule link deleted successfully" };
-    } finally {
-        client.release();
-    }
-}
-
-/**
  * Updates a single schedule entry.
  * @param {string} scheduleId - The id of the schedule entry to update
  * @param {object} updates - The fields to update
@@ -694,13 +614,6 @@ export async function deleteScheduleEntry(scheduleId) {
 
     try {
         await client.query("BEGIN");
-
-        // Delete associated schedule_links first
-        await client.query(
-            `DELETE FROM schedule_links
-             WHERE from_schedule_id = $1 OR to_schedule_id = $1`,
-            [scheduleId]
-        );
 
         const result = await client.query(
             `DELETE FROM schedule_entries WHERE schedule_id = $1 RETURNING schedule_id`,

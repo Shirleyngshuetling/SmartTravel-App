@@ -20,24 +20,11 @@ import proxyRoutes from "./routes/proxy.js";
 import tripbagRoutes from "./routes/tripbag.js";
 import aiInsightsRoutes from "./routes/aiInsights.js";
 import otpRoutes from "./routes/otp.js";
-
-
-
-// Mongo client
-export const mongoClient = new MongoClient("mongodb://mongo:27017");
-
-// Postgres pool
-export const pgPool = new Pool({
-  host: "postgres",
-  user: "admin",
-  password: "admin",
-  database: "smarttravel",
-  port: 5432,
-});
+import profileImageRoutes from "./routes/profileImage.js";
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({limit: '10mb'})); // Increase payload limit for profile image uploads
 
 // Request id middleware (adds req.requestId and req.log)
 app.use(requestId);
@@ -48,6 +35,7 @@ app.use(morgan('combined', {
     write: (message) => logger.info(message.trim())
   }
 }));
+
 
 // Routes
 //Authentication endpoints
@@ -83,6 +71,8 @@ app.use("/api/insights", aiInsightsRoutes);
 // OTP endpoints (password recovery)
 app.use("/api/otp", otpRoutes);
 
+// Profile Image endpoints
+app.use("/api/profile-image", profileImageRoutes);
 // Health check 
 app.get('/', (req, res) => res.send('Backend running!'));
 

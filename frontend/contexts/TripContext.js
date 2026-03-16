@@ -599,17 +599,13 @@ export const TripProvider = ({ children }) => {
   const selectCity = useCallback((city, cityId = null) => {
     setCurrentCity(city);
     setCurrentCityId(cityId);
-    // Check if there's an active plan for this city
-    const cityPlans = savedPlans.filter(p => p.city === city);
-    if (cityPlans.length > 0 && (!activePlan || activePlan.city !== city)) {
-      // Auto-select the most recent plan for this city
-      const selectedPlan = cityPlans[cityPlans.length - 1];
-      setActivePlan(selectedPlan);
-      setCurrentCityId(selectedPlan.cityId || cityId);
-    } else if (!activePlan || activePlan.city !== city) {
+    // Clear active plan when switching cities — user must explicitly select a plan.
+    // Auto-selection was removed because tripbag is per-city not per-plan,
+    // so silently tagging events with a plan_id misattributes signals.
+    if (!activePlan || activePlan.city !== city) {
       setActivePlan(null);
     }
-  }, [savedPlans, activePlan]);
+  }, [activePlan]);
 
   /**
    * Get the active plan's name for display

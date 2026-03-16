@@ -15,15 +15,14 @@ Used for stable, transactional records such as users, destinations, bookings, an
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **cities**                | `city_id`, `city_name`, `country`, `lat`, `lon`, `geom`                                                                                                                                                                                                                                                                          | Stores basic city metadata. Supports geospatial operations via PostGIS.                                                |
 | **users**                 | `user_id`, `username`, `full_name`, `email`, `password_hash`, `age`, `price_sensitivity`, `home_city`, `profile_image_url`, `signup_date`, `last_login`, `is_active`, `created_at`, `updated_at`                                                                                              | Stores user accounts, traveler attributes, and preference information for personalization.                             |
-| **places_of_interest**    | `place_id`, `google_id`, `city_id`, `place_name`, `description`, `category`, `category_type`, `popularity_score`, `image_urls`, `typical_duration_minutes`, `tags`, `cuisine`, `lat`, `lon`, `geom`, `created_at`, `updated_at`                                                                    | Core POI dataset used for Explore, Tripbag, itinerary generation, and ML recommendation features.                      |
+| **places_of_interest**    | `place_id`, `google_id`, `city_id`, `place_name`, `description`, `category`, `popularity_score`, `image_urls`, `typical_duration_minutes`, `tags`, `cuisine[]`, `lat`, `lon`, `geom`, `created_at`, `updated_at`                                                                    | Core POI dataset used for Explore, Tripbag, itinerary generation, and ML recommendation features.                      |
 | **travel_plans**          | `plan_id`, `user_id`, `plan_name`, `city_id`, `start_date`, `end_date`, `wants_chill_cafe`, `wants_dining_nightlife`, `wants_art_history`, `wants_entertainment`, `wants_nature`, `wants_shopping`, `wants_accommodation`, `wants_attractions`, `created_at`, `updated_at` | Stores a user's trip configuration and thematic preferences, defining the base structure for itinerary planning.       |
 | **trip_days**             | `day_id`, `plan_id`, `day_number`, `date`                                                                                                                                                                                                                                                                                        | Represents individual days within a travel plan. Used to group scheduled activities chronologically.                   |
 | **user_place_feedback**   | `user_id`, `place_id`, `total_clicks`, `total_views`, `total_dwell_seconds`, `scroll_depth`, `last_interaction`, `implicit_rating`                                                                                                                                                                                               | Logs user interactions with POIs for analytics and ML training (e.g., DeepFM).                                         |
 | **tripbag_items**         | `tripbag_id`, `user_id`, `place_id`, `added_at`, `notes`, `user_rating`, `is_removed`, `removed_at`                                                                                                                                                                                                                              | Stores wishlist-style saved places (“Tripbag”). Supports soft-remove and optional personal notes.                      |
 | **schedule_entries**      | `schedule_id`, `day_id`, `tripbag_id`, `place_id`, `sequence_order`, `notes`, `is_completed`, `created_at`, `updated_at`                                                                                                                                                         | Represents itinerary items scheduled for each day. Supports ordering and completion status.          |
-| **schedule_links**        | `link_id`, `from_schedule_id`, `to_schedule_id`, `created_at`                                                                                                                                                                                   | Stores transitions between itinerary items. Enables routing visualization and navigation between scheduled activities. |
 | **search_history**        | `search_id`, `user_id`, `search_query`, `search_filters`, `result_count`, `searched_at`                                                                                                                                                                                                                                          | Stores user search activity for personalization and UI history display.                                                |
-| **ai_insights_cache**     | `cache_id`, `place_id`, `context_hash`, `dynamic_tags`, `short_description`, `pro_tips`, `perfect_for`, `perfect_pairings`, `must_do_move`, `crowd_vibe_guess`, `walkability_score`, `area_vibe`, `combine_with`, `match_percentage`, `match_reasons`, `model_version`, `created_at`, `expires_at`, `updated_at`                                                                                                                                                                                                                                   | Caches LLM-generated AI insights for places with 24-hour TTL. Includes personalized recommendations and heuristic data.                                 |
+| **ai_insights_cache**     | `cache_id`, `place_id`, `context_hash`, `dynamic_tags`, `short_description`, `pro_tips`, `crowd_vibe_guess`, `match_percentage`, `created_at`, `expires_at`, `updated_at`                                                                                                                                                                                                                                   | Caches AI insights for places with 24-hour TTL, aligned to the current Place Insights modal payload.                                 |
 | **user_place_interactions** | `interaction_id`, `user_id`, `place_id`, `pre_visit_interest`, `pre_visit_at`, `post_visit_rating`, `post_visit_at`, `feedback_tags`, `feedback_notes`, `created_at`, `updated_at`                                                                                                                                                                                                                                     | Captures pre-visit interest and post-visit feedback for places. Supports AI insights personalization and learning.          |
 
 
@@ -72,12 +71,11 @@ Table places_of_interest {
   place_name varchar
   description text
   category varchar
-  category_type varchar
   popularity_score float
   image_urls text
   typical_duration_minutes integer
   tags text 
-  cuisine varchar
+  cuisine text[]
   lat float
   lon float
   geom geometry 
@@ -149,13 +147,6 @@ Table schedule_entries {
   updated_at timestamp
 }
 
-Table schedule_links {
-  link_id int [pk]
-  from_schedule_id int
-  to_schedule_id int
-  created_at timestamp
-}
-
 Table search_history {
   search_id int [pk]
   user_id int
@@ -172,16 +163,8 @@ Table ai_insights_cache {
   dynamic_tags text 
   short_description text 
   pro_tips text
-  perfect_for text
-  perfect_pairings text
-  must_do_move text
   crowd_vibe_guess varchar
-  walkability_score float
-  area_vibe varchar
-  combine_with text 
   match_percentage float
-  match_reasons text
-  model_version varchar
   created_at timestamp
   expires_at timestamp
   updated_at timestamp
@@ -215,8 +198,6 @@ Ref: tripbag_items.place_id > places_of_interest.place_id
 Ref: schedule_entries.day_id > trip_days.day_id
 Ref: schedule_entries.tripbag_id > tripbag_items.tripbag_id
 Ref: schedule_entries.place_id > places_of_interest.place_id
-Ref: schedule_links.from_schedule_id > schedule_entries.schedule_id
-Ref: schedule_links.to_schedule_id > schedule_entries.schedule_id
 Ref: search_history.user_id > users.user_id
 Ref: ai_insights_cache.place_id > places_of_interest.place_id
 Ref: user_place_interactions.user_id > users.user_id

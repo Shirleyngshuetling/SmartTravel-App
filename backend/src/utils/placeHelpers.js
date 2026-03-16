@@ -92,16 +92,73 @@ export const parseImageUrls = (imageUrls) => {
 };
 
 /**
- * Split category_type by semicolon into an array
- * @param {string|Array|null} categoryType - Category type string or array
- * @returns {Array<string>} Array of category types
+ * Normalize tags payload into an array
+ * Accepts array payloads from PostgreSQL TEXT[] and legacy delimited strings.
+ * @param {string|Array|null} tags - Tags array or legacy delimited string
+ * @returns {Array<string>} Array of normalized tags
  */
-export const parseCategoryTypes = (categoryType) => {
-  if (Array.isArray(categoryType)) return categoryType;
-  
-  if (categoryType && typeof categoryType === 'string') {
-    return categoryType.split(';').map(cat => cat.trim()).filter(cat => cat);
+export const parseTags = (tags) => {
+  const normalizeLabel = (value) => {
+    let text = String(value || '').trim();
+    if ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'"))) {
+      text = text.slice(1, -1).trim();
+    }
+    text = text.replace(/_/g, ' ');
+    return text
+      .split(/\s+/)
+      .filter(Boolean)
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      .join(' ');
+  };
+
+  if (Array.isArray(tags)) {
+    return tags
+      .map(normalizeLabel)
+      .filter(Boolean);
   }
-  
+
+  if (tags && typeof tags === 'string') {
+    return tags
+      .split(/[;|,]/)
+      .map(normalizeLabel)
+      .filter(Boolean);
+  }
+
+  return [];
+};
+
+/**
+ * Normalize cuisines payload into an array
+ * Accepts array payloads from PostgreSQL TEXT[] and legacy delimited strings.
+ * @param {string|Array|null} cuisines - Cuisines array or legacy delimited string
+ * @returns {Array<string>} Array of normalized cuisines
+ */
+export const parseCuisines = (cuisines) => {
+  const normalizeLabel = (value) => {
+    let text = String(value || '').trim();
+    if ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'"))) {
+      text = text.slice(1, -1).trim();
+    }
+    text = text.replace(/_/g, ' ');
+    return text
+      .split(/\s+/)
+      .filter(Boolean)
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      .join(' ');
+  };
+
+  if (Array.isArray(cuisines)) {
+    return cuisines
+      .map(normalizeLabel)
+      .filter(Boolean);
+  }
+
+  if (cuisines && typeof cuisines === 'string') {
+    return cuisines
+      .split(/[;|,]/)
+      .map(normalizeLabel)
+      .filter(Boolean);
+  }
+
   return [];
 };

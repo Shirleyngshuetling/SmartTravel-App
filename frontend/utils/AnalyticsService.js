@@ -16,6 +16,7 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { Platform, Dimensions } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
+import { normalizeCuisineArray, normalizeTagArray } from './placeDataNormalization';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.132.193.150:5000';
 const BATCH_SIZE = 10;
@@ -63,9 +64,11 @@ class AnalyticsService {
       pending: 0,
     };
 
-    // Dedup guard for rapid double-taps
-    this._lastEventKey = '';
-    this._lastEventTime = 0;
+    // Dedup guard — tracks recent event keys with timestamps
+    this._recentEvents = new Map(); // dedupKey → timestamp
+
+    // Send-lock to prevent overlapping sendBatch calls
+    this._isSending = false;
 
     // Roadmap screen dwell tracking
     this.roadmapOpenedAt = null;
@@ -199,6 +202,9 @@ class AnalyticsService {
         const events = JSON.parse(stored);
         this.eventQueue.push(...events);
         this.stats.pending = events.length;
+        // Clear immediately so a crash before the next savePendingEvents()
+        // won't cause these events to be loaded (and sent) again.
+        await AsyncStorage.removeItem(PENDING_EVENTS_KEY);
       }
     } catch { /* silent */ }
   }
@@ -282,11 +288,17 @@ class AnalyticsService {
     };
     // POI metadata for DeepFM training (per init_mongo.js schema)
     // Handle both naming conventions: poi_tags/tags, poi_cuisines/cuisine
-    const tags = d.poi_tags ?? d.tags;
-    const cuisines = d.poi_cuisines ?? d.cuisine ?? d.cuisines;
+      const tags = Array.isArray(d.poi_tags)
+        ? normalizeTagArray(d.poi_tags)
+        : (Array.isArray(d.tags) ? normalizeTagArray(d.tags) : []);
+      const cuisines = Array.isArray(d.poi_cuisines)
+        ? normalizeCuisineArray(d.poi_cuisines)
+        : (Array.isArray(d.cuisine)
+          ? normalizeCuisineArray(d.cuisine)
+          : (Array.isArray(d.cuisines) ? normalizeCuisineArray(d.cuisines) : []));
     const popularity = d.popularity_score ?? d.poi_popularity;
-    if (tags != null) entity.poi_tags = Array.isArray(tags) ? tags.join('|') : String(tags);
-    if (cuisines != null) entity.poi_cuisines = Array.isArray(cuisines) ? cuisines.join('|') : String(cuisines);
+      if (tags.length > 0) entity.poi_tags = tags.join('|');
+      if (cuisines.length > 0) entity.poi_cuisines = cuisines.join('|');
     if (popularity != null) entity.poi_popularity = Number(popularity);
     if (d.city != null) entity.poi_city = String(d.city);
     return entity;
@@ -443,9 +455,10 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // 5. tripbag_remove
   // ---------------------------------------------------------------------------
-  trackTripbagRemove(poiData) {
+  trackTripbagRemove(poiData, page = null) {
     const event = this.buildEvent('tripbag_remove', {
       entity: this._buildEntity(poiData),
+      page,
     });
     this.addEvent(event);
     this.stats.tripbag_remove++;
@@ -610,13 +623,12 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // 15. feedback_submitted  (user submits a rating in PlaceInsightsModal)
   // ---------------------------------------------------------------------------
-  trackFeedbackSubmitted(placeData, rating, ratingType, feedbackTags = []) {
+  trackFeedbackSubmitted(placeData, rating, ratingType) {
     const event = this.buildEvent('feedback_submitted', {
       entity: this._buildEntity(placeData),
       metrics: {
         rating: rating,
         rating_type: ratingType,
-        ...(feedbackTags.length > 0 && { feedback_tags: feedbackTags }),
       },
       page: 'explore',
     });
@@ -629,16 +641,25 @@ class AnalyticsService {
   // Event queue
   // ---------------------------------------------------------------------------
   addEvent(event) {
-    // Deduplicate: skip if same event type + entity id within 500ms
+    // Deduplicate: skip if same event type + entity id (+ rating_type if present) within 2s window
     const now = Date.now();
     const entityId = event.entity?.id || '';
-    const dedupKey = `${event.event}:${entityId}`;
-    if (this._lastEventKey === dedupKey && now - this._lastEventTime < 500) {
+    const ratingType = event.metrics?.rating_type || '';
+    const dedupKey = ratingType
+      ? `${event.event}:${entityId}:${ratingType}`
+      : `${event.event}:${entityId}`;
+    const DEDUP_WINDOW = 2000;
+
+    // Prune expired entries
+    for (const [key, ts] of this._recentEvents) {
+      if (now - ts > DEDUP_WINDOW) this._recentEvents.delete(key);
+    }
+
+    if (this._recentEvents.has(dedupKey)) {
       console.log(`Dedup: skipped duplicate ${dedupKey}`);
       return;
     }
-    this._lastEventKey = dedupKey;
-    this._lastEventTime = now;
+    this._recentEvents.set(dedupKey, now);
 
     this.eventQueue.push(event);
     this.stats.totalEvents++;
@@ -650,6 +671,9 @@ class AnalyticsService {
 
   async sendBatch(retryCount = 0) {
     if (this.eventQueue.length === 0) return;
+    if (this._isSending) return; // prevent overlapping sends
+    this._isSending = true;
+
     const batch = [...this.eventQueue];
     this.eventQueue = [];
 
@@ -670,12 +694,16 @@ class AnalyticsService {
       this.stats.sent += batch.length;
       this.stats.pending = this.eventQueue.length;
       console.log(`Batch sent (${batch.length} events)`);
-      await AsyncStorage.removeItem(PENDING_EVENTS_KEY);
+      // Persist whatever remains (events added while the batch was in-flight)
+      // instead of removeItem, which would wipe those new events.
+      await this.savePendingEvents();
     } catch (error) {
       console.error('Batch send failed:', error.message);
+      this._isSending = false;
       if (retryCount < MAX_RETRY_ATTEMPTS) {
         this.eventQueue.unshift(...batch);
         setTimeout(() => this.sendBatch(retryCount + 1), 2000 * (retryCount + 1));
+        return; // skip notifyDebugListeners — retry will handle it
       } else {
         this.eventQueue.unshift(...batch);
         this.stats.failed += batch.length;
@@ -683,6 +711,7 @@ class AnalyticsService {
         await this.savePendingEvents();
       }
     }
+    this._isSending = false;
     this.notifyDebugListeners();
   }
 
@@ -731,9 +760,16 @@ class AnalyticsService {
     this.notifyDebugListeners();
   }
 
-  shutdown() {
+  /**
+   * Full teardown — use only on logout, not on screen navigation.
+   * The service is a singleton; the batch timer must keep running across screens.
+   */
+  async shutdown() {
     this.stopBatchTimer();
-    this.flush();
+    await this.flush();
+    // Clear persisted queue so a future initialize() won't reload sent events
+    await AsyncStorage.removeItem(PENDING_EVENTS_KEY);
+    this.eventQueue = [];
     this.isInitialized = false;
   }
 }

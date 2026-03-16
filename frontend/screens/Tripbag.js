@@ -31,9 +31,12 @@ import BottomBar from "../components/BottomBar";
 import PlaceCard from "../components/PlaceCard";
 import SimilarPlacesSection from "../components/SimilarPlacesSection"; 
 import PlaceInsightsModal from "../components/PlaceInsightsModal";
+import FeedbackModal from "../components/FeedbackModal";
 import { useFavorites } from '../contexts/FavoritesContext';
+import { usePlaces } from '../contexts/PlacesContext';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
+import { normalizeCuisineArray } from '../utils/placeDataNormalization';
 import {
   FontFamily,
   Color,
@@ -58,6 +61,7 @@ const Tripbag = () => {
 
   // Context hooks for favorites and trip management
   const { favoritePlaces, toggleFavorite, fetchTripbagByCity, isLoading: isTripbagLoading, removeFromTripbag } = useFavorites();
+  const { getPlace } = usePlaces();
   const { 
     addPlaceToTrip,
     currentCity,
@@ -84,6 +88,7 @@ const Tripbag = () => {
   // AI Insights modal state
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
   const [selectedPlaceForInsights, setSelectedPlaceForInsights] = useState(null);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   // Fetch plans when modal opens
   useEffect(() => {
@@ -211,6 +216,8 @@ const Tripbag = () => {
 
     const rawPrice = place.price; 
     
+    const cuisines = normalizeCuisineArray(place.cuisine);
+
     return {
       id: place.id,
       name: place.title,
@@ -219,11 +226,12 @@ const Tripbag = () => {
       location: place.location,
       rating: place.rating,
       tag: place.tag,         
-      cuisine: place.cuisine, 
+      cuisine: cuisines,
       price: rawPrice,        
       status: status,
       closeTime: closeTime,
       checked: selectedForArrange[place.id] || false,
+      prediction: place.prediction ?? null,
     };
   });
 
@@ -240,7 +248,7 @@ const Tripbag = () => {
     
     tripbagPlaces.forEach(place => {
       const isFood = place.category === 'Food & Drinks';
-      const key = isFood ? place.cuisine : place.tag;
+      const key = isFood ? (Array.isArray(place.cuisine) ? place.cuisine[0] : null) : place.tag;
 
       if (key) {
         if (!groups[key]) {
@@ -314,15 +322,17 @@ const Tripbag = () => {
   const handleDelete = async (placeId) => {
     Alert.alert('Remove from Tripbag', 'Are you sure?', [
       { text: 'Cancel', style: 'cancel' },
-      { 
-        text: 'Remove', 
-        style: 'destructive', 
+      {
+        text: 'Remove',
+        style: 'destructive',
         onPress: async () => {
+          const placeData = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
+          analyticsService.trackTripbagRemove(placeData || { id: placeId }, 'tripbag');
           const success = await removeFromTripbag(placeId);
           if (!success) {
             Alert.alert('Error', 'Failed to remove place from tripbag');
           }
-        } 
+        }
       },
     ]);
   };
@@ -353,7 +363,24 @@ const Tripbag = () => {
    * @param {string} placeName - Place name for display
    */
   const handlePlacePress = (placeId, placeName, placeCategory) => {
-    setSelectedPlaceForInsights({ id: placeId, name: placeName, category: placeCategory });
+    // Find full place data from favorites for image, rating, location, etc.
+    const fullPlace = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
+    // Prediction: prefer value already on the tripbag item, fall back to PlacesContext cache
+    const prediction = fullPlace?.prediction ?? getPlace(placeId)?.prediction ?? null;
+    setSelectedPlaceForInsights({
+      id: placeId,
+      name: placeName,
+      category: placeCategory,
+      image: typeof fullPlace?.image === 'string' ? fullPlace.image : fullPlace?.image?.uri,
+      rating: fullPlace?.rating,
+      location: fullPlace?.location,
+      openTime: fullPlace?.openTime,
+      lat: fullPlace?.lat,
+      lon: fullPlace?.lon,
+      tag: fullPlace?.tag,
+      displayCategory: placeCategory,
+      prediction,
+    });
     setInsightsModalVisible(true);
   };
 
@@ -656,26 +683,65 @@ const Tripbag = () => {
         {/* AI Insights Modal */}
         <PlaceInsightsModal
           visible={insightsModalVisible}
-          onClose={() => {
+          onClose={(activePlace) => {
             setInsightsModalVisible(false);
+            // Update selected place to whichever place was active when modal closed
+            if (activePlace?.id) {
+              setSelectedPlaceForInsights((prev) => ({
+                ...prev,
+                id: activePlace.id,
+                name: activePlace.name,
+                category: activePlace.category,
+                displayCategory: activePlace.category,
+              }));
+            }
+            // Only show feedback modal if both pre and post visit ratings aren't already set
+            const hasBothRatings = activePlace?.preVisitInterest > 0 && activePlace?.postVisitRating > 0;
+            if (!hasBothRatings) {
+              setShowFeedbackModal(true);
+            }
+          }}
+          placeId={selectedPlaceForInsights?.id}
+          placeName={selectedPlaceForInsights?.name}
+          placeCategory={selectedPlaceForInsights?.category || selectedPlaceForInsights?.displayCategory || ''}
+          planId={activePlan?.backendId}
+          placeData={selectedPlaceForInsights || {}}
+          onNavigateToPlace={(placeId) => {
+            setInsightsModalVisible(false);
+            const place = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
+            if (place) {
+              const prediction = place.prediction ?? getPlace(placeId)?.prediction ?? null;
+              setTimeout(() => {
+                setSelectedPlaceForInsights({
+                  id: placeId,
+                  name: place.name,
+                  category: place.category,
+                  image: typeof place.image === 'string' ? place.image : place.image?.uri,
+                  rating: place.rating,
+                  location: place.location,
+                  openTime: place.openTime,
+                  lat: place.lat,
+                  lon: place.lon,
+                  tag: place.tag,
+                  displayCategory: place.category,
+                  prediction,
+                });
+                setInsightsModalVisible(true);
+              }, 300);
+            }
+          }}
+        />
+
+        {/* Feedback Modal - auto-shows after insights modal closes */}
+        <FeedbackModal
+          visible={showFeedbackModal}
+          onClose={() => {
+            setShowFeedbackModal(false);
             setSelectedPlaceForInsights(null);
           }}
           placeId={selectedPlaceForInsights?.id}
           placeName={selectedPlaceForInsights?.name}
           placeCategory={selectedPlaceForInsights?.category || ''}
-          planId={activePlan?.backendId}
-          onNavigateToPlace={(placeId) => {
-            // Navigate to another place's insights
-            setInsightsModalVisible(false);
-            // Find the place name from our data
-            const place = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
-            if (place) {
-              setTimeout(() => {
-                setSelectedPlaceForInsights({ id: placeId, name: place.name, category: place.category });
-                setInsightsModalVisible(true);
-              }, 300);
-            }
-          }}
         />
 
       </KeyboardAvoidingView>

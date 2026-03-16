@@ -3,8 +3,8 @@ import redis from "../utils/redisClient.js";
 import getMongo from "../utils/mongoClient.js";
 import pool from "../utils/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
-import { getPlaceDetails, getPhotoUrl } from "../utils/googleClient.js";
 import logger from '../utils/logger.js';
+import { parseCuisines } from '../utils/placeHelpers.js';
 
 function buildCtxHash({ city, travel_date, plan_id }) {
   const raw = JSON.stringify({ city, travel_date, plan_id: plan_id || null });
@@ -39,7 +39,6 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
     avg_card_dwell_ms:        null,
     avg_modal_dwell_ms:       null,
     avg_roadmap_dwell_ms:     null,
-    click_through_rate:       null,
     total_clicks:             null,
     total_impressions:        null,
     tripbag_retention_rate:   null,
@@ -50,16 +49,14 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
     total_sessions:           null,
     avg_dwell_ms_by_category: null,
     category_interactions:    null,
-    user_ctr_last_week:       null,
+    ctr_7d:                   null,
     last_modal_dwell_ms:      null,
-    user_click_count_session: null,
+    clicks_last_session:      null,
     user_age:                 null,
-    hour_sin:                 null,
-    hour_cos:                 null,
     total_events:             null,
     navigate_rate:            null,
     planning_intensity_ratio: null,
-    user_session_ctr:         null,
+    ctr_last_session:         null,
   };
   try {
     const fs = mongo.collection("feature_store");
@@ -76,37 +73,44 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
       ? await fs.findOne({ type: "plan_features", user_id: String(user_id), plan_id: String(plan_id) })
       : null;
 
-    // Prefer user-level doc (richer session history); plan doc fills any gaps
-    const featDoc = userFeatDoc || planFeatDoc;
-    if (featDoc) {
+    // Prioritise plan-level features when available; fall back to user-level features.
+    // When using a plan doc, also carry learned_general_wants / learned_general_weights
+    // from the user doc so behavioural preferences are preserved.
+    const src = planFeatDoc || userFeatDoc;
+    const val  = (key) => src[key] ?? null;
+    const num  = (key) => src[key] != null ? Number(src[key]) : null;
+
+    if (userFeatDoc || planFeatDoc) {
       behavioralFeatures = {
-        avg_dwell_ms:             featDoc.avg_dwell_ms             ?? null,
-        avg_card_dwell_ms:        featDoc.avg_card_dwell_ms        ?? null,
-        avg_modal_dwell_ms:       featDoc.avg_modal_dwell_ms       ?? null,
-        avg_roadmap_dwell_ms:     featDoc.avg_roadmap_dwell_ms     ?? null,
-        click_through_rate:       featDoc.click_through_rate       ?? null,
-        total_clicks:             featDoc.total_clicks        != null ? Number(featDoc.total_clicks)        : null,
-        total_impressions:        featDoc.total_impressions   != null ? Number(featDoc.total_impressions)   : null,
-        tripbag_retention_rate:   featDoc.tripbag_retention_rate   ?? null,
-        navigate_count:           featDoc.navigate_count      != null ? Number(featDoc.navigate_count)      : null,
-        manual_reorder_count:     featDoc.manual_reorder_count!= null ? Number(featDoc.manual_reorder_count): null,
-        ai_sort_count:            featDoc.ai_sort_count       != null ? Number(featDoc.ai_sort_count)       : null,
-        avg_session_duration_ms:  featDoc.avg_session_duration_ms  ?? null,
-        total_sessions:           featDoc.total_sessions      != null ? Number(featDoc.total_sessions)      : null,
-        avg_dwell_ms_by_category: featDoc.avg_dwell_ms_by_category ?? null,
-        category_interactions:    featDoc.category_interactions    ?? null,
-        user_ctr_last_week:       featDoc.user_ctr_last_week       ?? null,
-        last_modal_dwell_ms:      featDoc.last_modal_dwell_ms      ?? null,
-        user_click_count_session: featDoc.user_click_count_session != null ? Number(featDoc.user_click_count_session) : null,
-        user_age:                 featDoc.user_age           != null ? Number(featDoc.user_age)             : null,
-        hour_sin:                 featDoc.hour_sin                 ?? null,
-        hour_cos:                 featDoc.hour_cos                 ?? null,
-        total_events:             featDoc.total_events        != null ? Number(featDoc.total_events)        : null,
-        navigate_rate:            featDoc.navigate_rate            ?? null,
-        planning_intensity_ratio: featDoc.planning_intensity_ratio ?? null,
-        user_session_ctr:         featDoc.user_session_ctr         ?? null,
+        avg_dwell_ms:             val('avg_dwell_ms'),
+        avg_card_dwell_ms:        val('avg_card_dwell_ms'),
+        avg_modal_dwell_ms:       val('avg_modal_dwell_ms'),
+        avg_roadmap_dwell_ms:     val('avg_roadmap_dwell_ms'),
+        total_clicks:             num('total_clicks'),
+        total_impressions:        num('total_impressions'),
+        tripbag_retention_rate:   val('tripbag_retention_rate'),
+        navigate_count:           num('navigate_count'),
+        manual_reorder_count:     num('manual_reorder_count'),
+        ai_sort_count:            num('ai_sort_count'),
+        avg_session_duration_ms:  val('avg_session_duration_ms'),
+        total_sessions:           num('total_sessions'),
+        avg_dwell_ms_by_category: val('avg_dwell_ms_by_category'),
+        category_interactions:    val('category_interactions'),
+        ctr_7d:                   val('ctr_7d'),
+        last_modal_dwell_ms:      val('last_modal_dwell_ms'),
+        clicks_last_session:      num('clicks_last_session'),
+        user_age:                 num('user_age'),
+        total_events:             num('total_events'),
+        navigate_rate:            val('navigate_rate'),
+        planning_intensity_ratio: val('planning_intensity_ratio'),
+        ctr_last_session:         val('ctr_last_session'),
+        // From user doc: general preference signals attached when plan features are in use
+        ...(planFeatDoc && {
+          learned_general_wants:   userFeatDoc['learned_general_wants']   ?? null,
+          learned_general_weights: userFeatDoc['learned_general_weights'] ?? null,
+        }),
       };
-      logger.debug('Loaded behavioral features from feature_store', { user_id, plan_id, source: userFeatDoc ? 'user_features' : 'plan_features' });
+      logger.debug('Loaded behavioral features from feature_store', { user_id, plan_id, hasUser: !!userFeatDoc, hasPlan: !!planFeatDoc });
     } else {
       logger.debug('No feature_store doc found — cold-start user, behavioral features will be null', { user_id, plan_id });
     }
@@ -125,7 +129,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
   if (placeIds.length > 0) {
     try {
       const placesQuery = await pool.query(
-        `SELECT google_id, place_id, place_name, category, category_type, popularity_score, 
+        `SELECT google_id, place_id, place_name, category, popularity_score, 
          image_urls, lat, lon, description, tags, cuisine, typical_duration_minutes
          FROM places_of_interest
          WHERE place_id = ANY($1)`,
@@ -168,7 +172,9 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
     }
 
     // Build item objects with explicit type handling
-    const items = enrichedRecommendations.map((item, idx) => ({
+    const items = enrichedRecommendations.map((item, idx) => {
+      const cuisines = parseCuisines(item.cuisine);
+      return {
       place_id: String(item.place_id || ""),
       rank: idx + 1,
       prediction: item.prediction != null ? Number(item.prediction) : (item.score != null ? Number(item.score) : null),
@@ -176,12 +182,13 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
       poi_category: String(item.category || "unknown"),
       poi_city: String(city),
       poi_tags: Array.isArray(item.tags) ? item.tags.join("|") : String(item.tags || ""),
-      poi_cuisines: String(item.cuisine || ""),
+      poi_cuisines: cuisines.join('|'),
       poi_popularity_score: Number(item.popularity_score || 0.5),
       tag_match_ratio: Number(item.tag_match_ratio || 0),
       weighted_match_score: Number(item.weighted_match_score || 0),
       global_poi_ctr: poiCtrMap.get(String(item.place_id)) ?? null,
-    }));
+      };
+    });
 
     const doc = {
       rec_id: recId,
@@ -200,7 +207,6 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
         avg_card_dwell_ms:        behavioralFeatures.avg_card_dwell_ms,
         avg_modal_dwell_ms:       behavioralFeatures.avg_modal_dwell_ms,
         avg_roadmap_dwell_ms:     behavioralFeatures.avg_roadmap_dwell_ms,
-        click_through_rate:       behavioralFeatures.click_through_rate,
         total_clicks:             behavioralFeatures.total_clicks,
         total_impressions:        behavioralFeatures.total_impressions,
         tripbag_retention_rate:   behavioralFeatures.tripbag_retention_rate,
@@ -211,16 +217,14 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
         total_sessions:           behavioralFeatures.total_sessions,
         avg_dwell_ms_by_category: behavioralFeatures.avg_dwell_ms_by_category,
         category_interactions:    behavioralFeatures.category_interactions,
-        user_ctr_last_week:       behavioralFeatures.user_ctr_last_week,
+        ctr_7d:                   behavioralFeatures.ctr_7d,
         last_modal_dwell_ms:      behavioralFeatures.last_modal_dwell_ms,
-        user_click_count_session: behavioralFeatures.user_click_count_session,
+        clicks_last_session:      behavioralFeatures.clicks_last_session,
         user_age:                 userAge,
-        hour_sin:                 behavioralFeatures.hour_sin,
-        hour_cos:                 behavioralFeatures.hour_cos,
         total_events:             behavioralFeatures.total_events,
         navigate_rate:            behavioralFeatures.navigate_rate,
         planning_intensity_ratio: behavioralFeatures.planning_intensity_ratio,
-        user_session_ctr:         behavioralFeatures.user_session_ctr,
+        ctr_last_session:         behavioralFeatures.ctr_last_session,
       },
       context: mlResponse.context_used || mlResponse.context || {},
       items,
@@ -265,54 +269,6 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
     await logs.insertOne(doc);
   } catch (err) {
     logger.error('Mongo insert error', { error: err && err.message, stack: err && err.stack });
-  }
-
-  // 6. Optionally enrich with Google API data (if enabled)
-  const enableGoogleApi = process.env.ENABLE_GOOGLE_API === 'true';
-  
-  if (enableGoogleApi && placeIds.length > 0) {
-    try {
-      enrichedRecommendations = await Promise.all(enrichedRecommendations.map(async (item) => {
-        if (!item.google_id) return item;
-
-        try {
-          const details = await getPlaceDetails(item.google_id);
-          if (!details) return item;
-
-          const updates = {};
-
-          // Image (if missing)
-          if ((!item.image_urls || item.image_urls.length === 0) && details.photos && details.photos.length > 0) {
-            const photoUrl = getPhotoUrl(details.photos[0].name);
-            if (photoUrl) {
-              updates.image_urls = photoUrl;
-            }
-          }
-
-          // Opening Hours
-          if (details.currentOpeningHours) {
-            updates.opening_hours = details.currentOpeningHours;
-          }
-
-          // Price Range
-          if (details.priceRange) {
-            updates.price_range = details.priceRange;
-          }
-
-          // Rating
-          if (details.rating) {
-            updates.google_rating = details.rating;
-          }
-
-          return { ...item, ...updates };
-        } catch (gErr) {
-          logger.warn(`Failed to fetch Google details for ${item.place_id}`, { error: gErr && gErr.message });
-          return item;
-        }
-      }));
-    } catch (err) {
-      logger.error('Error enriching with Google API', { error: err && err.message, stack: err && err.stack });
-    }
   }
 
   const payload = {

@@ -22,11 +22,16 @@ CREATE TABLE users (
     price_sensitivity INTEGER,          -- 1–5
     home_city VARCHAR(255),             -- for distance & context
 
-    profile_image_url TEXT,
     signup_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     last_login TIMESTAMP WITH TIME ZONE,
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE profile_images (
+    user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+    image_data TEXT,                    -- base64-encoded image data
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -37,12 +42,11 @@ CREATE TABLE places_of_interest (
     place_name VARCHAR(255) NOT NULL,
     description TEXT,
     category VARCHAR(100),
-    category_type VARCHAR(100),
     popularity_score DECIMAL(4,3),
     image_urls TEXT,
     typical_duration_minutes INTEGER,
     tags TEXT[], 
-    cuisine VARCHAR(100),
+    cuisine TEXT[],
     lat DECIMAL(10, 8),
     lon DECIMAL(11, 8),
     geom GEOGRAPHY(Point, 4326),
@@ -110,14 +114,6 @@ CREATE TABLE schedule_entries (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE schedule_links (
-    link_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
-    from_schedule_id TEXT NOT NULL REFERENCES schedule_entries(schedule_id) ON DELETE CASCADE,
-    to_schedule_id TEXT NOT NULL REFERENCES schedule_entries(schedule_id) ON DELETE CASCADE,
-
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
 CREATE TABLE search_history (
     search_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
@@ -137,19 +133,9 @@ CREATE TABLE ai_insights_cache (
     dynamic_tags TEXT[],          -- ["Family Favorite", "Rainy Day Escape", "Hidden Gem"]
     short_description TEXT,       -- Why this place fits the user's plan
     pro_tips TEXT[],              -- Array of insider tips
-    perfect_for TEXT[],           -- ["solo", "couple", "family", "rainy day"]
-    perfect_pairings TEXT,        -- Suggested activity pairing
-    must_do_move TEXT,            -- Single punchy recommendation
     crowd_vibe_guess TEXT,        -- Atmosphere prediction
-    -- Heuristic-based data (computed, not LLM)
-    walkability_score INTEGER,    -- 1-100 based on nearby POI density
-    area_vibe TEXT,               -- "High Energy / Evening Spot", "Relaxed / Cultural"
-    combine_with JSONB,           -- [{place_id, name, distance_m, walk_mins}]
-    -- Explainability
+    -- Personalisation
     match_percentage INTEGER,     -- 0-100 vibe match score
-    match_reasons TEXT[],         -- Bullet point reasons
-    -- Metadata
-    model_version TEXT,           -- Track which LLM version generated this
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     expires_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP + INTERVAL '24 hours',
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,

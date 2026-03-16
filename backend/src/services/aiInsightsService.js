@@ -3,8 +3,8 @@
  * Uses self-hosted Llama via Ollama, with Postgres caching
  */
 
-import { pgPool } from '../index.js';
 import redisClient from '../utils/redisClient.js';
+import pgClient from '../utils/pgClient.js'
 import crypto from 'crypto';
 
 // Ollama configuration
@@ -136,42 +136,54 @@ const CUISINE_CATEGORIES = {
 };
 
 /**
- * Parse compound category_type string into individual categories
- * Handles formats like: "attraction;museum", "cafe;building", "museum;archaeological_site"
- * @param {string} categoryType - The compound category type string
- * @returns {string[]} Array of individual category types
+ * Parse place tags into individual normalized tags
+ * Handles PostgreSQL TEXT[] and legacy delimited strings.
+ * @param {string|Array<string>|null} categoryInput - Tags input
+ * @returns {string[]} Array of normalized tags
  */
-function parseCompoundCategory(categoryType) {
-  if (!categoryType || typeof categoryType !== 'string') return [];
-  return categoryType
+function parseCompoundCategory(categoryInput) {
+  if (Array.isArray(categoryInput)) {
+    return categoryInput
+      .map(tag => String(tag).toLowerCase().trim())
+      .filter(tag => tag.length > 0);
+  }
+
+  if (!categoryInput || typeof categoryInput !== 'string') return [];
+  return categoryInput
     .toLowerCase()
-    .split(';')
+    .split(/[;|,]/)
     .map(c => c.trim())
     .filter(c => c.length > 0);
 }
 
 /**
- * Parse compound cuisine string into individual cuisines
- * Handles formats like: "burger;chicken", "french;fine_dining", "coffee_shop;pizza"
- * @param {string} cuisine - The compound cuisine string
+ * Parse cuisine payload into individual cuisines
+ * Handles PostgreSQL TEXT[] and legacy delimited strings.
+ * @param {string|Array<string>|null} cuisineInput - The cuisine payload
  * @returns {string[]} Array of individual cuisines
  */
-function parseCompoundCuisine(cuisine) {
-  if (!cuisine || typeof cuisine !== 'string') return [];
-  return cuisine
+function parseCompoundCuisine(cuisineInput) {
+  if (Array.isArray(cuisineInput)) {
+    return cuisineInput
+      .map(c => String(c).toLowerCase().trim().replace(/\s+/g, '_'))
+      .filter(c => c.length > 0);
+  }
+
+  if (!cuisineInput || typeof cuisineInput !== 'string') return [];
+  return cuisineInput
     .toLowerCase()
-    .split(';')
+    .split(/[;|,]/)
     .map(c => c.trim().replace(/\s+/g, '_'))
     .filter(c => c.length > 0);
 }
 
 /**
- * Get all preference categories that a place matches based on its category_type
- * @param {string} categoryType - The compound category type
+ * Get all preference categories that a place matches based on tags
+ * @param {string|Array<string>|null} categoryInput - Place tags
  * @returns {Set<string>} Set of preference categories (chill_cafe, culture, entertainment, etc.)
  */
-function getPreferencesFromCategory(categoryType) {
-  const categories = parseCompoundCategory(categoryType);
+function getPreferencesFromCategory(categoryInput) {
+  const categories = parseCompoundCategory(categoryInput);
   const preferences = new Set();
   
   for (const cat of categories) {
@@ -184,13 +196,13 @@ function getPreferencesFromCategory(categoryType) {
 }
 
 /**
- * Get the primary (most specific) category from a compound category_type
+ * Get the primary (most specific) category from place tags
  * Priority: specific venue > attraction modifier > building type
- * @param {string} categoryType - The compound category type
+ * @param {string|Array<string>|null} categoryInput - Place tags input
  * @returns {string} The primary category
  */
-function getPrimaryCategory(categoryType) {
-  const categories = parseCompoundCategory(categoryType);
+function getPrimaryCategory(categoryInput) {
+  const categories = parseCompoundCategory(categoryInput);
   if (categories.length === 0) return 'place';
   
   // Priority order: specific venues first
@@ -212,11 +224,11 @@ function getPrimaryCategory(categoryType) {
 
 /**
  * Get human-readable category label for display
- * @param {string} categoryType - The compound category type
+ * @param {string|Array<string>|null} categoryInput - Place tags input
  * @returns {string} Human-readable label
  */
-function getCategoryLabel(categoryType) {
-  const primary = getPrimaryCategory(categoryType);
+function getCategoryLabel(categoryInput) {
+  const primary = getPrimaryCategory(categoryInput);
   const labels = {
     museum: 'Museum',
     gallery: 'Art Gallery',
@@ -310,7 +322,6 @@ async function getNearbyPOIs(placeId, radiusMeters = 500, limit = 10) {
       p2.place_id,
       p2.place_name as name,
       p2.category,
-      p2.category_type,
       p2.tags,
       p2.typical_duration_minutes,
       ST_Distance(
@@ -329,7 +340,7 @@ async function getNearbyPOIs(placeId, radiusMeters = 500, limit = 10) {
     LIMIT $3
   `;
   
-  const result = await pgPool.query(query, [placeId, radiusMeters, limit]);
+  const result = await pgClient.query(query, [placeId, radiusMeters, limit]);
   return result.rows;
 }
 
@@ -341,13 +352,13 @@ async function getNearbyPOIs(placeId, radiusMeters = 500, limit = 10) {
 async function getPlaceDetails(placeId) {
   const query = `
     SELECT 
-      place_id, place_name as name, category, category_type, tags, description,
+      place_id, place_name as name, category, tags, description,
       typical_duration_minutes, lat, lon, city_id, image_urls as image_url,
       popularity_score
     FROM places_of_interest
     WHERE place_id = $1
   `;
-  const result = await pgPool.query(query, [placeId]);
+  const result = await pgClient.query(query, [placeId]);
   return result.rows[0];
 }
 
@@ -391,32 +402,12 @@ async function getPlanContext(userId, planId) {
     params = [userId];
   }
   
-  const result = await pgPool.query(query, params);
+  const result = await pgClient.query(query, params);
   console.log('[AI INSIGHTS PLAN CONTEXT QUERY]');
   console.log('  Params:', params);
   console.log('  Rows returned:', result.rows.length);
   console.log('  Result:', JSON.stringify(result.rows[0], null, 2));
   return result.rows[0];
-}
-
-/**
- * Get user's scheduled items for context
- * @param {number} planId - Plan ID
- * @returns {Promise<Array>} Scheduled entries
- */
-async function getScheduledItems(planId) {
-  const query = `
-    SELECT 
-      se.place_id, p.place_name as name, p.category, p.category_type,
-      td.date
-    FROM schedule_entries se
-    JOIN trip_days td ON se.day_id = td.day_id
-    JOIN places_of_interest p ON se.place_id = p.place_id
-    WHERE td.plan_id = $1
-    ORDER BY td.date
-  `;
-  const result = await pgPool.query(query, [planId]);
-  return result.rows;
 }
 
 /**
@@ -440,14 +431,12 @@ async function getCachedInsights(placeId, contextHash) {
   // Fall back to Postgres cache
   const query = `
     SELECT 
-      dynamic_tags, short_description, pro_tips, perfect_for,
-      perfect_pairings, must_do_move, crowd_vibe_guess,
-      walkability_score, area_vibe, combine_with,
-      match_percentage, match_reasons
+      dynamic_tags, short_description, pro_tips,
+      crowd_vibe_guess, match_percentage
     FROM ai_insights_cache
     WHERE place_id = $1 AND context_hash = $2 AND expires_at > NOW()
   `;
-  const result = await pgPool.query(query, [placeId, contextHash]);
+  const result = await pgClient.query(query, [placeId, contextHash]);
   
   if (result.rows[0]) {
     // Refresh Redis cache
@@ -473,42 +462,26 @@ async function cacheInsights(placeId, contextHash, insights) {
   const query = `
     INSERT INTO ai_insights_cache (
       place_id, context_hash, dynamic_tags, short_description,
-      pro_tips, perfect_for, perfect_pairings, must_do_move,
-      crowd_vibe_guess, walkability_score, area_vibe, combine_with,
-      match_percentage, match_reasons
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      pro_tips, crowd_vibe_guess, match_percentage
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7)
     ON CONFLICT (place_id, context_hash) 
     DO UPDATE SET
       dynamic_tags = EXCLUDED.dynamic_tags,
       short_description = EXCLUDED.short_description,
       pro_tips = EXCLUDED.pro_tips,
-      perfect_for = EXCLUDED.perfect_for,
-      perfect_pairings = EXCLUDED.perfect_pairings,
-      must_do_move = EXCLUDED.must_do_move,
       crowd_vibe_guess = EXCLUDED.crowd_vibe_guess,
-      walkability_score = EXCLUDED.walkability_score,
-      area_vibe = EXCLUDED.area_vibe,
-      combine_with = EXCLUDED.combine_with,
       match_percentage = EXCLUDED.match_percentage,
-      match_reasons = EXCLUDED.match_reasons,
       expires_at = NOW() + INTERVAL '${CACHE_TTL_HOURS} hours',
       updated_at = NOW()
   `;
   
-  await pgPool.query(query, [
+  await pgClient.query(query, [
     placeId, contextHash,
     insights.dynamic_tags,
     insights.short_description,
     insights.pro_tips,
-    insights.perfect_for,
-    insights.perfect_pairings,
-    insights.must_do_move,
     insights.crowd_vibe_guess,
-    insights.walkability_score,
-    insights.area_vibe,
-    JSON.stringify(insights.combine_with),
-    insights.match_percentage,
-    insights.match_reasons
+    insights.match_percentage
   ]);
   
   // Also cache in Redis
@@ -563,9 +536,9 @@ async function callOllama(prompt) {
  */
 async function generateLLMContent(place, context, nearbyPOIs) {
   // Parse compound categories and cuisines for better LLM context
-  const categories = parseCompoundCategory(place.category_type);
-  const primaryCategory = getPrimaryCategory(place.category_type);
-  const categoryLabel = getCategoryLabel(place.category_type);
+  const categories = parseCompoundCategory(place.tags);
+  const primaryCategory = getPrimaryCategory(place.tags);
+  const categoryLabel = getCategoryLabel(place.tags);
   const cuisineLabel = place.cuisine ? getCuisineLabel(place.cuisine) : null;
   const cuisines = parseCompoundCuisine(place.cuisine);
   
@@ -601,7 +574,7 @@ ${context?.wants_attractions ? '- Looking for must-see attractions and landmarks
 
 Nearby Places (for pairing suggestions):
 ${nearbyPOIs.slice(0, 5).map(p => {
-  const nearbyLabel = getCategoryLabel(p.category_type);
+  const nearbyLabel = getCategoryLabel(p.tags);
   return `- ${p.name} (${nearbyLabel}, ${Math.round(p.distance_meters)}m away)`;
 }).join('\n')}
 
@@ -610,9 +583,6 @@ Based on the venue type and user preferences, generate insights in this exact JS
   "dynamic_tags": ["tag1", "tag2", "tag3"],
   "short_description": "A catchy 1-2 sentence description (max 100 chars)",
   "pro_tips": ["tip1", "tip2"],
-  "perfect_for": ["type of traveler 1", "type of traveler 2"],
-  "perfect_pairings": "Suggested food/drink pairing based on venue type",
-  "must_do_move": "One signature thing to do here",
   "crowd_vibe_guess": "Expected crowd type and vibe"
 }
 
@@ -724,354 +694,41 @@ Return ONLY the JSON object, no other text.`;
       }
     }
     
-    // Generate cuisine-aware pairings
-    let pairingsSuggestion = 'Try local specialties nearby';
-    if (cuisines.includes('italian') || cuisines.includes('italian_pizza')) {
-      pairingsSuggestion = 'Pair with a classic Italian wine or espresso';
-    } else if (cuisines.includes('british') || cuisines.includes('pub')) {
-      pairingsSuggestion = 'Enjoy with a pint of local ale';
-    } else if (cuisines.includes('japanese') || cuisines.includes('sushi')) {
-      pairingsSuggestion = 'Try sake or Japanese green tea';
-    } else if (cuisines.includes('indian')) {
-      pairingsSuggestion = 'Complement with mango lassi or masala chai';
-    } else if (cuisines.includes('french')) {
-      pairingsSuggestion = 'Pair with French wine or a café crème';
-    } else if (cuisines.includes('coffee_shop') || cuisines.includes('tea')) {
-      pairingsSuggestion = 'Try their signature specialty drinks';
-    }
-    
     return {
       dynamic_tags: fallbackTags.slice(0, 3),
       short_description: place.description?.substring(0, 100) || `A wonderful ${categoryLabel.toLowerCase()} worth visiting`,
       pro_tips: ['Visit during off-peak hours for a better experience', `Allow ${place.typical_duration_minutes || 60} minutes to fully enjoy`],
-      perfect_for: ['Curious travelers', categories.includes('museum') ? 'History buffs' : 'Adventure seekers'],
-      perfect_pairings: pairingsSuggestion,
-      must_do_move: `Experience the best of this ${categoryLabel.toLowerCase()}`,
       crowd_vibe_guess: 'Mixed crowd, welcoming atmosphere'
     };
   }
 }
 
 /**
- * Compute heuristic-based insights (walkability, combine-with)
- * @param {Object} place - Place details
- * @param {Array} nearbyPOIs - Nearby places
- * @param {Array} scheduledItems - Already scheduled items
- * @returns {Object} Heuristic insights
- */
-function computeHeuristicInsights(place, nearbyPOIs, scheduledItems = []) {
-  // Calculate walkability score based on nearby POIs (1-100)
-  const walkablePOIs = nearbyPOIs.filter(p => p.distance_meters <= 300);
-  const nearbyCount = nearbyPOIs.length;
-  const walkableCount = walkablePOIs.length;
-  
-  let walkabilityScore;
-  if (walkableCount >= 5) {
-    walkabilityScore = 90;  // excellent
-  } else if (walkableCount >= 3) {
-    walkabilityScore = 75;  // good
-  } else if (nearbyCount >= 3) {
-    walkabilityScore = 50;  // moderate
-  } else {
-    walkabilityScore = 25;  // limited
-  }
-  
-  // Determine area vibe based on nearby categories (handle compound categories)
-  const categoryCount = {};
-  nearbyPOIs.forEach(p => {
-    const primaryCat = getPrimaryCategory(p.category_type);
-    categoryCount[primaryCat] = (categoryCount[primaryCat] || 0) + 1;
-  });
-  
-  const dominantCategory = Object.entries(categoryCount)
-    .sort((a, b) => b[1] - a[1])[0];
-  
-  let areaVibe = 'diverse neighborhood';
-  if (dominantCategory) {
-    const vibeMap = {
-      'restaurant': 'foodie district',
-      'cafe': 'trendy cafe area',
-      'museum': 'cultural quarter',
-      'gallery': 'arts district',
-      'park': 'green oasis',
-      'garden': 'green oasis',
-      'bar': 'nightlife hub',
-      'pub': 'classic pub area',
-      'nightclub': 'entertainment district',
-      'shop': 'shopping district',
-      'mall': 'shopping district',
-      'marketplace': 'bustling market area',
-      'market': 'bustling market area',
-      'church': 'historic quarter',
-      'castle': 'historic quarter',
-      'memorial': 'historic quarter',
-      'theatre': 'theatre district',
-      'cinema': 'entertainment zone',
-      'hotel': 'tourist area',
-      'attraction': 'tourist hotspot',
-      'viewpoint': 'scenic area'
-    };
-    areaVibe = vibeMap[dominantCategory[0]] || 'diverse neighborhood';
-  }
-  
-  // Generate combine-with suggestions using primary categories
-  const combineWith = [];
-  const scheduledPlaceIds = new Set(scheduledItems.map(s => s.place_id));
-  
-  // Find complementary nearby places not already scheduled
-  const complementaryPOIs = nearbyPOIs
-    .filter(p => !scheduledPlaceIds.has(p.place_id))
-    .filter(p => p.distance_meters <= 400);
-  
-  // Suggest different primary category types for variety
-  const usedPrimaryCategories = new Set();
-  const currentPlacePrimary = getPrimaryCategory(place.category_type);
-  
-  for (const poi of complementaryPOIs) {
-    const poiPrimaryCategory = getPrimaryCategory(poi.category_type);
-    const poiCategoryLabel = getCategoryLabel(poi.category_type);
-    
-    // Skip if we've already suggested this primary category type
-    // or if it's the same as the current place
-    if (usedPrimaryCategories.has(poiPrimaryCategory) || 
-        poiPrimaryCategory === currentPlacePrimary ||
-        combineWith.length >= 3) {
-      continue;
-    }
-    
-    const totalTime = (place.typical_duration_minutes || 60) + (poi.typical_duration_minutes || 60);
-    const walkTime = Math.round(poi.distance_meters / 80); // ~80m/min walking speed
-    
-    // Generate a contextual reason based on category
-    let reason;
-    if (['restaurant', 'cafe', 'pub', 'bar'].includes(poiPrimaryCategory)) {
-      reason = `Perfect for a ${poiCategoryLabel.toLowerCase()} break, just ${walkTime} min walk`;
-    } else if (['museum', 'gallery', 'castle'].includes(poiPrimaryCategory)) {
-      reason = `Continue exploring at this ${poiCategoryLabel.toLowerCase()}, ${walkTime} min away`;
-    } else if (['park', 'garden', 'viewpoint'].includes(poiPrimaryCategory)) {
-      reason = `Unwind at this ${poiCategoryLabel.toLowerCase()}, ${walkTime} min walk`;
-    } else if (['shop', 'mall', 'marketplace'].includes(poiPrimaryCategory)) {
-      reason = `Great ${poiCategoryLabel.toLowerCase()} nearby, ${walkTime} min walk`;
-    } else {
-      reason = `Worth visiting ${poiCategoryLabel.toLowerCase()}, just ${walkTime} min away`;
-    }
-
-    combineWith.push({
-      place_id: poi.place_id,
-      name: poi.name,
-      category: poiCategoryLabel,
-      primary_category: poiPrimaryCategory,
-      distance_meters: Math.round(poi.distance_meters),
-      walk_time_minutes: walkTime,
-      combined_duration_minutes: totalTime,
-      reason: reason
-    });
-    usedPrimaryCategories.add(poiPrimaryCategory);
-  }
-  
-  return {
-    walkability_score: walkabilityScore,
-    area_vibe: areaVibe,
-    combine_with: combineWith
-  };
-}
-
-/**
  * Calculate match score and reasons
- * Handles compound category_types (e.g., "attraction;museum") and cuisines (e.g., "french;fine_dining")
+ * Handles place tags and cuisines (e.g., "french;fine_dining")
  * @param {Object} place - Place details
  * @param {Object} planContext - User's plan context with preferences
  * @returns {Object} Match percentage and reasons
  */
-function calculateMatchScore(place, planContext) {
-  if (!planContext) {
-    return { match_percentage: 75, match_reasons: ['Based on general popularity'] };
+function calculateMatchScore(place, deepfmPrediction = null) {
+  // Use DeepFM prediction directly when available.
+  // Formula: ((prediction - 1) / 4) * 100  →  1.0→0, 3.0→50, 5.0→100
+  if (deepfmPrediction != null) {
+    const score = Math.round(((Math.max(1, Math.min(5, deepfmPrediction)) - 1) / 4) * 100);
+    return {
+      match_percentage: score,
+      match_reasons: [`Personalised score: ${score}%`]
+    };
   }
-  
-  const reasons = [];
-  let score = 50; // Base score
-  
-  // Parse compound tags (tags already come as array from DB, may include cuisine types)
-  const placeTags = (place.tags || []).map(t => String(t).toLowerCase());
-  
-  // Parse compound category_type (e.g., "attraction;museum;building")
-  const placeCategories = parseCompoundCategory(place.category_type);
-  const placePreferences = getPreferencesFromCategory(place.category_type);
-  
-  // Parse cuisine if available (e.g., "french;fine_dining")
-  const placeCuisines = parseCompoundCuisine(place.cuisine);
-  
-  // Get primary category for descriptive reasons
-  const primaryCategory = getPrimaryCategory(place.category_type);
-  const categoryLabel = getCategoryLabel(place.category_type);
-  
-  // ==========================================================================
-  // Check preference matches based on actual travel_plans columns
-  // ==========================================================================
-  
-  // CHILL CAFE preference
-  if (planContext.wants_chill_cafe) {
-    const cafeCategories = ['cafe', 'coffee', 'tea', 'patisserie', 'coffee_shop'];
-    const cafeCuisines = ['coffee_shop', 'tea', 'cake', 'danish', 'bubble_tea', 'patisserie'];
-    
-    if (placeCategories.some(c => cafeCategories.includes(c)) ||
-        placeTags.some(t => cafeCategories.includes(t)) ||
-        placeCuisines.some(c => cafeCuisines.includes(c)) ||
-        placePreferences.has('chill_cafe')) {
-      score += 15;
-      if (placeCuisines.length > 0) {
-        const cuisineLabel = getCuisineLabel(place.cuisine);
-        reasons.push(`Perfect ${cuisineLabel || 'café'} for your chill mood`);
-      } else {
-        reasons.push('Perfect spot for your chill café mood');
-      }
-    }
-  }
-  
-  // CULTURE/ART/HISTORY preference (maps from wants_art_history)
-  if (planContext.wants_culture) {
-    const cultureCategories = [
-      'museum', 'gallery', 'art_gallery', 'arts_centre', 'library', 'church',
-      'castle', 'archaeological_site', 'memorial', 'monument', 'ruins', 'tomb',
-      'manor', 'stately_home', 'temple', 'place_of_worship', 'folly', 'historical'
-    ];
-    
-    if (placeCategories.some(c => cultureCategories.includes(c)) ||
-        placeTags.some(t => ['culture', 'history', 'art', 'heritage', 'historic'].includes(t)) ||
-        placePreferences.has('culture')) {
-      score += 15;
-      reasons.push(`${categoryLabel} - great for cultural exploration`);
-    }
-  }
-  
-  // ENTERTAINMENT preference
-  if (planContext.wants_entertainment) {
-    const entertainmentCategories = [
-      'attraction', 'amusement_arcade', 'cinema', 'theatre', 'theme_park',
-      'casino', 'aquarium', 'zoo', 'playground', 'sports_centre', 'fitness_centre',
-      'stadium', 'swimming_pool', 'golf_course'
-    ];
-    
-    if (placeCategories.some(c => entertainmentCategories.includes(c)) ||
-        placeTags.some(t => ['entertainment', 'fun', 'activity', 'attraction', 'family'].includes(t)) ||
-        placePreferences.has('entertainment')) {
-      score += 15;
-      reasons.push(`Fun ${categoryLabel.toLowerCase()} for entertainment`);
-    }
-  }
-  
-  // NATURE preference
-  if (planContext.wants_nature) {
-    const natureCategories = ['park', 'garden', 'viewpoint', 'marina', 'beach'];
-    
-    if (placeCategories.some(c => natureCategories.includes(c)) ||
-        placeTags.some(t => ['nature', 'green', 'scenic', 'outdoor', 'landscape'].includes(t)) ||
-        placePreferences.has('nature')) {
-      score += 15;
-      reasons.push('Nature lover\'s pick');
-    }
-  }
-  
-  // DINING & NIGHTLIFE preference (maps from wants_dining_nightlife)
-  if (planContext.wants_nightlife) {
-    const nightlifeCategories = [
-      'restaurant', 'bar', 'pub', 'nightclub', 'fast_food', 'ice_cream',
-      'deli', 'confectionery', 'gastropub', 'social_club'
-    ];
-    
-    // Check if it's a dining venue
-    const isDiningVenue = placeCategories.some(c => nightlifeCategories.includes(c)) ||
-        placePreferences.has('nightlife');
-    
-    // Check cuisine matches for better scoring
-    const hasCuisine = placeCuisines.length > 0;
-    
-    if (isDiningVenue || hasCuisine) {
-      score += 15;
-      if (hasCuisine) {
-        const cuisineLabel = getCuisineLabel(place.cuisine);
-        // Special handling for fine dining
-        if (placeCuisines.includes('fine_dining') || placeCuisines.includes('gastropub')) {
-          reasons.push(`${cuisineLabel} fine dining experience`);
-        } else if (placeCuisines.includes('pub') || placeCategories.includes('pub')) {
-          reasons.push(`Classic ${cuisineLabel || 'British'} pub`);
-        } else {
-          reasons.push(`Great ${cuisineLabel} dining option`);
-        }
-      } else if (placeCategories.includes('bar') || placeCategories.includes('nightclub')) {
-        reasons.push('Great for nightlife');
-      } else {
-        reasons.push('Great dining spot');
-      }
-    }
-  }
-  
-  // SHOPPING preference
-  if (planContext.wants_shopping) {
-    const shoppingCategories = [
-      'mall', 'marketplace', 'market', 'gift', 'books', 'florist', 'cheese',
-      'wine', 'clothes', 'shoes', 'department_store', 'shop'
-    ];
-    
-    if (placeCategories.some(c => shoppingCategories.includes(c)) ||
-        placeTags.some(t => ['shopping', 'boutique', 'retail'].includes(t)) ||
-        placePreferences.has('shopping')) {
-      score += 15;
-      reasons.push(`${categoryLabel} - shopping opportunity`);
-    }
-  }
-  
-  // ATTRACTIONS preference
-  if (planContext.wants_attractions) {
-    const attractionCategories = [
-      'attraction', 'landmark', 'windmill', 'ship', 'locomotive', 'aircraft',
-      'townhall', 'university', 'exhibition_centre', 'viewpoint'
-    ];
-    
-    if (placeCategories.some(c => attractionCategories.includes(c)) ||
-        placeTags.some(t => ['landmark', 'popular', 'must-see', 'iconic'].includes(t)) ||
-        placePreferences.has('attractions')) {
-      score += 15;
-      reasons.push(`Must-see ${categoryLabel.toLowerCase()}`);
-    }
-  }
-  
-  // ==========================================================================
-  // Bonus scoring
-  // ==========================================================================
-  
-  // Popularity bonus
-  if (place.popularity_score > 0.8) {
-    score += 5;
-    reasons.push('Highly rated by visitors');
-  } else if (place.popularity_score > 0.6) {
-    score += 3;
-  }
-  
-  // Cuisine variety bonus - places with interesting cuisine combinations
-  if (placeCuisines.length > 1) {
-    score += 2;
-  }
-  
-  // Multi-purpose venue bonus (e.g., museum;cafe, hotel;restaurant)
-  if (placeCategories.length > 1 && placePreferences.size > 1) {
-    score += 3;
-    if (reasons.length > 0) {
-      reasons.push('Versatile venue with multiple offerings');
-    }
-  }
-  
-  // Cap at 100
-  score = Math.min(score, 100);
-  
-  // Add default reason if none matched
-  if (reasons.length === 0) {
-    reasons.push(`${categoryLabel} - popular in the area`);
-  }
-  
+
+  // Fallback: no DeepFM prediction available — use general popularity
+  const score = place.popularity_score != null
+    ? Math.round(parseFloat(place.popularity_score) * 100)
+    : 50;
+
   return {
-    match_percentage: score,
-    match_reasons: reasons
+    match_percentage: Math.min(100, score),
+    match_reasons: ['Based on general popularity']
   };
 }
 
@@ -1082,7 +739,7 @@ function calculateMatchScore(place, planContext) {
  * @param {number} planId - Plan ID (optional)
  * @returns {Promise<Object>} Complete insights object
  */
-async function getPlaceInsights(placeId, userId, planId = null) {
+async function getPlaceInsights(placeId, userId, planId = null, deepfmPrediction = null) {
   // Get place details
   const place = await getPlaceDetails(placeId);
   if (!place) {
@@ -1094,7 +751,6 @@ async function getPlaceInsights(placeId, userId, planId = null) {
   console.log(`[AI INSIGHTS PLANID]: ${planId}`);
   const planContext = userId ? await getPlanContext(userId, planId) : null;
   const nearbyPOIs = await getNearbyPOIs(placeId, 500, 15);
-  const scheduledItems = planContext?.plan_id ? await getScheduledItems(planContext.plan_id) : [];
   
   console.log(`[AI PLAN CONTEXT]: ${planContext}`);
   // Generate context hash for caching
@@ -1122,6 +778,7 @@ async function getPlaceInsights(placeId, userId, planId = null) {
     placeId,
     fullContextHash: contextHash, // Show FULL hash
     contextHashFirst12: contextHash.substring(0, 12),
+    deepfmPrediction: deepfmPrediction != null ? Math.round(deepfmPrediction * 100) / 100 : null,
     preferences: cacheContext.userPrefs
   });
 
@@ -1134,23 +791,25 @@ async function getPlaceInsights(placeId, userId, planId = null) {
   });
 
   if (cached) {
+    // Keep heavy insights shared from cache, but always compute personalised
+    // match score per request/user based on the current DeepFM prediction.
+    const matchScore = calculateMatchScore(place, deepfmPrediction);
     return {
       place_id: placeId,
       place_name: place.name,
-      place_category: place.category_type,
+      place_category: place.tags,
       ...cached,
+      ...matchScore,
       cached: true
     };
   }
   
   // Generate new insights
   const llmContent = await generateLLMContent(place, planContext, nearbyPOIs);
-  const heuristicInsights = computeHeuristicInsights(place, nearbyPOIs, scheduledItems);
-  const matchScore = calculateMatchScore(place, planContext);
+  const matchScore = calculateMatchScore(place, deepfmPrediction);
   
   const insights = {
     ...llmContent,
-    ...heuristicInsights,
     ...matchScore
   };
   
@@ -1160,7 +819,7 @@ async function getPlaceInsights(placeId, userId, planId = null) {
   return {
     place_id: placeId,
     place_name: place.name,
-    place_category: place.category_type,
+    place_category: place.tags,
     ...insights,
     cached: false
   };
@@ -1187,7 +846,7 @@ async function recordUserFeedback(userId, placeId, feedback) {
       updated_at = NOW()
   `;
   
-  await pgPool.query(query, [
+  await pgClient.query(query, [
     userId,
     placeId,
     feedback.pre_visit_interest || null,
@@ -1209,7 +868,7 @@ async function getUserFeedback(userId, placeId) {
     FROM user_place_interactions
     WHERE user_id = $1 AND place_id = $2
   `;
-  const result = await pgPool.query(query, [userId, placeId]);
+  const result = await pgClient.query(query, [userId, placeId]);
   return result.rows[0] || null;
 }
 

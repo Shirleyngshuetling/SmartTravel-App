@@ -5,6 +5,7 @@ import {
   mlGetDestinationDetails,
 } from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
+import { parseCuisines, parseTags } from '../utils/placeHelpers.js';
 
 /**
  * Get recommended feed for a user.
@@ -86,9 +87,10 @@ export async function recommendedHandler(req, res) {
     const recommendations = (result.recommendations || []).map((item, index) => {
       // image_urls comes as a simple TEXT field from database
       const imageUrl = normalizeImageUrl(item.image_urls || '');
-
       const priceRange = normalizePriceRange(item.price_range);
-      
+      const cuisineArray = parseCuisines(item.cuisine);
+      const tagsArray = parseTags(item.tags);
+
       return {
         id: item.place_id || String(index + 1),
         google_id: item.google_id || null,
@@ -97,34 +99,34 @@ export async function recommendedHandler(req, res) {
         rating: item.google_rating || item.popularity_score || 0,
         currentOpeningHours: item.opening_hours || 'None',
         price: priceRange,
+        tags: tagsArray,
         date: travel_date,
         image: imageUrl,
         category: item.category || 'All',
-        category_type: item.category_type || null,
-        confidence: item.prediction || item.score || 0,
+        tags: Array.isArray(item.tags) ? item.tags : [],
+        prediction: item.prediction || item.score || 0,
+        cuisine: cuisineArray,
         lat: item.lat || null,
         lon: item.lon || null,
         // POI metadata for analytics (DeepFM training)
         poi_tags: item.poi_tags || '',
-        poi_cuisines: item.poi_cuisines || '',
+        poi_cuisines: item.poi_cuisines || cuisineArray.join('|'),
         popularity_score: item.popularity_score || null,
         city: city
       };
     });
 
-    // Split category_type by semicolon into an array
+    // Normalize tags into arrays
     recommendations.forEach(item => {
-      if (item.category_type && typeof item.category_type === 'string') {
-        item.category_type = item.category_type.split(';').map(cat => cat.trim()).filter(cat => cat);
-      } else if (!item.category_type) {
-        item.category_type = [];
+      if (!Array.isArray(item.tags)) {
+        item.tags = [];
       }
     });
-    // Count category_types and get top 5
+    // Count tags and get top 5
     const categoryCount = {};
     recommendations.forEach(item => {
-      if (Array.isArray(item.category_type)) {
-      item.category_type.forEach(category => {
+      if (Array.isArray(item.tags)) {
+      item.tags.forEach(category => {
         categoryCount[category] = (categoryCount[category] || 0) + 1;
       });
       }

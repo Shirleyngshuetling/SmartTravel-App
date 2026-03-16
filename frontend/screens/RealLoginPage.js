@@ -21,14 +21,14 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.132.1
 
 const RealLoginPage = ({ navigation }) => {
   const { login } = useAuth();
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
   const LOGIN_API_URL = `${API_BASE_URL}/api/auth/login`;
 
   const handleLoginSubmit = async () => {
-    if (!email.trim() || !password.trim()) {
+    if (!username.trim() || !password.trim()) {
       Alert.alert('Error', 'Please fill in all fields');
       return;
     }
@@ -43,7 +43,7 @@ const RealLoginPage = ({ navigation }) => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          username: email.trim().toLowerCase(),
+          username: username.trim(),
           password: password,
         }),
       });
@@ -107,14 +107,13 @@ const RealLoginPage = ({ navigation }) => {
 
             <View style={styles.formSection}>
               <View style={styles.inputContainer}>
-                <Ionicons name="mail-outline" size={20} color="#666" style={styles.inputIcon} />
+                <Ionicons name="person-outline" size={20} color="#666" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
-                  placeholder="Email"
+                  placeholder="Username"
                   placeholderTextColor="#999"
-                  value={email}
-                  onChangeText={setEmail}
-                  keyboardType="email-address"
+                  value={username}
+                  onChangeText={setUsername}
                   autoCapitalize="none"
                 />
               </View>

@@ -7,7 +7,7 @@ from typing import Optional
 # -------------------------------------
 # CONFIG
 # -------------------------------------
-CSV_PATH = Path("../../ml_service2/data/processed/users.csv")
+CSV_PATH = Path("../../ml_service/data/processed/users.csv")
 
 DB_CONFIG = {
     "dbname": os.getenv("PG_DATABASE", "smarttravel"),
@@ -145,7 +145,7 @@ def insert_users_from_csv():
     if not CSV_PATH.exists():
         # Try alternative paths
         alternative_paths = [
-            Path("../../ml_service2/data/users.csv"),
+            Path("../../ml_service/data/users.csv"),
             Path("../users.csv"),
             Path("./users.csv")
         ]
