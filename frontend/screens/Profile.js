@@ -111,6 +111,33 @@ const Profile = ({ navigation }) => {
           </View>
         </View>
 
+        {/* Trips Section (Airbnb-style) */}
+        <View style={styles.tripsSection}>
+          <TouchableOpacity style={styles.tripCard} activeOpacity={0.7}>
+            <View style={styles.tripIconWrap}>
+              <Ionicons name="navigate-outline" size={28} color="#ae3cff" />
+            </View>
+            <Text style={styles.tripCardTitle}>Current trips</Text>
+            <Text style={styles.tripCardSub}>1 trip in progress</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.tripCard} activeOpacity={0.7}>
+            <View style={styles.tripIconWrap}>
+              <Ionicons name="calendar-outline" size={28} color="#ae3cff" />
+            </View>
+            <Text style={styles.tripCardTitle}>Future trips</Text>
+            <Text style={styles.tripCardSub}>0 upcoming</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.tripCard} activeOpacity={0.7}>
+            <View style={styles.tripIconWrap}>
+              <Ionicons name="checkmark-done-outline" size={28} color="#ae3cff" />
+            </View>
+            <Text style={styles.tripCardTitle}>Past trips</Text>
+            <Text style={styles.tripCardSub}>0 completed</Text>
+          </TouchableOpacity>
+        </View>
+
         {/* Manage Account Section */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Manage account</Text>
@@ -206,6 +233,40 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: FontFamily.interRegular,
     color: '#666',
+  },
+  tripsSection: {
+    flexDirection: 'row',
+    paddingHorizontal: 20,
+    gap: 10,
+    marginBottom: 24,
+  },
+  tripCard: {
+    flex: 1,
+    backgroundColor: '#f7f2fc',
+    borderRadius: 16,
+    padding: 14,
+    justifyContent: 'space-between',
+    minHeight: 120,
+  },
+  tripIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#ede4f7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tripCardTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: Color.colorBlack,
+    fontFamily: FontFamily.interSemiBold,
+    marginTop: 12,
+  },
+  tripCardSub: {
+    fontSize: 12,
+    color: '#888',
+    fontFamily: FontFamily.interRegular,
   },
   section: {
     paddingHorizontal: 20,
