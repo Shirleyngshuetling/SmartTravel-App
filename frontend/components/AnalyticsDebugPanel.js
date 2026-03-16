@@ -72,7 +72,7 @@ const AnalyticsDebugPanel = ({ visible = true }) => {
 
   const panelHeight = expandAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [52, 420],
+    outputRange: [42, 420],
   });
 
   const meta = (type) =>
