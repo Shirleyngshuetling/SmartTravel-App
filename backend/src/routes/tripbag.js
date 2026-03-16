@@ -8,7 +8,6 @@ import {
     updateTripbagItemHandler
 } from "../controllers/tripbagController.js";
 
-import { submitTripFeedbackHandler } from "../controllers/tripFeedbackController.js";
 
 const router = express.Router();
 
@@ -60,14 +59,6 @@ router.delete("/:placeId", authenticateToken, removeFromTripbagHandler);
  * @author Ethan Williamson (logic and docs) and Elizabeth Hickmott (docs)
  */
 router.post("/smart_recommend", authenticateToken, getSmartRecommendationsHandler);
-
-
-/**
- * POST /api/trips/:tripId/feedback
- * Submit rating for a completed trip
- * @author Elizabeth Hickmott (psyeh8)
- */
-router.post("/:tripId/feedback", authenticateToken, submitTripFeedbackHandler);
 
 
 export default router;

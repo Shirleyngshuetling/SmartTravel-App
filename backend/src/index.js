@@ -20,7 +20,6 @@ import proxyRoutes from "./routes/proxy.js";
 import tripbagRoutes from "./routes/tripbag.js";
 import aiInsightsRoutes from "./routes/aiInsights.js";
 import otpRoutes from "./routes/otp.js";
-import tripsRoutes from "./routes/trip.js";
 
 
 
@@ -83,9 +82,6 @@ app.use("/api/insights", aiInsightsRoutes);
 
 // OTP endpoints (password recovery)
 app.use("/api/otp", otpRoutes);
-
-//Trip bag rating 
-app.use("/api/trips", tripsRoutes);
 
 // Health check 
 app.get('/', (req, res) => res.send('Backend running!'));
