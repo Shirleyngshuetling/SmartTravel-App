@@ -90,7 +90,7 @@ logger = logging.getLogger(__name__)
 # Event-type weights for category preference scoring
 EVENT_WEIGHTS: Dict[str, float] = {
     "card_click":          1.0,
-    "card_dwell":          0.3,   # passive — lower weight
+    "card_dwell":          0.3,   # passive — base weight (see CARD_DWELL_CLICK_WEIGHT)
     "modal_dwell":         0.5,
     "card_impression":     0.1,   # very passive
     "marker_click":        0.8,
@@ -101,6 +101,11 @@ EVENT_WEIGHTS: Dict[str, float] = {
     "itinerary_remove":   -0.5,
     "feedback_submitted":  1.5,   # explicit signal
 }
+
+# Dwell-quality signal weights: dwell followed by a click is a stronger
+# positive signal than a dwell without any follow-up action.
+CARD_DWELL_CLICK_WEIGHT = 0.3    # dwell + click → full dwell weight
+CARD_DWELL_NO_CLICK_WEIGHT = 0.15  # dwell without click → half weight
 
 # Time-decay half-life in days.  Events older than this contribute ~50 %
 # of their original weight; at 2× half-life they contribute ~25 %, etc.
@@ -485,6 +490,10 @@ def aggregate_user(
 
         # --- Accumulate wants_* scores (with time decay) ---
         weight = EVENT_WEIGHTS.get(event_type, 0.0)
+        # Dwell-quality signal: use higher weight when dwell was followed by click
+        if event_type == "card_dwell":
+            followed_by_click = metrics.get("followed_by_click", False)
+            weight = CARD_DWELL_CLICK_WEIGHT if followed_by_click else CARD_DWELL_NO_CLICK_WEIGHT
         if weight != 0.0 and features:
             decay = _time_decay(event_ts, now)
             per_feat_weight = (weight * decay) / max(len(features), 1)
