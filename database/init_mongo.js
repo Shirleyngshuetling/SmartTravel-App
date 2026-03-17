@@ -252,6 +252,7 @@ db.createCollection("recommendation_logs", {
 
             // Category-level interactions
             category_interactions:    { bsonType: ["object", "null"], additionalProperties: true }, // { category: { clicks, impressions, adds, removes } }
+            contradiction_scores:     { bsonType: ["object", "null"], additionalProperties: true }, // { category: removes/adds (0-1) }
 
             // Session signals
             avg_session_duration_ms:  { bsonType: ["int", "double", "null"] },   // glance vs deep-planning session
