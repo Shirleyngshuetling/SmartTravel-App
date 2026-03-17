@@ -527,8 +527,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       const enrichedItems = await Promise.all(baseItems.map(enrichWithDetails));
 
       setSmartRecommendations(enrichedItems);
-      console.log('Smart recommendations fetched:', enrichedItems.length);
-
     } catch (error) {
       console.error('Error fetching smart recommendations:', error);
       setSmartRecommendations([]);

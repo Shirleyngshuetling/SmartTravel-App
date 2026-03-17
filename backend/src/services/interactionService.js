@@ -299,6 +299,7 @@ export const recordUserEvent = async (raw) => {
     if (raw.metrics) {
         doc.metrics = {};
         if (raw.metrics.dwell_ms != null)      doc.metrics.dwell_ms      = Math.floor(raw.metrics.dwell_ms);
+        if (raw.metrics.followed_by_click != null) doc.metrics.followed_by_click = !!raw.metrics.followed_by_click;
         if (raw.metrics.milestone != null)     doc.metrics.milestone     = Number(raw.metrics.milestone);
         if (raw.metrics.filter_from != null)   doc.metrics.filter_from   = raw.metrics.filter_from;
         if (raw.metrics.filter_to != null)     doc.metrics.filter_to     = raw.metrics.filter_to;

@@ -117,6 +117,7 @@ db.createCollection("user_events", {
           bsonType: "object",
           properties: {
             dwell_ms:      { bsonType: ["int", "double"] },  // card_dwell / modal_dwell / roadmap_dwell
+            followed_by_click: { bsonType: "bool" },          // card_dwell: true if user clicked the card before exit
             milestone:     { bsonType: "double" },            // scroll_depth: 0.25/0.5/0.75/0.9
             filter_from:   { bsonType: "string" },            // filter_click: previous filter
             filter_to:     { bsonType: "string" },            // filter_click: new filter
