@@ -114,7 +114,6 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   setPlanId(planId) {
     this.planId = planId || null;
-    console.log(`Analytics plan context: ${this.planId || '(no plan)'}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -125,12 +124,10 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   setRecId(recId) {
     this.recId = recId || null;
-    console.log(`Analytics rec context: ${this.recId || '(none)'}`);
   }
 
   setContext(context) {
     this.currentContext = context || null;
-    console.log(`Analytics destination context set:`, context ? Object.keys(context) : null);
   }
 
   // ---------------------------------------------------------------------------
@@ -397,7 +394,6 @@ class AnalyticsService {
 
     this.addEvent(event);
     this.stats.card_impression++;
-    console.log(`Impression: ${cardData.title || cardData.id} [${this._resolveCategory(cardData)}]`);
   }
 
   // ---------------------------------------------------------------------------
@@ -424,15 +420,15 @@ class AnalyticsService {
     const dwellMs = this._clamp(rawDwellMs, MIN_CARD_DWELL_MS, MAX_CARD_DWELL_MS);
 
     const d = cardInfo.data;
+    const followedByClick = cardInfo.wasClicked || false;
     const event = this.buildEvent('card_dwell', {
       entity: this._buildEntity(d),
       ui: { surface: d.surface || 'explore', rank: d.rank ?? 0 },
-      metrics: { dwell_ms: dwellMs },
+      metrics: { dwell_ms: dwellMs, followed_by_click: followedByClick },
     });
 
     this.addEvent(event);
     this.stats.card_dwell++;
-    console.log(`Dwell: ${d.title || key} (${dwellMs}ms)`);
   }
 
   autoCompleteStaleDwells() {
@@ -450,6 +446,9 @@ class AnalyticsService {
   // 2b. card_click  (fired when user taps a card to open details modal)
   // ---------------------------------------------------------------------------
   trackCardClick(cardData) {
+    // Note: wasClicked is now set in trackModalOpen() before dwells are
+    // completed, since visibleCards is already empty by the time the
+    // deferred card_click fires.
     const event = this.buildEvent('card_click', {
       entity: this._buildEntity(cardData),
       ui: {
@@ -459,7 +458,6 @@ class AnalyticsService {
     });
     this.addEvent(event);
     this.stats.card_click++;
-    console.log(`Card click: ${cardData.title || cardData.id} [${this._resolveCategory(cardData)}]`);
   }
 
   trackCardClickDeferred(cardData, delayMs = CARD_CLICK_GUARD_MS) {
@@ -489,15 +487,34 @@ class AnalyticsService {
   trackModalOpen(placeData) {
     this._clearPendingCardClick();
 
+    // Complete all active dwells now so modal-viewing time doesn't inflate them.
+    // Mark the clicked card's dwell as followed_by_click = true.
+    const clickedId = String(placeData.id || placeData.place_id || '');
+    this._pausedCards = [];
+    if (this.visibleCards.size > 0) {
+      // Snapshot entries — completeDwell mutates the map via delete()
+      const entries = [...this.visibleCards.entries()];
+      for (const [k, v] of entries) {
+        const isClicked = String(v.data.place_id || v.data.id || '') === clickedId;
+        if (isClicked) {
+          v.wasClicked = true;
+        }
+        this.completeDwell(k, v);
+        // Remember non-clicked cards so we can restart their dwell on modal close
+        if (!isClicked) {
+          this._pausedCards.push({ key: k, data: v.data });
+        }
+      }
+    }
+
     this.activeModal = {
-      placeId: String(placeData.id || placeData.place_id || ''),
+      placeId: clickedId,
       placeName: placeData.name || placeData.title || '',
       // Store full place data for POI metadata in modal_dwell event
       placeData: placeData,
       category: this._resolveCategory(placeData),
       openedAt: Date.now(),
     };
-    console.log(`Modal open: ${this.activeModal.placeName}`);
   }
 
   trackModalClose() {
@@ -512,6 +529,7 @@ class AnalyticsService {
 
     if (!this.isAppVisible) {
       this.activeModal = null;
+      this._pausedCards = [];
       return;
     }
 
@@ -519,22 +537,34 @@ class AnalyticsService {
     const m = this.activeModal;
     this.activeModal = null;
 
-    if (rawDwellMs < MIN_MODAL_DWELL_MS) return;
+    if (rawDwellMs >= MIN_MODAL_DWELL_MS) {
+      const dwellMs = this._clamp(rawDwellMs, MIN_MODAL_DWELL_MS, MAX_MODAL_DWELL_MS);
 
-    const dwellMs = this._clamp(rawDwellMs, MIN_MODAL_DWELL_MS, MAX_MODAL_DWELL_MS);
+      const event = this.buildEvent('modal_dwell', {
+        entity: m.placeData ? this._buildEntity(m.placeData) : {
+          type: 'destination',
+          id: m.placeId,
+          name: m.placeName,
+          category: m.category,
+        },
+        metrics: { dwell_ms: dwellMs },
+      });
+      this.addEvent(event);
+      this.stats.modal_dwell++;
+    }
 
-    const event = this.buildEvent('modal_dwell', {
-      entity: m.placeData ? this._buildEntity(m.placeData) : {
-        type: 'destination',
-        id: m.placeId,
-        name: m.placeName,
-        category: m.category,
-      },
-      metrics: { dwell_ms: dwellMs },
-    });
-    this.addEvent(event);
-    this.stats.modal_dwell++;
-    console.log(`Modal dwell: ${m.placeName} (${dwellMs}ms)`);
+    // Restart dwell tracking for cards that were paused when the modal opened.
+    // These cards are still on-screen; their previous dwell was already recorded.
+    this._resumePausedDwells();
+  }
+
+  _resumePausedDwells() {
+    if (!this._pausedCards || this._pausedCards.length === 0) return;
+    const now = Date.now();
+    for (const { key, data } of this._pausedCards) {
+      this.visibleCards.set(key, { startTime: now, data });
+    }
+    this._pausedCards = [];
   }
 
   // ---------------------------------------------------------------------------
@@ -546,7 +576,6 @@ class AnalyticsService {
     });
     this.addEvent(event);
     this.stats.marker_click++;
-    console.log(`Marker click: ${poiData.name || poiData.id}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -836,7 +865,6 @@ class AnalyticsService {
     this.eventQueue = [];
 
     try {
-      console.log(`📤 Sending batch of ${batch.length} events…`);
       await Promise.all(
         batch.map((evt) =>
           fetch(`${API_BASE_URL}/api/interactions/event`, {
@@ -851,7 +879,6 @@ class AnalyticsService {
       );
       this.stats.sent += batch.length;
       this.stats.pending = this.eventQueue.length;
-      console.log(`Batch sent (${batch.length} events)`);
       // Persist whatever remains (events added while the batch was in-flight)
       // instead of removeItem, which would wipe those new events.
       await this.savePendingEvents();
