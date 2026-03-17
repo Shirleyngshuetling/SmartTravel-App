@@ -57,6 +57,7 @@ export const getDestinationDetails = async (destinationId) => {
     place.rating = null;
     place.price = null;
     place.opening_hours = null;
+    place.address = null;
 
     // Enrich with Google Places data if google_id exists
     if (place.google_id) {
@@ -76,6 +77,11 @@ export const getDestinationDetails = async (destinationId) => {
                 // Add opening hours
                 if (googleDetails.currentOpeningHours) {
                     place.opening_hours = googleDetails.currentOpeningHours;
+                }
+
+                // Add formatted address from Google Places API
+                if (googleDetails.formattedAddress) {
+                    place.address = googleDetails.formattedAddress;
                 }
 
                 // Add price range
