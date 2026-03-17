@@ -98,6 +98,7 @@ CATEGORY_FEATURES = [
     "cat_impressions",
     "cat_adds",
     "cat_removes",
+    "cat_contradiction_score",
     "cat_ctr",
 ]
 
