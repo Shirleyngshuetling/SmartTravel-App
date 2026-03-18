@@ -44,13 +44,30 @@ CREATE TABLE places_of_interest (
     popularity_score DECIMAL(4,3),
     image_urls TEXT,
     typical_duration_minutes INTEGER,
-    tags TEXT[], 
-    cuisine TEXT[],
     lat DECIMAL(10, 8),
     lon DECIMAL(11, 8),
     geom GEOGRAPHY(Point, 4326),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Normalized POI categorical attributes
+CREATE TABLE poi_tags (
+    poi_tag_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
+    place_id TEXT NOT NULL REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
+    tag_name VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(place_id, tag_name),
+    CHECK (btrim(tag_name) <> '')
+);
+
+CREATE TABLE poi_cuisines (
+    poi_cuisine_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
+    place_id TEXT NOT NULL REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
+    cuisine_name VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(place_id, cuisine_name),
+    CHECK (btrim(cuisine_name) <> '')
 );
 
 CREATE TABLE travel_plans (
@@ -166,6 +183,10 @@ CREATE TABLE user_place_interactions (
 -- Instead of scanning every row, the database traverses the tree to jump directly to the data.
 
 CREATE INDEX idx_poi_city ON places_of_interest(city_id);
+CREATE INDEX idx_poi_tags_place ON poi_tags(place_id);
+CREATE INDEX idx_poi_tags_name ON poi_tags(tag_name);
+CREATE INDEX idx_poi_cuisines_place ON poi_cuisines(place_id);
+CREATE INDEX idx_poi_cuisines_name ON poi_cuisines(cuisine_name);
 CREATE INDEX idx_tripbag_plan ON tripbag_items(user_id);
 CREATE INDEX idx_days_plan ON trip_days(plan_id);
 CREATE INDEX idx_schedule_day ON schedule_entries(day_id);
