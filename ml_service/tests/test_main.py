@@ -59,7 +59,6 @@ def mock_users_df():
     return pd.DataFrame(
         {
             "user_id": ["u001", "u002", "u003"],
-            "home_city": ["London", "Manchester", "Edinburgh"],
             "age": [25, 35, 45],
             "travel_style": ["adventure", "relaxation", "culture"],
         }

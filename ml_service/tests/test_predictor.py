@@ -150,7 +150,6 @@ def test_predictor_actual_prediction():
             "osm_id": "123456789",
             "poi_category": "museum",
             "age": 30,
-            "home_city": "London",
             "temperature": 15.0,
             "weather_condition": "Clear",
             "season": "spring",
