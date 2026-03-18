@@ -258,7 +258,7 @@ def prepare_places_for_db():
 
 
     # ======================================================
-    # 🟧 COMBINE
+    # COMBINE
     # ======================================================
     df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
@@ -442,7 +442,7 @@ def prepare_places_for_db():
     df.drop(columns=["city"], inplace=True)
 
     # ======================================================
-    # 🗺 GEOMETRY COLUMN
+    # GEOMETRY COLUMN
     # ======================================================
     df["geom"] = df.apply(
         lambda r: f"POINT({r['lon']} {r['lat']})" if pd.notna(r["lon"]) else None,

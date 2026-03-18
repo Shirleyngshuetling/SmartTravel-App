@@ -503,7 +503,7 @@ def merge_enhanced_data():
         for col, count in cols_with_nans.head(10).items():
             print(f"      {col}: {count}")
     else:
-        print("  ✓ No NaN values")
+        print("   No NaN values")
     
     # Check target distribution
     if "feedback_rating" in final.columns:
