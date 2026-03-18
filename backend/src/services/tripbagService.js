@@ -1,5 +1,4 @@
 import pool from "../utils/pgClient.js";
-import { parseCuisines } from "../utils/placeHelpers.js";
 
 /**
  * Checks if a string looks like a numeric ID (digits only, possibly with leading zeros).
@@ -87,7 +86,7 @@ export async function getTripbagByUserAndCity(userId, cityIdOrName) {
 
     return result.rows.map(row => ({
         ...row,
-        cuisine: parseCuisines(row.cuisine),
+        cuisine: row.cuisine,
     }));
 }
 
@@ -140,7 +139,7 @@ export async function getTripbagByUser(userId) {
 
     return result.rows.map(row => ({
         ...row,
-        cuisine: parseCuisines(row.cuisine),
+        cuisine: row.cuisine,
     }));
 }
 
