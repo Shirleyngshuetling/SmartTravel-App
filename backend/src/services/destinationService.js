@@ -1,6 +1,6 @@
 import pool from "../utils/pgClient.js";
 import { getPlaceDetails, getPhotoUrl } from "../utils/googleClient.js";
-import { normalizeImageUrl, parseImageUrls, normalizePriceRange, parseTags, parseCuisines } from "../utils/placeHelpers.js";
+import { normalizeImageUrl, parseImageUrls, normalizePriceRange} from "../utils/placeHelpers.js";
 import logger from "../utils/logger.js";
 
 /**
@@ -63,8 +63,8 @@ export const getDestinationDetails = async (destinationId) => {
     place.image = images[0] || null;
 
     // Normalize tags
-    place.tags = parseTags(place.tags);
-    place.cuisine = parseCuisines(place.cuisine);
+    place.tags = place.tags;
+    place.cuisine = place.cuisine;
 
     // Initialize Google-only fields
     place.rating = null;
@@ -178,8 +178,8 @@ export const getNearbyDestinations = async (destinationId) => {
 
     return (res.rows || []).map(row => ({
         ...row,
-        tags: parseTags(row.tags),
-        cuisine: parseCuisines(row.cuisine),
+        tags: row.tags,
+        cuisine: row.cuisine,
     })); // return empty array if no nearby destinations
 }
 

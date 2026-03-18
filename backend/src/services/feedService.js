@@ -4,7 +4,6 @@ import getMongo from "../utils/mongoClient.js";
 import pool from "../utils/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
-import { parseCuisines, parseTags } from '../utils/placeHelpers.js';
 
 function buildCtxHash({ city, travel_date, plan_id }) {
   const raw = JSON.stringify({ city, travel_date, plan_id: plan_id || null });
@@ -195,8 +194,6 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
 
     // Build item objects with explicit type handling
     const items = enrichedRecommendations.map((item, idx) => {
-      const cuisines = parseCuisines(item.cuisine);
-      const tags = parseTags(item.tags);
       return {
       place_id: String(item.place_id || ""),
       rank: idx + 1,
@@ -204,8 +201,8 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
       poi_name: String(item.place_name || "Unknown"),
       poi_category: String(item.category || "unknown"),
       poi_city: String(city),
-      poi_tags: tags.join("|"),
-      poi_cuisines: cuisines.join('|'),
+      poi_tags: item.tags.join("|"),
+      poi_cuisines: item.cuisines.join('|'),
       poi_popularity_score: Number(item.popularity_score || 0.5),
       tag_match_ratio: Number(item.tag_match_ratio || 0),
       weighted_match_score: Number(item.weighted_match_score || 0),

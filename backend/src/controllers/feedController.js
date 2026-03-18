@@ -5,7 +5,6 @@ import {
   mlGetDestinationDetails,
 } from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
-import { parseCuisines, parseTags } from '../utils/placeHelpers.js';
 
 /**
  * Get recommended feed for a user.
