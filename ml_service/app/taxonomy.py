@@ -385,7 +385,30 @@ CATEGORY_KEYWORDS: List[str] = [
 
 
 # ==========================================================================
-#  5. Helpers
+#  5. POI environment groups — used by synthetic rating logic & runtime boost
+# ==========================================================================
+OUTDOOR_POI_TAGS: Set[str] = {
+    "park", "outdoor", "nature", "garden", "zoo", "viewpoint",
+    "scenic", "recreation", "playground", "beach", "golf_course", "marina",
+}
+
+INDOOR_POI_TAGS: Set[str] = {
+    "museum", "gallery", "mall", "cafe", "restaurant", "cinema",
+    "theatre", "library", "shopping", "casino", "amusement_arcade",
+    "aquarium", "exhibition_centre",
+}
+
+EVENING_POI_TAGS: Set[str] = {
+    "restaurant", "bar", "nightclub", "pub", "nightlife", "entertainment",
+}
+
+MORNING_POI_TAGS: Set[str] = {
+    "cafe", "bakery",
+}
+
+
+# ==========================================================================
+#  6. Helpers
 # ==========================================================================
 def normalise_category(raw: str) -> str:
     """Normalise a category string arriving from user_events.
@@ -404,7 +427,7 @@ def normalise_category(raw: str) -> str:
     return token.lower().strip().replace(" ", "_")
 
 # ==========================================================================
-#  6. EVENT_CATEGORY_TO_POI_TAGS — runtime event boost mapping
+#  7. EVENT_CATEGORY_TO_POI_TAGS — runtime event boost mapping
 #
 #  Maps event category strings returned by event providers to sets of POI
 #  tags.  When events of a given category are active in a city, POIs whose
