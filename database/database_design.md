@@ -55,7 +55,6 @@ Table users {
   password_hash varchar
   age integer
   price_sensitivity integer
-  home_city varchar
   signup_date timestamp
   last_login timestamp
   is_active boolean

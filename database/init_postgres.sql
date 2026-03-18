@@ -20,7 +20,6 @@ CREATE TABLE users (
 
     age INTEGER,
     price_sensitivity INTEGER,          -- 1–5
-    home_city VARCHAR(255),             -- for distance & context
 
     signup_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     last_login TIMESTAMP WITH TIME ZONE,
