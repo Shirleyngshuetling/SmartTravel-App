@@ -944,9 +944,11 @@ def get_recommended(
     
     is_cold_start = not has_learned and not has_plan_prefs and not has_learned_prefs
 
-    # Pre-compute random sample budget so ranked results + random = limit
+    # Thompson Sampling pool size: score more candidates than needed so the
+    # stochastic resampling has a wider pool to draw exploration picks from.
     n_random = random_sample_count if random_sample_count is not None else DEFAULT_RANDOM_SAMPLE_COUNT
     ranked_limit = max(limit - n_random, 1)  # at least 1 ranked result
+    thompson_pool_size = min(limit * 2, len(candidates)) if not is_cold_start else ranked_limit
 
     if is_cold_start:
         print("\n" + "!"*80)
@@ -980,6 +982,7 @@ def get_recommended(
         # ======================================================
         # RANK CANDIDATES USING ENSEMBLE (DeepFM + XGBoost)
         # ======================================================
+        behavioral = {}  
         if predictor is not None:
             # --- Ensemble mode: fetch behavioral features for XGBoost ---
             print("\n" + "="*80)
@@ -1028,7 +1031,7 @@ def get_recommended(
                 behavioral=behavioral,
                 context=context,
                 poi_ctr_lookup=poi_ctr_lookup,
-                top_k=ranked_limit,
+                top_k=thompson_pool_size,
                 compute_tag_matching=True,
             )
         else:
@@ -1048,36 +1051,32 @@ def get_recommended(
                 user_info=user_info,
                 candidates_df=candidates,
                 context=context,
-                top_k=ranked_limit,
+                top_k=thompson_pool_size,
                 compute_tag_matching=True,
             )
 
-    # ======================================================
-    # SATURATE WITH RANDOM SAMPLES FOR EXPLORATION
-    # Append a few randomly-sampled city POIs that are not
-    # already in the ranked results to add serendipity.
-    # Total output = ranked_limit + n_random = limit
-    # ======================================================
-    ranked_ids = {item["place_id"] for item in results}
-    pool = candidates[~candidates["osm_id"].isin(ranked_ids)]
+        
+        # THOMPSON SAMPLING: Directed exploration via Beta posteriors
+        # `behavioral` holds the feature_store doc 
+        fs_doc_for_thompson = behavioral if behavioral else None
+        if fs_doc_for_thompson is None:
+            try:
+                db = get_mongo_db()
+                fs_doc_for_thompson = db["feature_store"].find_one({
+                    "type": "user_features",
+                    "user_id": user_id,
+                    "plan_id": None,
+                })
+            except Exception:
+                fs_doc_for_thompson = None
 
-    if n_random > 0 and not pool.empty:
-        sampled = pool.sample(n=min(n_random, len(pool)))
-        for _, row in sampled.iterrows():
-            results.append({
-                "place_id": row["osm_id"],
-                "name": row["name"],
-                "category": row["category"],
-                "city": row["city"],
-                "prediction": 0.0,
-                "poi_tags": row.get("poi_tags", ""),
-                "poi_cuisines": row.get("poi_cuisines", ""),
-                "popularity_score": row.get("popularity_score", 0),
-                "tag_match_ratio": 0.0,
-                "weighted_match_score": 0.0,
-                "is_random_sample": True,
-            })
-        print(f"[RANDOM] Appended {len(sampled)} randomly-sampled POIs for exploration")
+        results = thompson_resample(
+            results=results,
+            candidates_df=candidates,
+            fs_doc=fs_doc_for_thompson,
+            epsilon=THOMPSON_EPSILON,
+            top_k=limit,
+        )
 
     # ======================================================
     # MINIMAL RESPONSE: Only return place_id and scores
@@ -1087,9 +1086,10 @@ def get_recommended(
         {
             "place_id": item["place_id"],
             "prediction": item["prediction"],
-            "score": item["prediction"],  # alias for prediction
+            "score": item.get("slot_score", item["prediction"]),
             "tag_match_ratio": item.get("tag_match_ratio", 0.0),
             "weighted_match_score": item.get("weighted_match_score", 0.0),
+            "thompson_affinity": item.get("thompson_affinity"),
             "is_random_sample": item.get("is_random_sample", False),
         }
         for item in results
