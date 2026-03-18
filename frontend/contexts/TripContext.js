@@ -516,7 +516,6 @@ export const TripProvider = ({ children }) => {
           lon: entry.lon,
           image: entry.image_urls ? { uri: resolveImageUrl(entry.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
           category: entry.category,
-          duration: entry.typical_duration_minutes,
           tripbag_id: entry.tripbag_id,
           schedule_id: entry.schedule_id,
           notes: entry.notes,
