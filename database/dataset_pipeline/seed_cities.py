@@ -128,7 +128,7 @@ def seed_cities():
     conn.commit()
     cur.close()
     conn.close()
-    print(f"✅ Cities seeding done. Inserted: {inserted}, Skipped: {skipped}")
+    print(f"Cities seeding done. Inserted: {inserted}, Skipped: {skipped}")
 
 
 if __name__ == "__main__":

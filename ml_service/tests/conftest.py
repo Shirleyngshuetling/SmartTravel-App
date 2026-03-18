@@ -35,7 +35,6 @@ def sample_user_data():
     """Minimal sample user data for testing main.py loaders."""
     return pd.DataFrame({
         "user_id": ["u001", "u002", "u003"],
-        "home_city": ["London", "Manchester", "Edinburgh"],
         "age": [25, 35, 45],
         "persona": ["culture_enthusiast", "foodie_explorer", "nature_lover"],
         "wants_museum": [1, 0, 0],

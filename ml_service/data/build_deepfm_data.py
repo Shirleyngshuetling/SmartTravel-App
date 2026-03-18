@@ -157,9 +157,22 @@ def fetch_postgres_places() -> dict:
     cur.execute("""
         SELECT
             p.place_id, p.place_name, p.category,
-            c.city_name, p.popularity_score, p.tags, p.cuisine
+            c.city_name,
+            p.popularity_score,
+            COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+            COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine
         FROM places_of_interest p
         JOIN cities c ON p.city_id = c.city_id
+        LEFT JOIN LATERAL (
+            SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+            FROM poi_tags pt
+            WHERE pt.place_id = p.place_id
+        ) tags_agg ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+            FROM poi_cuisines pc
+            WHERE pc.place_id = p.place_id
+        ) cuisines_agg ON TRUE
     """)
     rows = cur.fetchall()
     cur.close()

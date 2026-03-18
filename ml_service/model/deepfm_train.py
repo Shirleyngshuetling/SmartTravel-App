@@ -740,16 +740,16 @@ def train_multilabel(args):
         print(f"   Layer {i} ({prev:>4} → {units:>4}): {layer_params:,} params")
         prev = units
     print(f"   Output (  {prev:>4} →    1): {prev + 1} params")
-    print(f"\n   Tip: DNN is {dnn_params / dnn_input_size:.0f}× the input size.")
+    print(f"\n   Tip: DNN is {dnn_params / dnn_input_size:.0f}* the input size.")
     n_train_samples = len(train_df)
     samples_per_dnn_param = n_train_samples / dnn_params if dnn_params > 0 else float('inf')
-    print(f"   Training samples per DNN param: {samples_per_dnn_param:.2f}× (want ≥ 1×, ideally ≥ 10×)")
+    print(f"   Training samples per DNN param: {samples_per_dnn_param:.2f}* (want ≥ 1*, ideally ≥ 10*)")
     if samples_per_dnn_param < 1.0:
-        print(f"   ⚠  Very likely to overfit! DNN has {dnn_params:,} params but only {n_train_samples:,} training samples.")
+        print(f"     Very likely to overfit! DNN has {dnn_params:,} params but only {n_train_samples:,} training samples.")
         suggested = max(32, dnn_input_size // 2)
         print(f"   Consider: --n_units_l0={suggested} --n_units_l1={suggested//2}")
     elif samples_per_dnn_param < 10.0:
-        print(f"   ⚠  Mild overfitting risk. Consider increasing L2/dropout or reducing hidden units.")
+        print(f"     Mild overfitting risk. Consider increasing L2/dropout or reducing hidden units.")
     else:
         print(f"    DNN size looks appropriate for the dataset.")
 

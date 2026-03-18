@@ -1,8 +1,10 @@
 import requests
 import pandas as pd
 import time
+import math
+import random
 from pathlib import Path
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional, Set
 import json
 
 """fetch_overpass
@@ -44,17 +46,27 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 # API endpoints
 OVERPASS_URLS = [
     "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
-    "https://overpass.openstreetmap.ru/api/interpreter"
+    "https://overpass.openstreetmap.ru/api/interpreter",
+    #"https://overpass.maprva.org/api/interpreter"
 ]
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 
 # Cities to fetch data for
 CITIES = [
-    {"name": "Nottingham", "country": "UK"},
-    {"name": "London", "country": "UK"}
+   # {"name": "Nottingham", "country": "UK"},
+   # {"name": "London", "country": "UK"},
+   # {"name": "Manchester", "country": "UK"},
+    {"name": "Birmingham", "country": "UK"},
+    {"name": "Edinburgh", "country": "UK"},
+    {"name": "Bristol", "country": "UK"},
+    {"name": "Glasgow", "country": "UK"},
+    {"name": "Liverpool", "country": "UK"},
+    {"name": "Leeds", "country": "UK"},
+    {"name": "Cardiff", "country": "UK"},
+    
 ]
-
 # Categories of points of interest to fetch
 POI_CATEGORIES = {
     "tourism": [
@@ -88,9 +100,50 @@ POI_CATEGORIES = {
 
 # Rate limiting
 REQUEST_DELAY = 1.1  # seconds between requests
+RETRY_BASE_DELAY = 6  # base seconds before retry, with exponential backoff
+
+# Fetch strategy
+CATEGORY_VALUE_BATCH_SIZE = 4
+FETCH_VALUES_INDIVIDUALLY_FOR_LARGE_CITIES = True
+LARGE_CITY_NAMES = {"London", "Manchester", "Birmingham", "Glasgow", "Leeds"}
+
+# Optional geographic fallback for very large responses (rows, cols)
+CITY_TILE_FALLBACK_GRID = {
+#    "London": (2, 2),
+}
 
 # Current Overpass server index (for failover)
 CURRENT_OVERPASS_INDEX = 0
+
+# Mirror health state for current run
+DISABLED_OVERPASS_INDEXES: Set[int] = set()
+NON_RETRYABLE_SERVER_STATUSES = {403, 404, 410}
+
+
+def move_to_next_server(disable_current: bool = False) -> bool:
+    """Move to next available Overpass server, optionally disabling current one.
+
+    Returns
+    -------
+    bool
+        True when another usable server exists, otherwise False.
+    """
+    global CURRENT_OVERPASS_INDEX
+
+    if disable_current:
+        DISABLED_OVERPASS_INDEXES.add(CURRENT_OVERPASS_INDEX)
+
+    if len(DISABLED_OVERPASS_INDEXES) >= len(OVERPASS_URLS):
+        return False
+
+    start_index = CURRENT_OVERPASS_INDEX
+    for _ in range(len(OVERPASS_URLS)):
+        CURRENT_OVERPASS_INDEX = (CURRENT_OVERPASS_INDEX + 1) % len(OVERPASS_URLS)
+        if CURRENT_OVERPASS_INDEX not in DISABLED_OVERPASS_INDEXES:
+            return True
+
+    CURRENT_OVERPASS_INDEX = start_index
+    return False
 
 
 # ==========================================================
@@ -170,7 +223,7 @@ def build_overpass_query(bbox: List[float], category: str, values: List[str]) ->
     value_filters = "|".join(values)
     
     query = f"""
-    [out:json][timeout:90][maxsize:536870912];
+        [out:json][timeout:150][maxsize:536870912];
     (
       node["{category}"~"({value_filters})"]({overpass_bbox});
       way["{category}"~"({value_filters})"]({overpass_bbox});
@@ -182,7 +235,38 @@ def build_overpass_query(bbox: List[float], category: str, values: List[str]) ->
     return query
 
 
-def fetch_overpass_data(query: str, max_retries: int = 5, retry_delay: int = 10) -> Optional[List[Dict[str, Any]]]:
+def chunk_values(values: List[str], chunk_size: int) -> List[List[str]]:
+    """Split category values into fixed-size chunks."""
+    if chunk_size <= 0:
+        return [values]
+    return [values[i : i + chunk_size] for i in range(0, len(values), chunk_size)]
+
+
+def get_value_groups(city_name: str, values: List[str]) -> List[List[str]]:
+    """Return value groups to fetch; for large cities optionally fetch one value per query."""
+    if FETCH_VALUES_INDIVIDUALLY_FOR_LARGE_CITIES and city_name in LARGE_CITY_NAMES:
+        return [[value] for value in values]
+    return chunk_values(values, CATEGORY_VALUE_BATCH_SIZE)
+
+
+def split_bbox_grid(bbox: List[float], rows: int, cols: int) -> List[List[float]]:
+    """Split a bbox into a rows x cols grid of smaller bboxes."""
+    min_lat, max_lat, min_lon, max_lon = bbox
+    lat_step = (max_lat - min_lat) / rows
+    lon_step = (max_lon - min_lon) / cols
+
+    tiles = []
+    for row in range(rows):
+        for col in range(cols):
+            south = min_lat + row * lat_step
+            north = min_lat + (row + 1) * lat_step
+            west = min_lon + col * lon_step
+            east = min_lon + (col + 1) * lon_step
+            tiles.append([south, north, west, east])
+    return tiles
+
+
+def fetch_overpass_data(query: str, max_retries: int = 10, retry_delay: int = RETRY_BASE_DELAY) -> Optional[List[Dict[str, Any]]]:
     """
     Execute Overpass API query and return results with retry logic.
     
@@ -195,6 +279,16 @@ def fetch_overpass_data(query: str, max_retries: int = 5, retry_delay: int = 10)
         List of POI elements or None on error
     """
     global CURRENT_OVERPASS_INDEX
+
+    if len(DISABLED_OVERPASS_INDEXES) >= len(OVERPASS_URLS):
+        print("    [ERROR] No available Overpass servers left (all disabled)")
+        return None
+
+    if CURRENT_OVERPASS_INDEX in DISABLED_OVERPASS_INDEXES:
+        moved = move_to_next_server(disable_current=False)
+        if not moved:
+            print("    [ERROR] No available Overpass servers left (all disabled)")
+            return None
     
     for attempt in range(max_retries):
         try:
@@ -208,7 +302,11 @@ def fetch_overpass_data(query: str, max_retries: int = 5, retry_delay: int = 10)
                 timeout=120  # Reduced from 200 to 120 seconds
             )
             response.raise_for_status()
-            data = response.json()
+            try:
+                data = response.json()
+            except json.JSONDecodeError:
+                snippet = (response.text or "")[:150].replace("\n", " ")
+                raise ValueError(f"Non-JSON response from server: {snippet}")
             
             return data.get("elements", [])
             
@@ -216,36 +314,80 @@ def fetch_overpass_data(query: str, max_retries: int = 5, retry_delay: int = 10)
             print(f"    Request timeout after 120 seconds")
             if attempt < max_retries - 1:
                 # Try next server on timeout
-                CURRENT_OVERPASS_INDEX = (CURRENT_OVERPASS_INDEX + 1) % len(OVERPASS_URLS)
-                print(f"    Switching to alternative server and retrying in {retry_delay} seconds...")
-                time.sleep(retry_delay)
+                moved = move_to_next_server(disable_current=False)
+                if not moved:
+                    print("    No alternative Overpass server available")
+                    return None
+                wait_time = int(retry_delay * (2 ** attempt) + random.uniform(0, 2))
+                print(f"    Switching to alternative server and retrying in {wait_time} seconds...")
+                time.sleep(wait_time)
             else:
                 print(f"    Failed after {max_retries} attempts")
                 return None
                 
         except requests.exceptions.HTTPError as e:
-            if e.response.status_code in [429, 504, 502, 503]:
+            status_code = e.response.status_code
+            if status_code in [429, 504, 502, 503]:
                 # Rate limit, gateway timeout, bad gateway, service unavailable
-                print(f"    Server error {e.response.status_code}: {e.response.reason}")
+                print(f"    Server error {status_code}: {e.response.reason}")
                 if attempt < max_retries - 1:
                     # Try next server for server errors
-                    CURRENT_OVERPASS_INDEX = (CURRENT_OVERPASS_INDEX + 1) % len(OVERPASS_URLS)
-                    wait_time = retry_delay * (2 ** attempt)
+                    moved = move_to_next_server(disable_current=False)
+                    if not moved:
+                        print("    No alternative Overpass server available")
+                        return None
+                    wait_time = int(retry_delay * (2 ** attempt) + random.uniform(0, 2))
+                    print(f"    Switching to alternative server and retrying in {wait_time} seconds...")
+                    time.sleep(wait_time)
+                else:
+                    print(f"    Failed after {max_retries} attempts")
+                    return None
+            elif status_code in NON_RETRYABLE_SERVER_STATUSES:
+                print(f"    Server rejected requests ({status_code}); disabling this mirror for this run")
+                moved = move_to_next_server(disable_current=True)
+                if not moved:
+                    print("    No alternative Overpass server available")
+                    return None
+                if attempt < max_retries - 1:
+                    wait_time = int(retry_delay + random.uniform(0, 2))
                     print(f"    Switching to alternative server and retrying in {wait_time} seconds...")
                     time.sleep(wait_time)
                 else:
                     print(f"    Failed after {max_retries} attempts")
                     return None
             else:
-                # Other HTTP errors, don't retry
                 print(f"    HTTP error: {e}")
-                return None
+                if attempt < max_retries - 1:
+                    moved = move_to_next_server(disable_current=False)
+                    if not moved:
+                        print("    No alternative Overpass server available")
+                        return None
+                    wait_time = int(retry_delay + random.uniform(0, 2))
+                    print(f"    Switching to alternative server and retrying in {wait_time} seconds...")
+                    time.sleep(wait_time)
+                else:
+                    return None
                 
+        except (requests.exceptions.ConnectionError, requests.exceptions.ChunkedEncodingError, ValueError) as e:
+            print(f"    Connection/parse error: {e}")
+            if attempt < max_retries - 1:
+                moved = move_to_next_server(disable_current=False)
+                if not moved:
+                    print("    No alternative Overpass server available")
+                    return None
+                wait_time = int(retry_delay * (2 ** attempt) + random.uniform(0, 2))
+                print(f"    Switching to alternative server and retrying in {wait_time} seconds...")
+                time.sleep(wait_time)
+            else:
+                print(f"    Failed after {max_retries} attempts")
+                return None
+
         except Exception as e:
             print(f"    Overpass API error: {e}")
             if attempt < max_retries - 1:
-                print(f"    Retrying in {retry_delay} seconds...")
-                time.sleep(retry_delay)
+                wait_time = int(retry_delay * (2 ** attempt) + random.uniform(0, 2))
+                print(f"    Retrying in {wait_time} seconds...")
+                time.sleep(wait_time)
             else:
                 print(f"    Failed after {max_retries} attempts")
                 return None
@@ -275,8 +417,7 @@ def extract_poi_data(element: Dict[str, Any], city_name: str, category: str) -> 
         center = element.get("center", {})
         lat = center.get("lat")
         lon = center.get("lon")
-    
-    # Base information
+        # Base information
     poi_data = {
         "osm_id": element.get("id"),
         "osm_type": element.get("type"),
@@ -444,7 +585,7 @@ def save_progress(new_pois: List[Dict[str, Any]], output_file: Path, is_first: b
 
 def main():
     """Main execution function."""
-    output_file = OUTPUT_DIR / "overpass_pois_raw.csv"
+    output_file = OUTPUT_DIR / "overpass_pois_raw2.csv"
     is_first_save = True
     total_pois_saved = 0
     
@@ -473,29 +614,58 @@ def main():
             category_pois = []  # Buffer for this category only
             
             print(f"\n  Fetching {category}...")
-            
-            query = build_overpass_query(bbox, category, values)
-            elements = fetch_overpass_data(query)
-            
-            if elements is None:
-                print(f"    [WARNING] Failed to fetch {category} data")
+
+            value_groups = get_value_groups(city_name, values)
+            category_failed_groups = 0
+
+            for idx, value_group in enumerate(value_groups, start=1):
+                group_label = ", ".join(value_group)
+                print(f"    Query group {idx}/{len(value_groups)} [{group_label}]...")
+
+                query = build_overpass_query(bbox, category, value_group)
+                elements = fetch_overpass_data(query)
+
+                if elements is None and city_name in CITY_TILE_FALLBACK_GRID:
+                    rows, cols = CITY_TILE_FALLBACK_GRID[city_name]
+                    tiles = split_bbox_grid(bbox, rows, cols)
+                    print(f"    [INFO] Fallback: retrying in {rows}x{cols} tiles for [{group_label}]...")
+                    tiled_elements: List[Dict[str, Any]] = []
+                    for tile_idx, tile_bbox in enumerate(tiles, start=1):
+                        print(f"      Tile {tile_idx}/{len(tiles)}...")
+                        tile_query = build_overpass_query(tile_bbox, category, value_group)
+                        tile_result = fetch_overpass_data(tile_query, max_retries=5)
+                        if tile_result:
+                            tiled_elements.extend(tile_result)
+                        time.sleep(REQUEST_DELAY)
+                    elements = tiled_elements if tiled_elements else None
+
+                if elements is None:
+                    category_failed_groups += 1
+                    print(f"    [WARNING] Failed group [{group_label}]")
+                    continue
+
+                print(f"    [SUCCESS] Found {len(elements)} {category} POIs for [{group_label}]")
+
+                for element in elements:
+                    poi_data = extract_poi_data(element, city_name, category)
+                    category_pois.append(poi_data)
+
+                time.sleep(REQUEST_DELAY)
+
+            if category_failed_groups > 0:
+                print(f"    [WARNING] {category_failed_groups}/{len(value_groups)} groups failed for {category}")
+
+            if not category_pois:
+                print(f"    [WARNING] No data fetched for {category}")
                 continue
-            
-            print(f"    [SUCCESS] Found {len(elements)} {category} POIs")
-            
-            # Process each element into the category buffer
-            for element in elements:
-                poi_data = extract_poi_data(element, city_name, category)
-                category_pois.append(poi_data)
+
+            print(f"    [SUCCESS] Total {category} rows before de-dup: {len(category_pois)}")
             
             # Save progress after each category and clear buffer
             save_progress(category_pois, output_file, is_first=is_first_save)
             total_pois_saved += len(category_pois)
             is_first_save = False
             category_pois.clear()  # Clear the buffer
-            
-            # Rate limiting
-            time.sleep(REQUEST_DELAY)
     
     # Final processing and summary
     print("\n" + "=" * 60)

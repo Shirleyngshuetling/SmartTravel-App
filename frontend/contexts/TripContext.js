@@ -516,7 +516,6 @@ export const TripProvider = ({ children }) => {
           lon: entry.lon,
           image: entry.image_urls ? { uri: resolveImageUrl(entry.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
           category: entry.category,
-          duration: entry.typical_duration_minutes,
           tripbag_id: entry.tripbag_id,
           schedule_id: entry.schedule_id,
           notes: entry.notes,
@@ -1180,7 +1179,6 @@ export const TripProvider = ({ children }) => {
         entries.push({
           day_number: dayIndex + 1,
           place_id: place.place_id || place.id,
-          tripbag_id: place.tripbag_id || null,
           sequence_order: sequenceIndex + 1,
           notes: place.notes || null
         });

@@ -2,7 +2,6 @@ import ast
 import csv
 import json
 import psycopg2
-from psycopg2.extras import Json
 from pathlib import Path
 
 # -------------------------------------
@@ -31,9 +30,6 @@ INSERT INTO places_of_interest (
     category,
     popularity_score,
     image_urls,
-    typical_duration_minutes,
-    tags,
-    cuisine,
     lat,
     lon,
     geom
@@ -46,9 +42,6 @@ INSERT INTO places_of_interest (
     %(category)s,
     %(popularity_score)s,
     %(image_urls)s,
-    %(typical_duration_minutes)s,
-    %(tags)s,
-    %(cuisine)s,
     %(lat)s,
     %(lon)s,
     ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)
@@ -61,12 +54,31 @@ ON CONFLICT (place_id) DO UPDATE SET
     category = EXCLUDED.category,
     popularity_score = EXCLUDED.popularity_score,
     image_urls = EXCLUDED.image_urls,
-    typical_duration_minutes = EXCLUDED.typical_duration_minutes,
-    tags = EXCLUDED.tags,
-    cuisine = EXCLUDED.cuisine,
     lat = EXCLUDED.lat,
     lon = EXCLUDED.lon,
     geom = EXCLUDED.geom;
+"""
+
+DELETE_POI_TAGS_SQL = """
+DELETE FROM poi_tags
+WHERE place_id = %s;
+"""
+
+DELETE_POI_CUISINES_SQL = """
+DELETE FROM poi_cuisines
+WHERE place_id = %s;
+"""
+
+INSERT_POI_TAG_SQL = """
+INSERT INTO poi_tags (place_id, tag_name)
+VALUES (%s, %s)
+ON CONFLICT (place_id, tag_name) DO NOTHING;
+"""
+
+INSERT_POI_CUISINE_SQL = """
+INSERT INTO poi_cuisines (place_id, cuisine_name)
+VALUES (%s, %s)
+ON CONFLICT (place_id, cuisine_name) DO NOTHING;
 """
 
 
@@ -145,7 +157,7 @@ def parse_json(value):
 # MAIN INSERT FUNCTION
 # -------------------------------------
 def insert_pois():
-    print("📥 Loading CSV:", CSV_PATH)
+    print("Loading CSV:", CSV_PATH)
 
     with open(CSV_PATH, newline='', encoding="utf-8") as f:
         reader = csv.DictReader(f)
@@ -174,8 +186,6 @@ def insert_pois():
                               + urls[0].strip().replace(" ", "_")
                               if urls and urls[0] else None)
                     )(parse_list(row.get("image_urls"))),
-                    "typical_duration_minutes": (int(row.get("typical_duration_minutes"))
-                                                 if row.get("typical_duration_minutes") else None),
                     "tags": parse_tags(row.get("tags")) or None,
                     "cuisine": parse_cuisines(row.get("cuisine")) or None,
                     # lat/lon columns exist in this CSV
@@ -184,10 +194,21 @@ def insert_pois():
                 }
 
                 cur.execute(INSERT_SQL, data)
+
+                place_id = data["place_id"]
+
+                cur.execute(DELETE_POI_TAGS_SQL, (place_id,))
+                for tag in data["tags"] or []:
+                    cur.execute(INSERT_POI_TAG_SQL, (place_id, tag))
+
+                cur.execute(DELETE_POI_CUISINES_SQL, (place_id,))
+                for cuisine in data["cuisine"] or []:
+                    cur.execute(INSERT_POI_CUISINE_SQL, (place_id, cuisine))
+
                 count += 1
 
             except Exception as e:
-                print("❌ Failed row:", row.get("place_name"))
+                print("Failed row:", row.get("place_name"))
                 print("Error:", e)
                 conn.rollback()
                 continue
@@ -196,7 +217,7 @@ def insert_pois():
         cur.close()
         conn.close()
 
-        print(f"✅ Inserted {count} POIs into PostgreSQL")
+        print(f"Inserted {count} POIs into PostgreSQL")
 
 
 # -------------------------------------

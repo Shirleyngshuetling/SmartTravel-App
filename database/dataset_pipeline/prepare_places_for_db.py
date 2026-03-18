@@ -182,15 +182,6 @@ def fetch_wikimedia_image_url(image_name: str):
     return _fetch_wikimedia_image_url_cached(key)
 
 
-def typical_duration(category):
-    """Simple duration heuristic."""
-    if category in ["museum", "art_gallery", "tourist_attraction"]:
-        return 120
-    if category in ["restaurant", "cafe"]:
-        return 60
-    return 45
-
-
 def choose_popularity_column(df_row, raw_row=None):
     """Choose a sensible popularity value from available columns.
 
@@ -258,7 +249,7 @@ def prepare_places_for_db():
 
 
     # ======================================================
-    # 🟧 COMBINE
+    # COMBINE
     # ======================================================
     df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
@@ -442,7 +433,7 @@ def prepare_places_for_db():
     df.drop(columns=["city"], inplace=True)
 
     # ======================================================
-    # 🗺 GEOMETRY COLUMN
+    # GEOMETRY COLUMN
     # ======================================================
     df["geom"] = df.apply(
         lambda r: f"POINT({r['lon']} {r['lat']})" if pd.notna(r["lon"]) else None,
