@@ -214,7 +214,6 @@ db.createCollection("recommendation_logs", {
           properties: {
             user_id:             { bsonType: "string" },
             age:                 { bsonType: ["int", "double"] },
-            home_city:           { bsonType: ["string", "null"] },
             price_sensitivity:   { bsonType: ["int", "double"] },
 
             // VarLen preference features (pipe-separated)
