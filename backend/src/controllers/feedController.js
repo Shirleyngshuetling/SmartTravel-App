@@ -115,9 +115,18 @@ export async function recommendedHandler(req, res) {
       };
     });
 
+    // Defensive dedupe by place id while preserving ranking order
+    const seenRecIds = new Set();
+    const uniqueRecommendations = recommendations.filter((item) => {
+      const id = String(item.id || '').trim();
+      if (!id || seenRecIds.has(id)) return false;
+      seenRecIds.add(id);
+      return true;
+    });
+
     // Count tags and get top 5
     const categoryCount = {};
-    recommendations.forEach(item => {
+    uniqueRecommendations.forEach(item => {
       if (Array.isArray(item.tags)) {
       item.tags.forEach(category => {
         categoryCount[category] = (categoryCount[category] || 0) + 1;
@@ -130,7 +139,7 @@ export async function recommendedHandler(req, res) {
       .slice(0, 5)
       .map(([category, count]) => ({ category, count }));
 
-    return res.json({ rec_id: result.rec_id, context_used: result.context_used, category_list, recommendations });
+    return res.json({ rec_id: result.rec_id, context_used: result.context_used, category_list, recommendations: uniqueRecommendations });
   } catch (err) {
     logger.error('/api/feed/recommended error', { error: err && err.message, stack: err && err.stack });
     return res.status(500).json({ error: "Internal server error" });
