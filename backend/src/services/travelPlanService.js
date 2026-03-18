@@ -230,13 +230,12 @@ export async function createTravelPlan(userId, planDetails) {
                 for (const entry of dayEntries) {
                     const entryRes = await client.query(
                         `INSERT INTO schedule_entries (
-                            day_id, tripbag_id, place_id, sequence_order, notes
+                            day_id, place_id, sequence_order, notes
                         )
                         VALUES ($1, $2, $3, $4, $5)
                         RETURNING *`,
                         [
                             tripDay.day_id,
-                            entry.tripbag_id || null,
                             entry.place_id,
                             entry.sequence_order,
                             entry.notes || null
@@ -568,7 +567,7 @@ export async function updateScheduleEntry(scheduleId, updates) {
     const client = await pool.connect();
 
     try {
-        const allowedFields = ["tripbag_id", "place_id", "sequence_order", "notes", "is_completed"];
+        const allowedFields = ["place_id", "sequence_order", "notes", "is_completed"];
         const setClauses = [];
         const values = [];
         let idx = 1;
