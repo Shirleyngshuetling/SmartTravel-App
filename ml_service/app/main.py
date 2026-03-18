@@ -42,7 +42,10 @@ from app.feature_aggregator import (
     aggregate_single_user, aggregate_all_users,
     BETA_PRIOR_ALPHA, BETA_PRIOR_BETA,
 )
-from app.taxonomy import SWIPE_CARD_TAGS, normalise_category, CATEGORY_TO_WANTS, VALID_WANTS_FEATURES
+from app.taxonomy import (
+    SWIPE_CARD_TAGS, normalise_category, CATEGORY_TO_WANTS,
+    VALID_WANTS_FEATURES, EVENT_CATEGORY_TO_POI_TAGS,
+)
 from database.db_connect import get_mongo_db, get_postgres_conn
 
 # ==========================================================
@@ -403,6 +406,97 @@ def load_excluded_place_ids(user_id: str, plan_id: str = None) -> set:
 # ==========================================================
 #  UTILITY HELPERS
 # ==========================================================
+
+# [CONFIG] Event-based score boost.
+# POIs whose tags match active event categories receive this additive bonus
+# on their final score.  Set to 0.0 to disable.
+EVENT_BOOST_AMOUNT = 0.10
+
+
+def apply_event_boost(
+    results: list[dict],
+    candidates_df,
+    events_df,
+    boost: float = EVENT_BOOST_AMOUNT,
+) -> list[dict]:
+    """Apply an additive score boost to POIs whose tags match active events.
+
+    This is a lightweight runtime signal — instead of teaching the model about
+    events (which requires historical event data in training), we nudge the
+    final ranking toward POIs that are contextually relevant to what's
+    happening in the city right now.
+
+    Parameters
+    ----------
+    results : list[dict]
+        Ranked recommendation results (must contain ``place_id`` and ``score``
+        or ``prediction``).
+    candidates_df : DataFrame
+        Candidate POIs with ``osm_id``, ``poi_tags``, ``category``.
+    events_df : DataFrame
+        Events returned by ``fetch_events_with_fallback``.  Expected to have
+        a ``category`` column.  May be empty.
+    boost : float
+        Additive score bonus for matching POIs (default 0.10).
+
+    Returns
+    -------
+    list[dict]
+        Results with ``event_boost`` field added and scores adjusted.
+        Re-sorted by adjusted score.
+    """
+    if events_df is None or events_df.empty or boost <= 0:
+        return results
+
+    # Collect all POI tags that are relevant to active events
+    active_event_categories = set()
+    if "category" in events_df.columns:
+        active_event_categories = set(events_df["category"].dropna().unique())
+
+    boosted_tags: set[str] = set()
+    for event_cat in active_event_categories:
+        matched = EVENT_CATEGORY_TO_POI_TAGS.get(event_cat, set())
+        boosted_tags.update(matched)
+
+    if not boosted_tags:
+        return results
+
+    # Build lookup: place_id → set of tags
+    poi_tags_lookup: dict[str, set[str]] = {}
+    for _, row in candidates_df.iterrows():
+        pid = str(row.get("osm_id", ""))
+        tags = set()
+        tags_str = str(row.get("poi_tags", ""))
+        if tags_str:
+            tags.update(t.strip() for t in tags_str.split("|") if t.strip())
+        cat = normalise_category(str(row.get("category", "")))
+        if cat:
+            tags.add(cat)
+        poi_tags_lookup[pid] = tags
+
+    boosted_count = 0
+    for item in results:
+        pid = str(item["place_id"])
+        poi_tags = poi_tags_lookup.get(pid, set())
+        if poi_tags & boosted_tags:
+            item["event_boost"] = boost
+            score_key = "slot_score" if "slot_score" in item else "prediction"
+            item[score_key] = item[score_key] + boost
+            boosted_count += 1
+        else:
+            item["event_boost"] = 0.0
+
+    # Re-sort by the adjusted score
+    sort_key = "slot_score" if results and "slot_score" in results[0] else "prediction"
+    results.sort(key=lambda r: r[sort_key], reverse=True)
+
+    if boosted_count:
+        print(f"[EVENT_BOOST] {boosted_count} POIs boosted by {boost} "
+              f"(active event categories: {active_event_categories})")
+
+    return results
+
+
 def determine_season(date_obj: datetime) -> str:
     """Map a datetime to meteorological season (Northern Hemisphere).
     
@@ -852,11 +946,6 @@ def get_recommended(
     except Exception:
         events = pd.DataFrame()
 
-    event_count = len(events)
-    event_rank = (
-        events["rank"].mean() if "rank" in events.columns and event_count > 0 else 0.0
-    )
-
     # --- Build FULL CONTEXT (DeepFM Compatible) ---
     context = {
         "season": season,
@@ -864,8 +953,6 @@ def get_recommended(
         "time_of_day": time_of_day,
         "weather_condition": weather,
         "temperature": temp,
-        "event_count": float(event_count),
-        "event_rank": float(event_rank),
     }
 
     # ======================================================
@@ -1083,6 +1170,15 @@ def get_recommended(
     results = dedupe_ranked_results(results)
 
     # ======================================================
+    # EVENT BOOST: Nudge POIs matching active local events
+    # ======================================================
+    results = apply_event_boost(
+        results=results,
+        candidates_df=candidates,
+        events_df=events,
+    )
+
+    # ======================================================
     # MINIMAL RESPONSE: Only return place_id and scores
     # Backend will fetch all POI details from PostgreSQL
     # ======================================================
@@ -1094,6 +1190,7 @@ def get_recommended(
             "tag_match_ratio": item.get("tag_match_ratio", 0.0),
             "weighted_match_score": item.get("weighted_match_score", 0.0),
             "thompson_affinity": item.get("thompson_affinity"),
+            "event_boost": item.get("event_boost", 0.0),
             "is_random_sample": item.get("is_random_sample", False),
         }
         for item in results
@@ -1122,12 +1219,24 @@ def get_recommended(
     # ======================================================
     # RETURN RESPONSE (minimal - backend fetches POI details)
     # ======================================================
+    # Summarise active events for the response
+    event_count = len(events) if events is not None and not events.empty else 0
+    active_event_categories = (
+        list(events["category"].dropna().unique())
+        if event_count > 0 and "category" in events.columns
+        else []
+    )
+
     return {
         "timestamp": datetime.now().isoformat(),
         "user_id": user_id,
         "city": city,
         "travel_date": effective_travel_date,   # resolved date (today if none supplied)
         "context_used": context,
+        "events": {
+            "count": event_count,
+            "categories": active_event_categories,
+        },
         "user_features": user_features_snapshot,  # for recommendation_logs
         "recommendations": minimal_results,
     }
@@ -1246,13 +1355,6 @@ def get_recommendation_score(
     except Exception:
         weather_condition, temperature = "Clear", 16.0
 
-    try:
-        events = fetch_events_with_fallback(place_city, date_obj.date().isoformat())
-        event_count = len(events)
-        event_rank = events["rank"].mean() if event_count > 0 and "rank" in events else 0.0
-    except Exception:
-        event_count, event_rank = 0, 0.0
-
     row = {
         **user_info,
         **p.iloc[0].to_dict(),
@@ -1261,8 +1363,6 @@ def get_recommendation_score(
         "season": season,
         "hour": hour,
         "time_of_day": time_of_day,
-        "event_count": float(event_count),
-        "event_rank": float(event_rank),
     }
 
     deepfm = predictor.deepfm if predictor is not None else deepfm_only
@@ -1356,22 +1456,12 @@ def smart_recommend(data: dict = Body(...)):
     except Exception:
         weather_condition, temperature = "Clear", 18.0
 
-    # Events
-    try:
-        events = fetch_events_with_fallback(user_city, date_obj.date().isoformat())
-        event_count = len(events)
-        event_rank = events["rank"].mean() if event_count > 0 and "rank" in events else 0
-    except Exception:
-        event_count, event_rank = 0, 0
-
     context = {
         "weather_condition": weather_condition,
         "season": season,
         "temperature": temperature,
         "hour": hour,
         "time_of_day": time_of_day,
-        "event_count": float(event_count),
-        "event_rank": float(event_rank),
     }
 
     # =====================================================
@@ -1616,26 +1706,12 @@ def also_added(data: dict = Body(...)):
     except Exception:
         weather_condition, temperature = "Clear", 18.0
 
-    try:
-        events = fetch_events_with_fallback(
-            user_city, date_obj.date().isoformat()
-        )
-        event_count = len(events)
-        event_rank = (
-            events["rank"].mean()
-            if event_count > 0 and "rank" in events else 0
-        )
-    except Exception:
-        event_count, event_rank = 0, 0
-
     context = {
         "weather_condition": weather_condition,
         "season": season,
         "temperature": temperature,
         "hour": hour,
         "time_of_day": determine_time_of_day(hour),
-        "event_count": float(event_count),
-        "event_rank": float(event_rank),
     }
 
     # --- Re-rank top co-occurring candidates with DeepFM ---
