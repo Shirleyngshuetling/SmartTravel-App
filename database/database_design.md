@@ -16,7 +16,9 @@ Used for stable, transactional records such as users, destinations, plans, trip 
 | **cities**                | `city_id`, `city_name`, `country`, `lat`, `lon`, `geom`                                                                                                                                                                                                                                                                          | Stores basic city metadata. Supports geospatial operations via PostGIS.                                                |
 | **users**                 | `user_id`, `username`, `full_name`, `email`, `password_hash`, `age`, `price_sensitivity`, `home_city`, `signup_date`, `last_login`, `is_active`, `created_at`, `updated_at`                                                                                                                                            | Stores user accounts, traveler attributes, and preference information for personalization.                             |
 | **profile_images**        | `user_id`, `image_data`, `updated_at`                                                                                                                                                                                                                                                                                            | Stores user profile image data (base64) in a 1:1 relation with users.                                                  |
-| **places_of_interest**    | `place_id`, `google_id`, `city_id`, `place_name`, `description`, `category`, `popularity_score`, `image_urls`, `typical_duration_minutes`, `tags`, `cuisine[]`, `lat`, `lon`, `geom`, `created_at`, `updated_at`                                                                    | Core POI dataset used for Explore, Tripbag, itinerary generation, and ML recommendation features.                      |
+| **places_of_interest**    | `place_id`, `google_id`, `city_id`, `place_name`, `description`, `category`, `popularity_score`, `image_urls`, `typical_duration_minutes`, `lat`, `lon`, `geom`, `created_at`, `updated_at`                                                                                          | Core POI dataset used for Explore, Tripbag, itinerary generation, and ML recommendation features.                      |
+| **poi_tags**              | `poi_tag_id`, `place_id`, `tag_name`, `created_at`                                                                                                                                                                                                                                                                              | Normalized POI tags (many tags per place). Enforces unique `(place_id, tag_name)`.                                     |
+| **poi_cuisines**          | `poi_cuisine_id`, `place_id`, `cuisine_name`, `created_at`                                                                                                                                                                                                                                                                      | Normalized POI cuisines (many cuisines per place). Enforces unique `(place_id, cuisine_name)`.                         |
 | **travel_plans**          | `plan_id`, `user_id`, `plan_name`, `city_id`, `start_date`, `end_date`, `wants_chill_cafe`, `wants_dining_nightlife`, `wants_art_history`, `wants_entertainment`, `wants_nature`, `wants_shopping`, `wants_accommodation`, `wants_attractions`, `created_at`, `updated_at` | Stores a user's trip configuration and thematic preferences, defining the base structure for itinerary planning.       |
 | **trip_days**             | `day_id`, `plan_id`, `day_number`, `date`                                                                                                                                                                                                                                                                                        | Represents individual days within a travel plan. Used to group scheduled activities chronologically.                   |
 | **tripbag_items**         | `tripbag_id`, `user_id`, `place_id`, `added_at`, `notes`, `user_rating`, `removed_at`                                                                                                                                                                                                                                            | Stores wishlist-style saved places (“Tripbag”), with one active record per user-place pair.                            |
@@ -78,13 +80,33 @@ Table places_of_interest {
   popularity_score float
   image_urls text
   typical_duration_minutes integer
-  tags text[]
-  cuisine text[]
   lat float
   lon float
   geom geography
   created_at timestamp
   updated_at timestamp
+}
+
+Table poi_tags {
+  poi_tag_id text [pk]
+  place_id text
+  tag_name varchar
+  created_at timestamp
+
+  Indexes {
+    (place_id, tag_name) [unique]
+  }
+}
+
+Table poi_cuisines {
+  poi_cuisine_id text [pk]
+  place_id text
+  cuisine_name varchar
+  created_at timestamp
+
+  Indexes {
+    (place_id, cuisine_name) [unique]
+  }
 }
 
 Table travel_plans {
@@ -191,6 +213,8 @@ Table user_place_interactions {
 
 Ref: profile_images.user_id > users.user_id
 Ref: places_of_interest.city_id > cities.city_id
+Ref: poi_tags.place_id > places_of_interest.place_id
+Ref: poi_cuisines.place_id > places_of_interest.place_id
 Ref: travel_plans.user_id > users.user_id
 Ref: travel_plans.city_id > cities.city_id
 Ref: trip_days.plan_id > travel_plans.plan_id
