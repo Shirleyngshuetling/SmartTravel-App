@@ -94,11 +94,11 @@ EVENT_WEIGHTS: Dict[str, float] = {
     "modal_dwell":         0.5,
     "card_impression":     0.1,   # very passive
     "marker_click":        0.8,
-    "tripbag_add":         2.0,   # strong positive
-    "tripbag_remove":     -1.0,   # negative signal
+    "tripbag_add":         1.5,   # strong positive
+    "tripbag_remove":     -1.5,   # negative signal
     "navigate_click":      1.5,   # strong intent
     "itinerary_add":       2.0,   # strong positive
-    "itinerary_remove":   -0.5,
+    "itinerary_remove":   -2.0,
     "feedback_submitted":  1.5,   # explicit signal
 }
 
@@ -140,6 +140,50 @@ ENGAGEMENT_RATE_FLOOR = 0.1  # Engagement rates below this get penalized
 IMPRESSION_PENALTY_STRENGTH = 0.5  # How much to penalize low engagement
 
 
+# Beta-Binomial Confidence Estimation
+
+# Per-tag confidence measures how much evidence we have for the learned weight.
+# Uses a Beta(alpha, beta) posterior where alpha counts positive evidence and beta counts
+# negative evidence.  The uninformative prior Beta(1,1) represents "we know
+# nothing" — confidence grows as observations accumulate.
+#
+# Positive events (alpha increments) use the same magnitude as EVENT_WEIGHTS
+# Negative events (beta increments) use the absolute value
+# Passive exposure (card_impression) adds a small beta increment (+0.1) since
+#   seeing a tag without acting is weak evidence of disinterest.
+#
+# Confidence = 1 - Var(posterior) / Var(Beta(1,1))
+#            = 1 - 12·alpha·beta / ((alpha+beta)^2·(alpha+beta+1))
+#
+# When confidence is low, the learned weight is shrunk toward PRIOR_WEIGHT
+# so that DeepFM doesn't over-commit to an unreliable signal:
+#   effective_weight = confidence × learned_score + (1 - confidence) × PRIOR_WEIGHT
+
+BETA_PRIOR_ALPHA = 1.0   # Uninformative prior — 1 pseudo-success
+BETA_PRIOR_BETA = 1.0    # Uninformative prior — 1 pseudo-failure
+PRIOR_WEIGHT = 0.5       # Neutral weight to shrink toward when uncertain
+
+# alpha/beta increment mapping — derived from EVENT_WEIGHTS.
+# Positive-weight events contribute to alpha (evidence of interest).
+# Negative-weight events contribute to beta (evidence of disinterest).
+# Impression is a special case: passive exposure without action -> weak beta.
+BETA_ALPHA_INCREMENTS: Dict[str, float] = {
+    "card_click":          1.0,
+    "card_dwell":          0.3,
+    "modal_dwell":         0.5,
+    "marker_click":        0.8,
+    "tripbag_add":         1.5,
+    "navigate_click":      1.5,
+    "itinerary_add":       2.0,
+    "feedback_submitted":  1.5,
+}
+BETA_BETA_INCREMENTS: Dict[str, float] = {
+    "card_impression":     0.1,   # saw it, did nothing
+    "tripbag_remove":      1.5,   # actively removed
+    "itinerary_remove":    2.0,   # dropped from schedule
+}
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -179,6 +223,37 @@ def _time_decay(event_ts: datetime, now: datetime) -> float:
     if age_days <= 0:
         return 1.0
     return math.exp(-math.log(2) * age_days / DECAY_HALF_LIFE_DAYS)
+
+
+def _beta_confidence(observed_alpha: float, observed_beta: float) -> float:
+    """Compute confidence from a Beta-Binomial posterior.
+
+    Parameters
+    ----------
+    observed_alpha : float
+        Accumulated positive evidence (excluding prior).
+    observed_beta : float
+        Accumulated negative evidence (excluding prior).
+
+    Returns
+    -------
+    float
+        Confidence in [0, 1].  0 = no observations (posterior == prior),
+        1 = infinite observations (zero posterior variance).
+
+    The posterior is Beta(alpha, beta) where alpha = BETA_PRIOR_ALPHA + observed_alpha
+    and beta = BETA_PRIOR_BETA + observed_beta.
+
+    Confidence = 1 - Var(posterior) / Var(prior)
+    Var(Beta(a,b)) = a·b / ((a+b)^2 · (a+b+1))
+    Prior variance  = Var(Beta(1,1)) = 1/(4·3) = 1/12 ≈ 0.0833
+    """
+    a = BETA_PRIOR_ALPHA + observed_alpha
+    b = BETA_PRIOR_BETA + observed_beta
+    ab = a + b
+    posterior_var = (a * b) / (ab * ab * (ab + 1.0))
+    prior_var = 1.0 / 12.0  # Var(Beta(1,1))
+    return float(np.clip(1.0 - posterior_var / prior_var, 0.0, 1.0))
 
 
 def _apply_evidence_based_scoring(
@@ -335,6 +410,11 @@ def aggregate_user(
     wants_engagements: Dict[str, int] = {}  # Engagement counts (clicks, adds, removes)
     wants_adds: Dict[str, int] = {}  # Add counts per tag (tripbag_add + itinerary_add)
     wants_removes: Dict[str, int] = {}  # Remove counts per tag (tripbag_remove + itinerary_remove)
+
+    # Beta-Binomial confidence accumulators (per wants-feature tag)
+    # alpha = positive evidence, beta = negative evidence (both start at prior)
+    wants_beta_alpha: Dict[str, float] = {}  # accumulated alpha increments (excl. prior)
+    wants_beta_beta: Dict[str, float] = {}   # accumulated beta increments (excl. prior)
 
     # Global counters
     total_clicks = 0
@@ -525,6 +605,23 @@ def aggregate_user(
             for f in features:
                 wants_engagements[f] = wants_engagements.get(f, 0) + 1
 
+        # Beta-Binomial: accumulate alpha (positive evidence) and beta (negative evidence)
+        # per wants-feature tag, with time decay applied to recent events
+        if entity_tag:
+            alpha_inc = BETA_ALPHA_INCREMENTS.get(event_type, 0.0)
+            beta_inc = BETA_BETA_INCREMENTS.get(event_type, 0.0)
+            if alpha_inc > 0 or beta_inc > 0:
+                decay = _time_decay(event_ts, now)
+                features = _resolve_wants_features(entity_tag)
+                per_feat_div = max(len(features), 1)
+                if alpha_inc > 0:
+                    inc = (alpha_inc * decay) / per_feat_div
+                    for f in features:
+                        wants_beta_alpha[f] = wants_beta_alpha.get(f, 0.0) + inc
+                if beta_inc > 0:
+                    inc = (beta_inc * decay) / per_feat_div
+                    for f in features:
+                        wants_beta_beta[f] = wants_beta_beta.get(f, 0.0) + inc
         # Track per-tag adds and removes for contradiction detection
         if event_type in {"tripbag_add", "itinerary_add"} and features:
             for f in features:
@@ -582,11 +679,31 @@ def aggregate_user(
                 preferred_categories[feat] = round(score, 4)
 
     # ---------------------------------------------------------------------------
+    # Apply Beta-Binomial confidence shrinkage to learned weights
+    #
+    # Each tag's heuristic score (point estimate) is shrunk toward PRIOR_WEIGHT
+    # proportional to how uncertain we are about that tag:
+    #   effective = confidence × score + (1 - confidence) × PRIOR_WEIGHT
+    #
+    # High confidence (many consistent events) -> weight ≈ learned score
+    # Low confidence (few events or contradictory) -> weight ≈ 0.5 (neutral)
+    # ---------------------------------------------------------------------------
+    confidence_adjusted = {}
+    wants_confidences = {}
+    for feat, score in preferred_categories.items():
+        obs_alpha = wants_beta_alpha.get(feat, 0.0)
+        obs_beta = wants_beta_beta.get(feat, 0.0)
+        conf = _beta_confidence(obs_alpha, obs_beta)
+        wants_confidences[feat] = round(conf, 4)
+        adjusted = conf * score + (1.0 - conf) * PRIOR_WEIGHT
+        confidence_adjusted[feat] = round(adjusted, 4)
+
+    # ---------------------------------------------------------------------------
     # Convert to VarLen format (pipe-separated strings)
-    # Sort by weight descending for consistent ordering
+    # Sort by confidence-adjusted weight descending for consistent ordering
     # ---------------------------------------------------------------------------
     sorted_positive = sorted(
-        preferred_categories.items(), key=lambda x: x[1], reverse=True
+        confidence_adjusted.items(), key=lambda x: x[1], reverse=True
     )
     learned_tags = "|".join(tag for tag, _ in sorted_positive) if sorted_positive else ""
     learned_tag_weights = "|".join(f"{w:.4f}" for _, w in sorted_positive) if sorted_positive else ""
@@ -776,6 +893,14 @@ def aggregate_user(
         # In-plan browsing → learned plan preferences
         doc["learned_plan_wants"] = learned_tags
         doc["learned_plan_weights"] = learned_tag_weights
+
+    # Per-tag Beta-Binomial posteriors: store the true α/β so Thompson Sampling
+    # can sample directly without lossy reconstruction.
+    doc["wants_beta_alpha"] = {k: round(v, 4) for k, v in wants_beta_alpha.items()}
+    doc["wants_beta_beta"] = {k: round(v, 4) for k, v in wants_beta_beta.items()}
+    # Confidence + raw (pre-shrinkage) scores kept for debugging / observability.
+    doc["wants_confidences"] = wants_confidences
+    doc["wants_raw_scores"] = {k: round(v, 4) for k, v in preferred_categories.items()}
 
     return doc
 

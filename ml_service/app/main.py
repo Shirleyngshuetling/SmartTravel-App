@@ -38,8 +38,11 @@ from model.deepfm_predict import DeepFMPredictor
 from model.ensemble_predict import EnsemblePredictor
 from data.data_fetch.runtime.fetch_weather_forecast import get_weather_for_date, get_openweather_forecast
 from data.data_fetch.runtime.fetch_events import fetch_events_with_fallback
-from app.feature_aggregator import aggregate_single_user, aggregate_all_users
-from app.taxonomy import SWIPE_CARD_TAGS
+from app.feature_aggregator import (
+    aggregate_single_user, aggregate_all_users,
+    BETA_PRIOR_ALPHA, BETA_PRIOR_BETA,
+)
+from app.taxonomy import SWIPE_CARD_TAGS, normalise_category, CATEGORY_TO_WANTS, VALID_WANTS_FEATURES
 from database.db_connect import get_mongo_db, get_postgres_conn
 
 # ==========================================================
@@ -54,6 +57,13 @@ deepfm_only = None    # Standalone DeepFM fallback
 # [CONFIG] Number of extra randomly-sampled POIs appended to the recommended feed
 # for exploration / serendipity.  Set to 0 to disable.
 DEFAULT_RANDOM_SAMPLE_COUNT = 5
+
+# [CONFIG] Thompson Sampling exploration weight.
+# Controls how much the stochastic tag-affinity sample influences final ranking.
+#   0.0 = pure exploitation (deterministic ensemble ranking)
+#   0.3 = moderate exploration 
+#   1.0 = pure Thompson sampling (ignores ensemble scores)
+THOMPSON_EPSILON = 0.3
 
 
 @asynccontextmanager
@@ -587,6 +597,135 @@ def apply_learned_features(user_info: dict, user_id: str, plan_id: str = None) -
 
 
 # ==========================================================
+#  Thompson Sampling slot allocation
+# ==========================================================
+def _resolve_poi_wants_tags(poi_tags_str: str, poi_category: str) -> set:
+    """Extract the set of wants-feature tags that a POI matches.
+
+    Combines the POI's VarLen ``poi_tags`` with the category mapping used
+    by the aggregator so the same tag vocabulary is used for matching.
+    """
+    tags = set()
+    if poi_tags_str:
+        for t in poi_tags_str.split("|"):
+            t = t.strip()
+            if t:
+                tags.add(t)
+    # Also map the POI's display category through the aggregator's taxonomy
+    cat_key = normalise_category(poi_category) if poi_category else None
+    if cat_key:
+        if cat_key in CATEGORY_TO_WANTS:
+            tags.update(CATEGORY_TO_WANTS[cat_key])
+        elif cat_key in VALID_WANTS_FEATURES:
+            tags.add(cat_key)
+    return tags
+
+
+def thompson_resample(
+    results: list[dict],
+    candidates_df,
+    fs_doc: dict | None,
+    epsilon: float = THOMPSON_EPSILON,
+    top_k: int = 50,
+) -> list[dict]:
+    """Re-rank ensemble results using Thompson Sampling on per-tag Beta posteriors.
+
+    For each candidate POI, a Thompson-sampled tag affinity is computed by
+    drawing from the Beta posterior of each matching user-preference tag and
+    averaging.  The final slot score blends the deterministic ensemble
+    prediction with the stochastic affinity:
+
+        slot_score = (1 - epsilon) × ensemble_score + epsilon × thompson_affinity
+
+    This directs exploration toward POIs whose tags the system is uncertain
+    about, rather than wasting exploration budget on uniform random samples.
+
+    Parameters
+    ----------
+    results : list[dict]
+        Ranked results from the ensemble (must contain ``place_id`` and
+        ``prediction``).
+    candidates_df : DataFrame
+        Full candidate set with ``osm_id``, ``poi_tags``, ``category``.
+    fs_doc : dict or None
+        The user's ``feature_store`` document.  Must contain
+        ``wants_beta_alpha`` and ``wants_beta_beta`` (true posterior
+        parameters).  If None, returns results unchanged.
+    epsilon : float
+        Exploration weight in [0, 1].
+    top_k : int
+        Number of slots to fill.
+
+    Returns
+    -------
+    list[dict]
+        Re-ranked results with ``thompson_affinity`` added to each item.
+    """
+    if not fs_doc or epsilon <= 0:
+        return results[:top_k]
+
+    stored_alpha = fs_doc.get("wants_beta_alpha", {})
+    stored_beta = fs_doc.get("wants_beta_beta", {})
+
+    if not stored_alpha:
+        return results[:top_k]
+
+    # Build per-tag Beta posteriors directly from stored α/β evidence counts.
+    # The prior (BETA_PRIOR_ALPHA, BETA_PRIOR_BETA) is added here so that
+    # feature_store stores only the observed evidence, not the prior.
+    wants_posteriors: dict[str, tuple[float, float]] = {}
+    for tag, obs_alpha in stored_alpha.items():
+        obs_beta = stored_beta.get(tag, 0.0)
+        wants_posteriors[tag] = (
+            BETA_PRIOR_ALPHA + obs_alpha,
+            BETA_PRIOR_BETA + obs_beta,
+        )
+
+    # Build lookup: place_id → poi_tags set
+    poi_tags_lookup: dict[str, set] = {}
+    for _, row in candidates_df.iterrows():
+        pid = str(row.get("osm_id", ""))
+        poi_tags_lookup[pid] = _resolve_poi_wants_tags(
+            str(row.get("poi_tags", "")),
+            str(row.get("category", "")),
+        )
+
+    # Sample and blend
+    resampled = []
+    for item in results:
+        pid = str(item["place_id"])
+        poi_tags = poi_tags_lookup.get(pid, set())
+
+        # Thompson sample: draw from Beta posterior of each matching tag, average
+        samples = []
+        for tag in poi_tags:
+            if tag in wants_posteriors:
+                a, b = wants_posteriors[tag]
+                samples.append(np.random.beta(a, b))
+
+        if samples:
+            thompson_affinity = float(np.mean(samples))
+        else:
+            # POI matches no tracked tags → neutral affinity
+            thompson_affinity = 0.5
+
+        # Normalize ensemble score to [0, 1] range (predictions are 1-5)
+        norm_prediction = (item["prediction"] - 1.0) / 4.0 if item["prediction"] > 0 else 0.0
+
+        slot_score = (1.0 - epsilon) * norm_prediction + epsilon * thompson_affinity
+
+        resampled.append({
+            **item,
+            "thompson_affinity": round(thompson_affinity, 4),
+            "slot_score": round(slot_score, 4),
+        })
+
+    # Sort by slot_score descending
+    resampled.sort(key=lambda r: r["slot_score"], reverse=True)
+    return resampled[:top_k]
+
+
+# ==========================================================
 #  RECOMMENDED FEED (FIXED)
 # ==========================================================
 class RecommendedRequest(BaseModel):
@@ -788,9 +927,11 @@ def get_recommended(
     
     is_cold_start = not has_learned and not has_plan_prefs and not has_learned_prefs
 
-    # Pre-compute random sample budget so ranked results + random = limit
+    # Thompson Sampling pool size: score more candidates than needed so the
+    # stochastic resampling has a wider pool to draw exploration picks from.
     n_random = random_sample_count if random_sample_count is not None else DEFAULT_RANDOM_SAMPLE_COUNT
     ranked_limit = max(limit - n_random, 1)  # at least 1 ranked result
+    thompson_pool_size = min(limit * 2, len(candidates)) if not is_cold_start else ranked_limit
 
     if is_cold_start:
         print("\n" + "!"*80)
@@ -824,6 +965,7 @@ def get_recommended(
         # ======================================================
         # RANK CANDIDATES USING ENSEMBLE (DeepFM + XGBoost)
         # ======================================================
+        behavioral = {}  
         if predictor is not None:
             # --- Ensemble mode: fetch behavioral features for XGBoost ---
             print("\n" + "="*80)
@@ -872,7 +1014,7 @@ def get_recommended(
                 behavioral=behavioral,
                 context=context,
                 poi_ctr_lookup=poi_ctr_lookup,
-                top_k=ranked_limit,
+                top_k=thompson_pool_size,
                 compute_tag_matching=True,
             )
         else:
@@ -892,36 +1034,42 @@ def get_recommended(
                 user_info=user_info,
                 candidates_df=candidates,
                 context=context,
-                top_k=ranked_limit,
+                top_k=thompson_pool_size,
                 compute_tag_matching=True,
             )
 
-    # ======================================================
-    # SATURATE WITH RANDOM SAMPLES FOR EXPLORATION
-    # Append a few randomly-sampled city POIs that are not
-    # already in the ranked results to add serendipity.
-    # Total output = ranked_limit + n_random = limit
-    # ======================================================
-    ranked_ids = {item["place_id"] for item in results}
-    pool = candidates[~candidates["osm_id"].isin(ranked_ids)]
+        
+        # THOMPSON SAMPLING: Directed exploration via Beta posteriors
+        # Use plan-specific posteriors when plan_id exists, fall back to user-level
+        fs_doc_for_thompson = None
+        try:
+            db = get_mongo_db()
+            if plan_id:
+                fs_doc_for_thompson = db["feature_store"].find_one({
+                    "type": "plan_features",
+                    "user_id": user_id,
+                    "plan_id": plan_id,
+                })
+                if fs_doc_for_thompson:
+                    print(f"[THOMPSON] Using plan_features for plan {plan_id}")
+            if fs_doc_for_thompson is None:
+                fs_doc_for_thompson = behavioral if behavioral else db["feature_store"].find_one({
+                    "type": "user_features",
+                    "user_id": user_id,
+                    "plan_id": None,
+                })
+                if fs_doc_for_thompson:
+                    print(f"[THOMPSON] Using user_features (general browsing)")
+        except Exception:
+            fs_doc_for_thompson = None
 
-    if n_random > 0 and not pool.empty:
-        sampled = pool.sample(n=min(n_random, len(pool)))
-        for _, row in sampled.iterrows():
-            results.append({
-                "place_id": row["osm_id"],
-                "name": row["name"],
-                "category": row["category"],
-                "city": row["city"],
-                "prediction": 0.0,
-                "poi_tags": row.get("poi_tags", ""),
-                "poi_cuisines": row.get("poi_cuisines", ""),
-                "popularity_score": row.get("popularity_score", 0),
-                "tag_match_ratio": 0.0,
-                "weighted_match_score": 0.0,
-                "is_random_sample": True,
-            })
-        print(f"[RANDOM] Appended {len(sampled)} randomly-sampled POIs for exploration")
+        results = thompson_resample(
+            results=results,
+            candidates_df=candidates,
+            fs_doc=fs_doc_for_thompson,
+            epsilon=THOMPSON_EPSILON,
+            top_k=limit,
+        )
 
     # ======================================================
     # MINIMAL RESPONSE: Only return place_id and scores
@@ -931,9 +1079,10 @@ def get_recommended(
         {
             "place_id": item["place_id"],
             "prediction": item["prediction"],
-            "score": item["prediction"],  # alias for prediction
+            "score": item.get("slot_score", item["prediction"]),
             "tag_match_ratio": item.get("tag_match_ratio", 0.0),
             "weighted_match_score": item.get("weighted_match_score", 0.0),
+            "thompson_affinity": item.get("thompson_affinity"),
             "is_random_sample": item.get("is_random_sample", False),
         }
         for item in results
