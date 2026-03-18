@@ -137,8 +137,8 @@ const CUISINE_CATEGORIES = {
 
 /**
  * Parse place tags into individual normalized tags
- * Handles PostgreSQL TEXT[] and legacy delimited strings.
- * @param {string|Array<string>|null} categoryInput - Tags input
+ * Handles PostgreSQL TEXT[] payloads.
+ * @param {Array<string>|null} categoryInput - Tags input
  * @returns {string[]} Array of normalized tags
  */
 function parseCompoundCategory(categoryInput) {
@@ -148,18 +148,13 @@ function parseCompoundCategory(categoryInput) {
       .filter(tag => tag.length > 0);
   }
 
-  if (!categoryInput || typeof categoryInput !== 'string') return [];
-  return categoryInput
-    .toLowerCase()
-    .split(/[;|,]/)
-    .map(c => c.trim())
-    .filter(c => c.length > 0);
+  return [];
 }
 
 /**
  * Parse cuisine payload into individual cuisines
- * Handles PostgreSQL TEXT[] and legacy delimited strings.
- * @param {string|Array<string>|null} cuisineInput - The cuisine payload
+ * Handles PostgreSQL TEXT[] payloads.
+ * @param {Array<string>|null} cuisineInput - The cuisine payload
  * @returns {string[]} Array of individual cuisines
  */
 function parseCompoundCuisine(cuisineInput) {
@@ -169,17 +164,12 @@ function parseCompoundCuisine(cuisineInput) {
       .filter(c => c.length > 0);
   }
 
-  if (!cuisineInput || typeof cuisineInput !== 'string') return [];
-  return cuisineInput
-    .toLowerCase()
-    .split(/[;|,]/)
-    .map(c => c.trim().replace(/\s+/g, '_'))
-    .filter(c => c.length > 0);
+  return [];
 }
 
 /**
  * Get all preference categories that a place matches based on tags
- * @param {string|Array<string>|null} categoryInput - Place tags
+ * @param {Array<string>|null} categoryInput - Place tags
  * @returns {Set<string>} Set of preference categories (chill_cafe, culture, entertainment, etc.)
  */
 function getPreferencesFromCategory(categoryInput) {
@@ -198,7 +188,7 @@ function getPreferencesFromCategory(categoryInput) {
 /**
  * Get the primary (most specific) category from place tags
  * Priority: specific venue > attraction modifier > building type
- * @param {string|Array<string>|null} categoryInput - Place tags input
+ * @param {Array<string>|null} categoryInput - Place tags input
  * @returns {string} The primary category
  */
 function getPrimaryCategory(categoryInput) {
@@ -224,7 +214,7 @@ function getPrimaryCategory(categoryInput) {
 
 /**
  * Get human-readable category label for display
- * @param {string|Array<string>|null} categoryInput - Place tags input
+ * @param {Array<string>|null} categoryInput - Place tags input
  * @returns {string} Human-readable label
  */
 function getCategoryLabel(categoryInput) {
@@ -322,14 +312,18 @@ async function getNearbyPOIs(placeId, radiusMeters = 500, limit = 10) {
       p2.place_id,
       p2.place_name as name,
       p2.category,
-      p2.tags,
-      p2.typical_duration_minutes,
+      COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
       ST_Distance(
         ST_SetSRID(ST_MakePoint(p1.lon, p1.lat), 4326)::geography,
         ST_SetSRID(ST_MakePoint(p2.lon, p2.lat), 4326)::geography
       ) as distance_meters
     FROM places_of_interest p1
     JOIN places_of_interest p2 ON p1.place_id != p2.place_id
+    LEFT JOIN LATERAL (
+      SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+      FROM poi_tags pt
+      WHERE pt.place_id = p2.place_id
+    ) tags_agg ON TRUE
     WHERE p1.place_id = $1
       AND ST_DWithin(
         ST_SetSRID(ST_MakePoint(p1.lon, p1.lat), 4326)::geography,
@@ -352,11 +346,29 @@ async function getNearbyPOIs(placeId, radiusMeters = 500, limit = 10) {
 async function getPlaceDetails(placeId) {
   const query = `
     SELECT 
-      place_id, place_name as name, category, tags, description,
-      typical_duration_minutes, lat, lon, city_id, image_urls as image_url,
-      popularity_score
-    FROM places_of_interest
-    WHERE place_id = $1
+      p.place_id,
+      p.place_name as name,
+      p.category,
+      COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+      COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
+      p.description,
+      p.lat,
+      p.lon,
+      p.city_id,
+      p.image_urls as image_url,
+      p.popularity_score
+    FROM places_of_interest p
+    LEFT JOIN LATERAL (
+      SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+      FROM poi_tags pt
+      WHERE pt.place_id = p.place_id
+    ) tags_agg ON TRUE
+    LEFT JOIN LATERAL (
+      SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+      FROM poi_cuisines pc
+      WHERE pc.place_id = p.place_id
+    ) cuisines_agg ON TRUE
+    WHERE p.place_id = $1
   `;
   const result = await pgClient.query(query, [placeId]);
   return result.rows[0];
@@ -561,7 +573,6 @@ Place Information:
 ${cuisines.length > 0 ? `- Cuisine Types: ${cuisines.join(', ')}` : ''}
 - Description: ${place.description || 'No description available'}
 - Tags: ${(place.tags || []).join(', ')}
-- Typical Duration: ${place.typical_duration_minutes || 60} minutes
 
 User Preferences:
 ${context?.wants_chill_cafe ? '- Enjoys chill cafes and coffee spots' : ''}
@@ -697,7 +708,7 @@ Return ONLY the JSON object, no other text.`;
     return {
       dynamic_tags: fallbackTags.slice(0, 3),
       short_description: place.description?.substring(0, 100) || `A wonderful ${categoryLabel.toLowerCase()} worth visiting`,
-      pro_tips: ['Visit during off-peak hours for a better experience', `Allow ${place.typical_duration_minutes || 60} minutes to fully enjoy`],
+      pro_tips: ['Visit during off-peak hours for a better experience'],
       crowd_vibe_guess: 'Mixed crowd, welcoming atmosphere'
     };
   }

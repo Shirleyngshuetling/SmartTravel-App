@@ -48,7 +48,15 @@ OUTPUT_FILE = PROCESSED_DIR / "merged_data.csv"
 # City centers (from Nominatim API data)
 CITY_CENTERS = {
     "Nottingham": {"lat": 52.9547832, "lon": -1.1581086},
-    "London": {"lat": 51.5074456, "lon": -0.1277653}
+    "London": {"lat": 51.5074456, "lon": -0.1277653},
+    "Manchester": {"lat": 53.480759, "lon": -2.242631},
+    "Birmingham": {"lat": 52.486243, "lon": -1.890401},
+    "Edinburgh": {"lat": 55.953251, "lon": -3.188267},
+    "Bristol": {"lat": 51.454514, "lon": -2.587910},
+    "Glasgow": {"lat": 55.864239, "lon": -4.251806},
+    "Liverpool": {"lat": 53.408371, "lon": -2.991573},
+    "Leeds": {"lat": 53.799732, "lon": -1.549226},
+    "Cardiff": {"lat": 51.481583, "lon": -3.179090}
 }
 
 # No semantic mapping needed - use OSM category types directly

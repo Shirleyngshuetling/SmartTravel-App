@@ -800,7 +800,6 @@ if __name__ == "__main__":
     user_info = {
         "user_id": "u0001",
         "age": 35,
-        "home_city": "London",
         "price_sensitivity": 4,
         # VarLen per-plan preferences (may be empty for null plans)
         "travel_plan_onboarding_wants": "museum|art|historic|gallery",

@@ -32,14 +32,14 @@ def normalize_places(df: pd.DataFrame) -> pd.DataFrame:
     """
 
     if df.empty:
-        print("⚠️ No data provided for normalization.")
+        print("No data provided for normalization.")
         return pd.DataFrame(columns=[
             "place_id", "place_name", "category", "city",
             "place_rating", "price_level", "lat", "lon"
         ])
 
     # ======================================================
-    # 2️⃣  Standardize column names (rename variations)
+    # 2. Standardize column names (rename variations)
     # ======================================================
     rename_map = {
         "name": "place_name",
@@ -237,7 +237,7 @@ if __name__ == "__main__":
         normalized = normalize_places(df)
         out_path = test_path / "places_combined.csv"
         normalized.to_csv(out_path, index=False)
-        print(f"💾 Saved normalized places → {out_path}")
+        print(f"Saved normalized places → {out_path}")
         
         # For checking correct place_id, should output 0 if correct format
         # feedback = pd.read_csv(DATA_DIR / "processed" / "feedback.csv")
@@ -245,4 +245,4 @@ if __name__ == "__main__":
 
         # print(sum(~feedback["place_id"].isin(places["place_id"])))
     else:
-        print("⚠️ Missing one or more source CSVs — run the training fetch pipeline first.")
+        print("Missing one or more source CSVs — run the training fetch pipeline first.")

@@ -79,7 +79,7 @@ export async function getUserWishlist(userId) {
     try {
         //Joins the tripbag_items with places_of_interest for enriched details
         res = await client.query(
-            `SELECT pi.place_id, pi.city_id, pi.place_name, pi.description, pi.category, pi.address, pi.place_rating, pi.price_range, pi.total_reviews, pi.image_urls, pi.typical_duration_minutes, pi.opening_hours, pi.lat, pi.lon,
+            `SELECT pi.place_id, pi.city_id, pi.place_name, pi.description, pi.category, pi.address, pi.place_rating, pi.price_range, pi.total_reviews, pi.image_urls, pi.opening_hours, pi.lat, pi.lon,
                     tbi.added_at, tbi.notes, tbi.user_rating
             FROM tripbag_items tbi
             JOIN places_of_interest pi ON tbi.place_id = pi.place_id

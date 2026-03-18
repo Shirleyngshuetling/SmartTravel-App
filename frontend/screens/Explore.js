@@ -626,9 +626,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
     if (selectedFilter === 'All') {
       const byCategory = {};
-      
+
       categoryFilters.forEach(filter => {
-        if (filter !== 'All') {
+        if (filter !== 'All' && !byCategory[filter]) {
           byCategory[filter] = [];
         }
       });
@@ -639,6 +639,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             const formattedCat = formatCategoryType(catType);
             if (byCategory[formattedCat]) {
               byCategory[formattedCat].push(place);
+
             }
           });
         }
@@ -671,6 +672,14 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           });
         }
       });
+
+      // Final fallback: if sectionization yields nothing, still show cards.
+      if (sections.length === 0 && recommendedPlaces.length > 0) {
+        sections.push({
+          title: `Explore ${currentCity}`,
+          data: recommendedPlaces.slice(0, ITEMS_PER_SECTION),
+        });
+      }
 
       return sections;
     } else {

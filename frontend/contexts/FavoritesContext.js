@@ -96,7 +96,6 @@ export const FavoritesProvider = ({ children }) => {
           displayCategory: Array.isArray(item.tags) && item.tags.length > 0 ? item.tags[0] : item.category,
           rating: item.popularity_score,
           image: item.image_urls ? { uri: resolveImageUrl(item.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
-          duration: item.typical_duration_minutes,
           tags: item.tags || [],
           cuisine: normalizeCuisineArray(item.cuisine),
           lat: item.lat,
@@ -126,7 +125,6 @@ export const FavoritesProvider = ({ children }) => {
               ? normalizeCuisineArray(details.cuisine)
               : item.cuisine,
             tags: details.tags || item.tags,
-            duration: details.typical_duration_minutes || item.duration,
           };
         } catch {
           return item;

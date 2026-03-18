@@ -44,7 +44,6 @@ export async function getUserTravelPlans(userId) {
                         poi.lon,
                         poi.image_urls,
                         poi.category,
-                        poi.typical_duration_minutes,
                         td.day_number
                      FROM schedule_entries se
                      LEFT JOIN places_of_interest poi ON se.place_id = poi.place_id
@@ -110,12 +109,16 @@ export async function getTravelPlan(planId) {
                     poi.lon,
                     poi.image_urls,
                     poi.category,
-                    poi.typical_duration_minutes,
-                    poi.tags,
+                    COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
                     poi.description,
                     td.day_number
                  FROM schedule_entries se
                  LEFT JOIN places_of_interest poi ON se.place_id = poi.place_id
+                 LEFT JOIN LATERAL (
+                     SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                     FROM poi_tags pt
+                     WHERE pt.place_id = poi.place_id
+                 ) tags_agg ON TRUE
                  LEFT JOIN trip_days td ON se.day_id = td.day_id
                  WHERE se.day_id = ANY($1)
                  ORDER BY td.day_number, se.sequence_order`,
@@ -230,13 +233,12 @@ export async function createTravelPlan(userId, planDetails) {
                 for (const entry of dayEntries) {
                     const entryRes = await client.query(
                         `INSERT INTO schedule_entries (
-                            day_id, tripbag_id, place_id, sequence_order, notes
+                            day_id, place_id, sequence_order, notes
                         )
                         VALUES ($1, $2, $3, $4, $5)
                         RETURNING *`,
                         [
                             tripDay.day_id,
-                            entry.tripbag_id || null,
                             entry.place_id,
                             entry.sequence_order,
                             entry.notes || null
@@ -568,7 +570,7 @@ export async function updateScheduleEntry(scheduleId, updates) {
     const client = await pool.connect();
 
     try {
-        const allowedFields = ["tripbag_id", "place_id", "sequence_order", "notes", "is_completed"];
+        const allowedFields = ["place_id", "sequence_order", "notes", "is_completed"];
         const setClauses = [];
         const values = [];
         let idx = 1;

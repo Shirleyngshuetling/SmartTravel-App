@@ -5,7 +5,6 @@ import {
   mlGetDestinationDetails,
 } from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
-import { parseCuisines, parseTags } from '../utils/placeHelpers.js';
 
 /**
  * Get recommended feed for a user.
@@ -88,8 +87,6 @@ export async function recommendedHandler(req, res) {
       // image_urls comes as a simple TEXT field from database
       const imageUrl = normalizeImageUrl(item.image_urls || '');
       const priceRange = normalizePriceRange(item.price_range);
-      const cuisineArray = parseCuisines(item.cuisine);
-      const tagsArray = parseTags(item.tags);
 
       return {
         id: item.place_id || String(index + 1),
@@ -99,32 +96,34 @@ export async function recommendedHandler(req, res) {
         rating: item.google_rating || item.popularity_score || 0,
         currentOpeningHours: item.opening_hours || 'None',
         price: priceRange,
-        tags: tagsArray,
+        tags: item.tags,
         date: travel_date,
         image: imageUrl,
         category: item.category || 'All',
-        tags: Array.isArray(item.tags) ? item.tags : [],
         prediction: item.prediction || item.score || 0,
-        cuisine: cuisineArray,
+        cuisine: item.cuisine,
         lat: item.lat || null,
         lon: item.lon || null,
         // POI metadata for analytics (DeepFM training)
-        poi_tags: item.poi_tags || '',
-        poi_cuisines: item.poi_cuisines || cuisineArray.join('|'),
+        poi_tags: item.poi_tags,
+        poi_cuisines: item.poi_cuisines,
         popularity_score: item.popularity_score || null,
         city: city
       };
     });
 
-    // Normalize tags into arrays
-    recommendations.forEach(item => {
-      if (!Array.isArray(item.tags)) {
-        item.tags = [];
-      }
+    // Defensive dedupe by place id while preserving ranking order
+    const seenRecIds = new Set();
+    const uniqueRecommendations = recommendations.filter((item) => {
+      const id = String(item.id || '').trim();
+      if (!id || seenRecIds.has(id)) return false;
+      seenRecIds.add(id);
+      return true;
     });
+
     // Count tags and get top 5
     const categoryCount = {};
-    recommendations.forEach(item => {
+    uniqueRecommendations.forEach(item => {
       if (Array.isArray(item.tags)) {
       item.tags.forEach(category => {
         categoryCount[category] = (categoryCount[category] || 0) + 1;
@@ -137,7 +136,7 @@ export async function recommendedHandler(req, res) {
       .slice(0, 5)
       .map(([category, count]) => ({ category, count }));
 
-    return res.json({ rec_id: result.rec_id, context_used: result.context_used, category_list, recommendations });
+    return res.json({ rec_id: result.rec_id, context_used: result.context_used, category_list, recommendations: uniqueRecommendations });
   } catch (err) {
     logger.error('/api/feed/recommended error', { error: err && err.message, stack: err && err.stack });
     return res.status(500).json({ error: "Internal server error" });
