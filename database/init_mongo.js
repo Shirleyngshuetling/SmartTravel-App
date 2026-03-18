@@ -476,7 +476,11 @@ db.createCollection("feature_store", {
         total_events:              { bsonType: ["int", "double"], description: "Total raw event count for the user" },
         navigate_rate:             { bsonType: "double",          description: "navigate_count / total_events" },
         planning_intensity_ratio:  { bsonType: "double",          description: "(manual_reorder_count + ai_sort_count) / net tripbag items" },
-        ctr_last_session:          { bsonType: "double",          description: "Click-through rate in the most recent session" }
+        ctr_last_session:          { bsonType: "double",          description: "Click-through rate in the most recent session" },
+
+        // Beta-Binomial confidence estimation 
+        wants_confidences:         { bsonType: "object", additionalProperties: true, description: "{ wants_feature: confidence } — Beta-Binomial posterior confidence per learned preference (0=uncertain, 1=certain)" },
+        wants_raw_scores:          { bsonType: "object", additionalProperties: true, description: "{ wants_feature: score } — pre-shrinkage heuristic scores for debugging" }
       }
     }
   }
