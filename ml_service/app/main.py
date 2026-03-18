@@ -1040,18 +1040,28 @@ def get_recommended(
 
         
         # THOMPSON SAMPLING: Directed exploration via Beta posteriors
-        # `behavioral` holds the feature_store doc 
-        fs_doc_for_thompson = behavioral if behavioral else None
-        if fs_doc_for_thompson is None:
-            try:
-                db = get_mongo_db()
+        # Use plan-specific posteriors when plan_id exists, fall back to user-level
+        fs_doc_for_thompson = None
+        try:
+            db = get_mongo_db()
+            if plan_id:
                 fs_doc_for_thompson = db["feature_store"].find_one({
+                    "type": "plan_features",
+                    "user_id": user_id,
+                    "plan_id": plan_id,
+                })
+                if fs_doc_for_thompson:
+                    print(f"[THOMPSON] Using plan_features for plan {plan_id}")
+            if fs_doc_for_thompson is None:
+                fs_doc_for_thompson = behavioral if behavioral else db["feature_store"].find_one({
                     "type": "user_features",
                     "user_id": user_id,
                     "plan_id": None,
                 })
-            except Exception:
-                fs_doc_for_thompson = None
+                if fs_doc_for_thompson:
+                    print(f"[THOMPSON] Using user_features (general browsing)")
+        except Exception:
+            fs_doc_for_thompson = None
 
         results = thompson_resample(
             results=results,
