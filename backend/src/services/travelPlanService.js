@@ -111,11 +111,16 @@ export async function getTravelPlan(planId) {
                     poi.image_urls,
                     poi.category,
                     poi.typical_duration_minutes,
-                    poi.tags,
+                    COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
                     poi.description,
                     td.day_number
                  FROM schedule_entries se
                  LEFT JOIN places_of_interest poi ON se.place_id = poi.place_id
+                 LEFT JOIN LATERAL (
+                     SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                     FROM poi_tags pt
+                     WHERE pt.place_id = poi.place_id
+                 ) tags_agg ON TRUE
                  LEFT JOIN trip_days td ON se.day_id = td.day_id
                  WHERE se.day_id = ANY($1)
                  ORDER BY td.day_number, se.sequence_order`,

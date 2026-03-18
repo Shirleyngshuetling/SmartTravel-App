@@ -93,8 +93,8 @@ export const parseImageUrls = (imageUrls) => {
 
 /**
  * Normalize tags payload into an array
- * Accepts array payloads from PostgreSQL TEXT[] and legacy delimited strings.
- * @param {string|Array|null} tags - Tags array or legacy delimited string
+ * Accepts array payloads from PostgreSQL TEXT[].
+ * @param {Array|null} tags - Tags array
  * @returns {Array<string>} Array of normalized tags
  */
 export const parseTags = (tags) => {
@@ -117,20 +117,13 @@ export const parseTags = (tags) => {
       .filter(Boolean);
   }
 
-  if (tags && typeof tags === 'string') {
-    return tags
-      .split(/[;|,]/)
-      .map(normalizeLabel)
-      .filter(Boolean);
-  }
-
   return [];
 };
 
 /**
  * Normalize cuisines payload into an array
- * Accepts array payloads from PostgreSQL TEXT[] and legacy delimited strings.
- * @param {string|Array|null} cuisines - Cuisines array or legacy delimited string
+ * Accepts array payloads from PostgreSQL TEXT[].
+ * @param {Array|null} cuisines - Cuisines array
  * @returns {Array<string>} Array of normalized cuisines
  */
 export const parseCuisines = (cuisines) => {
@@ -149,13 +142,6 @@ export const parseCuisines = (cuisines) => {
 
   if (Array.isArray(cuisines)) {
     return cuisines
-      .map(normalizeLabel)
-      .filter(Boolean);
-  }
-
-  if (cuisines && typeof cuisines === 'string') {
-    return cuisines
-      .split(/[;|,]/)
       .map(normalizeLabel)
       .filter(Boolean);
   }

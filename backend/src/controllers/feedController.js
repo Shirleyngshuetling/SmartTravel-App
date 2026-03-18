@@ -103,25 +103,18 @@ export async function recommendedHandler(req, res) {
         date: travel_date,
         image: imageUrl,
         category: item.category || 'All',
-        tags: Array.isArray(item.tags) ? item.tags : [],
         prediction: item.prediction || item.score || 0,
         cuisine: cuisineArray,
         lat: item.lat || null,
         lon: item.lon || null,
         // POI metadata for analytics (DeepFM training)
-        poi_tags: item.poi_tags || '',
+        poi_tags: item.poi_tags || tagsArray.join('|'),
         poi_cuisines: item.poi_cuisines || cuisineArray.join('|'),
         popularity_score: item.popularity_score || null,
         city: city
       };
     });
 
-    // Normalize tags into arrays
-    recommendations.forEach(item => {
-      if (!Array.isArray(item.tags)) {
-        item.tags = [];
-      }
-    });
     // Count tags and get top 5
     const categoryCount = {};
     recommendations.forEach(item => {

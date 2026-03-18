@@ -16,11 +16,24 @@ export const getDestinationDetails = async (destinationId) => {
 
     try {
         const res = await client.query( //fetches the destination info from postgreSQL
-                `SELECT place_id, place_name as name, description, category,
-                    city_id, image_urls, cuisine, lat, lon, tags,
+                `SELECT poi.place_id, poi.place_name as name, poi.description, poi.category,
+                    poi.city_id, poi.image_urls,
+                    COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
+                    poi.lat, poi.lon,
+                    COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
                     popularity_score, typical_duration_minutes, google_id
-             FROM places_of_interest
-             WHERE place_id = $1`,
+             FROM places_of_interest poi
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                 FROM poi_tags pt
+                 WHERE pt.place_id = poi.place_id
+             ) tags_agg ON TRUE
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+                 FROM poi_cuisines pc
+                 WHERE pc.place_id = poi.place_id
+             ) cuisines_agg ON TRUE
+             WHERE poi.place_id = $1`,
             [destinationId]
         );
 
@@ -138,10 +151,23 @@ export const getNearbyDestinations = async (destinationId) => {
 
         //Query nearby destinations within 5km radius, excluding the source.
         res = await client.query(
-            `SELECT place_id AS id, place_name, city_id, description, category,
-                    image_urls, lat, lon, tags, popularity_score, cuisine
-             FROM places_of_interest
-             WHERE ST_DWithin(geom, $1, 5000) AND place_id != $2
+            `SELECT poi.place_id AS id, poi.place_name, poi.city_id, poi.description, poi.category,
+                    poi.image_urls, poi.lat, poi.lon,
+                    COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+                    poi.popularity_score,
+                    COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine
+             FROM places_of_interest poi
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                 FROM poi_tags pt
+                 WHERE pt.place_id = poi.place_id
+             ) tags_agg ON TRUE
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+                 FROM poi_cuisines pc
+                 WHERE pc.place_id = poi.place_id
+             ) cuisines_agg ON TRUE
+             WHERE ST_DWithin(poi.geom, $1, 5000) AND poi.place_id != $2
              LIMIT 10`,
             [geom, destinationId]
         );

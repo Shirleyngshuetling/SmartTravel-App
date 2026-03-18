@@ -62,13 +62,23 @@ export async function getTripbagByUserAndCity(userId, cityIdOrName) {
             poi.popularity_score,
             poi.image_urls,
             poi.typical_duration_minutes,
-            poi.tags,
-            poi.cuisine,
+                COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+                COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
             poi.lat,
             poi.lon,
             poi.city_id
          FROM tripbag_items ti
          JOIN places_of_interest poi ON ti.place_id = poi.place_id
+            LEFT JOIN LATERAL (
+                SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                FROM poi_tags pt
+                WHERE pt.place_id = poi.place_id
+            ) tags_agg ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+                FROM poi_cuisines pc
+                WHERE pc.place_id = poi.place_id
+            ) cuisines_agg ON TRUE
          WHERE ti.user_id = $1
            AND poi.city_id = $2
            AND ti.removed_at IS NULL
@@ -104,8 +114,8 @@ export async function getTripbagByUser(userId) {
             poi.popularity_score,
             poi.image_urls,
             poi.typical_duration_minutes,
-            poi.tags,
-            poi.cuisine,
+                COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+                COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
             poi.lat,
             poi.lon,
             poi.city_id,
@@ -113,6 +123,16 @@ export async function getTripbagByUser(userId) {
             c.country
          FROM tripbag_items ti
          JOIN places_of_interest poi ON ti.place_id = poi.place_id
+            LEFT JOIN LATERAL (
+                SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                FROM poi_tags pt
+                WHERE pt.place_id = poi.place_id
+            ) tags_agg ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+                FROM poi_cuisines pc
+                WHERE pc.place_id = poi.place_id
+            ) cuisines_agg ON TRUE
          LEFT JOIN cities c ON poi.city_id = c.city_id
          WHERE ti.user_id = $1
            AND ti.removed_at IS NULL

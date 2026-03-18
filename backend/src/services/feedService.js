@@ -4,7 +4,7 @@ import getMongo from "../utils/mongoClient.js";
 import pool from "../utils/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
-import { parseCuisines } from '../utils/placeHelpers.js';
+import { parseCuisines, parseTags } from '../utils/placeHelpers.js';
 
 function buildCtxHash({ city, travel_date, plan_id }) {
   const raw = JSON.stringify({ city, travel_date, plan_id: plan_id || null });
@@ -131,10 +131,31 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
   if (placeIds.length > 0) {
     try {
       const placesQuery = await pool.query(
-        `SELECT google_id, place_id, place_name, category, popularity_score, 
-         image_urls, lat, lon, description, tags, cuisine, typical_duration_minutes
-         FROM places_of_interest
-         WHERE place_id = ANY($1)`,
+        `SELECT 
+           poi.google_id,
+           poi.place_id,
+           poi.place_name,
+           poi.category,
+           poi.popularity_score,
+           poi.image_urls,
+           poi.lat,
+           poi.lon,
+           poi.description,
+           COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+           COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
+           poi.typical_duration_minutes
+         FROM places_of_interest poi
+         LEFT JOIN LATERAL (
+           SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+           FROM poi_tags pt
+           WHERE pt.place_id = poi.place_id
+         ) tags_agg ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+           FROM poi_cuisines pc
+           WHERE pc.place_id = poi.place_id
+         ) cuisines_agg ON TRUE
+         WHERE poi.place_id = ANY($1)`,
         [placeIds]
       );
 
@@ -176,6 +197,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
     // Build item objects with explicit type handling
     const items = enrichedRecommendations.map((item, idx) => {
       const cuisines = parseCuisines(item.cuisine);
+      const tags = parseTags(item.tags);
       return {
       place_id: String(item.place_id || ""),
       rank: idx + 1,
@@ -183,7 +205,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
       poi_name: String(item.place_name || "Unknown"),
       poi_category: String(item.category || "unknown"),
       poi_city: String(city),
-      poi_tags: Array.isArray(item.tags) ? item.tags.join("|") : String(item.tags || ""),
+      poi_tags: tags.join("|"),
       poi_cuisines: cuisines.join('|'),
       poi_popularity_score: Number(item.popularity_score || 0.5),
       tag_match_ratio: Number(item.tag_match_ratio || 0),
