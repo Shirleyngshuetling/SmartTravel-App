@@ -90,7 +90,7 @@ logger = logging.getLogger(__name__)
 # Event-type weights for category preference scoring
 EVENT_WEIGHTS: Dict[str, float] = {
     "card_click":          1.0,
-    "card_dwell":          0.3,   # passive — lower weight
+    "card_dwell":          0.3,   # passive — base weight (see CARD_DWELL_CLICK_WEIGHT)
     "modal_dwell":         0.5,
     "card_impression":     0.1,   # very passive
     "marker_click":        0.8,
@@ -101,6 +101,11 @@ EVENT_WEIGHTS: Dict[str, float] = {
     "itinerary_remove":   -2.0,
     "feedback_submitted":  1.5,   # explicit signal
 }
+
+# Dwell-quality signal weights: dwell followed by a click is a stronger
+# positive signal than a dwell without any follow-up action.
+CARD_DWELL_CLICK_WEIGHT = 0.3    # dwell + click → full dwell weight
+CARD_DWELL_NO_CLICK_WEIGHT = 0.15  # dwell without click → half weight
 
 # Time-decay half-life in days.  Events older than this contribute ~50 %
 # of their original weight; at 2× half-life they contribute ~25 %, etc.
@@ -403,6 +408,8 @@ def aggregate_user(
     wants_ignore_intent_scores: Dict[str, float] = {}  # Points from post-commitment actions
     wants_impressions: Dict[str, int] = {}  # Impression counts per tag
     wants_engagements: Dict[str, int] = {}  # Engagement counts (clicks, adds, removes)
+    wants_adds: Dict[str, int] = {}  # Add counts per tag (tripbag_add + itinerary_add)
+    wants_removes: Dict[str, int] = {}  # Remove counts per tag (tripbag_remove + itinerary_remove)
 
     # Beta-Binomial confidence accumulators (per wants-feature tag)
     # alpha = positive evidence, beta = negative evidence (both start at prior)
@@ -455,7 +462,8 @@ def aggregate_user(
 
     for ev in events:
         event_type = ev.get("event", "")
-        raw_category = (ev.get("entity") or {}).get("category", "")
+        entity = ev.get("entity") or {}
+        raw_poi_tags = entity.get("poi_tags", "")
         metrics = ev.get("metrics") or {}
         event_ts = ev.get("ts")
         session_ids.add(ev.get("session_id"))
@@ -465,23 +473,25 @@ def aggregate_user(
         if sid:
             last_session_id = sid
 
-        # Normalise category: handles spaces→underscores and compound "a;b" types
-        category = normalise_category(raw_category)
+        # Normalise POI tag from event payload (single string value only).
+        entity_tag = None
+        if isinstance(raw_poi_tags, str) and raw_poi_tags.strip():
+            entity_tag = normalise_category(raw_poi_tags)
+
+        features = _resolve_wants_features(entity_tag) if entity_tag else []
 
         # --- Category interaction tracking ---
-        if category:
-            cat_key = category
-            if cat_key not in cat_stats:
-                cat_stats[cat_key] = {
-                    "clicks": 0, "dwell_total_ms": 0,
-                    "impressions": 0, "adds": 0, "removes": 0,
-                }
+        if entity_tag and entity_tag not in cat_stats:
+            cat_stats[entity_tag] = {
+                "clicks": 0, "dwell_total_ms": 0,
+                "impressions": 0, "adds": 0, "removes": 0,
+            }
 
         # --- Per-event-type logic ---
         if event_type == "card_impression":
             total_impressions += 1
-            if category:
-                cat_stats[category]["impressions"] += 1
+            if entity_tag:
+                cat_stats[entity_tag]["impressions"] += 1
             if event_ts and event_ts >= one_week_ago:
                 last_week_impressions += 1
             if sid:
@@ -489,8 +499,8 @@ def aggregate_user(
 
         elif event_type == "card_click":
             total_clicks += 1
-            if category:
-                cat_stats[category]["clicks"] += 1
+            if entity_tag:
+                cat_stats[entity_tag]["clicks"] += 1
             if event_ts and event_ts >= one_week_ago:
                 last_week_clicks += 1
             if sid:
@@ -500,44 +510,42 @@ def aggregate_user(
             dwell = metrics.get("dwell_ms", 0)
             if dwell:
                 card_dwell_ms_list.append(float(dwell))
-                if category:
-                    cat_key = category
-                    cat_stats[cat_key]["dwell_total_ms"] += float(dwell)
-                    cat_dwell_lists.setdefault(cat_key, []).append(float(dwell))
+                if entity_tag:
+                    cat_stats[entity_tag]["dwell_total_ms"] += float(dwell)
+                    cat_dwell_lists.setdefault(entity_tag, []).append(float(dwell))
 
         elif event_type == "modal_dwell":
             dwell = metrics.get("dwell_ms", 0)
             if dwell:
                 modal_dwell_ms_list.append(float(dwell))
                 last_modal_dwell_ms = float(dwell)  # track most recent modal dwell
-                if category:
-                    cat_key = category
-                    cat_stats[cat_key]["dwell_total_ms"] += float(dwell)
-                    cat_dwell_lists.setdefault(cat_key, []).append(float(dwell))
+                if entity_tag:
+                    cat_stats[entity_tag]["dwell_total_ms"] += float(dwell)
+                    cat_dwell_lists.setdefault(entity_tag, []).append(float(dwell))
 
         elif event_type == "marker_click":
             pass  # map interaction — no impression counterpart, excluded from click counts/CTR
 
         elif event_type == "tripbag_add":
             tripbag_adds += 1
-            if category:
-                cat_stats[category]["adds"] += 1
+            if entity_tag:
+                cat_stats[entity_tag]["adds"] += 1
 
         elif event_type == "tripbag_remove":
             tripbag_removes += 1
-            if category:
-                cat_stats[category]["removes"] += 1
+            if entity_tag:
+                cat_stats[entity_tag]["removes"] += 1
 
         elif event_type == "navigate_click":
             navigate_count += 1
 
         elif event_type == "itinerary_add":
-            if category:
-                cat_stats[category]["adds"] += 1
+            if entity_tag:
+                cat_stats[entity_tag]["adds"] += 1
 
         elif event_type == "itinerary_remove":
-            if category:
-                cat_stats[category]["removes"] += 1
+            if entity_tag:
+                cat_stats[entity_tag]["removes"] += 1
 
         elif event_type == "ai_sort_used":
             ai_sort_count += 1
@@ -562,9 +570,12 @@ def aggregate_user(
 
         # --- Accumulate wants_* scores (with time decay) ---
         weight = EVENT_WEIGHTS.get(event_type, 0.0)
-        if weight != 0.0 and category:
+        # Dwell-quality signal: use higher weight when dwell was followed by click
+        if event_type == "card_dwell":
+            followed_by_click = metrics.get("followed_by_click", False)
+            weight = CARD_DWELL_CLICK_WEIGHT if followed_by_click else CARD_DWELL_NO_CLICK_WEIGHT
+        if weight != 0.0 and features:
             decay = _time_decay(event_ts, now)
-            features = _resolve_wants_features(category)
             per_feat_weight = (weight * decay) / max(len(features), 1)
             
             # Classify event by intent type
@@ -584,26 +595,24 @@ def aggregate_user(
                     wants_ignore_intent_scores[f] = wants_ignore_intent_scores.get(f, 0.0) + per_feat_weight
         
         # Track impressions for dampening calculation
-        if event_type == "card_impression" and category:
-            features = _resolve_wants_features(category)
+        if event_type == "card_impression" and features:
             for f in features:
                 wants_impressions[f] = wants_impressions.get(f, 0) + 1
         
         # Track engagements (active interactions)
-        if event_type in {"card_click", "tripbag_add", "tripbag_remove", 
-                          "itinerary_add", "itinerary_remove", "navigate_click"} and category:
-            features = _resolve_wants_features(category)
+        if event_type in {"card_click", "tripbag_add", "tripbag_remove",
+                          "itinerary_add", "itinerary_remove", "navigate_click"} and features:
             for f in features:
                 wants_engagements[f] = wants_engagements.get(f, 0) + 1
 
         # Beta-Binomial: accumulate alpha (positive evidence) and beta (negative evidence)
         # per wants-feature tag, with time decay applied to recent events
-        if category:
+        if entity_tag:
             alpha_inc = BETA_ALPHA_INCREMENTS.get(event_type, 0.0)
             beta_inc = BETA_BETA_INCREMENTS.get(event_type, 0.0)
             if alpha_inc > 0 or beta_inc > 0:
                 decay = _time_decay(event_ts, now)
-                features = _resolve_wants_features(category)
+                features = _resolve_wants_features(entity_tag)
                 per_feat_div = max(len(features), 1)
                 if alpha_inc > 0:
                     inc = (alpha_inc * decay) / per_feat_div
@@ -613,6 +622,13 @@ def aggregate_user(
                     inc = (beta_inc * decay) / per_feat_div
                     for f in features:
                         wants_beta_beta[f] = wants_beta_beta.get(f, 0.0) + inc
+        # Track per-tag adds and removes for contradiction detection
+        if event_type in {"tripbag_add", "itinerary_add"} and features:
+            for f in features:
+                wants_adds[f] = wants_adds.get(f, 0) + 1
+        if event_type in {"tripbag_remove", "itinerary_remove"} and features:
+            for f in features:
+                wants_removes[f] = wants_removes.get(f, 0) + 1
 
     # ---------------------------------------------------------------------------
     # Compute preferred_categories with Evidence-Based Scoring
@@ -706,6 +722,27 @@ def aggregate_user(
         }
 
     # ---------------------------------------------------------------------------
+    # Compute per-tag contradiction scores (add/remove oscillation)
+    #
+    # contradiction_score = removes / adds  (0 = no contradiction, 1 = full reversal)
+    # Only computed for tags that have at least one add event — tags with
+    # removes but zero adds are not meaningful (likely data from before the
+    # tag was properly tracked).
+    #
+    # High contradiction (> 0.4) signals user indecision about a category.
+    # Downstream, the ranking endpoint can dampen scores for contradictory tags.
+    # ---------------------------------------------------------------------------
+    contradiction_scores: Dict[str, float] = {}
+    all_contradiction_tags = set(wants_adds.keys()) | set(wants_removes.keys())
+    for feat in all_contradiction_tags:
+        adds = wants_adds.get(feat, 0)
+        removes = wants_removes.get(feat, 0)
+        if adds > 0 and removes > 0:
+            contradiction_scores[feat] = round(
+                min(removes / adds, 1.0), 4
+            )
+
+    # ---------------------------------------------------------------------------
     # Compute per-category average dwell
     # ---------------------------------------------------------------------------
     avg_dwell_ms_by_category: Dict[str, float] = {}
@@ -797,6 +834,7 @@ def aggregate_user(
 
         # Raw counts
         "category_interactions": category_interactions,
+        "contradiction_scores": contradiction_scores,  # per-tag add/remove oscillation (0-1)
         "avg_dwell_ms_by_category": avg_dwell_ms_by_category,
 
         # Engagement

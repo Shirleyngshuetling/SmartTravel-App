@@ -91,25 +91,66 @@ class XGBoostPredictor:
     # Category-specific features
     # ------------------------------------------------------------------
     @staticmethod
-    def _extract_category_features(behavioral: dict, poi_category: str) -> dict:
+    def _extract_category_features(
+        behavioral: dict,
+        poi_category: str,
+        poi_tags: str = "",
+    ) -> dict:
         """Extract per-category behavioural signals for a specific POI category."""
-        cat_key = normalise_category(poi_category) or poi_category
+        raw_cat = str(poi_category or "unknown")
+        cat_key = normalise_category(raw_cat) or raw_cat
+        raw_first_tag = str((poi_tags or "").split("|")[0]).strip()
+        first_tag = normalise_category(raw_first_tag) or raw_first_tag
 
         dwell_by_cat = behavioral.get("avg_dwell_ms_by_category") or {}
         cat_avg_dwell = dwell_by_cat.get(cat_key, 0.0) if isinstance(dwell_by_cat, dict) else 0.0
 
         cat_inter = behavioral.get("category_interactions") or {}
         cat_data = cat_inter.get(cat_key, {}) if isinstance(cat_inter, dict) else {}
+        contradiction_scores = behavioral.get("contradiction_scores") or {}
+        contradiction_candidates = [
+            first_tag,
+            raw_first_tag,
+            first_tag.lower() if first_tag else "",
+            raw_first_tag.lower() if raw_first_tag else "",
+        ]
 
         impressions = int(cat_data.get("impressions", 0))
         clicks = int(cat_data.get("clicks", 0))
+        adds = int(cat_data.get("adds", 0))
+        removes = int(cat_data.get("removes", 0))
+
+        cat_contradiction = None
+        if isinstance(contradiction_scores, dict):
+            for candidate in contradiction_candidates:
+                if not candidate:
+                    continue
+                if candidate in contradiction_scores:
+                    raw_score = contradiction_scores.get(candidate)
+                    if isinstance(raw_score, dict):
+                        raw_score = (
+                            raw_score.get("contradiction_score")
+                            if raw_score.get("contradiction_score") is not None
+                            else raw_score.get("score", raw_score.get("value", 0.0))
+                        )
+                    try:
+                        cat_contradiction = float(raw_score)
+                    except (TypeError, ValueError):
+                        cat_contradiction = 0.0
+                    break
+
+        if cat_contradiction is None:
+            cat_contradiction = (removes / adds) if adds > 0 else 0.0
+
+        cat_contradiction = max(0.0, min(cat_contradiction, 1.0))
 
         return {
             "cat_avg_dwell_ms": float(cat_avg_dwell),
             "cat_clicks": clicks,
             "cat_impressions": impressions,
-            "cat_adds": int(cat_data.get("adds", 0)),
-            "cat_removes": int(cat_data.get("removes", 0)),
+            "cat_adds": adds,
+            "cat_removes": removes,
+            "cat_contradiction_score": cat_contradiction,
             "cat_ctr": clicks / impressions if impressions > 0 else 0.0,
         }
 
@@ -148,7 +189,10 @@ class XGBoostPredictor:
 
             # Per-category features
             poi_cat = cand.get("category") or cand.get("poi_category") or "unknown"
-            cat_feats = self._extract_category_features(behavioral, poi_cat)
+            poi_tags = cand.get("poi_tags") or cand.get("tags") or ""
+            if isinstance(poi_tags, list):
+                poi_tags = "|".join(str(t) for t in poi_tags)
+            cat_feats = self._extract_category_features(behavioral, poi_cat, str(poi_tags))
             row.update(cat_feats)
 
             # POI-level features

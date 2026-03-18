@@ -117,6 +117,7 @@ db.createCollection("user_events", {
           bsonType: "object",
           properties: {
             dwell_ms:      { bsonType: ["int", "double"] },  // card_dwell / modal_dwell / roadmap_dwell
+            followed_by_click: { bsonType: "bool" },          // card_dwell: true if user clicked the card before exit
             milestone:     { bsonType: "double" },            // scroll_depth: 0.25/0.5/0.75/0.9
             filter_from:   { bsonType: "string" },            // filter_click: previous filter
             filter_to:     { bsonType: "string" },            // filter_click: new filter
@@ -252,6 +253,7 @@ db.createCollection("recommendation_logs", {
 
             // Category-level interactions
             category_interactions:    { bsonType: ["object", "null"], additionalProperties: true }, // { category: { clicks, impressions, adds, removes } }
+            contradiction_scores:     { bsonType: ["object", "null"], additionalProperties: true }, // { category: removes/adds (0-1) }
 
             // Session signals
             avg_session_duration_ms:  { bsonType: ["int", "double", "null"] },   // glance vs deep-planning session
@@ -428,6 +430,16 @@ db.createCollection("feature_store", {
         category_interactions: {
           bsonType: "object",
           description: "{ category: { clicks, dwell_total_ms, impressions, adds, removes } }",
+          additionalProperties: true
+        },
+
+        // Per-tag contradiction scores (add/remove oscillation)
+        // Computed as: removes / adds per wants_* tag (0 = consistent, 1 = full reversal)
+        // Only tags with both adds AND removes are included (sparse).
+        // High values (> 0.4) signal user indecision — ranking can dampen these tags.
+        contradiction_scores: {
+          bsonType: ["object", "null"],
+          description: "{ tag: contradiction_ratio } e.g. { 'museum': 0.5, 'pub': 0.33 }",
           additionalProperties: true
         },
 
