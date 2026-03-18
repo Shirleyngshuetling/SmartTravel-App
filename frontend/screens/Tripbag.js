@@ -224,7 +224,7 @@ const Tripbag = () => {
       category: place.category, 
       location: place.location,
       rating: place.rating,
-      tag: place.tag,         
+      tag: Array.isArray(place.tags) && place.tags.length > 0 ? place.tags[0] : place.displayCategory || place.tag || null,        
       cuisine: cuisines,
       price: rawPrice,        
       status: status,
