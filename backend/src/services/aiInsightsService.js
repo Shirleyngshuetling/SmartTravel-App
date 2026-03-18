@@ -313,7 +313,6 @@ async function getNearbyPOIs(placeId, radiusMeters = 500, limit = 10) {
       p2.place_name as name,
       p2.category,
       COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
-      p2.typical_duration_minutes,
       ST_Distance(
         ST_SetSRID(ST_MakePoint(p1.lon, p1.lat), 4326)::geography,
         ST_SetSRID(ST_MakePoint(p2.lon, p2.lat), 4326)::geography
@@ -353,7 +352,6 @@ async function getPlaceDetails(placeId) {
       COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
       COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
       p.description,
-      p.typical_duration_minutes,
       p.lat,
       p.lon,
       p.city_id,
@@ -575,7 +573,6 @@ Place Information:
 ${cuisines.length > 0 ? `- Cuisine Types: ${cuisines.join(', ')}` : ''}
 - Description: ${place.description || 'No description available'}
 - Tags: ${(place.tags || []).join(', ')}
-- Typical Duration: ${place.typical_duration_minutes || 60} minutes
 
 User Preferences:
 ${context?.wants_chill_cafe ? '- Enjoys chill cafes and coffee spots' : ''}
@@ -711,7 +708,7 @@ Return ONLY the JSON object, no other text.`;
     return {
       dynamic_tags: fallbackTags.slice(0, 3),
       short_description: place.description?.substring(0, 100) || `A wonderful ${categoryLabel.toLowerCase()} worth visiting`,
-      pro_tips: ['Visit during off-peak hours for a better experience', `Allow ${place.typical_duration_minutes || 60} minutes to fully enjoy`],
+      pro_tips: ['Visit during off-peak hours for a better experience'],
       crowd_vibe_guess: 'Mixed crowd, welcoming atmosphere'
     };
   }

@@ -142,8 +142,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
            poi.lon,
            poi.description,
            COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
-           COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
-           poi.typical_duration_minutes
+           COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine
          FROM places_of_interest poi
          LEFT JOIN LATERAL (
            SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
@@ -155,19 +154,19 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
            FROM poi_cuisines pc
            WHERE pc.place_id = poi.place_id
          ) cuisines_agg ON TRUE
-         WHERE poi.place_id = ANY($1)`,
-        [placeIds]
+         WHERE poi.place_id::text = ANY($1::text[])`,
+        [placeIds.map(id => String(id))]
       );
 
       // Create a map of place details
       const placeDetailsMap = new Map(
-        placesQuery.rows.map(p => [p.place_id, p])
+        placesQuery.rows.map(p => [String(p.place_id), p])
       );
 
       // Merge ML predictions with place details from PostgreSQL
       enrichedRecommendations = mlResponse.recommendations.map(item => ({
         ...item,
-        ...(placeDetailsMap.get(item.place_id) || {})
+        ...(placeDetailsMap.get(String(item.place_id)) || {})
       }));
 
     } catch (err) {

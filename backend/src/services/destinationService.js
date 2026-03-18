@@ -21,7 +21,7 @@ export const getDestinationDetails = async (destinationId) => {
                     COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
                     poi.lat, poi.lon,
                     COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
-                    popularity_score, typical_duration_minutes, google_id
+                    popularity_score, google_id
              FROM places_of_interest poi
              LEFT JOIN LATERAL (
                  SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags

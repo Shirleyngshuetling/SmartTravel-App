@@ -44,7 +44,6 @@ export async function getUserTravelPlans(userId) {
                         poi.lon,
                         poi.image_urls,
                         poi.category,
-                        poi.typical_duration_minutes,
                         td.day_number
                      FROM schedule_entries se
                      LEFT JOIN places_of_interest poi ON se.place_id = poi.place_id
@@ -110,7 +109,6 @@ export async function getTravelPlan(planId) {
                     poi.lon,
                     poi.image_urls,
                     poi.category,
-                    poi.typical_duration_minutes,
                     COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
                     poi.description,
                     td.day_number
