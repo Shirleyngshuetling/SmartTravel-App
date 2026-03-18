@@ -88,8 +88,6 @@ export async function recommendedHandler(req, res) {
       // image_urls comes as a simple TEXT field from database
       const imageUrl = normalizeImageUrl(item.image_urls || '');
       const priceRange = normalizePriceRange(item.price_range);
-      const cuisineArray = parseCuisines(item.cuisine);
-      const tagsArray = parseTags(item.tags);
 
       return {
         id: item.place_id || String(index + 1),
@@ -99,17 +97,17 @@ export async function recommendedHandler(req, res) {
         rating: item.google_rating || item.popularity_score || 0,
         currentOpeningHours: item.opening_hours || 'None',
         price: priceRange,
-        tags: tagsArray,
+        tags: item.tags,
         date: travel_date,
         image: imageUrl,
         category: item.category || 'All',
         prediction: item.prediction || item.score || 0,
-        cuisine: cuisineArray,
+        cuisine: item.cuisine,
         lat: item.lat || null,
         lon: item.lon || null,
         // POI metadata for analytics (DeepFM training)
-        poi_tags: item.poi_tags || tagsArray.join('|'),
-        poi_cuisines: item.poi_cuisines || cuisineArray.join('|'),
+        poi_tags: item.poi_tags,
+        poi_cuisines: item.poi_cuisines,
         popularity_score: item.popularity_score || null,
         city: city
       };
