@@ -126,11 +126,21 @@ def load_places() -> pd.DataFrame:
                     p.lat as latitude,
                     p.lon as longitude,
                     p.popularity_score,
-                    p.tags,
-                    p.cuisine,
+                    COALESCE(tags_agg.tags, ARRAY[]::text[]) as tags,
+                    COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) as cuisine,
                     p.description
                 FROM places_of_interest p
                 JOIN cities c ON p.city_id = c.city_id
+                LEFT JOIN LATERAL (
+                    SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                    FROM poi_tags pt
+                    WHERE pt.place_id = p.place_id
+                ) tags_agg ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+                    FROM poi_cuisines pc
+                    WHERE pc.place_id = p.place_id
+                ) cuisines_agg ON TRUE
             """)
             
             rows = cur.fetchall()
@@ -218,7 +228,7 @@ def load_user_from_postgres(user_id: str) -> dict | None:
     Returns
     -------
     dict | None
-        User info dict with keys: user_id, age, home_city, price_sensitivity
+        User info dict with keys: user_id, age, price_sensitivity
         or None if user not found.
     """
     try:
@@ -226,7 +236,7 @@ def load_user_from_postgres(user_id: str) -> dict | None:
         cur = conn.cursor()
         
         cur.execute("""
-            SELECT user_id, age, home_city, price_sensitivity
+            SELECT user_id, age, price_sensitivity
             FROM users
             WHERE user_id = %s
         """, (user_id,))
@@ -241,8 +251,7 @@ def load_user_from_postgres(user_id: str) -> dict | None:
         return {
             "user_id": row[0],
             "age": row[1] if row[1] is not None else 30,  # default age
-            "home_city": row[2] if row[2] else "London",  # default city
-            "price_sensitivity": row[3] if row[3] is not None else 3,  # default mid-range
+            "price_sensitivity": row[2] if row[2] is not None else 3,  # default mid-range
         }
     except Exception as e:
         print(f"[WARN] PostgreSQL user lookup failed for {user_id}: {e}")
@@ -804,7 +813,6 @@ def get_recommended(
     print(f"  learned_plan_weights (from MongoDB): {user_info.get('learned_plan_weights', '')[:100]}...")
     print(f"\nUser attributes:")
     print(f"  age: {user_info.get('age')} | price_sensitivity: {user_info.get('price_sensitivity')}")
-    print(f"  home_city: {user_info.get('home_city')} | preference: {user_info.get('preference')}")
     print("="*80 + "\n")
 
     # --- Convert travel date (default to today for general / in-destination browsing) ---
@@ -875,25 +883,6 @@ def get_recommended(
     else:
         pass
 
-    # Add distance feature
-    user_city = user_info["home_city"]
-    if user_city in places["city"].unique():
-        user_lat = float(
-            places.loc[places["city"] == user_city, "latitude"].iloc[0]
-        )  # fallback
-        user_lon = float(
-            places.loc[places["city"] == user_city, "longitude"].iloc[0]
-        )
-    else:
-        # fallback for home_city outside UK cities
-        user_lat, user_lon = 51.5074, -0.1278  # London fallback
-
-    candidates["distance_from_home_km"] = candidates.apply(
-        lambda row: geodesic(
-            (user_lat, user_lon), (row["latitude"], row["longitude"])
-        ).km,
-        axis=1,
-    )
 
     # ======================================================
     # SELECT REQUIRED COLUMNS FOR DEEPFM
@@ -902,7 +891,7 @@ def get_recommended(
     # from load_places() - no need to generate from binary columns
     required_place_columns = [
         "osm_id", "name", "category", "city",
-        "latitude", "longitude", "distance_from_home_km",
+        "latitude", "longitude",
         "popularity_score", "poi_tags", "poi_cuisines"
     ]
     
@@ -1095,7 +1084,6 @@ def get_recommended(
     user_features_snapshot = {
         "user_id": user_id,
         "age": user_info.get("age"),
-        "home_city": user_info.get("home_city"),
         "price_sensitivity": user_info.get("price_sensitivity"),
         # VarLen features
         "travel_plan_onboarding_wants": user_info.get("travel_plan_onboarding_wants", ""),
