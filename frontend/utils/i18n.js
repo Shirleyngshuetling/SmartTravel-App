@@ -192,6 +192,7 @@ i18n.use(initReactI18next).init({
         Ready_to_start_a_new_travel: "Ready to start a new travel?",
         Where_do_you_want_to_visit_this_time: "Where do you want to visit this time?",
         Search_destinations: "Search destinations",
+        tap_to_plan_this_day: "Tap to plan this day",
 
       }
     },
@@ -380,7 +381,7 @@ i18n.use(initReactI18next).init({
         Ready_to_start_a_new_travel: "¿Listo para comenzar un nuevo viaje?",
         Where_do_you_want_to_visit_this_time: "¿Dónde quieres visitar esta vez?",
         Search_destinations: "Buscar destinos",
-        
+        tap_to_plan_this_day: "Toque para planificar este día",
       }
     },
     fr: {
@@ -568,6 +569,7 @@ i18n.use(initReactI18next).init({
         Ready_to_start_a_new_travel: "Prêt à commencer un nouveau voyage ?",
         Where_do_you_want_to_visit_this_time: "Où voulez-vous visiter cette fois ?",
         Search_destinations: "Rechercher des destinations",
+        tap_to_plan_this_day: "Appuyez pour planifier ce jour",
         
       }
     },
@@ -756,6 +758,7 @@ i18n.use(initReactI18next).init({
         Ready_to_start_a_new_travel: "Bereit, eine neue Reise zu starten?",
         Where_do_you_want_to_visit_this_time: "Wo möchten Sie dieses Mal besuchen?",
         Search_destinations: "Reiseziele suchen",
+        tap_to_plan_this_day: "Tippen Sie, um diesen Tag zu planen",
 
 
       }
@@ -945,6 +948,7 @@ i18n.use(initReactI18next).init({
         Ready_to_start_a_new_travel: "Pronto per iniziare un nuovo viaggio?",
         Where_do_you_want_to_visit_this_time: "Dove vuoi visitare questa volta?",
         Search_destinations: "Cerca destinazioni",
+        tap_to_plan_this_day: "Tocca per pianificare questo giorno",
 
       }
     },
@@ -1133,6 +1137,7 @@ i18n.use(initReactI18next).init({
         Ready_to_start_a_new_travel: "هل أنت مستعد لبدء رحلة جديدة؟",
         Where_do_you_want_to_visit_this_time: "أين تريد أن تزور هذه المرة؟",
         Search_destinations: "ابحث عن وجهات",
+        tap_to_plan_this_day: "اضغط لتخطيط هذا اليوم",
       }
     },
     zh: {
@@ -1320,6 +1325,7 @@ i18n.use(initReactI18next).init({
         Ready_to_start_a_new_travel: "准备开始新的旅行吗？",
         Where_do_you_want_to_visit_this_time: "这次你想去哪里？",
         Search_destinations: "搜索目的地",
+        tap_to_plan_this_day: "点击计划这一天",
 
       }
     }

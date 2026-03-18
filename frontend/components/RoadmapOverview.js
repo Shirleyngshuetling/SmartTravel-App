@@ -114,7 +114,7 @@ const RoadmapOverview = ({ onChangeTab }) => {
           const placeName = places[0]?.name || places[0]?.title || 'Place';
           const subtitle = placeCount > 0 
               ? `${placeCount} stop${placeCount > 1 ? 's' : ''} · ${placeName.substring(0,15)}...` 
-              : "Tap to plan this day";
+              : t('tap_to_plan_this_day');
 
           return (
             <TouchableOpacity 
