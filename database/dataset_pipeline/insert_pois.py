@@ -30,7 +30,6 @@ INSERT INTO places_of_interest (
     category,
     popularity_score,
     image_urls,
-    typical_duration_minutes,
     lat,
     lon,
     geom
@@ -43,7 +42,6 @@ INSERT INTO places_of_interest (
     %(category)s,
     %(popularity_score)s,
     %(image_urls)s,
-    %(typical_duration_minutes)s,
     %(lat)s,
     %(lon)s,
     ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)
@@ -56,7 +54,6 @@ ON CONFLICT (place_id) DO UPDATE SET
     category = EXCLUDED.category,
     popularity_score = EXCLUDED.popularity_score,
     image_urls = EXCLUDED.image_urls,
-    typical_duration_minutes = EXCLUDED.typical_duration_minutes,
     lat = EXCLUDED.lat,
     lon = EXCLUDED.lon,
     geom = EXCLUDED.geom;
@@ -189,8 +186,6 @@ def insert_pois():
                               + urls[0].strip().replace(" ", "_")
                               if urls and urls[0] else None)
                     )(parse_list(row.get("image_urls"))),
-                    "typical_duration_minutes": (int(row.get("typical_duration_minutes"))
-                                                 if row.get("typical_duration_minutes") else None),
                     "tags": parse_tags(row.get("tags")) or None,
                     "cuisine": parse_cuisines(row.get("cuisine")) or None,
                     # lat/lon columns exist in this CSV
