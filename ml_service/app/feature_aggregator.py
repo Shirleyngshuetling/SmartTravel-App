@@ -856,7 +856,11 @@ def aggregate_user(
         doc["learned_plan_wants"] = learned_tags
         doc["learned_plan_weights"] = learned_tag_weights
 
-    # Per-tag Beta-Binomial confidence + raw (pre-shrinkage) scores for debugging.
+    # Per-tag Beta-Binomial posteriors: store the true α/β so Thompson Sampling
+    # can sample directly without lossy reconstruction.
+    doc["wants_beta_alpha"] = {k: round(v, 4) for k, v in wants_beta_alpha.items()}
+    doc["wants_beta_beta"] = {k: round(v, 4) for k, v in wants_beta_beta.items()}
+    # Confidence + raw (pre-shrinkage) scores kept for debugging / observability.
     doc["wants_confidences"] = wants_confidences
     doc["wants_raw_scores"] = {k: round(v, 4) for k, v in preferred_categories.items()}
 

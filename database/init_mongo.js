@@ -478,7 +478,10 @@ db.createCollection("feature_store", {
         planning_intensity_ratio:  { bsonType: "double",          description: "(manual_reorder_count + ai_sort_count) / net tripbag items" },
         ctr_last_session:          { bsonType: "double",          description: "Click-through rate in the most recent session" },
 
-        // Beta-Binomial confidence estimation 
+        // Beta-Binomial posterior parameters (true α/β for Thompson Sampling)
+        wants_beta_alpha:          { bsonType: "object", additionalProperties: true, description: "{ wants_feature: α } — accumulated positive evidence per learned preference (excl. prior)" },
+        wants_beta_beta:           { bsonType: "object", additionalProperties: true, description: "{ wants_feature: β } — accumulated negative evidence per learned preference (excl. prior)" },
+        // Derived confidence + pre-shrinkage scores (for debugging / observability)
         wants_confidences:         { bsonType: "object", additionalProperties: true, description: "{ wants_feature: confidence } — Beta-Binomial posterior confidence per learned preference (0=uncertain, 1=certain)" },
         wants_raw_scores:          { bsonType: "object", additionalProperties: true, description: "{ wants_feature: score } — pre-shrinkage heuristic scores for debugging" }
       }
