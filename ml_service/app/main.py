@@ -446,6 +446,19 @@ def determine_time_of_day(hour: int) -> str:
     return "evening"
 
 
+def dedupe_ranked_results(results: list[dict]) -> list[dict]:
+    """Deduplicate ranked recommendation rows by place_id while preserving order."""
+    seen = set()
+    deduped = []
+    for item in results:
+        pid = str(item.get("place_id", "")).strip()
+        if not pid or pid in seen:
+            continue
+        seen.add(pid)
+        deduped.append(item)
+    return deduped
+
+
 # ==========================================================
 #  SWIPE CARD → fine-grained wants_* expansion
 #
@@ -904,6 +917,12 @@ def get_recommended(
     candidates["poi_tags"] = candidates["poi_tags"].fillna("")
     candidates["poi_cuisines"] = candidates["poi_cuisines"].fillna("")
 
+    # Ensure one candidate row per POI id (defensive against duplicate source rows)
+    before_dedupe = len(candidates)
+    candidates = candidates.drop_duplicates(subset=["osm_id"], keep="first")
+    if len(candidates) < before_dedupe:
+        print(f"[DEDUP] Dropped {before_dedupe - len(candidates)} duplicate candidate rows by osm_id")
+
     # ======================================================
     # COLD START DETECTION: Fallback to popularity ranking
     # ======================================================
@@ -1059,6 +1078,9 @@ def get_recommended(
             epsilon=THOMPSON_EPSILON,
             top_k=limit,
         )
+
+    # Defensive dedupe: guarantee unique place_ids in final response order
+    results = dedupe_ranked_results(results)
 
     # ======================================================
     # MINIMAL RESPONSE: Only return place_id and scores
