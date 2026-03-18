@@ -649,8 +649,8 @@ def thompson_resample(
         Full candidate set with ``osm_id``, ``poi_tags``, ``category``.
     fs_doc : dict or None
         The user's ``feature_store`` document.  Must contain
-        ``wants_raw_scores`` (observed α per tag) and ``wants_confidences``
-        (for deriving β).  If None, returns results unchanged.
+        ``wants_beta_alpha`` and ``wants_beta_beta`` (true posterior
+        parameters).  If None, returns results unchanged.
     epsilon : float
         Exploration weight in [0, 1].
     top_k : int
@@ -664,39 +664,22 @@ def thompson_resample(
     if not fs_doc or epsilon <= 0:
         return results[:top_k]
 
-    wants_raw_scores = fs_doc.get("wants_raw_scores", {})
-    wants_confidences = fs_doc.get("wants_confidences", {})
+    stored_alpha = fs_doc.get("wants_beta_alpha", {})
+    stored_beta = fs_doc.get("wants_beta_beta", {})
 
-    if not wants_raw_scores:
+    if not stored_alpha:
         return results[:top_k]
 
-    # Reconstruct per-tag Beta(α, β) posteriors from stored confidence + raw scores.
-    # _beta_confidence(obs_α, obs_β) = conf  →  we stored conf and raw_score.
-    # We need the actual α, β to sample.  Instead of inverting the confidence
-    # formula, we re-derive from the stored wants_raw_scores and wants_confidences:
-    #
-    # For a tag with score s and confidence c:
-    #   total_evidence ≈ c / (1 - c) when c < 1  (rough scale of observations)
-    #   α = PRIOR + total_evidence × s
-    #   β = PRIOR + total_evidence × (1 - s)
-    #
-    # This is an approximation — the exact α/β aren't stored, but the
-    # reconstruction preserves the mean (s) and variance (via c) of the Beta.
+    # Build per-tag Beta posteriors directly from stored α/β evidence counts.
+    # The prior (BETA_PRIOR_ALPHA, BETA_PRIOR_BETA) is added here so that
+    # feature_store stores only the observed evidence, not the prior.
     wants_posteriors: dict[str, tuple[float, float]] = {}
-    for tag, raw_score in wants_raw_scores.items():
-        conf = wants_confidences.get(tag, 0.0)
-        if conf >= 0.999:
-            # Near-certain → large pseudo-counts centered on raw_score
-            total_ev = 200.0
-        elif conf <= 0.001:
-            # No evidence → prior only
-            total_ev = 0.0
-        else:
-            # Scale evidence so that _beta_confidence would return ~conf
-            total_ev = conf / (1.0 - conf) * 3.0
-        alpha = BETA_PRIOR_ALPHA + total_ev * max(raw_score, 0.01)
-        beta = BETA_PRIOR_BETA + total_ev * max(1.0 - raw_score, 0.01)
-        wants_posteriors[tag] = (alpha, beta)
+    for tag, obs_alpha in stored_alpha.items():
+        obs_beta = stored_beta.get(tag, 0.0)
+        wants_posteriors[tag] = (
+            BETA_PRIOR_ALPHA + obs_alpha,
+            BETA_PRIOR_BETA + obs_beta,
+        )
 
     # Build lookup: place_id → poi_tags set
     poi_tags_lookup: dict[str, set] = {}
