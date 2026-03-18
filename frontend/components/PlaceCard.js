@@ -6,6 +6,7 @@ import {
   Color,
   FontFamily,
 } from "../GlobalStyles";
+import { useTranslation } from "react-i18next";
 
 /**
  * Convert popularity score (0-1) to 5-star rating rounded to nearest 0.5.
@@ -35,6 +36,8 @@ const PlaceCard = ({
   onSeeMore,
   onPress,   // New: callback for opening AI Insights modal
 }) => {
+  const { t } = useTranslation();
+
   // Scale 0-1 popularity score to 0-5 star rating
   const rating = rawRating != null && rawRating <= 1
     ? convertPopularityToRating(rawRating)
@@ -69,10 +72,10 @@ const PlaceCard = ({
           <Text style={styles.statusText}>
             <Text style={{ color: getStatusColor(), fontWeight: '600' }}>{status}</Text>
             {closeTime && closeTime !== 'Always' && (
-              <Text style={{ color: '#333' }}> · Closes {closeTime}</Text>
+              <Text style={{ color: '#333' }}> · {t('closes')} {closeTime}</Text>
             )}
             {closeTime === 'Always' && (
-              <Text style={{ color: '#333' }}> · Open 24 hours</Text>
+              <Text style={{ color: '#333' }}> · {t('open_24_hours')}</Text>
             )}
           </Text>
         )}
@@ -137,14 +140,14 @@ const PlaceCard = ({
           {/* Action Buttons */}
           <View style={styles.buttonContainer}>
             <Pressable style={[styles.button, styles.deleteButton]} onPress={onDelete}>
-              <Text style={styles.deleteButtonText}>Delete</Text>
+              <Text style={styles.deleteButtonText}>{t('delete')}</Text>
             </Pressable>
             
             <Pressable 
               style={[styles.button, styles.seeMoreButton]} 
               onPress={() => onSeeMore && onSeeMore(category)}
             >
-              <Text style={styles.seeMoreButtonText}>See more like this</Text>
+              <Text style={styles.seeMoreButtonText}>{t('see_more_like_this')}</Text>
             </Pressable>
           </View>
         </Pressable>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { StyleSheet, View, Pressable, Text, TouchableOpacity, LayoutAnimation, Platform, UIManager } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import PlaceCard from "./PlaceCard";
+import { useTranslation } from 'react-i18next';
 import {
   Color,
   Border,
@@ -29,6 +30,7 @@ if (Platform.OS === 'android') {
  * @returns {JSX.Element} Recommendation gauge UI
  */
 const RecommendationGauge = ({ label, value, onPress, isSelected }) => {
+  const { t } = useTranslation();
   const percentage = Math.min(Math.max(value, 0), 10) * 10;
   
   return (
@@ -73,15 +75,15 @@ const DetailView = ({ type }) => {
       <View style={styles.detailBox}>
         <View style={styles.detailRow}>
           <Ionicons name="sunny" size={16} color="#FDB813" />
-          <Text style={styles.detailTitle}>Current Weather:</Text>
-          <Text style={styles.detailContent}>Sunny, 25°C</Text>
+          <Text style={styles.detailTitle}>{t("Current_Weather")}</Text>
+          <Text style={styles.detailContent}>{t("Sunny_25C")}</Text>
         </View>
         <View style={styles.detailRow}>
           <Ionicons name="checkmark-circle-outline" size={16} color="#4CAF50" />
-          <Text style={styles.detailTitle}>Best for:</Text>
-          <Text style={styles.detailContent}>Sunny / Cloudy days</Text>
+          <Text style={styles.detailTitle}>{t("Best_for")}</Text>
+          <Text style={styles.detailContent}>{t("Sunny_Cloudy_days")}</Text>
         </View>
-        <Text style={styles.detailNote}>Perfect match for outdoor activities today.</Text>
+        <Text style={styles.detailNote}>{t("Perfect_match_note")}</Text>
       </View>
     );
   }
@@ -90,7 +92,7 @@ const DetailView = ({ type }) => {
     return (
       <View style={styles.detailBox}>
         <View style={styles.tagGroup}>
-          <Text style={styles.detailTitle}>Place Tags:</Text>
+          <Text style={styles.detailTitle}>{t("Place_Tags")}</Text>
           <View style={styles.tagRow}>
             {['Historic', 'Nature', 'Landmark'].map(tag => (
               <View key={tag} style={styles.tagBadge}>
@@ -100,7 +102,7 @@ const DetailView = ({ type }) => {
           </View>
         </View>
         <View style={[styles.tagGroup, { marginTop: 8 }]}>
-          <Text style={styles.detailTitle}>Your Interests:</Text>
+          <Text style={styles.detailTitle}>{t("Your_Interests")}</Text>
           <View style={styles.tagRow}>
             {['Historic', 'Art', 'Nature'].map(tag => (
               <View key={tag} style={[styles.tagBadge, styles.userTagBadge]}>
@@ -109,7 +111,7 @@ const DetailView = ({ type }) => {
             ))}
           </View>
         </View>
-        <Text style={styles.detailNote}>Matches 2 of your top interests.</Text>
+        <Text style={styles.detailNote}>{t("Matches_your_top_interests")}</Text>
       </View>
     );
   }

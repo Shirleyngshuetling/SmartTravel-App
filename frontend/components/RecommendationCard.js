@@ -8,6 +8,7 @@ import {
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
+import { useTranslation } from 'react-i18next';
 
 const IMAGE_HEIGHT = 160;
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
@@ -55,6 +56,7 @@ export default function RecommendationCard({
    * @returns {Object} {text: string, isOpen: boolean}
    */
   const parseOpeningHours = (openingHours) => {
+    const { t } = useTranslation();
     // Handle null, undefined, or 'None' string
     if (!openingHours || openingHours === 'None' || openingHours === 'NULL') {
       return { text: null, isOpen: null };
@@ -76,7 +78,7 @@ export default function RecommendationCard({
 
       // Get current day (0 = Sunday, 1 = Monday, etc.)
       const today = new Date().getDay();
-      const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const dayNames = [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
       const todayName = dayNames[today];
 
       // Find today's hours from weekdayDescriptions
@@ -90,10 +92,10 @@ export default function RecommendationCard({
           
           // Check for special cases
           if (timeStr.toLowerCase() === 'closed') {
-            return { text: 'Closed', isOpen: false };
+            return { text: t('Closed'), isOpen: false };
           }
           if (timeStr.toLowerCase().includes('open 24 hours')) {
-            return { text: 'Open 24 hours', isOpen: true };
+            return { text: t('Open 24 hours'), isOpen: true };
           }
           
           // Format time range (e.g., "9:00 AM – 5:00 PM" -> "9AM-5PM")

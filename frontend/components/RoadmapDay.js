@@ -5,6 +5,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
+import { useTranslation } from 'react-i18next';
 
 /**
  * RoadmapDay component for displaying daily itinerary
@@ -14,6 +15,7 @@ import analyticsService from '../utils/AnalyticsService';
  * @returns {JSX.Element} Daily roadmap UI
  */
 const RoadmapDay = ({ dayIndex }) => {
+  const { t } = useTranslation();
   const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats } = useTripContext();
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
@@ -239,7 +241,7 @@ const RoadmapDay = ({ dayIndex }) => {
                             {isLoadingStats ? (
                                 <View style={styles.transportLoading}>
                                     <ActivityIndicator size="small" color="#ae3cff" />
-                                    <Text style={styles.transportLoadingText}>Calculating...</Text>
+                                    <Text style={styles.transportLoadingText}>{t('calculating')}</Text>
                                 </View>
                             ) : (() => {
                                 const nextPlace = places[index + 1];

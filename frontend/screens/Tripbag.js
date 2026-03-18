@@ -39,17 +39,16 @@ import {
   FontFamily,
   Color,
 } from "../GlobalStyles";
+import { useTranslation } from 'react-i18next';
 
 /**
  * Tripbag component - Main interface for managing saved places and trip planning
  * @component
  * @description Displays saved favorite places with filtering, organization, and smart recommendations
  * @returns {JSX.Element} Tripbag screen UI
- * @example
- * // Basic usage
- * <Tripbag />
  */
 const Tripbag = () => {
+  const { t } = useTranslation();
   const navigation = useNavigation();
   
   // Load custom fonts
@@ -74,7 +73,8 @@ const Tripbag = () => {
 
   // State management
   const [activeFilter, setActiveFilter] = useState("All");
-  const filterTabs = ['All', 'Hotels', 'Food & Drinks', 'Entertainment', 'Tourism', 'Shopping'];
+  // Translated Filter Tabs using underscores
+  const filterTabs = [t('All'), t('Hotels'), t('Food_Drinks'), t('Entertainment'), t('Tourism'), t('Shopping')];
 
   // Track selected places for arrangement
   const [selectedForArrange, setSelectedForArrange] = useState({});
@@ -95,10 +95,6 @@ const Tripbag = () => {
   }, [isPlanModalVisible]);
 
   // Fetch tripbag items when city or plan changes
-  // Priority 1: Use currentCityId from Explore if available (synced via TripContext)
-  // Priority 2: Use activePlan's cityId if no currentCityId but plan exists
-  // Priority 3: Use currentCity name if no city ID available (backend will resolve)
-  // Priority 4: Fetch all items if nothing is available
   useEffect(() => {
     const loadTripbag = async () => {
       const cityIdToUse = currentCityId || activePlan?.cityId || currentCity;
@@ -123,35 +119,32 @@ const Tripbag = () => {
    * @returns {Object} {status: string|null, closeTime: string|null, isOpen: boolean|null}
    */
   const parseOpeningHours = (openingHours) => {
-    // Handle null, undefined, or 'None' string
     if (!openingHours || openingHours === 'None' || openingHours === 'NULL') {
       return { status: null, closeTime: null, isOpen: null };
     }
 
-    // If it's already a formatted string (legacy format)
     if (typeof openingHours === 'string') {
       if (openingHours.includes('Closes')) {
         return {
-          status: "Open",
+          status: t('Open'),
           closeTime: openingHours.split('Closes')[1]?.trim(),
           isOpen: true
         };
       } else if (openingHours.includes('24 Hours')) {
         return {
           status: "24H",
-          closeTime: "Always",
+          closeTime: t('Always'),
           isOpen: true
         };
       } else {
         return {
-          status: "Open",
+          status: t('Open'),
           closeTime: null,
           isOpen: true
         };
       }
     }
 
-    // Handle Google Places API object format
     if (typeof openingHours === 'object') {
       const { openNow, weekdayDescriptions } = openingHours;
       
@@ -159,29 +152,25 @@ const Tripbag = () => {
         return { status: null, closeTime: null, isOpen: openNow };
       }
 
-      // Get current day (0 = Sunday, 1 = Monday, etc.)
       const today = new Date().getDay();
-      const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      // Translated Day Names
+      const dayNames = [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
       const todayName = dayNames[today];
 
-      // Find today's hours from weekdayDescriptions
       const todayHours = weekdayDescriptions.find(desc => desc.startsWith(todayName));
       
       if (todayHours) {
-        // Extract time from "Monday: 9:00 AM – 5:00 PM" format
         const timeMatch = todayHours.match(/:\s*(.+)$/);
         if (timeMatch) {
           const timeStr = timeMatch[1].trim();
           
-          // Check for special cases
           if (timeStr.toLowerCase() === 'closed') {
-            return { status: "Closed", closeTime: null, isOpen: false };
+            return { status: t('Closed'), closeTime: null, isOpen: false };
           }
           if (timeStr.toLowerCase().includes('open 24 hours')) {
-            return { status: "24H", closeTime: "Always", isOpen: true };
+            return { status: "24H", closeTime: t('Always'), isOpen: true };
           }
           
-          // Extract closing time from range (e.g., "9:00 AM – 5:00 PM")
           const timeRange = timeStr.split('–').map(t => t.trim());
           if (timeRange.length === 2) {
             const closeTimeFormatted = timeRange[1]
@@ -190,7 +179,7 @@ const Tripbag = () => {
               .replace(/:00/g, '');
             
             return {
-              status: openNow ? "Open" : "Closed",
+              status: openNow ? t('Open') : t('Closed'),
               closeTime: closeTimeFormatted,
               isOpen: openNow
             };
@@ -204,13 +193,9 @@ const Tripbag = () => {
 
   /**
    * Transforms favorite places data to match PlaceCard component format
-   * @type {Array<Object>}
    */
   const tripbagPlaces = (favoritePlaces || []).map(place => {
-    
-    // Parse opening time information
     const { status, closeTime, isOpen } = parseOpeningHours(place.openTime);
-
     const rawPrice = place.price; 
     
     return {
@@ -229,25 +214,19 @@ const Tripbag = () => {
     };
   });
 
-  // === 2. Smart Recommend Grouping Logic (Based on Tag or Cuisine) ===
-  
   /**
    * Groups places for smart recommendations based on category similarity
-   * @returns {Array<Object>} Array of recommendation sections
    */
   const getSmartRecommendSections = () => {
     if (activeFilter !== "All") return [];
 
     const groups = {};
-    
     tripbagPlaces.forEach(place => {
       const isFood = place.category === 'Food & Drinks';
       const key = isFood ? place.cuisine : place.tag;
 
       if (key) {
-        if (!groups[key]) {
-          groups[key] = [];
-        }
+        if (!groups[key]) groups[key] = [];
         groups[key].push(place);
       }
     });
@@ -268,40 +247,24 @@ const Tripbag = () => {
 
   const smartRecommendSections = getSmartRecommendSections();
 
-  /**
-   * Gets places not included in smart recommendation sections
-   * @returns {Array<Object>} Array of remaining places
-   */
   const getPlacesNotInSmartRecommend = () => {
     if (activeFilter !== "All") return [];
-    
     const placesInSmartRecommend = new Set();
     smartRecommendSections.forEach(section => {
       section.places.forEach(place => placesInSmartRecommend.add(place.id));
     });
-
     return tripbagPlaces.filter(place => !placesInSmartRecommend.has(place.id));
   };
 
   const remainingPlaces = getPlacesNotInSmartRecommend();
 
-  /**
-   * Filters places based on active filter tab
-   * @returns {Array<Object>} Filtered array of places
-   */
   const getFilteredPlaces = () => {
-    if (activeFilter === "All") {
-      return tripbagPlaces;
-    }
+    if (activeFilter === "All") return tripbagPlaces;
     return tripbagPlaces.filter(place => place.category === activeFilter);
   };
 
   const filteredPlaces = getFilteredPlaces();
 
-  /**
-   * Toggles checkbox selection for a place
-   * @param {string} placeId - ID of the place to toggle
-   */
   const toggleCheckbox = (placeId) => {
     setSelectedForArrange(prev => ({
       ...prev,
@@ -309,55 +272,30 @@ const Tripbag = () => {
     }));
   };
 
-  /**
-   * Handles deletion/removal of a place from favorites
-   * @param {string} placeId - ID of the place to delete
-   */
   const handleDelete = async (placeId) => {
-    Alert.alert('Remove from Tripbag', 'Are you sure?', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('Remove_from_Tripbag'), t('Are_you_sure?'), [
+      { text: t('Cancel'), style: 'cancel' },
       {
-        text: 'Remove',
+        text: t('Remove'),
         style: 'destructive',
         onPress: async () => {
           const placeData = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
           analyticsService.trackTripbagRemove(placeData || { id: placeId }, 'tripbag');
           const success = await removeFromTripbag(placeId);
           if (!success) {
-            Alert.alert('Error', 'Failed to remove place from tripbag');
+            Alert.alert(t('Error'), t('Failed_to_remove_place_from_tripbag'));
           }
         }
       },
     ]);
   };
 
-  /**
-   * Navigates to Explore screen with specific filter applied
-   * @param {string} category - Category to filter by in Explore screen
-   */
   const handleSeeMore = (category) => {
     if (!category) return;
-    
-    // Map Tripbag categories to Explore filter names
-    let targetFilter = category;
-    
-    // Validate if category is a valid Explore filter
-    const validFilters = ['Hotels', 'Food & Drinks', 'Entertainment', 'Tourism', 'Shopping'];
-    if (!validFilters.includes(category)) {
-      // For non-standard categories, default behavior
-      // In production, you might have a mapping table
-    }
-
-    navigation.navigate('Explore', { targetFilter: targetFilter });
+    navigation.navigate('Explore', { targetFilter: category });
   };
 
-  /**
-   * Opens AI Insights modal for a place
-   * @param {number} placeId - Place ID
-   * @param {string} placeName - Place name for display
-   */
   const handlePlacePress = (placeId, placeName, placeCategory) => {
-    // Find full place data from favorites for image, rating, location, etc.
     const fullPlace = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
     setSelectedPlaceForInsights({
       id: placeId,
@@ -375,50 +313,37 @@ const Tripbag = () => {
     setInsightsModalVisible(true);
   };
 
-  /**
-   * Handles arrangement of selected places and navigates to Roadmap
-   */
   const handleArrangeMap = () => {
     const selectedPlaceIds = Object.keys(selectedForArrange).filter(id => selectedForArrange[id]);
     
     if (selectedPlaceIds.length === 0) {
-      Alert.alert('No Places Selected', 'Please select places to arrange.');
+      Alert.alert(t('No_Places_Selected'), t('Please_select_places_to_arrange.'));
       return;
     }
     
-    // Get selected places from favoritePlaces (which has all data from backend)
     const selectedPlaces = favoritePlaces.filter(place => 
       selectedPlaceIds.includes(place.id)
     );
     
-    console.log('[TRIPBAG] Arranging', selectedPlaces.length, 'places for roadmap');
-
-    // Track arrange_click event
     analyticsService.trackArrangeClick(selectedPlaceIds);
 
-    // Add each place to unscheduled section
     selectedPlaces.forEach(place => {
-      console.log('[TRIPBAG] Adding place:', place.name || place.title, 'lat:', place.lat, 'lon:', place.lon);
       addPlaceToTrip(place);
     });
 
-    console.log('[TRIPBAG] Navigating to Roadmap...');
     navigation.navigate('Roadmap');
   };
 
-  // Count of selected places
   const selectedCount = Object.values(selectedForArrange).filter(Boolean).length;
 
   /**
    * Empty state component when no places are saved
-   * @component
-   * @returns {JSX.Element} Empty state UI
    */
   const EmptyState = () => (
     <View style={styles.emptyContainer}>
       <Ionicons name="bag-outline" size={80} color="#d0d0d0" />
-      <Text style={styles.emptyTitle}>Your Tripbag is empty</Text>
-      <Text style={styles.emptyText}>Go to Explore to add some places!</Text>
+      <Text style={styles.emptyTitle}>{t('Your_Tripbag_is_empty')}</Text>
+      <Text style={styles.emptyText}>{t('Go_to_Explore_to_add_some_places')}</Text>
     </View>
   );
 
@@ -432,7 +357,7 @@ const Tripbag = () => {
       >
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerRow}>
-            <Text style={styles.smarttravel}>SmartTravel</Text>
+            <Text style={styles.smarttravel}>{t('SmartTravel')}</Text>
           </View>
         </SafeAreaView>
 
@@ -445,7 +370,6 @@ const Tripbag = () => {
                 <Text style={styles.locationText}>{currentCity}</Text>
               </View>
 
-              {/* Active Plan Switcher placed beside the location */}
               <TouchableOpacity
                 style={styles.planSwitcher}
                 onPress={() => setPlanModalVisible(true)}
@@ -462,7 +386,7 @@ const Tripbag = () => {
             <Ionicons name="search" size={18} color="#ccc" />
             <TextInput
               style={styles.searchInput}
-              placeholder="Make your final decision"
+              placeholder={t('Make_your_final_decision')}
               placeholderTextColor="#ccc"
             />
           </View>
@@ -481,26 +405,24 @@ const Tripbag = () => {
             <TouchableWithoutFeedback>
               <View style={styles.planModalContent}>
                 <View style={styles.modalHeader}>
-                  <Text style={styles.modalTitle}>Your Travel Plans</Text>
+                  <Text style={styles.modalTitle}>{t('Your_Travel_Plans')}</Text>
                   <TouchableOpacity onPress={() => fetchUserPlans()} style={styles.refreshButton}>
                     <Ionicons name="refresh" size={18} color="#ae3cff" />
                   </TouchableOpacity>
                 </View>
                 
-                {/* Loading State */}
                 {isLoadingPlans ? (
                   <View style={styles.loadingContainer}>
                     <ActivityIndicator size="small" color="#ae3cff" />
-                    <Text style={styles.loadingText}>Loading plans...</Text>
+                    <Text style={styles.loadingText}>{t('Loading_plans...')}</Text>
                   </View>
                 ) : savedPlans.length === 0 ? (
                   <View style={styles.emptyPlansContainer}>
                     <Ionicons name="map-outline" size={40} color="#ccc" />
-                    <Text style={styles.emptyPlansText}>No plans found</Text>
-                    <Text style={styles.emptyPlansSubtext}>Create your first travel plan!</Text>
+                    <Text style={styles.emptyPlansText}>{t('No_plans_found')}</Text>
+                    <Text style={styles.emptyPlansSubtext}>{t('Create_your_first_travel_plan!')}</Text>
                   </View>
                 ) : (
-                  /* List of all plans */
                   <ScrollView style={styles.plansList} showsVerticalScrollIndicator={false}>
                     {savedPlans.map((plan) => (
                       <TouchableOpacity
@@ -538,10 +460,8 @@ const Tripbag = () => {
                   </ScrollView>
                 )}
                 
-                {/* Divider */}
                 <View style={styles.planModalDivider} />
                 
-                {/* Create New Plan */}
                 <TouchableOpacity
                   style={styles.newPlanOption}
                   onPress={() => {
@@ -552,7 +472,7 @@ const Tripbag = () => {
                   <View style={[styles.planOptionIcon, { backgroundColor: '#e8f5e9' }]}>
                     <Ionicons name="add" size={20} color="#4caf50" />
                   </View>
-                  <Text style={styles.newPlanText}>Create New Plan</Text>
+                  <Text style={styles.newPlanText}>{t('Create_New_Plan')}</Text>
                   <Ionicons name="chevron-forward" size={18} color="#999" />
                 </TouchableOpacity>
               </View>
@@ -572,19 +492,17 @@ const Tripbag = () => {
           </ScrollView>
         ) : (
           <>
-            {/* Selection Header */}
             <View style={styles.headerSection}>
               <Text style={styles.selectionText}>
-                Select places and Sketch your map !
+                {t('Select_places_and_Sketch_your_map')}
               </Text>
               <TouchableOpacity style={styles.arrangeButton} onPress={handleArrangeMap}>
                 <Text style={styles.arrangeButtonText}>
-                  Arrange your map ({selectedCount} places)
+                  {t('Arrange_your_map', { count: selectedCount })}
                 </Text>
               </TouchableOpacity>
             </View>
 
-            {/* Filter Tabs */}
             <View style={styles.filterContainer}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 {filterTabs.map((tab) => (
@@ -609,13 +527,11 @@ const Tripbag = () => {
               </ScrollView>
             </View>
 
-            {/* Main Content Scroll */}
             <ScrollView
               style={styles.scrollView}
               contentContainerStyle={styles.scrollContent}
               showsVerticalScrollIndicator={false}
             >
-              {/* Smart Recommend Sections */}
               {activeFilter === "All" && smartRecommendSections.map((section, index) => (
                  <SimilarPlacesSection
                     key={index}
@@ -629,7 +545,6 @@ const Tripbag = () => {
                  />
               ))}
 
-              {/* Remaining Places (Not in Smart Recommendations) */}
               {activeFilter === "All" && remainingPlaces.length > 0 && (
                  <View style={styles.otherPlacesContainer}>
                     {remainingPlaces.map((place) => (
@@ -645,7 +560,6 @@ const Tripbag = () => {
                  </View>
               )}
 
-              {/* Filtered View (When specific category is selected) */}
               {activeFilter !== "All" && (
                 <>
                   {filteredPlaces.map((place) => (
@@ -661,21 +575,17 @@ const Tripbag = () => {
                 </>
               )}
               
-              {/* Bottom spacing for scroll */}
               <View style={styles.bottomSpacer} />
             </ScrollView>
           </>
         )}
 
-        {/* Bottom Navigation Bar */}
         <BottomBar activeTab="Tripbag" />
 
-        {/* AI Insights Modal */}
         <PlaceInsightsModal
           visible={insightsModalVisible}
           onClose={(activePlace) => {
             setInsightsModalVisible(false);
-            // Update selected place to whichever place was active when modal closed
             if (activePlace?.id) {
               setSelectedPlaceForInsights((prev) => ({
                 ...prev,

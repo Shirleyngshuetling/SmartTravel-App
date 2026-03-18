@@ -262,7 +262,7 @@ const Roadmap = () => {
         <StatusBar barStyle="dark-content" />
         <SafeAreaView style={styles.noPlanContainer}>
           <Ionicons name="map-outline" size={80} color="#ae3cff" />
-          <Text style={styles.noPlanTitle}>No Travel Plan Selected</Text>
+          <Text style={styles.noPlanTitle}>{t('No_Travel_Plan_Selected')}</Text>
 
           {isLoadingPlans ? (
             <ActivityIndicator size="large" color="#ae3cff" style={{ marginTop: 30 }} />

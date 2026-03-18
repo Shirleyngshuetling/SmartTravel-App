@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
 import { FontFamily, Color } from '../GlobalStyles';
 import analyticsService from '../utils/AnalyticsService';
+import { useTranslation } from 'react-i18next';
 
 /**
  * RoadmapOverview component for trip planning overview
@@ -21,6 +22,7 @@ import analyticsService from '../utils/AnalyticsService';
  * @returns {JSX.Element} Roadmap overview UI
  */
 const RoadmapOverview = ({ onChangeTab }) => {
+  const { t } = useTranslation();
   const { dayAssignments, movePlace } = useTripContext();
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
 
@@ -57,9 +59,9 @@ const RoadmapOverview = ({ onChangeTab }) => {
       {/* 1. Top Reel (Premium Look) */}
       <View style={styles.reelContainer}>
         <View style={styles.reelHeader}>
-            <Text style={styles.reelTitle}>Unscheduled Places</Text>
+            <Text style={styles.reelTitle}>{t('unscheduled_places')}</Text>
             <Text style={styles.reelSubtitle}>
-                {selectedPlaceId ? "Tap a Day to assign ↓" : `${dayAssignments.unscheduled.length} places`}
+                {selectedPlaceId ? t('tap_day_assign') : `${dayAssignments.unscheduled.length} places`}
             </Text>
         </View>
         
@@ -71,7 +73,7 @@ const RoadmapOverview = ({ onChangeTab }) => {
            {dayAssignments.unscheduled.length === 0 ? (
                <View style={styles.emptyStateReel}>
                    <Ionicons name="map-outline" size={20} color="#ccc" />
-                   <Text style={styles.emptyReelText}>No unscheduled places</Text>
+                   <Text style={styles.emptyReelText}>{t('no_unscheduled_places')}</Text>
                </View>
            ) : (
                dayAssignments.unscheduled.map((place, idx) => (
@@ -125,14 +127,14 @@ const RoadmapOverview = ({ onChangeTab }) => {
               activeOpacity={0.9}
             >
                <View style={styles.dayInfo}>
-                  <Text style={styles.dayLabel}>Day {index + 1}</Text>
+                  <Text style={styles.dayLabel}>{t('day')} {index + 1}</Text>
                   <Text style={styles.daySubLabel}>{subtitle}</Text>
                </View>
 
                <View style={styles.rightSection}>
                    {selectedPlaceId ? (
                        <View style={styles.assignBadge}>
-                           <Text style={styles.assignText}>ASSIGN</Text>
+                           <Text style={styles.assignText}>{t('assign')}</Text>
                            <Ionicons name="arrow-down-circle" size={14} color="white" />
                        </View>
                    ) : (
