@@ -627,20 +627,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     if (selectedFilter === 'All') {
       const byCategory = {};
 
-      // Build category buckets from loaded data first (robust even when backend
-      // category_list is empty/missing), then seed with UI filters.
-      recommendedPlaces.forEach(place => {
-        if (Array.isArray(place.categoryTypes) && place.categoryTypes.length > 0) {
-          place.categoryTypes.forEach(catType => {
-            const formattedCat = formatCategoryType(catType);
-            if (!byCategory[formattedCat]) byCategory[formattedCat] = [];
-          });
-        }
-        if (place.displayCategory) {
-          if (!byCategory[place.displayCategory]) byCategory[place.displayCategory] = [];
-        }
-      });
-
       categoryFilters.forEach(filter => {
         if (filter !== 'All' && !byCategory[filter]) {
           byCategory[filter] = [];
@@ -653,6 +639,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             const formattedCat = formatCategoryType(catType);
             if (byCategory[formattedCat]) {
               byCategory[formattedCat].push(place);
+
             }
           });
         }
