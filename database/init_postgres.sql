@@ -43,7 +43,6 @@ CREATE TABLE places_of_interest (
     category VARCHAR(100),
     popularity_score DECIMAL(4,3),
     image_urls TEXT,
-    typical_duration_minutes INTEGER,
     lat DECIMAL(10, 8),
     lon DECIMAL(11, 8),
     geom GEOGRAPHY(Point, 4326),
