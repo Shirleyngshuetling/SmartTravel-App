@@ -1,4 +1,3 @@
-// Library for JSON Web Tokens
 import jwt from "jsonwebtoken";
 
 /**

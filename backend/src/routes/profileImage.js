@@ -1,8 +1,18 @@
 import express from "express";
-import pgClient from "../clients/pgClient.js"; // Import the pool from your main index.js
+import logger from "../utils/logger.js";
+// PostgreSQL client pool for database operations
+import pgClient from "../clients/pgClient.js";
 
 const router = express.Router();
 
+/**
+ * Profile image routes for uploading and retrieving user profile images.
+ */
+
+/**
+ * POST /api/profile-image/upload - Uploads or updates user profile image.
+ * Uses database transaction to ensure atomicity of updates.
+ */
 router.post("/upload", async (req, res) => {
   const { userId, image } = req.body;
 
@@ -11,29 +21,34 @@ router.post("/upload", async (req, res) => {
   }
 
   try {
-    // Start a transaction so both updates happen together
+    // Start transaction for atomic updates
     await pgClient.query('BEGIN');
 
-    // Save/Update the image data in profile_images
-    await pgClient.query(`
+    // Insert or update image data in profile_images table
+    await pgClient.query(
+      `
       INSERT INTO profile_images (user_id, image_data)
       VALUES ($1, $2)
       ON CONFLICT (user_id)
       DO UPDATE SET
         image_data = EXCLUDED.image_data,
         updated_at = NOW()
-    `, [userId, image]);
+      `,
+      [userId, image],
+    );
 
     await pgClient.query('COMMIT');
     res.status(200).json({ message: "Profile image synced" });
   } catch (err) {
     await pgClient.query('ROLLBACK');
-    console.error(err);
+    logger.error("Profile image upload error", { error: err.message });
     res.status(500).json({ error: "Database sync error" });
   }
 });
 
-// GET route to retrieve the image for a specific user
+/**
+ * GET /api/profile-image/get/:userId - Retrieves user profile image by user ID.
+ */
 router.get("/get/:userId", async (req, res) => {
   const { userId } = req.params;
 
@@ -47,8 +62,9 @@ router.get("/get/:userId", async (req, res) => {
       res.status(404).send("No image found for this user");
     }
   } catch (err) {
-    console.error("Database error:", err);
+    logger.error("Profile image retrieval error", { error: err.message });
     res.status(500).send("Server error fetching image");
   }
 });
+
 export default router;
