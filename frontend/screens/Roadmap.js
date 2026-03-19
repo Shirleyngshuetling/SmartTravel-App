@@ -126,6 +126,11 @@ const Roadmap = () => {
   const handleMonthChange = (offset) => {
     const newDate = new Date(currentMonth);
     newDate.setMonth(newDate.getMonth() + offset);
+    const today = new Date();
+    if (newDate.getFullYear() < today.getFullYear() ||
+        (newDate.getFullYear() === today.getFullYear() && newDate.getMonth() < today.getMonth())) {
+      return;
+    }
     setCurrentMonth(newDate);
   };
 
@@ -166,6 +171,9 @@ const Roadmap = () => {
    */
   const handleDatePress = (date) => {
     if (!date) return;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (date < today) return;
     if (!selectedStartDate || (selectedStartDate && selectedEndDate)) {
       setSelectedStartDate(date);
       setSelectedEndDate(null);
@@ -544,6 +552,8 @@ const Roadmap = () => {
                     {row.map((date, colIndex) => {
                       const status = isSelected(date);
                       if (!date) return <View key={colIndex} style={styles.dayCell} />;
+                      const today = new Date(); today.setHours(0, 0, 0, 0);
+                      const isPast = date < today;
                       return (
                         <TouchableOpacity
                           key={colIndex}
@@ -554,11 +564,13 @@ const Roadmap = () => {
                             status === "middle" && styles.middleDay,
                           ]}
                           onPress={() => handleDatePress(date)}
+                          disabled={isPast}
                         >
                           <Text style={[
                             styles.dayText,
                             (status === "start" || status === "end") && styles.selectedDayText,
                             status === "middle" && styles.middleDayText,
+                            isPast && styles.pastDayText,
                           ]}>{date.getDate()}</Text>
                         </TouchableOpacity>
                       );
@@ -665,6 +677,7 @@ const styles = StyleSheet.create({
   middleDay: { backgroundColor: '#F3E5FF' },
   
   dayText: { fontSize: 15, color: '#333', fontWeight: '500' },
+  pastDayText: { color: '#ccc' },
   selectedDayText: { color: 'white', fontWeight: 'bold' },
   middleDayText: { color: '#ae3cff' },
 
