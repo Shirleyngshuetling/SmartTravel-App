@@ -99,7 +99,7 @@ const formatCategoryType = (categoryType) => {
  */
 const ExploreScreen = ({ navigation, route = {} }) => {
   // Context hooks
-  const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag } = useFavorites();
+  const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag, clearFavorites } = useFavorites();
   const { currentCity, selectCity, startDate, endDate, updatePlanDates, activePlan } = useTripContext();
   const { apiFetch } = useApiClient();
   const { token } = useAuth();
@@ -809,7 +809,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     setHasMorePages(true);
     seenPlaceIdsRef.current = new Set();
     setSeenPlaceIds(new Set());
-    // Clear smart recommendations from previous city
+    // Clear favorites and smart recommendations from previous city
+    clearFavorites();
     setSmartRecommendations([]);
     setRecommendationContext(null);
     if (scrollViewRef.current) {
