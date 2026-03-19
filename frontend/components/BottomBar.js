@@ -8,7 +8,7 @@ import { FontFamily, Color } from '../GlobalStyles';
 const NAV_ITEMS = [
   { id: 'Explore', label: 'Explore', icon: 'compass-outline', iconActive: 'compass' },
   { id: 'Tripbag', label: 'Tripbag', icon: 'bag-outline', iconActive: 'bag' }, 
-  { id: 'Roadmap', label: 'Roadmap', icon: 'map-outline', iconActive: 'map' },
+  { id: 'Schedule', label: 'Schedule', icon: 'map-outline', iconActive: 'map' },
   { id: 'Profile', label: 'Profile', icon: 'person-outline', iconActive: 'person' },
 ];
 
