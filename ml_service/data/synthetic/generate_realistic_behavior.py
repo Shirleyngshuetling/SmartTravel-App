@@ -62,9 +62,17 @@ except ImportError:
     print("[ERROR] geopy not installed. Install with: pip install geopy")
     raise
 
-from app.taxonomy import SEMANTIC_MAP, CUISINE_KEYWORDS, ALL_WANTS_TAGS
+from app.taxonomy import (
+    SEMANTIC_MAP, CUISINE_KEYWORDS, ALL_WANTS_TAGS,
+    OUTDOOR_POI_TAGS, INDOOR_POI_TAGS, EVENING_POI_TAGS, MORNING_POI_TAGS,
+)
 
 EARTH_RADIUS_KM = 6371.0
+
+
+def _cat_matches(category_str: str, tag_set: set) -> bool:
+    """Check if a POI category string matches any tag in a taxonomy set."""
+    return any(tag in category_str for tag in tag_set)
 
 # Stable vocabulary (must match generate_users_with_swipes.py)
 WANTS_VOCAB: Dict[str, int] = {tag: idx + 1 for idx, tag in enumerate(sorted(ALL_WANTS_TAGS))}
@@ -711,22 +719,22 @@ def calculate_context_adjustment(
 
     # Weather effects
     if context["weather_condition"] in ["Rain", "Snow"]:
-        if any(x in category_str for x in ["park", "zoo", "outdoor"]):
+        if _cat_matches(category_str, OUTDOOR_POI_TAGS):
             adjustment -= 0.5
-        if any(x in category_str for x in ["museum", "mall", "restaurant", "cafe"]):
+        if _cat_matches(category_str, INDOOR_POI_TAGS):
             adjustment += 0.3
 
     # Time of day effects
     if context["time_of_day"] == "morning":
-        if "cafe" in category_str or "bakery" in category_str:
+        if _cat_matches(category_str, MORNING_POI_TAGS):
             adjustment += 0.4
     elif context["time_of_day"] == "evening":
-        if any(x in category_str for x in ["restaurant", "bar", "nightclub"]):
+        if _cat_matches(category_str, EVENING_POI_TAGS):
             adjustment += 0.4
 
     # Event effects
     if context["event_count"] > 50:
-        if "park" in category_str or "cafe" in category_str:
+        if _cat_matches(category_str, OUTDOOR_POI_TAGS | MORNING_POI_TAGS):
             adjustment += 0.2
 
     return float(adjustment)
@@ -861,23 +869,34 @@ def calculate_realistic_rating(
     # Weather effects (survey-calibrated)
     if context:
         if context["weather_condition"] in ["Rain", "Snow"]:
-            if any(x in category_str for x in ["park", "outdoor", "zoo"]):
+            if _cat_matches(category_str, OUTDOOR_POI_TAGS):
                 weather_sens = get_weather_sensitivity(SURVEY, default=0.5)
                 context_score -= weather_sens * WEATHER_OUTDOOR_PENALTY
-            elif any(x in category_str for x in ["museum", "mall", "cafe"]):
+            elif _cat_matches(category_str, INDOOR_POI_TAGS):
                 context_score += WEATHER_INDOOR_BOOST
+
+        # Temperature comfort effect (continuous signal beyond season/weather_condition)
+        # Mild temps (14-22°C) boost outdoor POIs; extreme temps penalise them
+        temp = context.get("temperature", 15.0)
+        is_outdoor = _cat_matches(category_str, OUTDOOR_POI_TAGS)
+        is_indoor = _cat_matches(category_str, INDOOR_POI_TAGS)
+        comfort = 1.0 - min(abs(temp - 18.0) / 18.0, 1.0)  # 1.0 at 18°C, 0.0 at 0/36°C
+        if is_outdoor:
+            context_score += comfort * 0.4 - 0.15  # boost at mild temps, penalty at extremes
+        elif is_indoor and comfort < 0.4:
+            context_score += 0.15  # mild indoor boost when it's very cold or hot
         
         # Time of day effects
         if context["time_of_day"] == "morning":
-            if "cafe" in category_str or "bakery" in category_str:
+            if _cat_matches(category_str, MORNING_POI_TAGS):
                 context_score += 0.3
         elif context["time_of_day"] == "evening":
-            if any(x in category_str for x in ["restaurant", "bar", "nightclub"]):
+            if _cat_matches(category_str, EVENING_POI_TAGS):
                 context_score += 0.3
-        
+
         # Event boost (survey-calibrated)
         if context["event_count"] > 50:
-            if "park" in category_str or "cafe" in category_str:
+            if _cat_matches(category_str, OUTDOOR_POI_TAGS | MORNING_POI_TAGS):
                 event_interest = get_event_boost(SURVEY, default=0.5)
                 context_score += event_interest * 0.4
     
@@ -890,7 +909,7 @@ def calculate_realistic_rating(
     context_score += seasonal_boost
     
     # Weekend boost for nightlife
-    if is_weekend and any(x in category_str for x in ["bar", "nightlife", "entertainment"]):
+    if is_weekend and _cat_matches(category_str, EVENING_POI_TAGS):
         context_score += 0.2
     
     # Add stochasticity to context influence
