@@ -1,4 +1,4 @@
-import pool from "../utils/pgClient.js";
+import pool from "../clients/pgClient.js";
 
 /**
  * Gets all travel plans for a user with city names, trip_days, and schedule_entries.

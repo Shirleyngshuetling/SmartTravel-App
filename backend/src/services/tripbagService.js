@@ -1,4 +1,4 @@
-import pool from "../utils/pgClient.js";
+import pool from "../clients/pgClient.js";
 
 /**
  * Checks if a string looks like a numeric ID (digits only, possibly with leading zeros).

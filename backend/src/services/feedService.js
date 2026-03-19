@@ -1,7 +1,7 @@
 import crypto from "crypto";
-import redis from "../utils/redisClient.js";
-import getMongo from "../utils/mongoClient.js";
-import pool from "../utils/pgClient.js";
+import redis from "../clients/redisClient.js";
+import getMongo from "../clients/mongoClient.js";
+import pool from "../clients/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
 

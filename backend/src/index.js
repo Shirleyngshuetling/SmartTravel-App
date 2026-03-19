@@ -1,5 +1,4 @@
 import express from "express";
-import { MongoClient } from "mongodb";
 import pkg from "pg";
 const { Pool } = pkg;
 import cors from 'cors';

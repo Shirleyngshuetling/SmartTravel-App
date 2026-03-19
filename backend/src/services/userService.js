@@ -1,5 +1,5 @@
-import pool from "../utils/pgClient.js";
-import getMongo from "../utils/mongoClient.js";
+import pool from "../clients/pgClient.js";
+import getMongo from "../clients/mongoClient.js";
 
 /**
  * Fetch user profile from Postgres.

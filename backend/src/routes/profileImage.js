@@ -1,5 +1,5 @@
 import express from "express";
-import pgClient from "../utils/pgClient.js"; // Import the pool from your main index.js
+import pgClient from "../clients/pgClient.js"; // Import the pool from your main index.js
 
 const router = express.Router();
 

@@ -1,5 +1,5 @@
-import pool from "../utils/pgClient.js";
-import { getPlaceDetails, getPhotoUrl } from "../utils/googleClient.js";
+import pool from "../clients/pgClient.js";
+import { getPlaceDetails, getPhotoUrl } from "../clients/googleClient.js";
 import { normalizeImageUrl, parseImageUrls, normalizePriceRange} from "../utils/placeHelpers.js";
 import logger from "../utils/logger.js";
 

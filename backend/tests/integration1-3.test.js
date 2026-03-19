@@ -6,7 +6,7 @@ const mockClient = {
   release: jest.fn()
 };
 
-jest.mock("../src/utils/pgClient.js", () => {
+jest.mock("../src/clients/pgClient.js", () => {
     return {
       __esModule: true,
       default: {
@@ -24,7 +24,7 @@ jest.mock("../src/utils/logger.js", () => ({
 }));
 
 import { loginUserHandler, registerUserHandler } from "../src/controllers/authController.js";
-import pool from "../src/utils/pgClient.js";
+import pool from "../src/clients/pgClient.js";
 
 beforeEach(() => {
   jest.clearAllMocks();

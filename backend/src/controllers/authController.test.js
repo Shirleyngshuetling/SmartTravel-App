@@ -23,7 +23,7 @@ jest.mock("ioredis", () => {
  * release() method so nothing breaks my code (again lol).
  * @author: psyeh8 - Elizabeth Hickmott
  */
-jest.mock("../utils/pgClient.js", () => {
+jest.mock("../clients/pgClient.js", () => {
     return {
         connect: jest.fn().mockResolvedValue({
             query: jest.fn().mockResolvedValue({
@@ -42,7 +42,7 @@ jest.mock("bcrypt", () => ({
 
 import app from '../index.js'; //Leads to the express app to test
 // This needs to happen after the mocks are applied otherwise it will connect to the previous.
-import pool from '../utils/pgClient.js';
+import pool from '../clients/pgClient.js';
 
 /**
  * AuthController tests!

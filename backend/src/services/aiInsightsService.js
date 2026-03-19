@@ -3,8 +3,8 @@
  * Uses self-hosted Llama via Ollama, with Postgres caching
  */
 
-import redisClient from '../utils/redisClient.js';
-import pgClient from '../utils/pgClient.js'
+import redisClient from '../clients/redisClient.js';
+import pgClient from '../clients/pgClient.js'
 import crypto from 'crypto';
 
 // Ollama configuration

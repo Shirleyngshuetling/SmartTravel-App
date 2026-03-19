@@ -1,5 +1,5 @@
-import pool from "../utils/pgClient.js";
-import getMongo from "../utils/mongoClient.js";
+import pool from "../clients/pgClient.js";
+import getMongo from "../clients/mongoClient.js";
 
 /**
  * This function registers a new user in both PostgreSQL and MongoDB.
