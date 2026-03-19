@@ -592,20 +592,20 @@ const Schedule = () => {
                       const isPast = date < today;
                       return (
                         <TouchableOpacity
-                          key={colIndex}
+                          key={ci}
                           style={[
-                            styles.dayCell,
-                            status === "start" && styles.startDay,
-                            status === "end"   && styles.endDay,
-                            status === "middle" && styles.middleDay,
+                            s.dayCell,
+                            status === "start" && s.startDay,
+                            status === "end"   && s.endDay,
+                            status === "middle" && s.middleDay,
                           ]}
                           onPress={() => handleDatePress(date)}
                           disabled={isPast}
                         >
                           <Text style={[
-                            styles.dayText,
-                            (status === "start" || status === "end") && styles.selectedDayText,
-                            status === "middle" && styles.middleDayText,
+                            s.dayText,
+                            (status === "start" || status === "end") && s.selectedDayText,
+                            status === "middle" && s.middleDayText,
                             isPast && s.pastDayText,
                           ]}>{date.getDate()}</Text>
                         </TouchableOpacity>
