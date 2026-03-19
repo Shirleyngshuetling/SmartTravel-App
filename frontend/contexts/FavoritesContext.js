@@ -3,7 +3,6 @@ import Constants from 'expo-constants';
 import { useAuth } from './AuthContext';
 import { useApiClient } from '../utils/apiClient';
 import { usePlaces } from './PlacesContext';
-import { useTripContext } from './TripContext';
 import { resolveImageUrl } from '../utils/imageUtils';
 import { normalizeCuisineArray } from '../utils/placeDataNormalization';
 
@@ -24,7 +23,6 @@ export const FavoritesProvider = ({ children }) => {
   const { token, user } = useAuth();
   const { apiFetch } = useApiClient();
   const { fetchPlaceDetails, getPlace, cachePlaces } = usePlaces();
-  const { currentCity } = useTripContext();
   const [favorites, setFavorites] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -32,12 +30,6 @@ export const FavoritesProvider = ({ children }) => {
   useEffect(() => {
     setFavorites([]);
   }, [user?.user_id]);
-
-  // Clear favorites when city changes so stale favorites from a previous city
-  // are never used for smart recommendations in the new city
-  useEffect(() => {
-    setFavorites([]);
-  }, [currentCity]);
 
   // Toggle favorite status of a place
   const toggleFavorite = useCallback((placeId, placeData = null) => {
