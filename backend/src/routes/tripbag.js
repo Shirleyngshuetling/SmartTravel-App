@@ -5,7 +5,6 @@ import {
   getTripbagHandler,
   addToTripbagHandler,
   removeFromTripbagHandler,
-  updateTripbagItemHandler,
 } from "../controllers/tripbagController.js";
 
 const router = express.Router();
@@ -36,14 +35,6 @@ router.get("/:userId", authenticateToken, getTripbagHandler);
  * @body {string} [notes] - Optional notes
  */
 router.post("/", authenticateToken, addToTripbagHandler);
-
-/**
- * PUT /api/tripbag/:userId/:placeId
- * Update a tripbag item's notes or rating
- * @body {string} [notes] - Optional new notes
- * @body {number} [user_rating] - Optional rating (1-5)
- */
-router.put("/:userId/:placeId", authenticateToken, updateTripbagItemHandler);
 
 /**
  * DELETE /api/tripbag/:placeId

@@ -15,8 +15,6 @@ Notes: the tables below reflect the current `backend/src/routes` definitions. Wh
 | :---- | :---- | :---- | :---- | :---- |
 | GET | /api/user/profile | Get authenticated user's profile | Auth: Bearer JWT | User profile object |
 | PATCH | /api/user/profile | Update authenticated user's profile fields | Auth: Bearer JWT; JSON body: fields to update | Updated user profile object |
-| GET | /api/user/profile/wishlist | Get authenticated user's wishlist (tripbag) | Auth: Bearer JWT | Array of wishlist/tripbag items |
-| POST | /api/user/onboarding | Submit onboarding preferences | Auth: Bearer JWT; JSON body: preferences | { message } |
 
 ### Recommendations (public)
 
@@ -28,18 +26,20 @@ Notes: the tables below reflect the current `backend/src/routes` definitions. Wh
 
 | Method | Path | Description | Inputs | Outputs |
 | :---- | :---- | :---- | :---- | :---- |
-| PUT | /api/interactions/wishlist | Add or update a wishlist (tripbag) item for a user | JSON body: { user_id, place_id, user_rating? } | { message } |
-| DELETE | /api/interactions/wishlist | Remove a wishlist item for a user | JSON body: { user_id, place_id } | { message } |
-| PUT | /api/interactions/view | Record view/click interaction and related context | JSON body: { rec_id, user_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface } | { message } (records interaction) |
-| PUT | /api/interactions/event | Record Explore-page user behaviour event (analytics) | JSON body: { ts, user_id, session_id, event, page, entity?, ui?, metrics?, device? } | { message } (see [ANALYTICS_EVENT_ENDPOINT.md](./ANALYTICS_EVENT_ENDPOINT.md)) |
-| PUT | /api/interactions/like | Like a recommendation (handler currently unimplemented) | JSON body: { ... } | Unimplemented |
-| PUT | /api/interactions/dislike | Dislike a recommendation (handler currently unimplemented) | JSON body: { ... } | Unimplemented |
+| PUT | /api/interactions/wishlist | Add a place to authenticated user's wishlist | Auth: Bearer JWT; JSON body: { place_id, note?, user_rating? } | { message } |
+| DELETE | /api/interactions/wishlist | Remove a place from authenticated user's wishlist | Auth: Bearer JWT; JSON body: { place_id } | { message } |
+| PUT | /api/interactions/view | Record view/click interaction and related context | Auth: Bearer JWT; JSON body: { rec_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface } | { message } |
+| PUT | /api/interactions/event | Record Explore-page user behaviour event (analytics) | Auth: Bearer JWT; JSON body: { ts, user_id, session_id, event, page, entity?, ui?, metrics?, device? } | { message } (see [ANALYTICS_EVENT_ENDPOINT.md](./ANALYTICS_EVENT_ENDPOINT.md)) |
 
 ### Tripbag / Wishlist
 
 | Method | Path | Description | Inputs | Outputs |
 | :---- | :---- | :---- | :---- | :---- |
-| POST | /api/tripbag/smartrecommend | Get smart recommendations based on saved places in tripbag | JSON body: { user_id, saved_places: [place_ids], travel_date? } | { user_id, tripbag, context_used, tripbag_tags, recommendations } |
+| GET | /api/tripbag | Get all tripbag items for authenticated user | Auth: Bearer JWT; Query: city_id?, city_name? | Array of tripbag items |
+| GET | /api/tripbag/:userId | Get tripbag items for a user (deprecated — prefer GET /api/tripbag) | Auth: Bearer JWT; Query: city_id?, city_name? | Array of tripbag items |
+| POST | /api/tripbag | Add a place to the user's tripbag | Auth: Bearer JWT; JSON body: { place_id, notes? } | { message } |
+| DELETE | /api/tripbag/:placeId | Remove a place from the user's tripbag | Auth: Bearer JWT | { message } |
+| POST | /api/tripbag/smart_recommend | Get smart recommendations based on saved places in tripbag | Auth: Bearer JWT; JSON body: { saved_places: [place_ids], plan_id? } | { recommendations } |
 
 ### Destination details
 
