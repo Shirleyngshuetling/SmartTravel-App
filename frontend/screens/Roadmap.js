@@ -22,6 +22,7 @@ import {
   ActivityIndicator
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { renderPlanIcon } from '../utils/renderPlanIcon';
 import { useNavigation } from '@react-navigation/native';
 
 import BottomBar from "../components/BottomBar";
@@ -290,7 +291,7 @@ const Roadmap = () => {
                     onPress={() => switchToPlan(plan.id)}
                   >
                     <View style={styles.planCardIcon}>
-                      <Ionicons name={plan.icon || 'airplane'} size={22} color={plan.iconColor || '#ae3cff'} />
+                      {renderPlanIcon(plan, 22)}
                     </View>
                     <View style={styles.planCardInfo}>
                       <Text style={styles.planCardName} numberOfLines={1}>{plan.name}</Text>

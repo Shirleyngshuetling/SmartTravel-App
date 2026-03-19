@@ -7,7 +7,8 @@
 
 import * as React from "react";
 import { useState, useEffect } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { renderPlanIcon } from '../utils/renderPlanIcon';
 import {
   ScrollView,
   Text,
@@ -467,11 +468,7 @@ const Tripbag = () => {
                         }}
                       >
                         <View style={[styles.planOptionIcon, { backgroundColor: (plan.iconColor || '#ae3cff') + '20' }]}>
-                          <Ionicons 
-                            name={plan.icon || 'airplane'} 
-                            size={18} 
-                            color={plan.iconColor || '#ae3cff'} 
-                          />
+                          {renderPlanIcon(plan, 18)}
                         </View>
                         <View style={styles.planOptionContent}>
                           <Text style={[
