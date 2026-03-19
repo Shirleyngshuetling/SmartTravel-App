@@ -16,10 +16,14 @@ import { mlGetRecommendationScore } from "../clients/mlClient.js";
 export const destinationDetailsHandler = async (req, res) => {
     const { id } = req.query;
     if (!id) return res.status(400).json({ message: "Destination ID is required" });
-    
-    const destinationDetails = await getDestinationDetails(id);
-    
-    res.json(destinationDetails);
+
+    try {
+        const destinationDetails = await getDestinationDetails(id);
+        res.json(destinationDetails);
+    } catch (error) {
+        const status = error.message === "Destination not found" ? 404 : 500;
+        res.status(status).json({ message: error.message });
+    }
 }
 
 /**
@@ -33,9 +37,12 @@ export const nearbyDestinationsHandler = async (req, res) => {
     const { id } = req.query;
     if (!id) return res.status(400).json({ message: "Destination ID is required" });
 
-    const nearbyDestinations = await getNearbyDestinations(id);
-    
-    res.json(nearbyDestinations);
+    try {
+        const nearbyDestinations = await getNearbyDestinations(id);
+        res.json(nearbyDestinations);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
 }
 
 /**
@@ -49,9 +56,12 @@ export const destinationSearchHandler = async (req, res) => {
     const { query } = req.query;
     if (!query) return res.status(400).json({ message: "Search query is required" });
 
-    const searchResults = await searchDestinations(query);
-
-    res.json(searchResults);
+    try {
+        const searchResults = await searchDestinations(query);
+        res.json(searchResults);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
 }
 
 /**
