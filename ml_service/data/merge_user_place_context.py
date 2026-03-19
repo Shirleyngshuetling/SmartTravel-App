@@ -389,21 +389,16 @@ def merge_enhanced_data():
         "user_id", "poi_id", "osm_id",
 
         # User features
-        "age", "home_city", "preference", "price_sensitivity",
+        "age", "price_sensitivity",
 
         # POI features
-        "poi_name", "poi_category", "poi_city",
-
-        # POI quality metrics (from deepfm_training_dataset)
-        "poi_popularity_score", "poi_distance_to_center", "poi_density",
-        "poi_osm_completeness", "poi_is_destination", "poi_destination_quality",
-        "poi_has_wikipedia", "poi_wikipedia_pageviews_log",
+        "poi_category",
 
         # Temporal features
-        "season", "is_weekend", "time_of_day", "hour",
+        "season", "time_of_day", "hour",
 
         # Context features
-        "temperature", "weather_condition", "event_count", "event_rank",
+        "temperature", "weather_condition",
 
         # Metadata
         "timestamp",

@@ -8,8 +8,8 @@ This module creates realistic user-POI interaction data by:
   - Using actual POI features from deepfm_training_dataset.csv
     (tag_*, cuisine_*, popularity_score, etc.)
   - Matching user wants_* preferences with POI tag_* features
-  - Incorporating POI quality signals (destination_quality, osm_completeness,
-    Wikipedia metrics)
+  - Incorporating POI quality signals in rating calculation
+    (destination_quality, osm_completeness, Wikipedia metrics)
   - Applying context-aware scoring (weather, season, time of day, distance)
   - Supporting optional survey calibration for realistic behavior patterns
 
@@ -53,7 +53,6 @@ from calibration.load_survey import (
     get_poi_ranking_weight,
     get_popularity_preference,
     get_preferred_time_periods,
-    get_exploration_radius,
 )
 
 # Geopy for distance calculations
@@ -89,11 +88,7 @@ OUTPUT_FEEDBACK = PROCESSED_DIR / "feedback.csv"  # Training data output
 # ==========================================================
 SURVEY = load_survey.load_survey_weights()
 SURVEY_CATEGORY_WEIGHTS: Dict[str, float] = {}
-SURVEY_DISTANCE_MEAN: float | None = None
-
 if SURVEY:
-    SURVEY_DISTANCE_MEAN = SURVEY.get("exploration_radius", {}).get("mean")
-
     combined_weights: Dict[str, float] = {}
     for key in ("trip_style_weights", "poi_category_rankings"):
         for category, weight in SURVEY.get(key, {}).items():
@@ -165,10 +160,8 @@ UK_CITIES = {
     "Edinburgh": (55.9533, -3.1883),
     "Bristol": (51.4545, -2.5879),
     "Glasgow": (55.8642, -4.2518),
-    "Newcastle": (54.9783, -1.6178),
     "Nottingham": (52.9548, -1.1581),
     "Cardiff": (51.4816, -3.1791),
-    "Sheffield": (53.3811, -1.4701),
 }
 
 # ==========================================================
@@ -177,7 +170,6 @@ UK_CITIES = {
 PERSONAS: Dict[str, Dict[str, Any]] = {
     "budget_tourist": {
         "age_range": (18, 28),
-        "explore_radius_km": 150,
         "price_max": 2,
         "preferred_categories": ["museum", "park", "cafe", "attraction"],
         "trip_frequency": 0.8,
@@ -186,7 +178,6 @@ PERSONAS: Dict[str, Dict[str, Any]] = {
     },
     "family_traveler": {
         "age_range": (32, 50),
-        "explore_radius_km": 80,
         "price_max": 4,
         "preferred_categories": ["park", "museum", "attraction", "zoo", "aquarium"],  
         "trip_frequency": 0.5,
@@ -195,7 +186,6 @@ PERSONAS: Dict[str, Dict[str, Any]] = {
     },
     "foodie_explorer": {
         "age_range": (25, 45),
-        "explore_radius_km": 120,
         "price_max": 5,
         "preferred_categories": ["restaurant", "cafe", "bar", "pub", "food"],  # ADDED
         "trip_frequency": 0.9,
@@ -204,7 +194,6 @@ PERSONAS: Dict[str, Dict[str, Any]] = {
     },
     "business_traveler": {
         "age_range": (28, 55),
-        "explore_radius_km": 50,
         "price_max": 5,
         "preferred_categories": ["restaurant", "hotel", "cafe", "bar"],  # ADDED
         "trip_frequency": 0.4,
@@ -213,7 +202,6 @@ PERSONAS: Dict[str, Dict[str, Any]] = {
     },
     "culture_enthusiast": {
         "age_range": (30, 65),
-        "explore_radius_km": 100,
         "price_max": 4,
         "preferred_categories": ["museum", "gallery", "theater", "attraction", "historic"],  # ADDED
         "trip_frequency": 0.6,
@@ -222,7 +210,6 @@ PERSONAS: Dict[str, Dict[str, Any]] = {
     },
     "local_explorer": {
         "age_range": (20, 70),
-        "explore_radius_km": 30,
         "price_max": 3,
         "preferred_categories": ["restaurant", "cafe", "park", "shopping", "bar"],  # ADDED
         "trip_frequency": 0.95,
@@ -304,25 +291,14 @@ def generate_users_with_personas(n: int = 500) -> pd.DataFrame:
         persona_name = random.choice(list(PERSONAS.keys()))
         persona = PERSONAS[persona_name].copy()
 
-        if SURVEY:
-            # Sample exploration radius from survey distribution for this persona
-            persona["explore_radius_km"] = get_exploration_radius(
-                SURVEY,
-                user_persona=persona_name,
-                default=persona["explore_radius_km"],
-            )
-
         age = random.randint(*persona["age_range"])
-        home_city = random.choice(list(UK_CITIES.keys()))
 
         users.append(
             {
                 "user_id": f"u{i:04d}",
                 "age": age,
-                "home_city": home_city,
                 "persona": persona_name,
                 "price_sensitivity": persona["price_max"],
-                "explore_radius_km": persona["explore_radius_km"],
             }
         )
 
@@ -762,7 +738,6 @@ def calculate_context_adjustment(
 def calculate_realistic_rating(
     user: pd.Series,
     place: pd.Series,
-    distance_km: float,
     season: str,
     is_weekend: bool,
     tag_fields: List[str],
@@ -883,16 +858,6 @@ def calculate_realistic_rating(
     # ============================================
     context_score = 0.0
     category_str = str(place.get("category", "")).lower()
-    explore_radius = user["explore_radius_km"]
-    
-    # Distance penalty
-    if distance_km < explore_radius * 0.3:
-        context_score += 0.3
-    elif distance_km > explore_radius * 1.2:
-        context_score -= 0.6
-    elif distance_km > explore_radius * 0.8:
-        context_score -= 0.3
-    
     # Weather effects (survey-calibrated)
     if context:
         if context["weather_condition"] in ["Rain", "Snow"]:
@@ -1116,7 +1081,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
     print("\n[PROGRESS] Generating interactions...")
 
     feedback_rows: List[Dict[str, Any]] = []
-    start_date = datetime(2024, 9, 1)
+    start_date = datetime(2024, 1, 1)  # Full year to cover all 4 seasons
 
     # Hidden per-user taste bias (not exposed in training features)
     user_taste_bias_map = {
@@ -1141,10 +1106,8 @@ def generate_realistic_behavior() -> pd.DataFrame:
             uid = plan["user_id"]
             plan_id = plan["plan_id"]
 
-            # Determine explore location (destination_city or home_city)
-            destination_city = plan.get("destination_city", plan.get("home_city", "London"))
-            if destination_city not in city_coords:
-                destination_city = plan.get("home_city", "London")
+            # Determine explore location from destination city only
+            destination_city = plan.get("destination_city", "London")
             if destination_city not in city_coords:
                 destination_city = "London"
 
@@ -1187,7 +1150,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
             ]
 
             # Generate trip date
-            trip_date = start_date + timedelta(days=random.randint(0, 180))
+            trip_date = start_date + timedelta(days=random.randint(0, 364))
             season = get_season(trip_date)
             is_weekend = trip_date.weekday() >= 5
             context = generate_context(trip_date, season, destination_city)
@@ -1198,20 +1161,12 @@ def generate_realistic_behavior() -> pd.DataFrame:
                 user_lat, user_lon, poi_lat_rad, poi_lon_rad
             )
 
-            # Filter by explore radius (from plan)
-            explore_radius = plan.get("explore_radius_km", 50)
-            nearby_mask = distances <= explore_radius * 1.5
-
-            if not nearby_mask.any():
-                continue
-
-            nearby_places = places.loc[nearby_mask].copy()
-            nearby_places["distance_km"] = distances[nearby_mask]
+            nearby_places = places.copy()
+            nearby_places["distance_km"] = distances
 
             # VECTORIZED WEIGHT CALCULATION
-            # Use softer decay (divide by 2) to prevent extreme weight ratios
-            denom = max(explore_radius, 1) * 2.0
-            nearby_places["weight"] = np.exp(-nearby_places["distance_km"] / denom)
+            # Softer exponential decay so closer POIs are sampled more often
+            nearby_places["weight"] = np.exp(-nearby_places["distance_km"] / 100.0)
 
             # Apply plan preferences boost (only for active plans with swipe cards)
             if plan_prefs:
@@ -1251,12 +1206,9 @@ def generate_realistic_behavior() -> pd.DataFrame:
             )
             # Generate ratings
             for _, place in sampled_places.iterrows():
-                distance = float(place["distance_km"])
-
                 rating = calculate_realistic_rating(
                     user=plan,  # plan has merged user info
                     place=place,
-                    distance_km=distance,
                     season=season,
                     is_weekend=is_weekend,
                     tag_fields=TAG_FIELDS,
@@ -1271,25 +1223,14 @@ def generate_realistic_behavior() -> pd.DataFrame:
                     "user_id": uid,
                     "plan_id": plan_id,
                     "poi_id": place["osm_id"],
-                    "poi_name": place.get("name", ""),
                     "poi_category": place.get("category", ""),
-                    "poi_city": place.get("city", ""),
                     "feedback_rating": rating,
                     "timestamp": trip_date.isoformat(),
                     "season": season,
-                    "is_weekend": is_weekend,
                     "time_of_day": context["time_of_day"],
                     "hour": context["hour"],
                     "temperature": context["temperature"],
                     "weather_condition": context["weather_condition"],
-                    "poi_popularity_score": place.get("popularity_score", 0),
-                    "poi_distance_to_center": place.get("distance_to_center_km", 0),
-                    "poi_density": place.get("poi_density", 0),
-                    "poi_osm_completeness": place.get("osm_completeness", 0),
-                    "poi_is_destination": place.get("is_destination_attraction", 0),
-                    "poi_destination_quality": place.get("destination_quality", 0),
-                    "poi_has_wikipedia": place.get("has_wikipedia", 0),
-                    "poi_wikipedia_pageviews_log": place.get("wikipedia_pageviews_log", 0),
                     # Per-plan swipe card results (empty for null plans)
                     "travel_plan_onboarding_wants": plan.get("travel_plan_onboarding_wants", ""),
                     "is_null_plan": is_null_plan,
@@ -1432,13 +1373,9 @@ def generate_realistic_behavior() -> pd.DataFrame:
     print(f"  Avg rating: {feedback_df['feedback_rating'].mean():.2f}")
     print(f"  Rating std: {feedback_df['feedback_rating'].std():.2f}")
 
-    print(f"\nPOI Quality Distribution:")
-    print(f"  Avg POI popularity: {feedback_df['poi_popularity_score'].mean():.3f}")
-    print(f"  Destination POIs: {(feedback_df['poi_is_destination'] == 1).sum()} ({(feedback_df['poi_is_destination'] == 1).mean():.1%})")
-    print(f"  POIs with Wikipedia: {(feedback_df['poi_has_wikipedia'] == 1).sum()} ({(feedback_df['poi_has_wikipedia'] == 1).mean():.1%})")
-
-    print(f"\nCities:")
-    print(feedback_df["poi_city"].value_counts().head(5))
+    print(f"\nContext Features:")
+    print(f"  Seasons: {feedback_df['season'].value_counts().to_dict()}")
+    print(f"  Avg temperature: {feedback_df['temperature'].mean():.1f}")
 
     print(f"\nOutput File: {OUTPUT_FEEDBACK}")
     print(f"  Total columns: {len(feedback_df.columns)}")
