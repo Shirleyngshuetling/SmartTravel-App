@@ -214,6 +214,7 @@ const Schedule = () => {
   const pagerRef = useRef(null);
   const [currentPage, setCurrentPage] = useState(0);
   const [pageHeight, setPageHeight] = useState(0);
+  const [isDayDragging, setIsDayDragging] = useState(false);
 
   useEffect(() => { fetchUserPlans(); }, []);
   useEffect(() => { analyticsService.trackRoadmapOpen(); return () => analyticsService.trackRoadmapClose(); }, []);
@@ -511,7 +512,7 @@ const Schedule = () => {
       <View style={{ flex: 1, backgroundColor: '#FFFFFF' }} onLayout={(e) => setPageHeight(e.nativeEvent.layout.height)}>
         {pageHeight > 0 && (
           <ScrollView
-            ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16}
+            ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16} scrollEnabled={!isDayDragging}
             onMomentumScrollEnd={(e) => { setCurrentPage(Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH)); }}
           >
             {/* ─── Page 1: Days ─── */}
@@ -549,7 +550,7 @@ const Schedule = () => {
                 {activeTab === "Overview" ? (
                   <RoadmapOverview onChangeTab={setActiveTab} onSwitchToTripbag={switchToTripbag} />
                 ) : (
-                  <RoadmapDay dayIndex={parseInt(activeTab.split(" ")[1]) - 1} />
+                  <RoadmapDay dayIndex={parseInt(activeTab.split(" ")[1]) - 1} onDragStateChange={setIsDayDragging} />
                 )}
               </View>
             </View>
