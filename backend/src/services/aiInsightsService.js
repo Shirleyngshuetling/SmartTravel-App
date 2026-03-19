@@ -4,8 +4,9 @@
  */
 
 import redisClient from '../clients/redisClient.js';
-import pgClient from '../clients/pgClient.js'
+import pgClient from '../clients/pgClient.js';
 import crypto from 'crypto';
+import logger from '../utils/logger.js';
 
 // Ollama configuration
 const OLLAMA_URL = process.env.OLLAMA_URL || 'http://ollama:11434';
@@ -415,10 +416,10 @@ async function getPlanContext(userId, planId) {
   }
   
   const result = await pgClient.query(query, params);
-  console.log('[AI INSIGHTS PLAN CONTEXT QUERY]');
-  console.log('  Params:', params);
-  console.log('  Rows returned:', result.rows.length);
-  console.log('  Result:', JSON.stringify(result.rows[0], null, 2));
+  logger.debug('Plan context query executed', {
+    params,
+    rowsReturned: result.rows.length,
+  });
   return result.rows[0];
 }
 
@@ -437,7 +438,7 @@ async function getCachedInsights(placeId, contextHash) {
       return JSON.parse(cached);
     }
   } catch (err) {
-    console.warn('Redis cache miss or error:', err.message);
+    logger.warn('Redis cache miss or error', { error: err.message });
   }
   
   // Fall back to Postgres cache
@@ -455,7 +456,7 @@ async function getCachedInsights(placeId, contextHash) {
     try {
       await redisClient.setex(redisKey, CACHE_TTL_HOURS * 3600, JSON.stringify(result.rows[0]));
     } catch (err) {
-      console.warn('Redis cache set error:', err.message);
+      logger.warn('Redis cache set error', { error: err.message });
     }
     return result.rows[0];
   }
@@ -501,7 +502,7 @@ async function cacheInsights(placeId, contextHash, insights) {
   try {
     await redisClient.setex(redisKey, CACHE_TTL_HOURS * 3600, JSON.stringify(insights));
   } catch (err) {
-    console.warn('Redis cache set error:', err.message);
+    logger.warn('Redis cache set error', { error: err.message });
   }
 }
 
@@ -534,7 +535,7 @@ async function callOllama(prompt) {
     const data = await response.json();
     return JSON.parse(data.response);
   } catch (error) {
-    console.error('Ollama call failed:', error);
+    logger.error('Ollama call failed', { error: error.message });
     throw error;
   }
 }
@@ -615,8 +616,8 @@ Return ONLY the JSON object, no other text.`;
   try {
     return await callOllama(prompt);
   } catch (error) {
-    // Return fallback content if LLM fails - now with better category handling
-    console.error('LLM generation failed, using fallback:', error);
+    // Return fallback content if LLM fails with better category handling
+    logger.error('LLM generation failed, using fallback', { error: error.message });
     
     // Generate creative fallback tags based on venue characteristics
     const fallbackTags = [];
@@ -756,14 +757,13 @@ async function getPlaceInsights(placeId, userId, planId = null, deepfmPrediction
   if (!place) {
     throw new Error('Place not found');
   }
-  
-  // Get context
-  console.log(`[AI INSIGHTS USER ID]: ${userId}`);
-  console.log(`[AI INSIGHTS PLANID]: ${planId}`);
+
+  // Get context and nearby POIs for insights generation
+  logger.debug('Fetching insights context', { userId, planId, placeId });
   const planContext = userId ? await getPlanContext(userId, planId) : null;
   const nearbyPOIs = await getNearbyPOIs(placeId, 500, 15);
-  
-  console.log(`[AI PLAN CONTEXT]: ${planContext}`);
+
+  logger.debug('Plan context retrieved', { hasContext: !!planContext });
   // Generate context hash for caching
   // Cache context must match the columns returned by getPlanContext()
   const cacheContext = {
@@ -780,25 +780,20 @@ async function getPlaceInsights(placeId, userId, planId = null, deepfmPrediction
     nearbyCount: nearbyPOIs.length
   };
 
-  // DEBUG: Log the full context before hashing
-  console.log('[CACHE CONTEXT BEFORE HASH]', JSON.stringify(cacheContext, null, 2));
-
   const contextHash = generateContextHash(cacheContext);
 
-  console.log('[CACHE KEY GENERATED]', {
+  logger.debug('Cache context and hash generated', {
     placeId,
-    fullContextHash: contextHash, // Show FULL hash
     contextHashFirst12: contextHash.substring(0, 12),
-    deepfmPrediction: deepfmPrediction != null ? Math.round(deepfmPrediction * 100) / 100 : null,
-    preferences: cacheContext.userPrefs
+    deepfmPrediction:
+      deepfmPrediction != null ? Math.round(deepfmPrediction * 100) / 100 : null,
   });
 
   // Check cache first
   const cached = await getCachedInsights(placeId, contextHash);
-  console.log('[CACHE LOOKUP RESULT]', {
+  logger.debug('Cache lookup completed', {
     placeId,
     cacheHit: !!cached,
-    willGenerateNew: !cached
   });
 
   if (cached) {

@@ -1,9 +1,10 @@
 import pool from "../clients/pgClient.js";
+import logger from "../utils/logger.js";
 
 /**
- * Gets all travel plans for a user with city names, trip_days, and schedule_entries.
- * @param {string} userId - The user id to get plans for
- * @returns {Promise<Array>} - Array of travel plans with nested trip_days and schedule_entries
+ * Retrieves all travel plans for a user with associated trip days and schedule entries.
+ * @param {string} userId - The user ID to retrieve plans for
+ * @returns {Promise<Array>} Array of travel plans with nested trip_days and schedule_entries
  */
 export async function getUserTravelPlans(userId) {
     const client = await pool.connect();
@@ -403,7 +404,7 @@ export async function updateTravelPlan(planId, updates) {
                                 [planId, i, dayDateStr]
                             );
                         }
-                        console.log(`[TRIP_DAYS] Added ${newDayCount - currentDayCount} new days`);
+                        logger.debug("Trip days added", { count: newDayCount - currentDayCount });
                     } else {
                         // Remove excess days and their schedule entries
                         const daysToRemove = currentDaysRes.rows.slice(newDayCount);
@@ -422,7 +423,9 @@ export async function updateTravelPlan(planId, updates) {
                                 [dayIdsToRemove]
                             );
 
-                            console.log(`[TRIP_DAYS] Removed ${currentDayCount - newDayCount} days and their entries`);
+                            logger.debug("Trip days removed", {
+                              count: currentDayCount - newDayCount,
+                            });
                         }
                     }
 
