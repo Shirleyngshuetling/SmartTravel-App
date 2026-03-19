@@ -131,11 +131,9 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
     }
 
     autoScrollTimerRef.current = setInterval(() => {
-      const newOffset = Math.max(0, scrollOffsetRef.current + scrollDelta);
-      scrollOffsetRef.current = newOffset;
-      scrollViewRef.current?.scrollTo({ y: newOffset, animated: false });
-      // Keep card under finger and update drop indicator as scroll changes
-      updateDragPositionRef.current?.(lastGestureDyRef.current);
+      // Only request the scroll — onScroll will update scrollOffsetRef with the
+      // real position and call updateDragPosition, so the card never overshoots.
+      scrollViewRef.current?.scrollTo({ y: Math.max(0, scrollOffsetRef.current + scrollDelta), animated: false });
     }, AUTO_SCROLL_INTERVAL);
   }, []);
 
@@ -291,7 +289,13 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
       contentContainerStyle={{paddingBottom: 120, paddingTop: 20}}
       showsVerticalScrollIndicator={false}
       scrollEnabled={!isDragging}
-      onScroll={(e) => { scrollOffsetRef.current = e.nativeEvent.contentOffset.y; }}
+      onScroll={(e) => {
+        scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+        // During auto-scroll the finger isn't moving but scroll is — keep card tracking
+        if (longPressActiveRef.current) {
+          updateDragPositionRef.current?.(lastGestureDyRef.current);
+        }
+      }}
       scrollEventThrottle={16}
       onLayout={() => {
         // Measure absolute position on screen so auto-scroll zones are correct
