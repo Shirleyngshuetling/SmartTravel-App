@@ -107,6 +107,14 @@ EVENT_WEIGHTS: Dict[str, float] = {
 CARD_DWELL_CLICK_WEIGHT = 0.3    # dwell + click → full dwell weight
 CARD_DWELL_NO_CLICK_WEIGHT = 0.15  # dwell without click → half weight
 
+# Feedback rating scale (assumes 1–5 stars)
+# Weight is linearly scaled: rating=5 → +1.5, rating=3 → 0.0, rating=1 → -1.5
+FEEDBACK_RATING_NEUTRAL = 3.0    # midpoint of 1-5 scale
+FEEDBACK_RATING_MAX = 5.0        # maximum rating value
+FEEDBACK_BASE_WEIGHT = 1.5            # magnitude at the extremes for pre-visit ratings
+FEEDBACK_POST_VISIT_BASE_WEIGHT = 1.0 # post-visit gets lower weight — pre-visit takes priority
+FEEDBACK_NO_RATING_WEIGHT = 0.5       # mild positive when feedback has no rating attached (just tags)
+
 # Time-decay half-life in days.  Events older than this contribute ~50 %
 # of their original weight; at 2× half-life they contribute ~25 %, etc.
 DECAY_HALF_LIFE_DAYS = 14.0
@@ -175,7 +183,7 @@ BETA_ALPHA_INCREMENTS: Dict[str, float] = {
     "tripbag_add":         1.5,
     "navigate_click":      1.5,
     "itinerary_add":       2.0,
-    "feedback_submitted":  1.5,
+    # feedback_submitted is handled dynamically — weight depends on the rating value
 }
 BETA_BETA_INCREMENTS: Dict[str, float] = {
     "card_impression":     0.1,   # saw it, did nothing
@@ -574,12 +582,25 @@ def aggregate_user(
         if event_type == "card_dwell":
             followed_by_click = metrics.get("followed_by_click", False)
             weight = CARD_DWELL_CLICK_WEIGHT if followed_by_click else CARD_DWELL_NO_CLICK_WEIGHT
+        # Feedback signal: scale weight by rating (positive → interest, negative → disinterest)
+        # rating=5 → +1.5, rating=3 → 0.0 (neutral, skipped), rating=1 → -1.5
+        if event_type == "feedback_submitted":
+            rating = metrics.get("rating")
+            rating_type = metrics.get("rating_type", "")
+            if rating is not None:
+                base = FEEDBACK_POST_VISIT_BASE_WEIGHT if rating_type == "post_visit" else FEEDBACK_BASE_WEIGHT
+                rating_normalized = (float(rating) - FEEDBACK_RATING_NEUTRAL) / (FEEDBACK_RATING_MAX - FEEDBACK_RATING_NEUTRAL)
+                weight = base * rating_normalized
+            else:
+                weight = FEEDBACK_NO_RATING_WEIGHT
         if weight != 0.0 and features:
             decay = _time_decay(event_ts, now)
             per_feat_weight = (weight * decay) / max(len(features), 1)
-            
+
             # Classify event by intent type
-            is_hard_intent = event_type in HARD_INTENT_EVENTS
+            # Only count positive-rated feedback as hard intent — negative feedback
+            # is a disinterest signal, not evidence of genuine high interest.
+            is_hard_intent = event_type in HARD_INTENT_EVENTS and weight > 0
             is_ignore_intent = event_type in IGNORE_INTENT_EVENTS
             
             for f in features:
@@ -610,6 +631,14 @@ def aggregate_user(
         if entity_tag:
             alpha_inc = BETA_ALPHA_INCREMENTS.get(event_type, 0.0)
             beta_inc = BETA_BETA_INCREMENTS.get(event_type, 0.0)
+            # Feedback: route to alpha or beta based on rating-derived weight
+            if event_type == "feedback_submitted":
+                if weight > 0:
+                    alpha_inc, beta_inc = weight, 0.0
+                elif weight < 0:
+                    alpha_inc, beta_inc = 0.0, abs(weight)
+                else:
+                    alpha_inc, beta_inc = 0.0, 0.0
             if alpha_inc > 0 or beta_inc > 0:
                 decay = _time_decay(event_ts, now)
                 features = _resolve_wants_features(entity_tag)
