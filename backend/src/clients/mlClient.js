@@ -149,6 +149,7 @@ export async function mlGetSmartRecommendations({ user_id, saved_places, travel_
  * Fire-and-forget — callers should NOT await this.
  * @param {string} user_id - The user whose features should be re-aggregated
  * @returns {Promise<any>} - the ML service's response data.
+ * @author: Shirley Ng Shuet Ling (logic)
  */
 export async function mlTriggerAggregation({ user_id }) {
   // POST /api/features/aggregate
