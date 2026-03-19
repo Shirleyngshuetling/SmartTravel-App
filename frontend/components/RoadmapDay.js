@@ -1,18 +1,32 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, ActivityIndicator, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
 
+const AUTO_SCROLL_ZONE = 80;    // px from edge to trigger auto-scroll
+const AUTO_SCROLL_SPEED = 8;    // px per tick
+const AUTO_SCROLL_INTERVAL = 16; // ~60fps
+const INDICATOR_LEAD_PX = 10;   // how far ahead the indicator appears
+const LONG_PRESS_MS = 300;      // hold duration before drag activates
+
 const RoadmapDay = ({ dayIndex }) => {
   const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, calculateLegStats } = useTripContext();
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
+  const [targetIndex, setTargetIndex] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [legStats, setLegStats] = useState({});
   const [isLoadingStats, setIsLoadingStats] = useState(false);
   const draggedY = useRef(new Animated.Value(0)).current;
   const itemHeight = 100;
+
+  // Auto-scroll refs
+  const scrollViewRef = useRef(null);
+  const scrollOffsetRef = useRef(0);
+  const scrollViewLayoutRef = useRef({ y: 0, height: 0 });
+  const autoScrollTimerRef = useRef(null);
+  const lastMoveYRef = useRef(0);
 
   useEffect(() => {
     const fetchLegStats = async () => {
@@ -25,6 +39,11 @@ const RoadmapDay = ({ dayIndex }) => {
     fetchLegStats();
   }, [places, calculateLegStats]);
 
+  // Clean up auto-scroll on unmount
+  useEffect(() => {
+    return () => { if (autoScrollTimerRef.current) clearInterval(autoScrollTimerRef.current); };
+  }, []);
+
   const openMapDirections = (lat1, lon1, lat2, lon2) => {
     const origin = `${lat1},${lon1}`; const destination = `${lat2},${lon2}`;
     const url = Platform.OS === 'ios' ? `http://maps.apple.com/?saddr=${origin}&daddr=${destination}&dirflg=r` : `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=transit`;
@@ -33,46 +52,160 @@ const RoadmapDay = ({ dayIndex }) => {
 
   const formatTime = (minutes) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60 > 0 ? minutes % 60 + 'm' : ''}`;
 
+  const computeTarget = useCallback((dy) => {
+    const currentIdx = dragIndexRef.current;
+    if (currentIdx === null) return null;
+    return Math.max(0, Math.min(places.length - 1, currentIdx + Math.round(dy / itemHeight)));
+  }, [places.length]);
+
+  const computePreviewTarget = useCallback((dy) => {
+    const currentIdx = dragIndexRef.current;
+    if (currentIdx === null) return null;
+    // Offset the indicator ahead of the drag direction
+    const direction = dy > 0 ? 1 : -1;
+    const leadDy = dy + direction * INDICATOR_LEAD_PX;
+    return Math.max(0, Math.min(places.length - 1, currentIdx + Math.round(leadDy / itemHeight)));
+  }, [places.length]);
+
+  const startAutoScroll = useCallback((moveY) => {
+    if (autoScrollTimerRef.current) clearInterval(autoScrollTimerRef.current);
+
+    const { y: layoutY, height: layoutH } = scrollViewLayoutRef.current;
+    const relativeY = moveY - layoutY;
+    let scrollDelta = 0;
+
+    if (relativeY < AUTO_SCROLL_ZONE) {
+      // Near top — scroll up
+      const intensity = 1 - relativeY / AUTO_SCROLL_ZONE;
+      scrollDelta = -AUTO_SCROLL_SPEED * intensity;
+    } else if (relativeY > layoutH - AUTO_SCROLL_ZONE) {
+      // Near bottom — scroll down
+      const intensity = 1 - (layoutH - relativeY) / AUTO_SCROLL_ZONE;
+      scrollDelta = AUTO_SCROLL_SPEED * intensity;
+    }
+
+    if (scrollDelta === 0) {
+      autoScrollTimerRef.current = null;
+      return;
+    }
+
+    autoScrollTimerRef.current = setInterval(() => {
+      const newOffset = Math.max(0, scrollOffsetRef.current + scrollDelta);
+      scrollOffsetRef.current = newOffset;
+      scrollViewRef.current?.scrollTo({ y: newOffset, animated: false });
+    }, AUTO_SCROLL_INTERVAL);
+  }, []);
+
+  const stopAutoScroll = useCallback(() => {
+    if (autoScrollTimerRef.current) {
+      clearInterval(autoScrollTimerRef.current);
+      autoScrollTimerRef.current = null;
+    }
+  }, []);
+
   // Stable PanResponder refs — one per place, keyed by place id
   const panRespondersRef = useRef({});
   const dragIndexRef = useRef(null);
+  const longPressTimerRef = useRef(null);
+  const longPressActiveRef = useRef(false);
 
   const panResponders = useMemo(() => {
     const responders = {};
     places.forEach((place, index) => {
-      // Reuse existing responder if same place at same index
       const key = `${place.id}-${index}`;
       if (panRespondersRef.current[key]) {
         responders[key] = panRespondersRef.current[key];
         return;
       }
+      const resetDrag = () => {
+        draggedY.stopAnimation();
+        draggedY.setValue(0);
+        dragIndexRef.current = null;
+        longPressActiveRef.current = false;
+        if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
+        setDraggedIndex(null);
+        setTargetIndex(null);
+        setIsDragging(false);
+        stopAutoScroll();
+      };
       responders[key] = PanResponder.create({
+        // Claim touch on press so we can start the long-press timer
         onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 5,
+        // Only claim movement after long press is active
+        onMoveShouldSetPanResponder: () => longPressActiveRef.current,
         onPanResponderGrant: () => {
-          dragIndexRef.current = index;
-          setDraggedIndex(index);
-          setIsDragging(true);
-          draggedY.setValue(0);
+          // Start long-press timer — don't activate drag yet
+          longPressActiveRef.current = false;
+          longPressTimerRef.current = setTimeout(() => {
+            longPressActiveRef.current = true;
+            dragIndexRef.current = index;
+            setDraggedIndex(index);
+            setTargetIndex(index);
+            setIsDragging(true);
+            draggedY.setValue(0);
+          }, LONG_PRESS_MS);
         },
-        onPanResponderMove: (_, gestureState) => draggedY.setValue(gestureState.dy),
-        onPanResponderRelease: (_, gestureState) => {
-          const currentIdx = dragIndexRef.current;
-          const newIndex = Math.max(0, Math.min(places.length - 1, currentIdx + Math.round(gestureState.dy / itemHeight)));
-          if (newIndex !== currentIdx) {
-            analyticsService.trackManualReorder(places[currentIdx], dayIndex, currentIdx, newIndex);
-            reorderPlaces(dayIndex, currentIdx, newIndex);
+        onPanResponderMove: (_, gestureState) => {
+          if (!longPressActiveRef.current) {
+            // User moved before long press — cancel and let ScrollView handle it
+            if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
+            return;
           }
-          Animated.spring(draggedY, { toValue: 0, useNativeDriver: true }).start(() => {
-            setDraggedIndex(null);
-            setIsDragging(false);
-          });
+          draggedY.setValue(gestureState.dy);
+          lastMoveYRef.current = gestureState.moveY;
+
+          const newTarget = computePreviewTarget(gestureState.dy);
+          setTargetIndex(prev => prev !== newTarget ? newTarget : prev);
+
+          // Auto-scroll when near edges
+          startAutoScroll(gestureState.moveY);
         },
+        onPanResponderRelease: (_, gestureState) => {
+          if (!longPressActiveRef.current) {
+            // Was never dragging — just clean up the timer
+            if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
+            return;
+          }
+          stopAutoScroll();
+          const currentIdx = dragIndexRef.current;
+          const newIndex = computeTarget(gestureState.dy);
+          if (newIndex !== null && newIndex !== currentIdx) {
+            analyticsService.trackManualReorder(places[currentIdx], dayIndex, currentIdx, newIndex);
+            resetDrag();
+            reorderPlaces(dayIndex, currentIdx, newIndex);
+          } else {
+            Animated.spring(draggedY, { toValue: 0, useNativeDriver: false }).start(resetDrag);
+          }
+        },
+        onPanResponderTerminate: () => resetDrag(),
+        // Allow ScrollView to take over if long press hasn't fired yet
+        onPanResponderTerminationRequest: () => !longPressActiveRef.current,
       });
     });
     panRespondersRef.current = responders;
     return responders;
   }, [places.map(p => p.id).join(','), dayIndex]);
+
+  // Determine if a drop indicator should show before a given index
+  const getDropIndicator = (index) => {
+    if (draggedIndex === null || targetIndex === null || targetIndex === draggedIndex) return false;
+    if (draggedIndex < targetIndex) return index === targetIndex + 1;
+    return index === targetIndex;
+  };
+
+  // Should this card shift to make visual room?
+  const shouldShiftDown = (index) => {
+    if (draggedIndex === null || targetIndex === null || targetIndex === draggedIndex) return false;
+    if (index === draggedIndex) return false;
+    if (draggedIndex < targetIndex) return index > draggedIndex && index <= targetIndex;
+    return index >= targetIndex && index < draggedIndex;
+  };
+
+  const getTargetLabel = () => {
+    if (targetIndex === null || draggedIndex === null || targetIndex === draggedIndex) return null;
+    // The position number the card will occupy after drop
+    return targetIndex + 1;
+  };
 
   if (places.length === 0) {
     return (
@@ -84,8 +217,32 @@ const RoadmapDay = ({ dayIndex }) => {
     );
   }
 
+  const dropLabel = getTargetLabel();
+
+  const renderDropIndicator = () => (
+    <View style={styles.dropIndicatorWrapper}>
+      <View style={styles.dropIndicatorBadge}>
+        <Text style={styles.dropIndicatorBadgeText}>{dropLabel}</Text>
+      </View>
+      <View style={styles.dropIndicatorLine} />
+      <Ionicons name="chevron-down" size={12} color="#333" style={styles.dropIndicatorChevron} />
+    </View>
+  );
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{paddingBottom: 120, paddingTop: 20}} showsVerticalScrollIndicator={false} scrollEnabled={!isDragging}>
+    <ScrollView
+      ref={scrollViewRef}
+      style={styles.container}
+      contentContainerStyle={{paddingBottom: 120, paddingTop: 20}}
+      showsVerticalScrollIndicator={false}
+      scrollEnabled={!isDragging}
+      onScroll={(e) => { scrollOffsetRef.current = e.nativeEvent.contentOffset.y; }}
+      scrollEventThrottle={16}
+      onLayout={(e) => {
+        const { y, height } = e.nativeEvent.layout;
+        scrollViewLayoutRef.current = { y, height };
+      }}
+    >
       <View style={styles.headerRow}>
           <Text style={styles.headerTitle}>Day {dayIndex + 1}</Text>
           <TouchableOpacity onPress={() => sortDay(dayIndex, 'distance')} style={styles.sortBtn}>
@@ -97,13 +254,24 @@ const RoadmapDay = ({ dayIndex }) => {
         {places.map((place, index) => {
            const panKey = `${place.id}-${index}`;
            const responder = panResponders[panKey];
+           const isBeingDragged = draggedIndex === index;
+           const showIndicator = getDropIndicator(index);
+           const shifting = shouldShiftDown(index);
            return (
              <View key={`${place.id}-${index}`} style={styles.itemWrapper}>
-                <Animated.View style={[
-                  styles.placeCard,
-                  draggedIndex === index && styles.placeCardDragging,
-                  draggedIndex === index && { transform: [{ translateY: draggedY }, { scale: 1.02 }], zIndex: 1000 }
-                ]}>
+                {/* Drop indicator */}
+                {showIndicator && renderDropIndicator()}
+
+                <Animated.View
+                  {...(responder ? responder.panHandlers : {})}
+                  style={[
+                    styles.placeCard,
+                    isBeingDragged && styles.placeCardDragging,
+                    isBeingDragged && { transform: [{ translateY: draggedY }, { scale: 1.05 }], zIndex: 1000 },
+                    !isBeingDragged && shifting && styles.placeCardShifted,
+                    !isBeingDragged && isDragging && !shifting && styles.placeCardDimmed,
+                  ]}
+                >
                     <Image source={place.image} style={styles.placeImage} />
 
                     <View style={styles.textContainer}>
@@ -115,11 +283,9 @@ const RoadmapDay = ({ dayIndex }) => {
                         <TouchableOpacity onPress={() => { analyticsService.trackItineraryRemove(place, dayIndex); removePlaceFromTrip(place.id, `day${dayIndex}`); }} style={styles.delBtn}>
                             <Ionicons name="close-circle" size={24} color="#E0E0E0" />
                         </TouchableOpacity>
-                        {responder && (
-                          <View {...responder.panHandlers} style={styles.dragHandle}>
-                              <Ionicons name="menu" size={20} color={draggedIndex === index ? "#333" : "#999"} />
-                          </View>
-                        )}
+                        <View style={styles.dragHandle}>
+                            <Ionicons name="menu" size={20} color={isBeingDragged ? "#333" : "#999"} />
+                        </View>
                     </View>
                 </Animated.View>
 
@@ -160,6 +326,9 @@ const RoadmapDay = ({ dayIndex }) => {
              </View>
            );
         })}
+
+        {/* Drop indicator at the very end */}
+        {draggedIndex !== null && targetIndex !== null && targetIndex !== draggedIndex && targetIndex === places.length - 1 && draggedIndex < targetIndex && renderDropIndicator()}
       </View>
     </ScrollView>
   );
@@ -184,7 +353,9 @@ const styles = StyleSheet.create({
   dotNum: { fontSize: 10, fontWeight: '700', color: 'white' },
 
   placeCard: { flexDirection: 'row', backgroundColor: 'white', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: '#F0F0F0', alignItems: 'center' },
-  placeCardDragging: { borderColor: '#333', shadowColor: "#000", shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.1, shadowRadius: 8, elevation: 8 },
+  placeCardDragging: { borderColor: '#333', backgroundColor: '#F8F8F8', shadowColor: "#000", shadowOffset: {width: 0, height: 10}, shadowOpacity: 0.18, shadowRadius: 20, elevation: 14 },
+  placeCardShifted: { opacity: 0.45, transform: [{ scale: 0.96 }] },
+  placeCardDimmed: { opacity: 0.65 },
   placeImage: { width: 64, height: 64, borderRadius: 12, backgroundColor: '#F0F0F0' },
   textContainer: { flex: 1, marginLeft: 16, justifyContent: 'center' },
   placeTitle: { fontSize: 16, fontWeight: '600', color: '#333', marginBottom: 6 },
@@ -193,6 +364,12 @@ const styles = StyleSheet.create({
   actionCol: { justifyContent: 'space-between', alignItems: 'flex-end', height: 64 },
   delBtn: { padding: 0 },
   dragHandle: { padding: 8 },
+
+  dropIndicatorWrapper: { flexDirection: 'row', alignItems: 'center', marginVertical: 6, marginLeft: -20, zIndex: 500 },
+  dropIndicatorBadge: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#333', alignItems: 'center', justifyContent: 'center' },
+  dropIndicatorBadgeText: { fontSize: 9, fontWeight: '800', color: '#FFFFFF' },
+  dropIndicatorLine: { flex: 1, height: 2.5, backgroundColor: '#333', borderRadius: 2 },
+  dropIndicatorChevron: { marginLeft: -2 },
 
   transportRow: { flexDirection: 'row', marginLeft: -20, marginTop: -8, marginBottom: 8, minHeight: 40 },
   transportLineConnector: { width: 20, alignItems: 'center', paddingVertical: 4 },
