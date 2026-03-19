@@ -7,7 +7,6 @@ import analyticsService from '../utils/AnalyticsService';
 const AUTO_SCROLL_EDGE = 100;   // px from ScrollView edge to trigger auto-scroll
 const AUTO_SCROLL_SPEED = 10;   // px per tick
 const AUTO_SCROLL_INTERVAL = 16; // ~60fps
-const INDICATOR_LEAD_PX = 10;   // how far ahead the indicator appears
 const LONG_PRESS_MS = 300;      // hold duration before drag activates
 const CLAMP_PADDING = 20;       // px inset from ScrollView edges to clamp card
 
@@ -22,7 +21,8 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
   const [legStats, setLegStats] = useState({});
   const [isLoadingStats, setIsLoadingStats] = useState(false);
   const draggedY = useRef(new Animated.Value(0)).current;
-  const itemHeight = 100;
+  const CARD_HEIGHT = 88;   // placeCard visual height (12 + 64 + 12 padding)
+  const SLOT_HEIGHT = 136;  // full item slot: card 88 + paddingBottom 8 + transport row 40
 
   // Auto-scroll refs
   const scrollViewRef = useRef(null);
@@ -61,16 +61,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
   const computeTarget = useCallback((dy) => {
     const currentIdx = dragIndexRef.current;
     if (currentIdx === null) return null;
-    return Math.max(0, Math.min(places.length - 1, currentIdx + Math.round(dy / itemHeight)));
-  }, [places.length]);
-
-  const computePreviewTarget = useCallback((dy) => {
-    const currentIdx = dragIndexRef.current;
-    if (currentIdx === null) return null;
-    // Offset the indicator ahead of the drag direction
-    const direction = dy > 0 ? 1 : -1;
-    const leadDy = dy + direction * INDICATOR_LEAD_PX;
-    return Math.max(0, Math.min(places.length - 1, currentIdx + Math.round(leadDy / itemHeight)));
+    return Math.max(0, Math.min(places.length - 1, currentIdx + Math.round(dy / SLOT_HEIGHT)));
   }, [places.length]);
 
   // Shared logic: recompute card translateY and drop target accounting for scroll
@@ -79,7 +70,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
     const effectiveDy = gestureDy + scrollDelta;
 
     const { y: layoutY, height: layoutH } = scrollViewLayoutRef.current;
-    const cardH = itemHeight;
+    const cardH = CARD_HEIGHT;
     let clampedTranslateY = effectiveDy;
 
     if (layoutH) {
@@ -96,9 +87,9 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
 
     draggedY.setValue(clampedTranslateY);
 
-    const newTarget = computePreviewTarget(effectiveDy);
+    const newTarget = computeTarget(effectiveDy);
     setTargetIndex(prev => prev !== newTarget ? newTarget : prev);
-  }, [computePreviewTarget, draggedY]);
+  }, [computeTarget, draggedY]);
 
   updateDragPositionRef.current = updateDragPosition;
 
@@ -242,7 +233,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
   // Determine if a drop indicator should show before a given index
   const getDropIndicator = (index) => {
     if (draggedIndex === null || targetIndex === null || targetIndex === draggedIndex) return false;
-    if (draggedIndex < targetIndex) return index === targetIndex + 1;
+    // Show indicator above the target position in both directions
     return index === targetIndex;
   };
 
@@ -389,8 +380,6 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
            );
         })}
 
-        {/* Drop indicator at the very end */}
-        {draggedIndex !== null && targetIndex !== null && targetIndex !== draggedIndex && targetIndex === places.length - 1 && draggedIndex < targetIndex && renderDropIndicator()}
       </View>
     </ScrollView>
   );
