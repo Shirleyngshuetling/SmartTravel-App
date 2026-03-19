@@ -173,9 +173,10 @@ export async function createTravelPlan(userId, planDetails) {
                 user_id, plan_name, city_id, start_date, end_date,
                 wants_chill_cafe, wants_dining_nightlife, wants_art_history,
                 wants_entertainment, wants_nature, wants_shopping,
-                wants_accommodation, wants_attractions
+                wants_accommodation, wants_attractions,
+                plan_icon, plan_icon_lib, plan_icon_color
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
             RETURNING *`,
             [
                 userId,
@@ -190,7 +191,10 @@ export async function createTravelPlan(userId, planDetails) {
                 planDetails.wants_nature || false,
                 planDetails.wants_shopping || false,
                 planDetails.wants_accommodation || false,
-                planDetails.wants_attractions || false
+                planDetails.wants_attractions || false,
+                planDetails.plan_icon || null,
+                planDetails.plan_icon_lib || null,
+                planDetails.plan_icon_color || null
             ]
         );
 
@@ -332,7 +336,8 @@ export async function updateTravelPlan(planId, updates) {
             "plan_name", "city_id", "start_date", "end_date",
             "wants_chill_cafe", "wants_dining_nightlife", "wants_art_history",
             "wants_entertainment", "wants_nature", "wants_shopping",
-            "wants_accommodation", "wants_attractions"
+            "wants_accommodation", "wants_attractions",
+            "plan_icon", "plan_icon_lib", "plan_icon_color"
         ];
 
         const setClauses = [];
