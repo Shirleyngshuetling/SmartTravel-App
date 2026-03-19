@@ -4,13 +4,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
 
-const AUTO_SCROLL_ZONE = 80;    // px from edge to trigger auto-scroll
-const AUTO_SCROLL_SPEED = 8;    // px per tick
+const AUTO_SCROLL_EDGE = 100;   // px from ScrollView edge to trigger auto-scroll
+const AUTO_SCROLL_SPEED = 10;   // px per tick
 const AUTO_SCROLL_INTERVAL = 16; // ~60fps
 const INDICATOR_LEAD_PX = 10;   // how far ahead the indicator appears
 const LONG_PRESS_MS = 300;      // hold duration before drag activates
+const CLAMP_PADDING = 20;       // px inset from ScrollView edges to clamp card
 
-const RoadmapDay = ({ dayIndex }) => {
+const BOTTOM_BAR_HEIGHT = 80; // approximate BottomBar height including safe area
+
+const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
   const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, calculateLegStats } = useTripContext();
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
@@ -27,6 +30,9 @@ const RoadmapDay = ({ dayIndex }) => {
   const scrollViewLayoutRef = useRef({ y: 0, height: 0 });
   const autoScrollTimerRef = useRef(null);
   const lastMoveYRef = useRef(0);
+  const scrollOffsetAtDragStartRef = useRef(0);
+  const lastGestureDyRef = useRef(0);
+  const updateDragPositionRef = useRef(null);
 
   useEffect(() => {
     const fetchLegStats = async () => {
@@ -67,21 +73,56 @@ const RoadmapDay = ({ dayIndex }) => {
     return Math.max(0, Math.min(places.length - 1, currentIdx + Math.round(leadDy / itemHeight)));
   }, [places.length]);
 
+  // Shared logic: recompute card translateY and drop target accounting for scroll
+  const updateDragPosition = useCallback((gestureDy) => {
+    const scrollDelta = scrollOffsetRef.current - scrollOffsetAtDragStartRef.current;
+    const effectiveDy = gestureDy + scrollDelta;
+
+    const { y: layoutY, height: layoutH } = scrollViewLayoutRef.current;
+    const cardH = itemHeight;
+    let clampedTranslateY = effectiveDy;
+
+    if (layoutH) {
+      // Card screen Y = cardStartScreenYRef + gestureDy (independent of scroll)
+      const cardScreenY = cardStartScreenYRef.current + gestureDy;
+      const minY = layoutY + CLAMP_PADDING;
+      const maxY = layoutY + layoutH - CLAMP_PADDING - cardH - BOTTOM_BAR_HEIGHT;
+      if (cardScreenY < minY) {
+        clampedTranslateY = effectiveDy + (minY - cardScreenY);
+      } else if (cardScreenY > maxY) {
+        clampedTranslateY = effectiveDy + (maxY - cardScreenY);
+      }
+    }
+
+    draggedY.setValue(clampedTranslateY);
+
+    const newTarget = computePreviewTarget(effectiveDy);
+    setTargetIndex(prev => prev !== newTarget ? newTarget : prev);
+  }, [computePreviewTarget, draggedY]);
+
+  updateDragPositionRef.current = updateDragPosition;
+
   const startAutoScroll = useCallback((moveY) => {
     if (autoScrollTimerRef.current) clearInterval(autoScrollTimerRef.current);
 
     const { y: layoutY, height: layoutH } = scrollViewLayoutRef.current;
-    const relativeY = moveY - layoutY;
+    if (!layoutH) return;
+
+    // Top edge = ScrollView's absolute Y on screen
+    // Bottom edge = layoutY + layoutH
+    const topEdge = layoutY;
+    const bottomEdge = layoutY + layoutH;
     let scrollDelta = 0;
 
-    if (relativeY < AUTO_SCROLL_ZONE) {
-      // Near top — scroll up
-      const intensity = 1 - relativeY / AUTO_SCROLL_ZONE;
-      scrollDelta = -AUTO_SCROLL_SPEED * intensity;
-    } else if (relativeY > layoutH - AUTO_SCROLL_ZONE) {
-      // Near bottom — scroll down
-      const intensity = 1 - (layoutH - relativeY) / AUTO_SCROLL_ZONE;
-      scrollDelta = AUTO_SCROLL_SPEED * intensity;
+    if (moveY < topEdge + AUTO_SCROLL_EDGE) {
+      // Finger is near or above the top of the ScrollView — scroll up
+      // intensity = 1 when at/above topEdge, fades to 0 at topEdge + EDGE
+      const intensity = Math.min(1, (topEdge + AUTO_SCROLL_EDGE - moveY) / AUTO_SCROLL_EDGE);
+      scrollDelta = -AUTO_SCROLL_SPEED * (0.3 + 0.7 * intensity);
+    } else if (moveY > bottomEdge - AUTO_SCROLL_EDGE) {
+      // Finger is near or below the bottom of the ScrollView — scroll down
+      const intensity = Math.min(1, (moveY - (bottomEdge - AUTO_SCROLL_EDGE)) / AUTO_SCROLL_EDGE);
+      scrollDelta = AUTO_SCROLL_SPEED * (0.3 + 0.7 * intensity);
     }
 
     if (scrollDelta === 0) {
@@ -93,6 +134,8 @@ const RoadmapDay = ({ dayIndex }) => {
       const newOffset = Math.max(0, scrollOffsetRef.current + scrollDelta);
       scrollOffsetRef.current = newOffset;
       scrollViewRef.current?.scrollTo({ y: newOffset, animated: false });
+      // Keep card under finger and update drop indicator as scroll changes
+      updateDragPositionRef.current?.(lastGestureDyRef.current);
     }, AUTO_SCROLL_INTERVAL);
   }, []);
 
@@ -108,6 +151,8 @@ const RoadmapDay = ({ dayIndex }) => {
   const dragIndexRef = useRef(null);
   const longPressTimerRef = useRef(null);
   const longPressActiveRef = useRef(false);
+  const cardStartScreenYRef = useRef(0); // card's screen Y when drag starts
+  const cardRefs = useRef({});
 
   const panResponders = useMemo(() => {
     const responders = {};
@@ -126,6 +171,7 @@ const RoadmapDay = ({ dayIndex }) => {
         setDraggedIndex(null);
         setTargetIndex(null);
         setIsDragging(false);
+        onDragStateChange?.(false);
         stopAutoScroll();
       };
       responders[key] = PanResponder.create({
@@ -133,31 +179,39 @@ const RoadmapDay = ({ dayIndex }) => {
         onStartShouldSetPanResponder: () => true,
         // Only claim movement after long press is active
         onMoveShouldSetPanResponder: () => longPressActiveRef.current,
-        onPanResponderGrant: () => {
+        onPanResponderGrant: (_, gestureState) => {
           // Start long-press timer — don't activate drag yet
           longPressActiveRef.current = false;
+          // Record finger start Y so we can compute card screen position later
+          cardStartScreenYRef.current = gestureState.y0;
           longPressTimerRef.current = setTimeout(() => {
             longPressActiveRef.current = true;
             dragIndexRef.current = index;
+            scrollOffsetAtDragStartRef.current = scrollOffsetRef.current;
+            lastGestureDyRef.current = 0;
+            // Measure the card's actual screen position
+            const cardView = cardRefs.current[`${place.id}-${index}`];
+            if (cardView) {
+              cardView.measureInWindow((_x, y) => {
+                cardStartScreenYRef.current = y;
+              });
+            }
             setDraggedIndex(index);
             setTargetIndex(index);
             setIsDragging(true);
+            onDragStateChange?.(true);
             draggedY.setValue(0);
           }, LONG_PRESS_MS);
         },
         onPanResponderMove: (_, gestureState) => {
           if (!longPressActiveRef.current) {
-            // User moved before long press — cancel and let ScrollView handle it
             if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
             return;
           }
-          draggedY.setValue(gestureState.dy);
+
+          lastGestureDyRef.current = gestureState.dy;
           lastMoveYRef.current = gestureState.moveY;
-
-          const newTarget = computePreviewTarget(gestureState.dy);
-          setTargetIndex(prev => prev !== newTarget ? newTarget : prev);
-
-          // Auto-scroll when near edges
+          updateDragPositionRef.current?.(gestureState.dy);
           startAutoScroll(gestureState.moveY);
         },
         onPanResponderRelease: (_, gestureState) => {
@@ -168,7 +222,8 @@ const RoadmapDay = ({ dayIndex }) => {
           }
           stopAutoScroll();
           const currentIdx = dragIndexRef.current;
-          const newIndex = computeTarget(gestureState.dy);
+          const scrollDelta = scrollOffsetRef.current - scrollOffsetAtDragStartRef.current;
+          const newIndex = computeTarget(gestureState.dy + scrollDelta);
           if (newIndex !== null && newIndex !== currentIdx) {
             analyticsService.trackManualReorder(places[currentIdx], dayIndex, currentIdx, newIndex);
             resetDrag();
@@ -238,9 +293,11 @@ const RoadmapDay = ({ dayIndex }) => {
       scrollEnabled={!isDragging}
       onScroll={(e) => { scrollOffsetRef.current = e.nativeEvent.contentOffset.y; }}
       scrollEventThrottle={16}
-      onLayout={(e) => {
-        const { y, height } = e.nativeEvent.layout;
-        scrollViewLayoutRef.current = { y, height };
+      onLayout={() => {
+        // Measure absolute position on screen so auto-scroll zones are correct
+        scrollViewRef.current?.measureInWindow((_x, y, _w, height) => {
+          scrollViewLayoutRef.current = { y, height };
+        });
       }}
     >
       <View style={styles.headerRow}>
@@ -263,6 +320,7 @@ const RoadmapDay = ({ dayIndex }) => {
                 {showIndicator && renderDropIndicator()}
 
                 <Animated.View
+                  ref={(ref) => { cardRefs.current[panKey] = ref; }}
                   {...(responder ? responder.panHandlers : {})}
                   style={[
                     styles.placeCard,
