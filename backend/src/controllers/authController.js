@@ -40,7 +40,7 @@ export const registerUserHandler = async (req, res) => {
       });
     } catch (err) {
       // PostgreSQL error code 23505 indicates unique constraint violation
-      if (err.code === 23505) {
+      if (err.code === "23505") {
         return res.status(409).json({ message: "Username already exists, try another!" });
       }
       // If any other error occurs, rethrow it

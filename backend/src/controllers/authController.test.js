@@ -39,6 +39,21 @@ jest.mock("bcrypt", () => ({
     compare: jest.fn().mockResolvedValue(true),
 }));
 
+jest.mock("../utils/logger.js", () => {
+    const mockLogger = {
+        error: jest.fn(),
+        info: jest.fn(),
+        child: jest.fn().mockReturnValue({
+            error: jest.fn(),
+            info: jest.fn(),
+            child: jest.fn()
+        })
+    };
+    return {
+        __esModule: true,
+        default: mockLogger
+    };
+});
 
 import app from '../index.js'; //Leads to the express app to test
 // This needs to happen after the mocks are applied otherwise it will connect to the previous.
