@@ -29,7 +29,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from '@react-navigation/native';
 import BottomBar from "../components/BottomBar";
 import PlaceCard from "../components/PlaceCard";
-import SimilarPlacesSection from "../components/SimilarPlacesSection"; 
 import PlaceInsightsModal from "../components/PlaceInsightsModal";
 import FeedbackModal from "../components/FeedbackModal";
 import { useFavorites } from '../contexts/FavoritesContext';
@@ -225,7 +224,7 @@ const Tripbag = () => {
       category: place.category, 
       location: place.location,
       rating: place.rating,
-      tag: place.tag,         
+      tag: Array.isArray(place.tags) && place.tags.length > 0 ? place.tags[0] : place.displayCategory || place.tag || null,        
       cuisine: cuisines,
       price: rawPrice,        
       status: status,
@@ -234,62 +233,6 @@ const Tripbag = () => {
       prediction: place.prediction ?? null,
     };
   });
-
-  // === 2. Smart Recommend Grouping Logic (Based on Tag or Cuisine) ===
-  
-  /**
-   * Groups places for smart recommendations based on category similarity
-   * @returns {Array<Object>} Array of recommendation sections
-   */
-  const getSmartRecommendSections = () => {
-    if (activeFilter !== "All") return [];
-
-    const groups = {};
-    
-    tripbagPlaces.forEach(place => {
-      const isFood = place.category === 'Food & Drinks';
-      const key = isFood ? (Array.isArray(place.cuisine) ? place.cuisine[0] : null) : place.tag;
-
-      if (key) {
-        if (!groups[key]) {
-          groups[key] = [];
-        }
-        groups[key].push(place);
-      }
-    });
-
-    const sections = [];
-    Object.keys(groups).forEach(key => {
-      if (groups[key].length >= 2) {
-        sections.push({
-          category: key, 
-          places: groups[key],
-          recommendedPlace: groups[key][0], 
-        });
-      }
-    });
-
-    return sections;
-  };
-
-  const smartRecommendSections = getSmartRecommendSections();
-
-  /**
-   * Gets places not included in smart recommendation sections
-   * @returns {Array<Object>} Array of remaining places
-   */
-  const getPlacesNotInSmartRecommend = () => {
-    if (activeFilter !== "All") return [];
-    
-    const placesInSmartRecommend = new Set();
-    smartRecommendSections.forEach(section => {
-      section.places.forEach(place => placesInSmartRecommend.add(place.id));
-    });
-
-    return tripbagPlaces.filter(place => !placesInSmartRecommend.has(place.id));
-  };
-
-  const remainingPlaces = getPlacesNotInSmartRecommend();
 
   /**
    * Filters places based on active filter tab
@@ -625,51 +568,16 @@ const Tripbag = () => {
               contentContainerStyle={styles.scrollContent}
               showsVerticalScrollIndicator={false}
             >
-              {/* Smart Recommend Sections */}
-              {activeFilter === "All" && smartRecommendSections.map((section, index) => (
-                 <SimilarPlacesSection
-                    key={index}
-                    category={section.category}
-                    recommendedPlace={section.recommendedPlace}
-                    similarPlaces={section.places}
-                    onToggleCheckbox={toggleCheckbox}
-                    onDelete={handleDelete}
-                    onSeeMore={handleSeeMore}
-                    onPlacePress={handlePlacePress}
-                 />
+              {filteredPlaces.map((place) => (
+                <PlaceCard
+                  key={place.id}
+                  {...place}
+                  onToggleCheckbox={() => toggleCheckbox(place.id)}
+                  onDelete={() => handleDelete(place.id)}
+                  onSeeMore={handleSeeMore}
+                  onPress={handlePlacePress}
+                />
               ))}
-
-              {/* Remaining Places (Not in Smart Recommendations) */}
-              {activeFilter === "All" && remainingPlaces.length > 0 && (
-                 <View style={styles.otherPlacesContainer}>
-                    {remainingPlaces.map((place) => (
-                      <PlaceCard
-                        key={place.id}
-                        {...place}
-                        onToggleCheckbox={() => toggleCheckbox(place.id)}
-                        onDelete={() => handleDelete(place.id)}
-                        onSeeMore={handleSeeMore}
-                        onPress={handlePlacePress}
-                      />
-                    ))}
-                 </View>
-              )}
-
-              {/* Filtered View (When specific category is selected) */}
-              {activeFilter !== "All" && (
-                <>
-                  {filteredPlaces.map((place) => (
-                    <PlaceCard
-                      key={place.id}
-                      {...place}
-                      onToggleCheckbox={() => toggleCheckbox(place.id)}
-                      onDelete={() => handleDelete(place.id)}
-                      onSeeMore={handleSeeMore}
-                      onPress={handlePlacePress}
-                    />
-                  ))}
-                </>
-              )}
               
               {/* Bottom spacing for scroll */}
               <View style={styles.bottomSpacer} />
