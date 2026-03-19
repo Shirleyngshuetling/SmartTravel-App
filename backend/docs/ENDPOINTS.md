@@ -23,7 +23,6 @@ Notes: the tables below reflect the current `backend/src/routes` definitions. Wh
 | Method | Path | Description | Inputs | Outputs |
 | :---- | :---- | :---- | :---- | :---- |
 | GET | /api/feed/recommended | Get personalized recommended feed for a user | Query: user_id, city, travel_date (YYYY-MM-DD) | { category_list, recommendations } (see controller for schema) |
-| GET | /api/feed/trending | Get trending destinations for a city | Query: city | { source: 'ml', city, results } |
 
 ### Interactions
 
@@ -83,7 +82,7 @@ Notes: the tables below reflect the current `backend/src/routes` definitions. Wh
 
 ### Notes about ML backend
 
-The backend expects the ML service to expose endpoints such as `/api/feed/recommended` and `/api/feed/trending` that return recommendation objects with context including:
+The backend expects the ML service to expose endpoints such as `/api/feed/recommended` that return recommendation objects with context including:
 - Weather
 - Location and description
 - Rating / confidence score

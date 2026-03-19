@@ -1244,22 +1244,6 @@ def get_recommended(
 
 
 # ==========================================================
-#  TRENDING
-# ==========================================================
-@app.get("/api/feed/trending")
-def get_trending(city: str):
-    places = load_places()
-    trending = (
-        places[places["city"].str.lower() == city.lower()]
-        .sort_values("popularity_score", ascending=False)
-        .head(10)
-    )
-    if trending.empty:
-        raise HTTPException(status=404, detail="No trending places")
-    return sanitize_df(trending).to_dict(orient="records")
-
-
-# ==========================================================
 #  NEARBY
 # ==========================================================
 @app.get("/api/feed/nearby")
@@ -1797,7 +1781,6 @@ def root():
         "message": "SmartTravel ML API running",
         "endpoints": [
             "/api/feed/recommended",
-            "/api/feed/trending",
             "/api/feed/nearby",
             "/api/destination/details",
             "/api/destination/recommendation_score",
@@ -1808,36 +1791,3 @@ def root():
             "/api/features/aggregate",
         ],
     }
-
-# Test example 
-
-
-# curl http://127.0.0.1:8000/  -------- Returns a simple message confirming the ML service is running.
-
-# 1. /api/feed/recommended
-# curl "http://127.0.0.1:8000/api/feed/recommended?user_id=u001&city=London&travel_date=2025-12-10" 
-#  ------- GET — Personalized DeepFM recommendations for a given user, city, and travel date.
-#  ------- Fetches weather + events automatically.
-
-# 2. /api/feed/trending
-# curl "http://127.0.0.1:8000/api/feed/trending?city=London"  --------- — Returns top-rated places in a city (sorted by rating).
-
-# 3. /api/feed/nearby
-# curl "http://127.0.0.1:8000/api/feed/nearby?city=London" ---------- — Returns a few random nearby POIs within the same city.
-
-# 4. /api/destination/details
-# curl "http://127.0.0.1:8000/api/destination/details?place_id=p_001"  ------------ — Returns full metadata for one destination (POI).
-
-# 5. /api/destination/related
-# curl "http://127.0.0.1:8000/api/destination/related?category=museum&city=London"  ---------- Returns related destinations (same category & city).
-
-# 6. /api/destination/recommendation_score
-# curl "http://127.0.0.1:8000/api/destination/recommendation_score?user_id=u0001&place_id=346226619"  ---------- Predicts a personalized recommendation score for one user/place pair.
-
-# 7. /api/destination/search
-# curl "http://127.0.0.1:8000/api/destination/search?city=London&keyword=cafe" ---------- Simple search for places containing a keyword (by name).
-
-# 8. /api/user/onboarding
-# curl -X POST "http://127.0.0.1:8000/api/user/onboarding" -H "Content-Type: application/json" -d '{"user_id": "u999", "preferences": ["beach","museum"]}'  ---------- Accepts a user’s initial preferences (mocked — currently prints & returns them).
-# ---------- Later, we can store this in PostgreSQL’s users table or a MongoDB feature_store.
-

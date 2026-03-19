@@ -1,8 +1,6 @@
 import { getRecommendedFeed } from "../services/feedService.js";
 import {
   mlGetTrending,
-  mlGetNearby,
-  mlGetDestinationDetails,
 } from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
 
@@ -11,6 +9,7 @@ import logger from '../utils/logger.js';
  * @param {Object} req - Express request
  * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with category_list and recommendations
+ * @author: Ethan Williamson and Shirley Ng Shuet Ling (logic)
  */
 export async function recommendedHandler(req, res) {
   try {
@@ -65,7 +64,7 @@ export async function recommendedHandler(req, res) {
           return `/api/proxy/image?url=${encodeURIComponent(cleanUrl)}`;
         }
 
-        // commons.wikimedia.org Special:FilePath links — add width param for thumbnail
+        // commons.wikimedia.org Special:FilePath links — width param for thumbnail
         if (url.includes('commons.wikimedia.org')) {
           let thumbUrl = url;
           if (url.includes('Special:FilePath') && !url.includes('width=')) {
@@ -131,6 +130,7 @@ export async function recommendedHandler(req, res) {
       }
     });
 
+    // Sort categories by count and take top 5 (this is displayed at the top of the explore page)
     const category_list = Object.entries(categoryCount)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
@@ -139,27 +139,6 @@ export async function recommendedHandler(req, res) {
     return res.json({ rec_id: result.rec_id, context_used: result.context_used, category_list, recommendations: uniqueRecommendations });
   } catch (err) {
     logger.error('/api/feed/recommended error', { error: err && err.message, stack: err && err.stack });
-    return res.status(500).json({ error: "Internal server error" });
-  }
-}
-
-/**
- * Get trending destinations for a city.
- * @param {Object} req - Express request
- * @param {Object} res - Express response
- * @returns {Promise<void>} JSON response with trending results
- */
-export async function trendingHandler(req, res) {
-  try {
-    const { city } = req.query;
-    logger.info('/api/feed/trending - request', { query: req.query });
-    if (!city) {
-      return res.status(400).json({ error: "Missing city" });
-    }
-    const data = await mlGetTrending({ city });
-    return res.json({ source: "ml", city, results: data });
-  } catch (err) {
-    logger.error('/api/feed/trending error', { error: err && err.message, stack: err && err.stack });
     return res.status(500).json({ error: "Internal server error" });
   }
 }
