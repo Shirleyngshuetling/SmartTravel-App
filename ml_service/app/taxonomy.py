@@ -385,7 +385,30 @@ CATEGORY_KEYWORDS: List[str] = [
 
 
 # ==========================================================================
-#  5. Helpers
+#  5. POI environment groups — used by synthetic rating logic & runtime boost
+# ==========================================================================
+OUTDOOR_POI_TAGS: Set[str] = {
+    "park", "outdoor", "nature", "garden", "zoo", "viewpoint",
+    "scenic", "recreation", "playground", "beach", "golf_course", "marina",
+}
+
+INDOOR_POI_TAGS: Set[str] = {
+    "museum", "gallery", "mall", "cafe", "restaurant", "cinema",
+    "theatre", "library", "shopping", "casino", "amusement_arcade",
+    "aquarium", "exhibition_centre",
+}
+
+EVENING_POI_TAGS: Set[str] = {
+    "restaurant", "bar", "nightclub", "pub", "nightlife", "entertainment",
+}
+
+MORNING_POI_TAGS: Set[str] = {
+    "cafe", "bakery",
+}
+
+
+# ==========================================================================
+#  6. Helpers
 # ==========================================================================
 def normalise_category(raw: str) -> str:
     """Normalise a category string arriving from user_events.
@@ -402,3 +425,27 @@ def normalise_category(raw: str) -> str:
         return ""
     token = str(raw).split(";")[0].split("|")[0]
     return token.lower().strip().replace(" ", "_")
+
+# ==========================================================================
+#  7. EVENT_CATEGORY_TO_POI_TAGS — runtime event boost mapping
+#
+#  Maps event category strings returned by event providers to sets of POI
+#  tags.  When events of a given category are active in a city, POIs whose
+#  tags overlap with the mapped set receive a small score boost.
+#
+#  Only Ticketmaster returns a ``category`` column (from its ``segment``
+#  classification).  The Ticketmaster Discovery API defines these segments:
+#    Music, Sports, Arts & Theatre, Film, Miscellaneous, Undefined
+#  Refer: https://developer.ticketmaster.com/products-and-docs/apis/discovery-api/v2/
+#
+#  Wikidata and UK Local event fetchers do not return a category column,
+#  so the boost is only applied when Ticketmaster is the event source.
+# ==========================================================================
+EVENT_CATEGORY_TO_POI_TAGS: Dict[str, Set[str]] = {
+    # Ticketmaster segments
+    "Music":           {"pub", "bar", "nightclub", "entertainment", "restaurant"},
+    "Sports":          {"recreation", "outdoor", "park"},
+    "Arts & Theatre":  {"theatre", "art", "gallery", "museum", "cultural"},
+    "Film":            {"cinema", "entertainment"},
+    "Miscellaneous":   {"attraction", "entertainment"},
+}

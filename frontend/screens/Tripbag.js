@@ -22,7 +22,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from '@react-navigation/native';
 import BottomBar from "../components/BottomBar";
 import PlaceCard from "../components/PlaceCard";
-import SimilarPlacesSection from "../components/SimilarPlacesSection";
 import PlaceInsightsModal from "../components/PlaceInsightsModal";
 import FeedbackModal from "../components/FeedbackModal";
 import { useFavorites } from '../contexts/FavoritesContext';
@@ -116,7 +115,7 @@ const Tripbag = () => {
       category: place.category,
       location: place.location,
       rating: place.rating,
-      tag: place.tag,
+      tag: Array.isArray(place.tags) && place.tags.length > 0 ? place.tags[0] : place.displayCategory || place.tag || null,        
       cuisine: cuisines,
       price: place.price,
       status: status,
@@ -124,40 +123,6 @@ const Tripbag = () => {
       prediction: place.prediction ?? null,
     };
   });
-
-  // Smart Recommend Grouping
-  const getSmartRecommendSections = () => {
-    if (activeFilter !== "All") return [];
-    const groups = {};
-    tripbagPlaces.forEach(place => {
-      const isFood = place.category === 'Food & Drinks';
-      const key = isFood ? (Array.isArray(place.cuisine) ? place.cuisine[0] : null) : place.tag;
-      if (key) {
-        if (!groups[key]) groups[key] = [];
-        groups[key].push(place);
-      }
-    });
-    const sections = [];
-    Object.keys(groups).forEach(key => {
-      if (groups[key].length >= 2) {
-        sections.push({ category: key, places: groups[key], recommendedPlace: groups[key][0] });
-      }
-    });
-    return sections;
-  };
-
-  const smartRecommendSections = getSmartRecommendSections();
-
-  const getPlacesNotInSmartRecommend = () => {
-    if (activeFilter !== "All") return [];
-    const placesInSmartRecommend = new Set();
-    smartRecommendSections.forEach(section => {
-      section.places.forEach(place => placesInSmartRecommend.add(place.id));
-    });
-    return tripbagPlaces.filter(place => !placesInSmartRecommend.has(place.id));
-  };
-
-  const remainingPlaces = getPlacesNotInSmartRecommend();
 
   const getFilteredPlaces = () => {
     if (activeFilter === "All") return tripbagPlaces;
@@ -284,46 +249,17 @@ const Tripbag = () => {
               contentContainerStyle={styles.scrollContent}
               showsVerticalScrollIndicator={false}
             >
-              {activeFilter === "All" && smartRecommendSections.map((section, index) => (
-                 <SimilarPlacesSection
-                    key={index}
-                    category={section.category}
-                    recommendedPlace={section.recommendedPlace}
-                    similarPlaces={section.places}
-                    onDelete={handleDelete}
-                    onSeeMore={handleSeeMore}
-                    onPlacePress={handlePlacePress}
-                 />
+              {filteredPlaces.map((place) => (
+                <PlaceCard
+                  key={place.id}
+                  {...place}
+                  onDelete={() => handleDelete(place.id)}
+                  onSeeMore={handleSeeMore}
+                  onPress={handlePlacePress}
+                />
               ))}
-
-              {activeFilter === "All" && remainingPlaces.length > 0 && (
-                 <View style={styles.otherPlacesContainer}>
-                    {remainingPlaces.map((place) => (
-                      <PlaceCard
-                        key={place.id}
-                        {...place}
-                        onDelete={() => handleDelete(place.id)}
-                        onSeeMore={handleSeeMore}
-                        onPress={handlePlacePress}
-                      />
-                    ))}
-                 </View>
-              )}
-
-              {activeFilter !== "All" && (
-                <>
-                  {filteredPlaces.map((place) => (
-                    <PlaceCard
-                      key={place.id}
-                      {...place}
-                      onDelete={() => handleDelete(place.id)}
-                      onSeeMore={handleSeeMore}
-                      onPress={handlePlacePress}
-                    />
-                  ))}
-                </>
-              )}
-
+              
+              {/* Bottom spacing for scroll */}
               <View style={styles.bottomSpacer} />
             </ScrollView>
           </>

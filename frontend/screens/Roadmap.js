@@ -243,7 +243,14 @@ const Schedule = () => {
   }, [startDate, endDate]);
 
   const handleMonthChange = (offset) => {
-    const d = new Date(currentMonth); d.setMonth(d.getMonth() + offset); setCurrentMonth(d);
+    const newDate = new Date(currentMonth);
+    newDate.setMonth(newDate.getMonth() + offset);
+    const today = new Date();
+    if (newDate.getFullYear() < today.getFullYear() ||
+        (newDate.getFullYear() === today.getFullYear() && newDate.getMonth() < today.getMonth())) {
+      return;
+    }
+    setCurrentMonth(newDate);
   };
   const generateCalendarGrid = () => {
     const year = currentMonth.getFullYear(); const month = currentMonth.getMonth();
@@ -254,9 +261,20 @@ const Schedule = () => {
   };
   const handleDatePress = (date) => {
     if (!date) return;
-    if (!selectedStartDate || (selectedStartDate && selectedEndDate)) { setSelectedStartDate(date); setSelectedEndDate(null); }
-    else if (date < selectedStartDate) { setSelectedStartDate(date); setSelectedEndDate(null); }
-    else { setSelectedEndDate(date); }
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (date < today) return;
+    if (!selectedStartDate || (selectedStartDate && selectedEndDate)) {
+      setSelectedStartDate(date);
+      setSelectedEndDate(null);
+    } else if (selectedStartDate && !selectedEndDate) {
+      if (date < selectedStartDate) {
+        setSelectedStartDate(date);
+        setSelectedEndDate(null);
+      } else {
+        setSelectedEndDate(date);
+      }
+    }
   };
   const isSelected = (date) => {
     if (!date) return null; const dTime = new Date(date).setHours(0, 0, 0, 0);
@@ -570,9 +588,26 @@ const Schedule = () => {
                     {row.map((date, ci) => {
                       const status = isSelected(date);
                       if (!date) return <View key={ci} style={s.dayCell} />;
+                      const today = new Date(); today.setHours(0, 0, 0, 0);
+                      const isPast = date < today;
                       return (
-                        <TouchableOpacity key={ci} style={[s.dayCell, status === "start" && s.startDay, status === "end" && s.endDay, status === "middle" && s.middleDay]} onPress={() => handleDatePress(date)}>
-                          <Text style={[s.calDayText, (status === "start" || status === "end") && s.selectedDayText, status === "middle" && s.middleDayText]}>{date.getDate()}</Text>
+                        <TouchableOpacity
+                          key={colIndex}
+                          style={[
+                            styles.dayCell,
+                            status === "start" && styles.startDay,
+                            status === "end"   && styles.endDay,
+                            status === "middle" && styles.middleDay,
+                          ]}
+                          onPress={() => handleDatePress(date)}
+                          disabled={isPast}
+                        >
+                          <Text style={[
+                            styles.dayText,
+                            (status === "start" || status === "end") && styles.selectedDayText,
+                            status === "middle" && styles.middleDayText,
+                            isPast && s.pastDayText,
+                          ]}>{date.getDate()}</Text>
                         </TouchableOpacity>
                       );
                     })}
@@ -678,6 +713,7 @@ const s = StyleSheet.create({
   endDay: { backgroundColor: "#333", borderTopRightRadius: 22, borderBottomRightRadius: 22 },
   middleDay: { backgroundColor: "#F0F0F0" },
   calDayText: { fontSize: 15, color: "#333", fontWeight: "500" },
+  pastDayText: { color: '#ccc' },
   selectedDayText: { color: "white", fontWeight: "bold" },
   middleDayText: { color: "#333" },
   modalFooter: { marginTop: 20, paddingHorizontal: 20 },

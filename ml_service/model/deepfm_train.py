@@ -249,8 +249,7 @@ def train_multilabel(args):
         "age", "price_sensitivity",
 
         # Context features
-        "hour",
-        "event_count", "event_rank",
+        "hour", "temperature",
 
         # TAG MATCHING FEATURES (from merge pipeline)
         # These are dropped by default to avoid heuristic leakage.
@@ -335,14 +334,23 @@ def train_multilabel(args):
             continue
         
         df[feat] = df[feat].astype(str).fillna("Unknown")
-        le = LabelEncoder()
-        df[feat] = le.fit_transform(df[feat])
+
+        # Ensure season encoder always covers all 4 seasons even if
+        # training data is missing some, so inference never hits an
+        # unseen label.
+        if feat == "season":
+            all_seasons = ["winter", "spring", "summer", "autumn"]
+            le = LabelEncoder()
+            le.fit(all_seasons)
+            df[feat] = df[feat].map(
+                {cls: idx for idx, cls in enumerate(le.classes_)}
+            ).fillna(0).astype(int)
+        else:
+            le = LabelEncoder()
+            df[feat] = le.fit_transform(df[feat])
+
         label_encoders[feat] = le
         vocab_sizes[feat] = len(le.classes_)
-
-        # Overwrite season vocab size to prevent error when synthetic data does not cover all seasons
-        if (feat == "season") :
-            vocab_sizes[feat] = 4
     
     # Process binary features (legacy only)
     if not has_varlen:
