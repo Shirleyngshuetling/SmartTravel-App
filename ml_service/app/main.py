@@ -68,7 +68,7 @@ THOMPSON_EPSILON = 0.3
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """FastAPI lifespan handler - loads ensemble model singleton on startup."""
+    """FastAPI lifespan handler - loads ensemble model singleton and places data on startup."""
     global predictor, deepfm_only
     try:
         predictor = EnsemblePredictor(alpha=0.85)
@@ -78,6 +78,7 @@ async def lifespan(app: FastAPI):
         deepfm_only = DeepFMPredictor()
         predictor = None
         print("[SUCCESS] SmartTravel DeepFM model loaded (no ensemble).")
+    load_places()
     yield
     # Cleanup on shutdown (if needed)
     print("[INFO] Shutting down ML service...")
