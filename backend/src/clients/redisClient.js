@@ -1,4 +1,5 @@
 import Redis from "ioredis";
+import logger from "../utils/logger.js";
 
 const REDIS_HOST = process.env.REDIS_HOST || "redis";
 const REDIS_PORT = process.env.REDIS_PORT || 6379;

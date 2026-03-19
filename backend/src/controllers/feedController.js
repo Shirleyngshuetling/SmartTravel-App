@@ -1,7 +1,4 @@
 import { getRecommendedFeed } from "../services/feedService.js";
-import {
-  mlGetTrending,
-} from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
 
 /**
