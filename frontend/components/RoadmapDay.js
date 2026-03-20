@@ -374,14 +374,18 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                                 const isWalkBest = stats.bestMode === 'walk';
                                 return (
                                     <View style={styles.transportCard}>
-                                        <View style={styles.transportModeInfo}>
-                                            <Ionicons name={isWalkBest ? "walk" : "car"} size={14} color="#666" />
-                                            <Text style={styles.transportModeText}>{isWalkBest ? formatTime(stats.walkTime) : formatTime(stats.driveTime)}</Text>
+                                        <View style={[styles.transportModeInfo, isWalkBest && styles.transportModeBest]}>
+                                            <Ionicons name="walk" size={14} color={isWalkBest ? "#333" : "#bbb"} />
+                                            <Text style={[styles.transportModeText, isWalkBest && styles.transportModeTextBest]}>{formatTime(stats.walkTime)}</Text>
+                                        </View>
+                                        <View style={styles.transportDivider} />
+                                        <View style={[styles.transportModeInfo, !isWalkBest && styles.transportModeBest]}>
+                                            <Ionicons name="car" size={14} color={!isWalkBest ? "#333" : "#bbb"} />
+                                            <Text style={[styles.transportModeText, !isWalkBest && styles.transportModeTextBest]}>{formatTime(stats.driveTime)}</Text>
                                         </View>
                                         <Text style={styles.distanceText}>{stats.distance >= 1000 ? `${(stats.distance / 1000).toFixed(1)} km` : `${stats.distance} m`}</Text>
                                         <TouchableOpacity style={styles.navigateBtn} onPress={() => { analyticsService.trackNavigateClick(place, nextPlace, dayIndex); openMapDirections(place.lat, place.lon, nextPlace.lat, nextPlace.lon); }}>
-                                            <Text style={styles.navigateBtnText}>Dir</Text>
-                                            <Ionicons name="arrow-forward" size={12} color="#333" />
+                                            <Ionicons name="navigate-outline" size={14} color="#333" />
                                         </TouchableOpacity>
                                     </View>
                                 );
@@ -445,11 +449,13 @@ const styles = StyleSheet.create({
   transportLoading: { paddingVertical: 8 },
 
   transportCard: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#FAFAFA', borderRadius: 16, paddingVertical: 6, paddingHorizontal: 12, gap: 12, borderWidth: 1, borderColor: '#F0F0F0' },
-  transportModeInfo: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  transportModeText: { fontSize: 12, color: '#666', fontWeight: '600' },
+  transportModeInfo: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2, paddingHorizontal: 6, borderRadius: 10 },
+  transportModeBest: { backgroundColor: '#F0F0F0' },
+  transportModeText: { fontSize: 12, color: '#bbb', fontWeight: '500' },
+  transportModeTextBest: { color: '#333', fontWeight: '700' },
+  transportDivider: { width: 1, height: 14, backgroundColor: '#E0E0E0' },
   distanceText: { fontSize: 12, color: '#999' },
-  navigateBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F0F0F0', paddingVertical: 4, paddingHorizontal: 8, borderRadius: 10 },
-  navigateBtnText: { fontSize: 11, color: '#333', fontWeight: '700' },
+  navigateBtn: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#F0F0F0', alignItems: 'center', justifyContent: 'center' },
 });
 
 export default RoadmapDay;
