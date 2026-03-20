@@ -99,16 +99,21 @@ export const TripProvider = ({ children }) => {
       console.log('[SUCCESS] Fetched', backendPlans.length, 'plans from backend');
 
       // Transform backend plans to local format
-      const localPlans = backendPlans.map(plan => ({
+      const localPlans = backendPlans.map(plan => {
+        const icon = plan.plan_icon || 'airplane';
+        const iconLib = plan.plan_icon_lib || 'Ionicons';
+        const iconColor = plan.plan_icon_color || '#ae3cff';
+        console.log(`[ICON] Plan "${plan.plan_name}" — icon: ${icon}, lib: ${iconLib}, color: ${iconColor} (raw: plan_icon=${plan.plan_icon}, plan_icon_lib=${plan.plan_icon_lib})`);
+        return ({
         id: `plan_${plan.plan_id}`,
         backendId: plan.plan_id,
         name: plan.plan_name || 'Unnamed Plan',
         city: plan.city_name || 'Unknown City',
         cityId: plan.city_id,
         country: plan.country,
-        icon: 'airplane',
-        iconLib: 'Ionicons',
-        iconColor: '#ae3cff',
+        icon,
+        iconLib,
+        iconColor,
         startDate: plan.start_date,
         endDate: plan.end_date,
         vibes: {
@@ -125,7 +130,8 @@ export const TripProvider = ({ children }) => {
         createdAt: plan.created_at,
         updatedAt: plan.updated_at,
         backendData: plan,
-      }));
+      });
+      });
 
       setSavedPlans(localPlans);
       return localPlans;
@@ -216,6 +222,9 @@ export const TripProvider = ({ children }) => {
         wants_shopping: false,
         wants_accommodation: false,
         wants_attractions: false,
+        plan_icon: planData.icon || null,
+        plan_icon_lib: planData.iconLib || null,
+        plan_icon_color: planData.iconColor || null,
         entries: planData.entries || []
       };
 
