@@ -2,7 +2,7 @@
  * Schedule screen component for trip planning and scheduling
  */
 
-import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import React, { useState, useMemo, useRef, useEffect, useCallback, act } from "react";
 import {
   View,
   Text,
@@ -22,7 +22,8 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
+import { renderPlanIcon } from '../utils/renderPlanIcon';
+import { useNavigation } from '@react-navigation/native';
 
 import BottomBar from "../components/BottomBar";
 import RoadmapOverview from "../components/RoadmapOverview";
@@ -362,8 +363,8 @@ const Schedule = () => {
               style={[s.planCard, s.planCardCurrent]}
               onPress={() => setShowPlanList(false)}
             >
-              <View style={[s.planIcon, { backgroundColor: (activePlan.iconColor || "#ae3cff") + "15" }]}>
-                <Ionicons name={activePlan.icon || "airplane"} size={22} color={activePlan.iconColor || "#ae3cff"} />
+              <View style={[s.planIcon]}>
+                {renderPlanIcon(activePlan, 22)}
               </View>
               <View style={s.planInfo}>
                 <Text style={s.planName} numberOfLines={1}>{activePlan.name}</Text>
