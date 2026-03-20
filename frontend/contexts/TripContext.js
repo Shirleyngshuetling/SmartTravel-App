@@ -1303,7 +1303,9 @@ export const TripProvider = ({ children }) => {
     }
   }, [activePlan, startDate, endDate, saveTripToBackend]);
 
-  // Debounced auto-save: triggers 0.5s after any dayAssignments change
+  // Debounced auto-save: triggers 0.5s after scheduled days change
+  // Only watches dayAssignments.days — unscheduled places are not saved to backend,
+  // so changes to unscheduled alone should not trigger a redundant save.
   useEffect(() => {
     if (skipNextAutoSave.current) {
       skipNextAutoSave.current = false;
@@ -1322,7 +1324,7 @@ export const TripProvider = ({ children }) => {
     return () => {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     };
-  }, [dayAssignments]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dayAssignments.days]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Retry save (for error state)
   const retrySave = useCallback(() => {
