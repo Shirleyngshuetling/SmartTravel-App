@@ -13,7 +13,7 @@ const CLAMP_PADDING = 20;       // px inset from ScrollView edges to clamp card
 const BOTTOM_BAR_HEIGHT = 80; // approximate BottomBar height including safe area
 
 const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, calculateLegStats } = useTripContext();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, aiOptimizeDay, calculateLegStats } = useTripContext();
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
   const [targetIndex, setTargetIndex] = useState(null);
@@ -54,6 +54,16 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
     const origin = `${lat1},${lon1}`; const destination = `${lat2},${lon2}`;
     const url = Platform.OS === 'ios' ? `http://maps.apple.com/?saddr=${origin}&daddr=${destination}&dirflg=r` : `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=transit`;
     Linking.canOpenURL(url).then(s => s ? Linking.openURL(url) : Alert.alert('Error', 'Cannot open maps app'));
+  };
+
+  const handleOptimizeDay = async () => {
+    if (places.length < 2) {
+      Alert.alert('Need More Places', 'Need at least 2 places to optimize route.');
+      return;
+    }
+    analyticsService.trackAiSortUsed('optimize_day', dayIndex);
+    await aiOptimizeDay(dayIndex);
+    Alert.alert('Day Optimized', `Day ${dayIndex + 1} reordered for shortest route.`);
   };
 
   const formatTime = (minutes) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60 > 0 ? minutes % 60 + 'm' : ''}`;
@@ -297,9 +307,12 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
     >
       <View style={styles.headerRow}>
           <Text style={styles.headerTitle}>Day {dayIndex + 1}</Text>
-          <TouchableOpacity onPress={() => sortDay(dayIndex, 'distance')} style={styles.sortBtn}>
-            <Ionicons name="options-outline" size={16} color="#333" />
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity style={styles.headerBtn} onPress={handleOptimizeDay}>
+              <Ionicons name="sparkles" size={14} color="#333" />
+              <Text style={styles.headerBtnText}>Auto arrange</Text>
+            </TouchableOpacity>
+          </View>
       </View>
 
       <View style={styles.timelineWrapper}>
@@ -394,6 +407,9 @@ const styles = StyleSheet.create({
 
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   headerTitle: { fontSize: 17, fontWeight: '700', color: '#333' },
+  headerActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  headerBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F5F5', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16 },
+  headerBtnText: { fontSize: 12, fontWeight: '600', color: '#333' },
   sortBtn: { padding: 6, backgroundColor: '#F5F5F5', borderRadius: 16 },
 
   timelineWrapper: { paddingLeft: 20 },
