@@ -45,6 +45,7 @@ import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
 import { usePlaces } from '../contexts/PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
+import { useTranslation } from 'react-i18next';
 import { normalizeCuisineArray } from '../utils/placeDataNormalization';
 
 // Screen dimensions for responsive layout
@@ -99,6 +100,7 @@ const formatCategoryType = (categoryType) => {
  */
 const ExploreScreen = ({ navigation, route = {} }) => {
   // Context hooks
+  const {t } = useTranslation();
   const { toggleFavorite, isFavorite, favoritePlaces, addToTripbag, removeFromTripbag, clearFavorites } = useFavorites();
   const { currentCity, selectCity, startDate, endDate, updatePlanDates, activePlan } = useTripContext();
   const { apiFetch } = useApiClient();
@@ -658,7 +660,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       
       if (popularMix.length > 0) {
         sections.push({
-          title: `See what is popular in ${currentCity}!`,
+          title: t('See_what_is_popular_in', { city: currentCity }),
           data: popularMix
         });
       }
@@ -666,7 +668,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       Object.keys(byCategory).forEach(category => {
         if (byCategory[category].length > 0) {
           sections.push({ 
-            title: `Explore ${category}`, 
+           title: t('Explore_category', { category: category }),
             data: byCategory[category].slice(0, ITEMS_PER_SECTION), 
             targetFilter: category
           });
@@ -849,7 +851,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 style={styles.locationRow} 
                 onPress={() => setCityModalVisible(true)}
               >
-                <Text style={styles.locationText}>{currentCity}</Text>
+                <Text style={styles.locationText}>{t(currentCity)}</Text>
                 <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
               </TouchableOpacity>
 
@@ -861,7 +863,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 <Text style={styles.dateRangeTextTop} numberOfLines={1}>
                   {startDate && endDate 
                     ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
-                    : 'Dates'
+                    : t('Dates')
                   }
                 </Text>
               </TouchableOpacity>
@@ -873,7 +875,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               <Text style={styles.weatherText}>25c</Text>
               <View style={styles.eventsContainer}>
                 <Ionicons name="calendar" size={10} color={Color.colorLemonchiffon} />
-                <Text style={styles.weatherText}>1688 events</Text>
+                <Text style={styles.weatherText}>{t("t1688_events")}</Text>
               </View>
             </View>
           </View>
@@ -885,7 +887,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             activeOpacity={0.7}
           >
             <Ionicons name="search" size={18} color="#ccc" />
-            <Text style={styles.searchPlaceholder}>Search...</Text>
+            <Text style={styles.searchPlaceholder}>{t("Search")}...</Text>
           </TouchableOpacity>
         </View>
 
@@ -941,8 +943,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           <View style={styles.modalOverlay}>
             <TouchableWithoutFeedback>
               <View style={styles.modalContent}>
-                <Text style={styles.modalTitle}>Select City</Text>
-                {['Nottingham', 'London'].map((city) => (
+                <Text style={styles.modalTitle}>{t("Select_City")}</Text>
+                {[t('Nottingham'), t('London')].map((city) => (
                   <TouchableOpacity
                     key={city}
                     style={[
@@ -1045,25 +1047,25 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         {isLoading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={Color.colorPlum} />
-            <Text style={styles.loadingText}>Loading recommendations...</Text>
+            <Text style={styles.loadingText}>{t("Loading_recommendations")}</Text>
           </View>
         ) : error ? (
           <View style={styles.errorContainer}>
             <Ionicons name="alert-circle-outline" size={48} color="#ff6b6b" />
-            <Text style={styles.errorText}>Failed to load recommendations</Text>
+            <Text style={styles.errorText}>{t("Failed_to_load_recommendations")}</Text>
             <Text style={styles.errorSubtext}>{error}</Text>
             <TouchableOpacity 
               style={styles.retryButton}
               onPress={() => fetchRecommendations(currentCity)}
             >
-              <Text style={styles.retryButtonText}>Retry</Text>
+              <Text style={styles.retryButtonText}>{t("Retry")}</Text>
             </TouchableOpacity>
           </View>
         ) : filteredSections.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Ionicons name="location-outline" size={48} color="#ccc" />
-            <Text style={styles.emptyText}>No recommendations available</Text>
-            <Text style={styles.emptySubtext}>Try selecting a different city or filter</Text>
+            <Text style={styles.emptyText}>{t("No_recommendations_available")}</Text>
+            <Text style={styles.emptySubtext}>{t("Try_selecting_a_different_city_or_filter")}</Text>
           </View>
         ) : (
           <>
@@ -1072,7 +1074,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               <View style={styles.section}>
                 <View style={styles.tripbagHeader}>
                   <Ionicons name="sparkles" size={20} color="#ae3cff" style={{ marginRight: 8 }} />
-                  <Text style={styles.tripbagTitle}>Based off of your Tripbag</Text>
+                  <Text style={styles.tripbagTitle}>{t("Based_off_your_Tripbag")}</Text>
                 </View>
                 <ScrollView
                   horizontal
@@ -1176,7 +1178,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             {selectedFilter === 'All' && infiniteScrollPlaces.length > 0 && (
               <View style={styles.section}>
                 <View style={styles.sectionHeaderTouchable}>
-                  <Text style={styles.sectionTitle}>More to explore</Text>
+                  <Text style={styles.sectionTitle}>{t("More_to_explore")}</Text>
                 </View>
                 <View style={styles.gridContainer}>
                   {infiniteScrollPlaces.map((item, itemIndex) => (
@@ -1204,14 +1206,14 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             {selectedFilter === 'All' && isLoadingMore && (
               <View style={styles.loadingMoreContainer}>
                 <ActivityIndicator size="small" color={Color.colorPlum} />
-                <Text style={styles.loadingMoreText}>Loading more places...</Text>
+                <Text style={styles.loadingMoreText}>{t("Loading_more_places")}</Text>
               </View>
             )}
 
             {/* End-of-feed indicator */}
             {selectedFilter === 'All' && !hasMorePages && infiniteScrollPlaces.length > 0 && (
               <View style={styles.endOfFeedContainer}>
-                <Text style={styles.endOfFeedText}>You've seen all the places!</Text>
+                <Text style={styles.endOfFeedText}>{t("Youve_seen_all_the_places!")}</Text>
               </View>
             )}
           </>

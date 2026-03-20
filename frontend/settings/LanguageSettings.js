@@ -1,48 +1,71 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { useTranslation } from 'react-i18next';
 
 const LanguageSettings = ({ navigation }) => {
+  const { t, i18n } = useTranslation();
+
   const languages = [
-    { id: 1, name: 'English', sub: 'United States', code: 'EN' },
-    { id: 2, name: 'Español', sub: 'España', code: 'ES' },
-    { id: 3, name: 'Français', sub: 'France', code: 'FR' },
-    { id: 4, name: 'Deutsch', sub: 'Deutschland', code: 'DE' },
-    { id: 5, name: 'Italiano', sub: 'Italia', code: 'IT' },
+    { id: 1, name: 'English', sub: 'United States', code: 'en' },
+    { id: 2, name: 'Español', sub: 'España', code: 'es' },
+    { id: 3, name: 'Français', sub: 'France', code: 'fr' },
+    { id: 4, name: 'Deutsch', sub: 'Deutschland', code: 'de' },
+    { id: 5, name: 'Italiano', sub: 'Italia', code: 'it' },
+    { id: 6, name: 'الْعَرَبِيَّة', sub: 'العالم العربي', code: 'ar' },
+    { id: 7, name: '中文', sub: '中国', code: 'zh' },
   ];
 
-  const [selectedLanguage, setSelectedLanguage] = useState('EN');
+  // Fix: Always use a fallback to prevent 'undefined' crashes
+  const currentLanguage = i18n?.language || 'en';
+
+  const handleLanguageChange = (code) => {
+    i18n.changeLanguage(code);
+  };
 
   return (
     <View style={styles.container}>
       <LinearGradient style={styles.topBar} locations={[0, 0.76]} colors={['#ae3cff', Color.colorPlum]}>
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerContainer}>
-            <TouchableOpacity onPress={() => navigation.goBack()}><Ionicons name="arrow-back" size={24} color={Color.colorWhite} /></TouchableOpacity>
-            <Text style={styles.headerTitle}>Language</Text>
+            <TouchableOpacity onPress={() => navigation.goBack()}>
+              <Ionicons name="arrow-back" size={24} color={Color.colorWhite} />
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>{t('language')}</Text>
             <View style={{ width: 32 }} />
           </View>
         </SafeAreaView>
       </LinearGradient>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.description}>Select your preferred language for the application interface.</Text>
-        {languages.map((lang) => (
-          <TouchableOpacity 
-            key={lang.id} 
-            style={[styles.item, selectedLanguage === lang.code && styles.itemSelected]}
-            onPress={() => setSelectedLanguage(lang.code)}
-          >
-            <View>
-              <Text style={styles.itemName}>{lang.name}</Text>
-              <Text style={styles.itemSub}>{lang.sub}</Text>
-            </View>
-            {selectedLanguage === lang.code && <Ionicons name="checkmark-circle" size={24} color="#ae3cff" />}
-          </TouchableOpacity>
-        ))}
+        <Text style={styles.description}>{t('select_language_desc')}</Text>
+        
+        {languages.map((lang) => {
+          // Check if this specific language is the one active
+          const isSelected = currentLanguage.startsWith(lang.code);
+
+          return (
+            <TouchableOpacity 
+              key={lang.id} 
+              style={[
+                styles.item, 
+                isSelected && styles.itemSelected
+              ]}
+              onPress={() => handleLanguageChange(lang.code)}
+            >
+              <View>
+                <Text style={styles.itemName}>{lang.name}</Text>
+                <Text style={styles.itemSub}>{lang.sub}</Text>
+              </View>
+              {isSelected && (
+                <Ionicons name="checkmark-circle" size={24} color="#ae3cff" />
+              )}
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
     </View>
   );

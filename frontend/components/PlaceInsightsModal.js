@@ -41,6 +41,7 @@ import { usePlaces } from '../contexts/PlacesContext';
 import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
 import useCardTracker from '../hooks/useCardTracker';
+import { useTranslation } from 'react-i18next';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';

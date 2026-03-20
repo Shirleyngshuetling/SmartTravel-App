@@ -12,8 +12,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { useTranslation } from 'react-i18next';
 
 const ContactSupport = ({ navigation }) => {
+  const { t } = useTranslation();
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const supportEmail = "support@smarttravel.com";
@@ -54,14 +56,14 @@ const ContactSupport = ({ navigation }) => {
         </View>
 
         <Text style={styles.instruction}>
-          Send us an email and our team will get back to you within 24 hours.
+          {t('contact_support_instruction')}
         </Text>
 
         <View style={styles.inputGroup}>
           <Text style={styles.label}>Subject</Text>
           <TextInput
             style={styles.input}
-            placeholder="What do you need help with?"
+            placeholder={t('subject_placeholder')}
             value={subject}
             onChangeText={setSubject}
           />
@@ -71,7 +73,7 @@ const ContactSupport = ({ navigation }) => {
           <Text style={styles.label}>Message</Text>
           <TextInput
             style={[styles.input, styles.textArea]}
-            placeholder="Describe your issue in detail..."
+            placeholder={t('message_placeholder')}
             multiline
             numberOfLines={6}
             value={message}

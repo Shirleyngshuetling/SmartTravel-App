@@ -1,22 +1,23 @@
 import React from 'react';
 import { View, TouchableOpacity, Text, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
-import { CommonActions } from '@react-navigation/native';
+import { useNavigation, CommonActions } from '@react-navigation/native';
 import { FontFamily, Color } from '../GlobalStyles';
-
-const NAV_ITEMS = [
-  { id: 'Explore', label: 'Explore', icon: 'compass-outline', iconActive: 'compass' },
-  { id: 'Tripbag', label: 'Tripbag', icon: 'bag-outline', iconActive: 'bag' }, 
-  { id: 'Schedule', label: 'Schedule', icon: 'map-outline', iconActive: 'map' },
-  { id: 'Profile', label: 'Profile', icon: 'person-outline', iconActive: 'person' },
-];
+import { useTranslation } from 'react-i18next';
 
 export default function BottomBar({ activeTab }) {
   const navigation = useNavigation();
+  const { t } = useTranslation();
+
+  // Define items inside the component
+  const NAV_ITEMS = [
+    { id: 'Explore', label: t('explore_nav'), icon: 'compass-outline', iconActive: 'compass' },
+    { id: 'Tripbag', label: t('tripbag_nav'), icon: 'bag-outline', iconActive: 'bag' }, 
+    { id: 'Roadmap', label: t('schedule_nav'), icon: 'map-outline', iconActive: 'map' },
+    { id: 'Profile', label: t('profile_nav'), icon: 'person-outline', iconActive: 'person' },
+  ];
 
   const handleNavigate = (screen) => {
-    // Immediate navigation without animation
     navigation.dispatch(
       CommonActions.reset({
         index: 0,
@@ -28,6 +29,7 @@ export default function BottomBar({ activeTab }) {
   return (
     <View style={styles.container}>
       {NAV_ITEMS.map(({ id, label, icon, iconActive }) => {
+        // activeTab should match the English 'id' (e.g., 'Explore')
         const isActive = activeTab === id;
         return (
           <TouchableOpacity
@@ -54,6 +56,7 @@ export default function BottomBar({ activeTab }) {
     </View>
   );
 }
+
 
 const styles = StyleSheet.create({
   container: {

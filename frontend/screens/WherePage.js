@@ -3,10 +3,12 @@ import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, TextInput, S
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
+import { useTranslation } from 'react-i18next';
 
 const { width } = Dimensions.get('window');
 
 const WherePage = ({ navigation }) => {
+  const { t } = useTranslation();
   const [selectedCity, setSelectedCity] = useState(null);
   const [selectedPlanId, setSelectedPlanId] = useState(null);
   const [searchText, setSearchText] = useState('');
@@ -15,14 +17,14 @@ const WherePage = ({ navigation }) => {
   const { savedPlans, switchToPlan, selectCity } = useTripContext();
 
   // Mock Data for cities
-  const recentSearches = ['London', 'Nottingham', 'York'];
+  const recentSearches = [t('London'), t('Nottingham'), t('York')];
   const popularDestinations = [
-    { name: 'Manchester', icon: 'business' },
-    { name: 'Oxford', icon: 'school' },
-    { name: 'Cambridge', icon: 'book' },
-    { name: 'Liverpool', icon: 'musical-notes' },
-    { name: 'Edinburgh', icon: 'image' },
-    { name: 'Birmingham', icon: 'people' },
+    { name: t('Manchester'), icon: 'business' },
+    { name: t('Oxford'), icon: 'school' },
+    { name: t('Cambridge'), icon: 'book' },
+    { name: t('Liverpool'), icon: 'musical-notes' },
+    { name: t('Edinburgh'), icon: 'image' },
+    { name: t('Birmingham'), icon: 'people' },
   ];
 
   const handleSelectCity = (city) => {
@@ -72,8 +74,8 @@ const WherePage = ({ navigation }) => {
         
         {/* Header - Sticks to the top */}
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Ready to start a new travel?</Text>
-          <Text style={styles.headerSubtitle}>Where do you want to visit this time?</Text>
+          <Text style={styles.headerTitle}>{t('Ready_to_start_a_new_travel')}</Text>
+          <Text style={styles.headerSubtitle}>{t('Where_do_you_want_to_visit_this_time')}</Text>
         </View>
 
         {/* Main Card - Fills remaining space, square corners at the bottom */}
@@ -84,7 +86,7 @@ const WherePage = ({ navigation }) => {
              <View style={styles.searchBar}>
                 <Ionicons name="search" size={20} color="#000" style={styles.searchIcon} />
                 <TextInput 
-                  placeholder="Search destinations" 
+                  placeholder={t('Search_destinations')} 
                   style={styles.searchInput}
                   placeholderTextColor="#666"
                   value={searchText}
@@ -100,7 +102,7 @@ const WherePage = ({ navigation }) => {
             
             {/* Section 1: Recent Searches */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Recent Searches</Text>
+              <Text style={styles.sectionTitle}>{t('Recent Searches')}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll}>
                 {recentSearches.map((city) => (
                   <TouchableOpacity 
@@ -124,7 +126,7 @@ const WherePage = ({ navigation }) => {
 
             {/* Section 2: Popular Destinations */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Popular Destinations</Text>
+              <Text style={styles.sectionTitle}>{t('Popular_Destinations')}</Text>
               <View style={styles.gridContainer}>
                 {popularDestinations.map((dest) => (
                   <TouchableOpacity 
@@ -155,7 +157,7 @@ const WherePage = ({ navigation }) => {
             {/* Section 3: Existing Plans */}
             {savedPlans.length > 0 && (
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Your Travel Plans</Text>
+                <Text style={styles.sectionTitle}>{t('Your_Travel_Plans')}</Text>
                 <View style={styles.listContainer}>
                   {savedPlans.map((plan) => {
                     // Format date for display
@@ -210,7 +212,7 @@ const WherePage = ({ navigation }) => {
                 onPress={handleContinue}
                 disabled={!selectedCity && !selectedPlanId}
              >
-                <Text style={styles.continueText}>Continue</Text>
+                <Text style={styles.continueText}>{t('Continue')}</Text>
              </TouchableOpacity>
           </View>
         </View>

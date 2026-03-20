@@ -10,6 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { useTranslation } from 'react-i18next';
 
 /**
  * Temperature Settings screen component for selecting temperature units
@@ -19,27 +20,28 @@ import { FontFamily, Color } from '../GlobalStyles';
  * @returns {JSX.Element} Temperature settings screen UI
  */
 const TemperatureSettings = ({ navigation }) => {
+  const { t } = useTranslation();
   // Available temperature units
   const temperatureUnits = [
     { 
       id: 1, 
       code: 'C', 
-      name: 'Celsius', 
+      name: t('celsius'), 
       symbol: '°C',
-      description: 'Metric system',
+      description: t('metric_system'),
       icon: 'thermometer-outline',
-      example: 'Water freezes at 0°C',
-      usedIn: 'Used worldwide'
+      example: t('water_freezes_celsius'),
+      usedIn: t('used_worldwide')
     },
     { 
       id: 2, 
       code: 'F', 
-      name: 'Fahrenheit', 
+      name: t('fahrenheit'), 
       symbol: '°F',
-      description: 'Imperial system',
+      description: t('imperial_system'),
       icon: 'thermometer-outline',
-      example: 'Water freezes at 32°F',
-      usedIn: 'Used in USA'
+      example: t('water_freezes_fahrenheit'),
+      usedIn: t('used_in_usa')
     },
   ];
 
@@ -72,7 +74,7 @@ const TemperatureSettings = ({ navigation }) => {
             >
               <Ionicons name="arrow-back" size={24} color={Color.colorWhite} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Temperature Units</Text>
+            <Text style={styles.headerTitle}>{t('temperature_units')}</Text>
             <View style={styles.placeholder} />
           </View>
         </SafeAreaView>
@@ -85,7 +87,7 @@ const TemperatureSettings = ({ navigation }) => {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.description}>
-          Choose your preferred temperature scale for weather information
+          {t('choose_temperature_unit')}
         </Text>
 
         {/* Temperature Units List */}
@@ -135,7 +137,7 @@ const TemperatureSettings = ({ navigation }) => {
 
         {/* Conversion Info */}
         <View style={styles.conversionCard}>
-          <Text style={styles.conversionTitle}>Quick Conversion</Text>
+          <Text style={styles.conversionTitle}>{t('quick_conversion')}</Text>
           <View style={styles.conversionRow}>
             <View style={styles.conversionItem}>
               <Text style={styles.conversionValue}>0°C</Text>
@@ -158,7 +160,7 @@ const TemperatureSettings = ({ navigation }) => {
         <View style={styles.infoSection}>
           <Ionicons name="information-circle-outline" size={20} color="#666" />
           <Text style={styles.infoText}>
-            Temperature will be displayed in your selected unit in weather forecasts and location information.
+            {t('temperature_info')}
           </Text>
         </View>
 

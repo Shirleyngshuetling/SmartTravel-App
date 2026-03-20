@@ -10,6 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { useTranslation } from 'react-i18next';
 
 /**
  * Distance Settings screen component for selecting distance measurement units
@@ -20,28 +21,29 @@ import { FontFamily, Color } from '../GlobalStyles';
  */
 const DistanceSettings = ({ navigation }) => {
   // Available distance units
+  const { t } = useTranslation();
   const distanceUnits = [
     { 
       id: 1, 
       code: 'KM', 
-      name: 'Kilometers', 
-      description: 'Metric system (km)',
+      name: t('kilometers'), 
+      description: t('Metric system (km)'),
       icon: 'speedometer-outline',
       example: '1 km = 1,000 meters'
     },
     { 
       id: 2, 
       code: 'MI', 
-      name: 'Miles', 
-      description: 'Imperial system (mi)',
+      name: t('miles'), 
+      description: t('Imperial system (mi)'),
       icon: 'car-outline',
       example: '1 mile = 1.609 kilometers'
     },
     { 
       id: 3, 
       code: 'M', 
-      name: 'Meters', 
-      description: 'Short distances (m)',
+      name: t('meters'), 
+      description: t('Short distances (m)'),
       icon: 'walk-outline',
       example: '1 meter = 3.281 feet'
     },
@@ -76,7 +78,7 @@ const DistanceSettings = ({ navigation }) => {
             >
               <Ionicons name="arrow-back" size={24} color={Color.colorWhite} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Distance Units</Text>
+            <Text style={styles.headerTitle}>{t('distance_units')}</Text>
             <View style={styles.placeholder} />
           </View>
         </SafeAreaView>
@@ -89,7 +91,7 @@ const DistanceSettings = ({ navigation }) => {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.description}>
-          Choose how you want distances to be displayed throughout the app
+          {t('choose_distance_unit')}
         </Text>
 
         {/* Distance Units List */}
@@ -134,7 +136,7 @@ const DistanceSettings = ({ navigation }) => {
         <View style={styles.infoSection}>
           <Ionicons name="information-circle-outline" size={20} color="#666" />
           <Text style={styles.infoText}>
-            This setting will affect all distance measurements in the app, including maps, directions, and place information.
+            {t('distance_info')}
           </Text>
         </View>
 

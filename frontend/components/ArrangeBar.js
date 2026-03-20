@@ -4,7 +4,7 @@ import {
   FontFamily,
   Color,
 } from "../GlobalStyles";
-
+import { useTranslation } from "react-i18next";
 /**
  * ArrangeBar component that shows when places are selected for arrangement
  * @component
@@ -14,13 +14,14 @@ import {
  * @returns {JSX.Element} Arrange bar UI or null if no places selected
  */
 const ArrangeBar = ({ selectedCount = 0, onArrange }) => {
+  const { t } = useTranslation();
   if (selectedCount === 0) return null;
   
   return (
     <View style={styles.arrangeBar}>
       {/* Instruction text */}
       <Text style={styles.instructionText}>
-        Select places and Sketch your map!
+        {t("selectPlacesAndSketchYourMap")}
       </Text>
 
       {/* Arrange button */}
@@ -29,7 +30,7 @@ const ArrangeBar = ({ selectedCount = 0, onArrange }) => {
         onPress={onArrange}
       >
         <Text style={styles.buttonText}>
-          Arrange your map ({selectedCount} place{selectedCount !== 1 ? 's' : ''})
+          {t("arrangeYourMap", { count: selectedCount })}
         </Text>
       </Pressable>
 
