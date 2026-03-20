@@ -39,9 +39,21 @@ import { resolveImageUrl } from "../utils/imageUtils";
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 // ─── Embedded Tripbag Page ────────────────────
-const ScheduleTripbag = ({ onTogglePlace, tripPlaceIds }) => {
+const ScheduleTripbag = ({ onAddPlace }) => {
   const { favoritePlaces, fetchTripbagByCity, isLoading } = useFavorites();
   const { currentCity, currentCityId, activePlan } = useTripContext();
+  const [confirmedId, setConfirmedId] = useState(null);
+  const confirmAnim = useRef(new Animated.Value(0)).current;
+
+  const handleAdd = (place) => {
+    onAddPlace(place);
+    setConfirmedId(place.id);
+    confirmAnim.setValue(1);
+    Animated.sequence([
+      Animated.delay(400),
+      Animated.timing(confirmAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
+    ]).start(() => setConfirmedId(null));
+  };
 
   useEffect(() => {
     const cityIdToUse = currentCityId || activePlan?.cityId || currentCity;
@@ -73,10 +85,10 @@ const ScheduleTripbag = ({ onTogglePlace, tripPlaceIds }) => {
       showsVerticalScrollIndicator={false}
     >
       <Text style={tb.header}>
-        Tap to add or remove places from your schedule
+        Tap to add places to your schedule
       </Text>
       {favoritePlaces.map((place) => {
-        const alreadyAdded = tripPlaceIds.has(place.id);
+        const isConfirmed = confirmedId === place.id;
         const rawImg = place.image_urls || place.image;
         const imgStr = typeof rawImg === 'string' ? rawImg
           : (rawImg && typeof rawImg === 'object' && rawImg.uri) ? rawImg.uri
@@ -85,9 +97,9 @@ const ScheduleTripbag = ({ onTogglePlace, tripPlaceIds }) => {
         return (
           <TouchableOpacity
             key={place.id}
-            style={[tb.card, alreadyAdded && tb.cardAdded]}
+            style={tb.card}
             activeOpacity={0.7}
-            onPress={() => onTogglePlace(place, alreadyAdded)}
+            onPress={() => handleAdd(place)}
           >
             <Image
               source={imageUri ? { uri: imageUri } : undefined}
@@ -101,8 +113,10 @@ const ScheduleTripbag = ({ onTogglePlace, tripPlaceIds }) => {
                 {place.displayCategory || place.tag || place.category || ""}
               </Text>
             </View>
-            {alreadyAdded ? (
-              <Ionicons name="checkmark-circle" size={24} color="#333" />
+            {isConfirmed ? (
+              <Animated.View style={{ opacity: confirmAnim }}>
+                <Ionicons name="checkmark-circle" size={24} color="#4CAF50" />
+              </Animated.View>
             ) : (
               <Ionicons name="add-circle-outline" size={24} color="#ccc" />
             )}
@@ -120,7 +134,6 @@ const tb = StyleSheet.create({
   list: { flex: 1, paddingHorizontal: 32, backgroundColor: '#FFFFFF' },
   header: { fontSize: 13, color: "#888", fontWeight: "500", marginTop: 16, marginBottom: 16, textAlign: "center" },
   card: { flexDirection: "row", alignItems: "center", backgroundColor: "white", borderRadius: 16, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: '#F0F0F0' },
-  cardAdded: { backgroundColor: '#F8F8F8', borderColor: '#333', borderWidth: 1.5 },
   cardImg: { width: 56, height: 56, borderRadius: 12, backgroundColor: "#f0f0f0", marginRight: 16 },
   cardInfo: { flex: 1 },
   cardName: { fontSize: 16, fontWeight: "600", color: "#333" },
@@ -132,11 +145,11 @@ const Schedule = () => {
   const navigation = useNavigation();
   const {
     startDate, endDate, updatePlanDates, addDay,
-    aiAutoArrange, aiOptimizeDay, dayAssignments,
+    aiAutoArrange, dayAssignments,
     loadPlanSchedule, getActivePlanName, currentCity,
     activePlan, fetchPlanDetails, fetchUserPlans,
     savedPlans, isLoadingPlans, switchToPlan,
-    saveStatus, retrySave, addPlaceToTrip, removePlaceFromTrip
+    saveStatus, retrySave, addPlaceToTrip
   } = useTripContext();
 
   const [showPlanList, setShowPlanList] = useState(false);
@@ -214,6 +227,7 @@ const Schedule = () => {
   const pagerRef = useRef(null);
   const [currentPage, setCurrentPage] = useState(0);
   const [pageHeight, setPageHeight] = useState(0);
+  const [isDayDragging, setIsDayDragging] = useState(false);
 
   useEffect(() => { fetchUserPlans(); }, []);
   useEffect(() => { analyticsService.trackRoadmapOpen(); return () => analyticsService.trackRoadmapClose(); }, []);
@@ -302,38 +316,21 @@ const Schedule = () => {
     }));
   }, [activeTab, dayAssignments]);
 
-  const tripPlaceIds = useMemo(() => {
-    const ids = new Set();
-    dayAssignments.unscheduled.forEach((p) => ids.add(p.id));
-    dayAssignments.days.forEach((day) => day.forEach((p) => ids.add(p.id)));
-    return ids;
-  }, [dayAssignments]);
-
   const scrollToPage = (page) => { pagerRef.current?.scrollTo({ x: page * SCREEN_WIDTH, animated: true }); setCurrentPage(page); };
   const switchToTripbag = () => scrollToPage(1);
-  const handleToggleTripbagPlace = (place, isAdded) => {
-    if (isAdded) {
-      // Remove from wherever it is (unscheduled or any day)
-      removePlaceFromTrip(place.id, 'unscheduled');
-      dayAssignments.days.forEach((_, dayIdx) => {
-        removePlaceFromTrip(place.id, `day${dayIdx}`);
-      });
-    } else {
-      addPlaceToTrip(place);
-    }
+  const handleAddTripbagPlace = (place) => {
+    const duplicatedPlace = { ...place, id: `${place.id}_copy_${Date.now()}` };
+    addPlaceToTrip(duplicatedPlace);
   };
   const handleSelectPlan = (planId) => { switchToPlan(planId); setShowPlanList(false); };
-
-  const handleAiAction = async () => {
-    if (activeTab === "Overview") {
-      if (dayAssignments.unscheduled.length === 0) { Alert.alert("Nothing to Schedule", "Add places from Tripbag first."); return; }
-      analyticsService.trackAiSortUsed("auto_arrange"); await aiAutoArrange(); Alert.alert("AI Complete", "Your places have been organized.");
-    } else {
-      const dayIndex = parseInt(activeTab.split(" ")[1]) - 1;
-      const dayPlaces = dayAssignments.days[dayIndex] || [];
-      if (dayPlaces.length < 2) { Alert.alert("Need More Places", "Need at least 2 places to optimize route."); return; }
-      analyticsService.trackAiSortUsed("optimize_day", dayIndex); await aiOptimizeDay(dayIndex); Alert.alert("Day Optimized", `Day ${dayIndex + 1} reordered for shortest route.`);
+  const handleOverviewAutoArrange = async () => {
+    if (dayAssignments.unscheduled.length === 0) {
+      Alert.alert("Nothing to Schedule", "Add places from Tripbag first.");
+      return;
     }
+    analyticsService.trackAiSortUsed("auto_arrange");
+    await aiAutoArrange();
+    Alert.alert("AI Complete", "Your places have been organized.");
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -511,12 +508,12 @@ const Schedule = () => {
       <View style={{ flex: 1, backgroundColor: '#FFFFFF' }} onLayout={(e) => setPageHeight(e.nativeEvent.layout.height)}>
         {pageHeight > 0 && (
           <ScrollView
-            ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16}
+            ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16} scrollEnabled={!isDayDragging}
             onMomentumScrollEnd={(e) => { setCurrentPage(Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH)); }}
           >
             {/* ─── Page 1: Days ─── */}
             <View style={{ width: SCREEN_WIDTH, height: pageHeight }}>
-              {/* Sub-tabs row: Day tabs + action buttons */}
+              {/* Sub-tabs row: Day tabs */}
               <View style={s.subTabsContainer}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.subTabsContent}>
                   {tabs.map((tab) => (
@@ -530,33 +527,21 @@ const Schedule = () => {
                   }}>
                     <Ionicons name="add" size={16} color="#888" />
                   </TouchableOpacity>
-
-                  {/* Inline action buttons */}
-                  <View style={s.inlineActions}>
-                    <TouchableOpacity style={s.inlineBtn} onPress={handleAiAction}>
-                      <Ionicons name="sparkles" size={14} color="#333" />
-                      <Text style={s.inlineBtnText}>Auto arrange</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={s.inlineBtn} onPress={() => setShowICSExport(true)}>
-                      <Ionicons name="download-outline" size={14} color="#333" />
-                      <Text style={s.inlineBtnText}>Export</Text>
-                    </TouchableOpacity>
-                  </View>
                 </ScrollView>
               </View>
 
               <View style={{ flex: 1 }}>
                 {activeTab === "Overview" ? (
-                  <RoadmapOverview onChangeTab={setActiveTab} onSwitchToTripbag={switchToTripbag} />
+                  <RoadmapOverview onChangeTab={setActiveTab} onSwitchToTripbag={switchToTripbag} onExportPress={() => setShowICSExport(true)} onAutoArrangePress={handleOverviewAutoArrange} />
                 ) : (
-                  <RoadmapDay dayIndex={parseInt(activeTab.split(" ")[1]) - 1} />
+                  <RoadmapDay dayIndex={parseInt(activeTab.split(" ")[1]) - 1} onDragStateChange={setIsDayDragging} />
                 )}
               </View>
             </View>
 
             {/* ─── Page 2: Tripbag ─── */}
             <View style={{ width: SCREEN_WIDTH, height: pageHeight }}>
-              <ScheduleTripbag onTogglePlace={handleToggleTripbagPlace} tripPlaceIds={tripPlaceIds} />
+              <ScheduleTripbag onAddPlace={handleAddTripbagPlace} />
             </View>
           </ScrollView>
         )}
@@ -670,11 +655,6 @@ const s = StyleSheet.create({
   subTabText: { color: "#999", fontSize: 13, fontWeight: "600" },
   subTabTextActive: { color: "#333", fontWeight: "700" },
   addDayBtn: { width: 24, height: 24, borderRadius: 12, backgroundColor: "transparent", alignItems: "center", justifyContent: "center" },
-
-  // Inline action buttons (after day tabs)
-  inlineActions: { flexDirection: 'row', gap: 8, marginLeft: 8, borderLeftWidth: 1, borderLeftColor: '#E8E8E8', paddingLeft: 16 },
-  inlineBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F5F5', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16 },
-  inlineBtnText: { fontSize: 12, fontWeight: '600', color: '#333' },
 
   // Plan List
   planListScroll: { flex: 1, backgroundColor: "#FFFFFF" },

@@ -5,7 +5,7 @@ import { useTripContext } from '../contexts/TripContext';
 import { FontFamily } from '../GlobalStyles';
 import analyticsService from '../utils/AnalyticsService';
 
-const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag }) => {
+const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAutoArrangePress }) => {
   const { dayAssignments, movePlace, removePlaceFromTrip, addPlaceToTrip } = useTripContext();
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
 
@@ -49,6 +49,10 @@ const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag }) => {
             <View style={styles.reelTitleRow}>
               <Text style={styles.reelTitle}>UNSCHEDULED PLACES</Text>
               <View style={styles.badge}><Text style={styles.badgeText}>{dayAssignments.unscheduled.length}</Text></View>
+              <TouchableOpacity style={styles.autoArrangeBtn} onPress={onAutoArrangePress}>
+                <Ionicons name="sparkles" size={12} color="#333" />
+                <Text style={styles.autoArrangeBtnText}>Auto arrange</Text>
+              </TouchableOpacity>
             </View>
             {onSwitchToTripbag && (
               <TouchableOpacity onPress={onSwitchToTripbag} style={styles.addBtn}>
@@ -144,6 +148,11 @@ const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag }) => {
             </TouchableOpacity>
           );
         })}
+
+        <TouchableOpacity style={styles.exportBtn} onPress={onExportPress}>
+          <Ionicons name="download-outline" size={16} color="#333" />
+          <Text style={styles.exportBtnText}>Export</Text>
+        </TouchableOpacity>
       </ScrollView>
     </View>
   );
@@ -158,6 +167,8 @@ const styles = StyleSheet.create({
   reelTitle: { fontWeight: '800', fontSize: 12, letterSpacing: 1, color: '#888' }, // PRO Airbnb uppercase look
   badge: { backgroundColor: '#F0F0F0', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 12 },
   badgeText: { fontSize: 11, fontWeight: '700', color: '#666' },
+  autoArrangeBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F5F5', paddingVertical: 4, paddingHorizontal: 8, borderRadius: 12 },
+  autoArrangeBtnText: { fontSize: 11, fontWeight: '700', color: '#333' },
   addBtn: { padding: 4, backgroundColor: '#F5F5F5', borderRadius: 20 },
   
   reelContent: { paddingHorizontal: 32, gap: 16 }, 
@@ -193,7 +204,10 @@ const styles = StyleSheet.create({
   assignText: { color: '#333', fontSize: 13, fontWeight: '700' },
   
   previewStack: { flexDirection: 'row', alignItems: 'center' },
-  miniThumb: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: 'white' }
+  miniThumb: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: 'white' },
+
+  exportBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#F5F5F5', borderRadius: 14, paddingVertical: 12, marginTop: 20 },
+  exportBtnText: { fontSize: 13, fontWeight: '700', color: '#333' }
 });
 
 export default RoadmapOverview;
