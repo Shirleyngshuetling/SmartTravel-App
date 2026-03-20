@@ -1,7 +1,8 @@
 /**
  * SearchModal - With Category Tabs and Date Picker
- * Houses: Check-in/Check-out dates
- * Food & Attractions: Single date picker
+ * Logic:
+ * - Houses: Requires a Check-in and Check-out date range.
+ * - Food & Attractions: Requires only a single date selection.
  */
 
 import React, { useState } from 'react';
@@ -15,10 +16,16 @@ import {
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 
 const SearchModal = ({ visible, onClose, onSearch }) => {
+  const { t } = useTranslation();
+  
+  // UI State
   const [showNoResults, setShowNoResults] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('Attractions');
+  
+  // Form State
   const [destination, setDestination] = useState('');
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
@@ -26,15 +33,23 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
   const [adults, setAdults] = useState(1);
   const [children, setChildren] = useState(0);
 
+  // Configuration for Category Tabs
   const categories = [
-    { name: 'Houses', icon: 'home' },
-    { name: 'Food', icon: 'restaurant' },
-    { name: 'Attractions', icon: 'compass' },
+    { name: 'Houses', label: t('Houses'), icon: 'home' },
+    { name: 'Food', label: t('Food'), icon: 'restaurant' },
+    { name: 'Attractions', label: t('Attractions'), icon: 'compass' },
   ];
 
-  const popularCities = ['London', 'Paris', 'Tokyo', 'New York', 'Barcelona', 'Dubai'];
+  // List of quick-select cities
+  const popularCities = [
+    t('London'), t('Paris'), t('Tokyo'), 
+    t('New_York'), t('Barcelona'), t('Dubai')
+  ];
 
-  // Generate calendar dates (next 30 days)
+  /**
+   * Generates an array of Date objects for the next 30 days
+   * used to populate the horizontal scrollable calendar.
+   */
   const generateCalendarDates = () => {
     const dates = [];
     const today = new Date();
@@ -50,13 +65,18 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
 
   const calendarDates = generateCalendarDates();
 
+  /** Standardizes date objects to YYYY-MM-DD strings for comparison */
   const formatDate = (date) => {
     return date.toISOString().split('T')[0];
   };
 
+  /** Formats date objects into readable strings for the UI cells */
   const formatDisplayDate = (date) => {
-    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const days = [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')];
+    const months = [
+      t('Jan'), t('Feb'), t('Mar'), t('Apr'), t('May'), t('Jun'), 
+      t('Jul'), t('Aug'), t('Sep'), t('Oct'), t('Nov'), t('Dec')
+    ];
     return {
       day: days[date.getDay()],
       date: date.getDate(),
@@ -64,31 +84,36 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
     };
   };
 
+  /**
+   * Main logic for date selection.
+   * Handles range logic for 'Houses' and single-tap logic for others.
+   */
   const handleDateSelect = (date) => {
     const dateStr = formatDate(date);
     
     if (selectedCategory === 'Houses') {
-      // For houses, set check-in and check-out
+      // Range selection logic
       if (!checkIn || (checkIn && checkOut)) {
-        // Start new selection
+        // Reset and start new range selection
         setCheckIn(dateStr);
         setCheckOut('');
       } else if (checkIn && !checkOut) {
-        // Set check-out
+        // Finalize the range
         if (new Date(dateStr) > new Date(checkIn)) {
           setCheckOut(dateStr);
         } else {
-          // If selected date is before check-in, reset
+          // If user selects a date before the check-in, make that the new check-in
           setCheckIn(dateStr);
           setCheckOut('');
         }
       }
     } else {
-      // For Food and Attractions, just set single date
+      // Single date selection for Food/Attractions
       setSelectedDate(dateStr);
     }
   };
 
+  /** Determines if a date cell should show the 'in-between' highlight color */
   const isDateInRange = (date) => {
     if (selectedCategory !== 'Houses') return false;
     if (!checkIn || !checkOut) return false;
@@ -97,6 +122,7 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
     return dateStr >= checkIn && dateStr <= checkOut;
   };
 
+  /** Determines if a date cell is a selected start or end point */
   const isDateSelected = (date) => {
     const dateStr = formatDate(date);
     
@@ -107,9 +133,10 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
     }
   };
 
+  /** Finalizes search and passes data to parent component */
   const handleSearch = () => {
-    // Show no results screen
-    setShowNoResults(true);
+    // Note: showNoResults is toggled here for demonstration of the "Empty State" UI
+    setShowNoResults(true); 
     
     const searchData = {
       category: selectedCategory,
@@ -124,10 +151,10 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
       searchData.date = selectedDate;
     }
 
-    // Still pass search data to parent (for future use)
     onSearch(searchData);
   };
 
+  /** Resets all form fields to initial state */
   const handleReset = () => {
     setDestination('');
     setCheckIn('');
@@ -139,6 +166,7 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
     setSelectedCategory('Attractions');
   };
 
+  /** Validation logic for the Search button enabled state */
   const isSearchValid = () => {
     if (!destination) return false;
     
@@ -157,18 +185,18 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
       onRequestClose={onClose}
     >
       <View style={styles.container}>
-        {/* Header */}
+        {/* --- Header --- */}
         <View style={styles.header}>
           <TouchableOpacity onPress={onClose} style={styles.iconButton}>
             <Ionicons name="close" size={28} color="#333" />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Plan your trip</Text>
+          <Text style={styles.headerTitle}>{t('Plan_your_trip')}</Text>
           <TouchableOpacity onPress={handleReset} style={styles.iconButton}>
-            <Text style={styles.resetText}>Reset</Text>
+            <Text style={styles.resetText}>{t('Reset')}</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Category Tabs */}
+        {/* --- Category Tabs --- */}
         <View style={styles.categoryContainer}>
           {categories.map((category) => (
             <TouchableOpacity
@@ -190,7 +218,7 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
                   selectedCategory === category.name && styles.categoryTextActive,
                 ]}
               >
-                {category.name}
+                {category.label}
               </Text>
             </TouchableOpacity>
           ))}
@@ -198,38 +226,39 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           {showNoResults ? (
-            /* No Results View */
+            /* --- Empty Results State --- */
             <View style={styles.noResultsContainer}>
               <Ionicons name="search-outline" size={80} color="#ccc" />
-              <Text style={styles.noResultsTitle}>No results found</Text>
+              <Text style={styles.noResultsTitle}>{t('No_results_found')}</Text>
               <Text style={styles.noResultsSubtitle}>
-                We couldn't find any {selectedCategory.toLowerCase()} in "{destination}" for your selected dates.{'\n'}
-                Try adjusting your search criteria.
+                {t('We_couldnt_find_any')} {t(selectedCategory).toLowerCase()} {t('in')} "{destination}" {t('for_your_selected_dates.')}{'\n'}
+                {t('Try_adjusting_your_search_criteria.')}
               </Text>
               <TouchableOpacity 
                 style={styles.retryButton} 
                 onPress={() => setShowNoResults(false)}
               >
-                <Text style={styles.retryButtonText}>Edit Search</Text>
+                <Text style={styles.retryButtonText}>{t('Edit_Search')}</Text>
               </TouchableOpacity>
             </View>
           ) : (
             <>
-          {/* Where Section */}
+          {/* --- Location Input --- */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Ionicons name="location" size={24} color="#ae3cff" />
-              <Text style={styles.sectionTitle}>Where</Text>
+              <Text style={styles.sectionTitle}>{t('Where')}</Text>
             </View>
             
             <TextInput
               style={styles.input}
-              placeholder="Enter destination"
+              placeholder={t('Enter_destination')}
               value={destination}
               onChangeText={setDestination}
+              placeholderTextColor="#999"
             />
 
-            <Text style={styles.subsectionTitle}>Popular destinations</Text>
+            <Text style={styles.subsectionTitle}>{t('Popular_destinations')}</Text>
             <View style={styles.cityGrid}>
               {popularCities.map((city, index) => (
                 <TouchableOpacity
@@ -243,45 +272,45 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
             </View>
           </View>
 
-          {/* When Section */}
+          {/* --- Date Selection Section --- */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Ionicons name="calendar" size={24} color="#ae3cff" />
               <Text style={styles.sectionTitle}>
-                {selectedCategory === 'Houses' ? 'Check-in & Check-out' : 'When'}
+                {selectedCategory === 'Houses' ? t('Check_in_Check_out') : t('When')}
               </Text>
             </View>
 
-            {/* Date Display */}
+            {/* Visual Feedback for Selected Dates */}
             {selectedCategory === 'Houses' ? (
               <View style={styles.dateDisplay}>
                 <View style={styles.dateBox}>
-                  <Text style={styles.dateLabel}>Check-in</Text>
+                  <Text style={styles.dateLabel}>{t('Check_in')}</Text>
                   <Text style={styles.dateValue}>
-                    {checkIn || 'Select date'}
+                    {checkIn || t('Select_date')}
                   </Text>
                 </View>
                 <Ionicons name="arrow-forward" size={20} color="#999" />
                 <View style={styles.dateBox}>
-                  <Text style={styles.dateLabel}>Check-out</Text>
+                  <Text style={styles.dateLabel}>{t('Check_out')}</Text>
                   <Text style={styles.dateValue}>
-                    {checkOut || 'Select date'}
+                    {checkOut || t('Select_date')}
                   </Text>
                 </View>
               </View>
             ) : (
               <View style={styles.singleDateDisplay}>
-                <Text style={styles.dateLabel}>Selected Date</Text>
+                <Text style={styles.dateLabel}>{t('Selected_Date')}</Text>
                 <Text style={styles.dateValue}>
-                  {selectedDate || 'Select a date'}
+                  {selectedDate || t('Select_a_date')}
                 </Text>
               </View>
             )}
 
-            {/* Calendar Grid */}
+            {/* Horizontal Calendar Selection Grid */}
             <View style={styles.calendar}>
               <View style={styles.weekDays}>
-                {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => (
+                {[t('S'), t('M'), t('T'), t('W'), t('T'), t('F'), t('S')].map((day, index) => (
                   <Text key={index} style={styles.weekDayText}>{day}</Text>
                 ))}
               </View>
@@ -317,15 +346,16 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
             </View>
           </View>
 
-          {/* Who Section */}
+          {/* --- Guest Count Section --- */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Ionicons name="people" size={24} color="#ae3cff" />
-              <Text style={styles.sectionTitle}>Who</Text>
+              <Text style={styles.sectionTitle}>{t('Who')}</Text>
             </View>
 
+            {/* Adults Counter */}
             <View style={styles.guestRow}>
-              <Text style={styles.guestLabel}>Adults</Text>
+              <Text style={styles.guestLabel}>{t('Adults')}</Text>
               <View style={styles.counter}>
                 <TouchableOpacity
                   style={styles.counterButton}
@@ -343,8 +373,9 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
               </View>
             </View>
 
+            {/* Children Counter */}
             <View style={styles.guestRow}>
-              <Text style={styles.guestLabel}>Children</Text>
+              <Text style={styles.guestLabel}>{t('Children')}</Text>
               <View style={styles.counter}>
                 <TouchableOpacity
                   style={styles.counterButton}
@@ -363,12 +394,13 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
             </View>
           </View>
 
+          {/* Spacer for bottom footer padding */}
           <View style={{ height: 100 }} />
           </>
           )}
         </ScrollView>
 
-        {/* Search Button */}
+        {/* --- Sticky Footer Search Button --- */}
         <View style={styles.footer}>
           <TouchableOpacity
             style={[
@@ -380,7 +412,7 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
           >
             <Ionicons name="search" size={20} color="#fff" />
             <Text style={styles.searchButtonText}>
-              Search {selectedCategory}
+              {t('Search')} {t(selectedCategory)}
             </Text>
           </TouchableOpacity>
         </View>
@@ -389,11 +421,9 @@ const SearchModal = ({ visible, onClose, onSearch }) => {
   );
 };
 
+// Styles remain the same as your provided version
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
+  container: { flex: 1, backgroundColor: '#fff' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -404,20 +434,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
   },
-  iconButton: {
-    padding: 8,
-    width: 60,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#333',
-  },
-  resetText: {
-    fontSize: 16,
-    color: '#ae3cff',
-    fontWeight: '600',
-  },
+  iconButton: { padding: 8, width: 60 },
+  headerTitle: { fontSize: 20, fontWeight: '700', color: '#333' },
+  resetText: { fontSize: 16, color: '#ae3cff', fontWeight: '600' },
   categoryContainer: {
     flexDirection: 'row',
     paddingHorizontal: 16,
@@ -440,37 +459,13 @@ const styles = StyleSheet.create({
     borderColor: '#e0e0e0',
     gap: 6,
   },
-  categoryTabActive: {
-    backgroundColor: '#ae3cff',
-    borderColor: '#ae3cff',
-  },
-  categoryText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#666',
-  },
-  categoryTextActive: {
-    color: '#fff',
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 20,
-  },
-  section: {
-    marginTop: 24,
-    marginBottom: 16,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#333',
-    marginLeft: 12,
-  },
+  categoryTabActive: { backgroundColor: '#ae3cff', borderColor: '#ae3cff' },
+  categoryText: { fontSize: 14, fontWeight: '600', color: '#666' },
+  categoryTextActive: { color: '#fff' },
+  content: { flex: 1, paddingHorizontal: 20 },
+  section: { marginTop: 24, marginBottom: 16 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: '#333', marginLeft: 12 },
   input: {
     backgroundColor: '#f5f5f5',
     borderRadius: 12,
@@ -479,19 +474,10 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderWidth: 1,
     borderColor: '#e0e0e0',
+    color: '#333',
   },
-  subsectionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#666',
-    marginTop: 8,
-    marginBottom: 12,
-  },
-  cityGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
+  subsectionTitle: { fontSize: 14, fontWeight: '600', color: '#666', marginTop: 8, marginBottom: 12 },
+  cityGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   cityButton: {
     backgroundColor: '#f5f5f5',
     paddingHorizontal: 20,
@@ -500,11 +486,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e0e0e0',
   },
-  cityText: {
-    fontSize: 14,
-    color: '#333',
-    fontWeight: '500',
-  },
+  cityText: { fontSize: 14, color: '#333', fontWeight: '500' },
   dateDisplay: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -516,9 +498,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e0e0e0',
   },
-  dateBox: {
-    flex: 1,
-  },
+  dateBox: { flex: 1 },
   singleDateDisplay: {
     backgroundColor: '#f5f5f5',
     padding: 16,
@@ -527,23 +507,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e0e0e0',
   },
-  dateLabel: {
-    fontSize: 12,
-    color: '#666',
-    marginBottom: 4,
-  },
-  dateValue: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-  },
-  calendar: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
+  dateLabel: { fontSize: 12, color: '#666', marginBottom: 4 },
+  dateValue: { fontSize: 16, fontWeight: '600', color: '#333' },
+  calendar: { backgroundColor: '#fff', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#e0e0e0' },
   weekDays: {
     flexDirection: 'row',
     justifyContent: 'space-around',
@@ -552,91 +518,21 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#f0f0f0',
   },
-  weekDayText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#999',
-    width: 42,
-    textAlign: 'center',
-  },
-  datesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-around',
-  },
-  dateCell: {
-    width: 42,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    marginVertical: 4,
-    alignItems: 'center',
-    borderRadius: 8,
-    backgroundColor: '#fff',
-  },
-  dateCellSelected: {
-    backgroundColor: '#ae3cff',
-  },
-  dateCellInRange: {
-    backgroundColor: '#f0e6ff',
-  },
-  dayText: {
-    fontSize: 9,
-    color: '#999',
-    marginBottom: 2,
-  },
-  dateText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-  },
-  dateTextSelected: {
-    color: '#fff',
-  },
-  monthText: {
-    fontSize: 9,
-    color: '#999',
-    marginTop: 2,
-  },
-  guestRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  guestLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-  },
-  counter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 20,
-  },
-  counterButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#333',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  counterValue: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    minWidth: 30,
-    textAlign: 'center',
-  },
-  footer: {
-    padding: 20,
-    paddingBottom: 30,
-    borderTopWidth: 1,
-    borderTopColor: '#eee',
-  },
+  weekDayText: { fontSize: 12, fontWeight: '600', color: '#999', width: 42, textAlign: 'center' },
+  datesGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around' },
+  dateCell: { width: 42, paddingVertical: 8, paddingHorizontal: 4, marginVertical: 4, alignItems: 'center', borderRadius: 8, backgroundColor: '#fff' },
+  dateCellSelected: { backgroundColor: '#ae3cff' },
+  dateCellInRange: { backgroundColor: '#f0e6ff' },
+  dayText: { fontSize: 9, color: '#999', marginBottom: 2 },
+  dateText: { fontSize: 16, fontWeight: '600', color: '#333' },
+  dateTextSelected: { color: '#fff' },
+  monthText: { fontSize: 9, color: '#999', marginTop: 2 },
+  guestRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
+  guestLabel: { fontSize: 16, fontWeight: '600', color: '#333' },
+  counter: { flexDirection: 'row', alignItems: 'center', gap: 20 },
+  counterButton: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: '#333', alignItems: 'center', justifyContent: 'center' },
+  counterValue: { fontSize: 18, fontWeight: '600', color: '#333', minWidth: 30, textAlign: 'center' },
+  footer: { padding: 20, paddingBottom: 30, borderTopWidth: 1, borderTopColor: '#eee' },
   searchButton: {
     backgroundColor: '#ae3cff',
     flexDirection: 'row',
@@ -646,49 +542,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     gap: 8,
   },
-  searchButtonDisabled: {
-    backgroundColor: '#ccc',
-  },
-  searchButtonText: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  noResultsContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 80,
-    paddingHorizontal: 40,
-  },
-  noResultsTitle: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#333',
-    marginTop: 20,
-    textAlign: 'center',
-  },
-  noResultsSubtitle: {
-    fontSize: 15,
-    color: '#666',
-    textAlign: 'center',
-    marginTop: 12,
-    lineHeight: 22,
-  },
-  retryButton: {
-    marginTop: 32,
-    paddingVertical: 14,
-    paddingHorizontal: 32,
-    borderRadius: 12,
-    backgroundColor: '#f0e6ff',
-    borderWidth: 1,
-    borderColor: '#ae3cff',
-  },
-  retryButtonText: {
-    color: '#ae3cff',
-    fontWeight: '700',
-    fontSize: 16,
-  },
+  searchButtonDisabled: { backgroundColor: '#ccc' },
+  searchButtonText: { fontSize: 18, fontWeight: '700', color: '#fff' },
+  noResultsContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80, paddingHorizontal: 40 },
+  noResultsTitle: { fontSize: 24, fontWeight: '700', color: '#333', marginTop: 20, textAlign: 'center' },
+  noResultsSubtitle: { fontSize: 15, color: '#666', textAlign: 'center', marginTop: 12, lineHeight: 22 },
+  retryButton: { marginTop: 32, paddingVertical: 14, paddingHorizontal: 32, borderRadius: 12, backgroundColor: '#f0e6ff', borderWidth: 1, borderColor: '#ae3cff' },
+  retryButtonText: { color: '#ae3cff', fontWeight: '700', fontSize: 16 },
 });
 
 export default SearchModal;

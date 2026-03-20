@@ -3,6 +3,15 @@ import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Ani
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
+import { useTranslation } from 'react-i18next';
+
+/**
+ * RoadmapDay component for displaying daily itinerary
+ * @component
+ * @param {Object} props - Component props
+ * @param {number} props.dayIndex - Index of the day (0-based)
+ * @returns {JSX.Element} Daily roadmap UI
+ */
 
 const AUTO_SCROLL_EDGE = 100;   // px from ScrollView edge to trigger auto-scroll
 const AUTO_SCROLL_SPEED = 10;   // px per tick
@@ -12,8 +21,9 @@ const CLAMP_PADDING = 20;       // px inset from ScrollView edges to clamp card
 
 const BOTTOM_BAR_HEIGHT = 80; // approximate BottomBar height including safe area
 
-const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, aiOptimizeDay, calculateLegStats } = useTripContext();
+const RoadmapDay = ({ dayIndex }) => {
+  const { t } = useTranslation();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats } = useTripContext();
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
   const [targetIndex, setTargetIndex] = useState(null);
@@ -366,7 +376,10 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                         <View style={styles.transportLineConnector}><View style={styles.dashedLine} /></View>
                         <View style={styles.transportContent}>
                             {isLoadingStats ? (
-                                <View style={styles.transportLoading}><ActivityIndicator size="small" color="#999" /></View>
+                                <View style={styles.transportLoading}>
+                                    <ActivityIndicator size="small" color="#ae3cff" />
+                                    <Text style={styles.transportLoadingText}>Calculating</Text>
+                                </View>
                             ) : (() => {
                                 const nextPlace = places[index + 1];
                                 const stats = legStats[`${place.id}-${nextPlace.id}`];

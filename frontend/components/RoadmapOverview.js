@@ -4,8 +4,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
 import { FontFamily } from '../GlobalStyles';
 import analyticsService from '../utils/AnalyticsService';
+import { useTranslation } from 'react-i18next';
 
+/**
+ * RoadmapOverview component for trip planning overview
+ * @component
+ * @param {Object} props - Component props
+ * @param {Function} props.onChangeTab - Tab change handler
+ * @returns {JSX.Element} Roadmap overview UI
+ */
 const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAutoArrangePress }) => {
+  const { t } = useTranslation();
   const { dayAssignments, movePlace, removePlaceFromTrip, addPlaceToTrip } = useTripContext();
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
 
@@ -47,11 +56,11 @@ const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAuto
       <View style={styles.reelContainer}>
         <View style={styles.reelHeader}>
             <View style={styles.reelTitleRow}>
-              <Text style={styles.reelTitle}>UNSCHEDULED PLACES</Text>
+              <Text style={styles.reelTitle}>Unscheduled Places</Text>
               <View style={styles.badge}><Text style={styles.badgeText}>{dayAssignments.unscheduled.length}</Text></View>
               <TouchableOpacity style={styles.autoArrangeBtn} onPress={onAutoArrangePress}>
                 <Ionicons name="sparkles" size={12} color="#333" />
-                <Text style={styles.autoArrangeBtnText}>Auto arrange</Text>
+                <Text style={styles.autoArrangeBtnText}>Auto Arrange</Text>
               </TouchableOpacity>
             </View>
             {onSwitchToTripbag && (
@@ -67,7 +76,7 @@ const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAuto
                    <View style={styles.emptyIconCircle}>
                      <Ionicons name="bag-add-outline" size={24} color="#999" />
                    </View>
-                   <Text style={styles.emptyReelText}>Tap + to add places</Text>
+                   <Text style={styles.emptyReelText}>Tap day to assign</Text>
                </TouchableOpacity>
            ) : (
                dayAssignments.unscheduled.map((place, idx) => {
@@ -115,8 +124,10 @@ const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAuto
       <ScrollView style={styles.mainScroll} contentContainerStyle={{paddingBottom: 120, paddingTop: 16}} showsVerticalScrollIndicator={false}>
         {dayAssignments.days.map((places, index) => {
           const placeCount = places.length;
-          const placeName = places[0]?.name || places[0]?.title || '';
-          const subtitle = placeCount > 0 ? `${placeCount} stops · ${placeName}` : "Tap to plan this day";
+          const placeName = places[0]?.name || places[0]?.title || 'Place';
+          const subtitle = placeCount > 0 
+              ? `${placeCount} stop${placeCount > 1 ? 's' : ''} · ${placeName.substring(0,15)}...` 
+              : "Tap to plan this day"
 
           return (
             <TouchableOpacity 
@@ -127,14 +138,14 @@ const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAuto
             >
                <View style={styles.dayInfo}>
                   <Text style={styles.dayLabel}>Day {index + 1}</Text>
-                  <Text style={styles.daySubLabel} numberOfLines={1}>{subtitle}</Text>
+                  <Text style={styles.daySubLabel}>{subtitle}</Text>
                </View>
 
                <View style={styles.rightSection}>
                    {selectedPlaceId ? (
                        <View style={styles.assignBadge}>
                            <Text style={styles.assignText}>Assign</Text>
-                           <Ionicons name="chevron-forward" size={14} color="#333" />
+                           <Ionicons name="arrow-down-circle" size={14} color="#333" />
                        </View>
                    ) : (
                        <View style={styles.previewStack}>

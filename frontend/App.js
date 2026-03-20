@@ -3,7 +3,8 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useFonts } from 'expo-font';
 import { View, Text, StyleSheet } from 'react-native';
-
+import { I18nextProvider } from 'react-i18next'; // Add this
+import i18n from './utils/i18n';
 // Contexts
 import { AuthProvider } from './contexts/AuthContext';
 import { FavoritesProvider } from './contexts/FavoritesContext';
@@ -19,6 +20,7 @@ import PersonalSettings from './settings/PersonalSettings';
 import SecuritySettings from './settings/SecuritySettings';
 import ContactSupport from './settings/ContactSupport';
 import PrivacySettings from './settings/PrivacySettings';
+import ChangeEmail from './settings/ChangeEmail';
 
 
 // Main Screens
@@ -76,11 +78,12 @@ const AppNavigator = () => {
         <Stack.Screen name="WherePage" component={WherePage} options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="NamePage" component={NamePage} options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="TindercardPage" component={TindercardPage} options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="ChangeEmail" component={ChangeEmail} options={{ animation: 'slide_from_right' }} />
 
         {/* Main App Screens */}
         <Stack.Screen name="Explore" component={ExploreScreen} />
         <Stack.Screen name="Tripbag" component={Tripbag} />
-        <Stack.Screen name="Schedule" component={Schedule} />
+        <Stack.Screen name="Roadmap" component={Schedule} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
 
         {/* Settings */}
@@ -127,15 +130,17 @@ const App = () => {
   }
 
   return (
-    <AuthProvider>
-      <PlacesProvider>
-        <FavoritesProvider>
-          <TripProvider>
+    <I18nextProvider i18n={i18n}>
+      <AuthProvider>
+        <PlacesProvider>
+          <FavoritesProvider>
+            <TripProvider>
             {hideSplashScreen ? <AppNavigator /> : <LoginPage />}
           </TripProvider>
         </FavoritesProvider>
       </PlacesProvider>
     </AuthProvider>
+  </I18nextProvider>
   );
 };
 

@@ -11,6 +11,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { useTranslation } from 'react-i18next';
 
 /**
  * Currency Settings screen component for selecting preferred currency
@@ -20,6 +21,7 @@ import { FontFamily, Color } from '../GlobalStyles';
  * @returns {JSX.Element} Currency settings screen UI
  */
 const CurrencySettings = ({ navigation }) => {
+  const { t } = useTranslation();
   // Available currencies
   const currencies = [
     { id: 1, code: 'USD', name: 'US Dollar', symbol: '$', flag: '🇺🇸' },
@@ -71,7 +73,7 @@ const CurrencySettings = ({ navigation }) => {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.description}>
-          Select your preferred currency for prices and costs
+         {t('currency_description')}
         </Text>
 
         {/* Currency List */}
@@ -107,7 +109,7 @@ const CurrencySettings = ({ navigation }) => {
         <View style={styles.infoSection}>
           <Ionicons name="information-circle-outline" size={20} color="#666" />
           <Text style={styles.infoText}>
-            Currency conversion rates are updated daily. Actual prices may vary.
+            {t('currency_info')}
           </Text>
         </View>
 

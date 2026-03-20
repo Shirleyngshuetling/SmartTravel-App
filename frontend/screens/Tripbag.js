@@ -34,8 +34,10 @@ import {
   FontFamily,
   Color,
 } from "../GlobalStyles";
+import { useTranslation } from 'react-i18next';
 
 const Tripbag = () => {
+  const { t } = useTranslation();
   const navigation = useNavigation();
 
   useFonts({ 'OceanTrace': require('../assets/fonts/OceanTrace.ttf') });
@@ -49,7 +51,8 @@ const Tripbag = () => {
   } = useTripContext();
 
   const [activeFilter, setActiveFilter] = useState("All");
-  const filterTabs = ['All', 'Hotels', 'Food & Drinks', 'Entertainment', 'Tourism', 'Shopping'];
+  // Translated Filter Tabs using underscores
+  const filterTabs = [t('All'), t('Hotels'), t('Food_Drinks'), t('Entertainment'), t('Tourism'), t('Shopping')];
 
   // AI Insights modal state
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
@@ -133,10 +136,10 @@ const Tripbag = () => {
   const filteredPlaces = getFilteredPlaces();
 
   const handleDelete = async (placeId) => {
-    Alert.alert('Remove from Tripbag', 'Are you sure?', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('Remove_from_Tripbag'), t('Are_you_sure?'), [
+      { text: t('Cancel'), style: 'cancel' },
       {
-        text: 'Remove',
+        text: t('Remove'),
         style: 'destructive',
         onPress: async () => {
           const placeData = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
@@ -176,8 +179,8 @@ const Tripbag = () => {
   const EmptyState = () => (
     <View style={styles.emptyContainer}>
       <Ionicons name="bag-outline" size={80} color="#d0d0d0" />
-      <Text style={styles.emptyTitle}>Your Tripbag is empty</Text>
-      <Text style={styles.emptyText}>Go to Explore to add some places!</Text>
+      <Text style={styles.emptyTitle}>{t('Your_Tripbag_is_empty')}</Text>
+      <Text style={styles.emptyText}>{t('Go_to_Explore_to_add_some_places')}</Text>
     </View>
   );
 
@@ -191,7 +194,7 @@ const Tripbag = () => {
       >
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerRow}>
-            <Text style={styles.smarttravel}>SmartTravel</Text>
+            <Text style={styles.smarttravel}>{t('SmartTravel')}</Text>
           </View>
         </SafeAreaView>
 
@@ -244,7 +247,6 @@ const Tripbag = () => {
               </ScrollView>
             </View>
 
-            {/* Main Content Scroll */}
             <ScrollView
               style={styles.scrollView}
               contentContainerStyle={styles.scrollContent}
@@ -260,7 +262,6 @@ const Tripbag = () => {
                 />
               ))}
               
-              {/* Bottom spacing for scroll */}
               <View style={styles.bottomSpacer} />
             </ScrollView>
           </>

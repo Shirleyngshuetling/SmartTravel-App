@@ -36,6 +36,8 @@ import { FontFamily, Color } from "../GlobalStyles";
 import analyticsService from "../utils/AnalyticsService";
 import CalendarExportModal from "../components/CalendarExportModal";
 import { resolveImageUrl } from "../utils/imageUtils";
+import { useTranslation } from 'react-i18next';
+
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -143,6 +145,7 @@ const tb = StyleSheet.create({
 
 // ─── Main Schedule Component ─────────────────────────────────────────────────
 const Schedule = () => {
+  const { t } = useTranslation();
   const navigation = useNavigation();
   const {
     startDate, endDate, updatePlanDates, addDay,
@@ -153,9 +156,9 @@ const Schedule = () => {
     saveStatus, retrySave, addPlaceToTrip
   } = useTripContext();
 
+  const [activeTab, setActiveTab] = useState(t("overview"));
   const [showPlanList, setShowPlanList] = useState(false);
   const [showAllTrips, setShowAllTrips] = useState(false);
-  const [activeTab, setActiveTab] = useState("Overview");
   const [showCalendar, setShowCalendar] = useState(false);
   const [showICSExport, setShowICSExport] = useState(false);
 
@@ -410,7 +413,7 @@ const Schedule = () => {
           </TouchableOpacity>
           {isLoadingPlans && <ActivityIndicator size="large" color="#333" style={{ marginTop: 30 }} />}
         </ScrollView>
-        <View style={s.bottomBarContainer}><BottomBar activeTab="Schedule" /></View>
+        <View style={s.bottomBarContainer}><BottomBar activeTab="Roadmap" /></View>
       </View>
     );
   }
@@ -550,7 +553,7 @@ const Schedule = () => {
 
       <CalendarExportModal visible={showICSExport} onClose={() => setShowICSExport(false)} dayAssignments={dayAssignments} startDate={startDate} tripName={getActivePlanName()} />
 
-      <View style={s.bottomBarContainer}><BottomBar activeTab="Schedule" /></View>
+      <View style={s.bottomBarContainer}><BottomBar activeTab="Roadmap" /></View>
 
       {/* ── Calendar Modal ── */}
       <Modal visible={showCalendar} transparent animationType="slide">
