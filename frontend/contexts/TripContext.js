@@ -935,8 +935,8 @@ export const TripProvider = ({ children }) => {
 
       console.log('AI Auto Arrange started with', prev.unscheduled.length, 'places');
 
-      // Distribute unscheduled places evenly
-      const newDays = prev.days.map(() => []);
+      // Preserve existing scheduled places, then distribute unscheduled evenly
+      const newDays = prev.days.map(day => [...day]);
       prev.unscheduled.forEach((place, index) => {
         newDays[index % newDays.length].push(place);
       });
