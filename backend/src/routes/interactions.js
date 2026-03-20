@@ -2,46 +2,28 @@ import express from "express";
 import { authenticateToken } from "../middleware/authMiddleware.js";
 
 import {
-    addToWishlistHandler,
-    likeRecommendationHandler,
-    recordViewDetailsHandler,
-    dislikeRecommendationHandler,
-    removeFromWishlistHandler,
-    recordUserEventHandler,
+  addToWishlistHandler,
+  recordViewDetailsHandler,
+  removeFromWishlistHandler,
+  recordUserEventHandler,
 } from "../controllers/interactionController.js";
 
 /**
- * This file includes the interaction routes such as wishlist management.
- * @author Ethan Williamson (logic) and Elizabeth Hickmott (docs)
+ * User interaction routes for wishlist management and analytics tracking.
+ * @author Ethan Williamson
  */
 const router = express.Router();
 
-// PUT /api/interactions/wishlist
-router.put("/wishlist", authenticateToken, addToWishlistHandler); //Adds a destination/item to the user's wishlist.
+// PUT /api/interactions/wishlist - Adds a destination to user's wishlist
+router.put("/wishlist", authenticateToken, addToWishlistHandler);
 
-// DELETE /api/interactions/wishlist
-router.delete("/wishlist", authenticateToken, removeFromWishlistHandler); //Removes a destination/item from the user's wishlist.
+// DELETE /api/interactions/wishlist - Removes a destination from user's wishlist
+router.delete("/wishlist", authenticateToken, removeFromWishlistHandler);
 
-// PUT /api/interactions/view
-router.put("/view", authenticateToken, recordViewDetailsHandler); //Records that a user has viewed a destination/item
+// PUT /api/interactions/view - Records when a user views a destination
+router.put("/view", authenticateToken, recordViewDetailsHandler);
 
-// PUT /api/interactions/event  — Explore-page user behaviour analytics (→ MongoDB user_events)
+// PUT /api/interactions/event - Records user behavior events for analytics
 router.put("/event", authenticateToken, recordUserEventHandler);
 
-// PUT /api/interactions/like
-//router.put("/like", likeRecommendationHandler);
-// PUT /api/interactions/dislike
-//router.put("/dislike", dislikeRecommendationHandler);
-
-
 export default router;
-
-
-
-/*
-| PUT | /api/interactions/wishlist | Adds to wishlist |
-| DELETE | /api/interactions/wishlist | Remove item from a wishlist |
-| PUT | /api/interactions/view | If clicked on shows how long it was viewed for |
-| PUT | /api/interactions/like | Like a recommendation |
-| PUT | /api/interactions/dislike | Dislike a recommendation |
-*/

@@ -10,6 +10,31 @@ jest.mock("../services/authService.js", () => ({
     loginUser: jest.fn() // always fail
 }));
 
+jest.mock("../clients/pgClient.js", () => {
+    return {
+        connect: jest.fn().mockResolvedValue({
+            query: jest.fn().mockResolvedValue({ rows: [] }),
+            release: jest.fn()
+        })
+    };
+});
+
+jest.mock("../utils/logger.js", () => {
+    const mockLogger = {
+        error: jest.fn(),
+        info: jest.fn(),
+        child: jest.fn().mockReturnValue({
+            error: jest.fn(),
+            info: jest.fn(),
+            child: jest.fn()
+        })
+    };
+    return {
+        __esModule: true,
+        default: mockLogger
+    };
+});
+
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import express from "express";

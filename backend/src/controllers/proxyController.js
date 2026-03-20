@@ -46,6 +46,11 @@ const IMAGE_CACHE_MAX = 20000;
 const IMAGE_CACHE_TTL_MS = 600 * 60 * 1000;
 const _imageCache = new Map(); // url → { data: Buffer, contentType: string, ts: number }
 
+/**
+ * Acquires a concurrency slot for Wikimedia requests.
+ * Queues requests if max concurrent limit is reached.
+ * @returns {Promise<void>}
+ */
 function _acquireWikimediaSlot() {
   return new Promise((resolve) => {
     if (_activeWikimediaRequests < MAX_CONCURRENT_WIKIMEDIA) {
@@ -57,18 +62,26 @@ function _acquireWikimediaSlot() {
   });
 }
 
+/**
+ * Releases a concurrency slot and processes next queued request if any.
+ */
 function _releaseWikimediaSlot() {
   if (_wikimediaQueue.length > 0) {
     const next = _wikimediaQueue.shift();
-    next(); // hand the slot to the next waiter (no increment needed)
+    next();
   } else {
     _activeWikimediaRequests--;
   }
 }
 
 /**
- * Fetch a URL from Wikimedia with automatic retry on 429 (rate limit).
- * Retries up to maxRetries times with exponential backoff (1s, 2s, 4s).
+ * Fetches a URL from Wikimedia with automatic retry on 429 (rate limit).
+ * Implements exponential backoff strategy for rate limit handling.
+ * @param {string} url - The URL to fetch
+ * @param {Object} options - Axios request options
+ * @param {number} maxRetries - Maximum number of retry attempts (default 5)
+ * @returns {Promise} Axios response object
+ * @throws {Error} If all retries are exhausted
  */
 async function _fetchWithRetry(url, options, maxRetries = 5) {
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -76,11 +89,13 @@ async function _fetchWithRetry(url, options, maxRetries = 5) {
       return await axios.get(url, options);
     } catch (error) {
       const status = error.response && error.response.status;
+
       if (status === 429 && attempt < maxRetries) {
-        const delay = Math.pow(2, attempt) * 1000; // 1s, 2s, 4s
+        const delay = Math.pow(2, attempt) * 1000;
         await new Promise((resolve) => setTimeout(resolve, delay));
         continue;
       }
+
       throw error;
     }
   }

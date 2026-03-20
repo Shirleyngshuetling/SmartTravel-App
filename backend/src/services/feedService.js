@@ -1,15 +1,54 @@
+/**
+ * @fileoverview Feed Service - Generates personalized recommendation feeds
+ * Combines ML predictions with behavioral features from MongoDB and place details from PostgreSQL
+ */
+
 import crypto from "crypto";
-import redis from "../utils/redisClient.js";
-import getMongo from "../utils/mongoClient.js";
-import pool from "../utils/pgClient.js";
+import redis from "../clients/redisClient.js";
+import getMongo from "../clients/mongoClient.js";
+import pool from "../clients/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
 
+/**
+ * Builds an 8-character MD5 hash of context (city, travel_date, plan_id).
+ * Used for creating cache keys that differentiate recommendations by context.
+ * @param {Object} ctx - Context object
+ * @param {string} ctx.city - City name
+ * @param {string} ctx.travel_date - Travel date in YYYY-MM-DD format
+ * @param {string|null} ctx.plan_id - Optional plan ID
+ * @returns {string} 8-character MD5 hash
+ */
 function buildCtxHash({ city, travel_date, plan_id }) {
   const raw = JSON.stringify({ city, travel_date, plan_id: plan_id || null });
   return crypto.createHash("md5").update(raw).digest("hex").slice(0, 8);
 }
 
+/**
+ * Generates a personalized feed of recommended places for a user.
+ * Combines ML recommendations with behavioral features, place details, and caching.
+ * Results are cached in Redis by context hash and exclude list.
+ *
+ * @param {Object} params - Feed generation parameters
+ * @param {number|string} params.user_id - User identifier
+ * @param {string} params.city - City name for filtering recommendations
+ * @param {string} params.travel_date - Travel date in YYYY-MM-DD format (optional context)
+ * @param {string|null} params.plan_id - Optional travel plan ID for plan-specific features
+ * @param {string|null} params.exclude_ids - Comma-separated place IDs to exclude from results
+ * @param {number} params.page_size - Number of recommendations to return
+ *
+ * @returns {Promise<Object>} Feed response object containing:
+ *   - source: "cache" or "generated" indicating if result came from cache
+ *   - recommendations: array of place recommendations with ML scores
+ *   - user_features: user demographic and preference data from ML service
+ *   - rec_id: unique recommendation batch ID for analytics tracking
+ *   - behavioral_features: user's behavioral metrics and preferences
+ *   - user_age: resolved user age (from features or ML snapshot)
+ *   - enriched_recommendations: recommendations with place details from PostgreSQL
+ *
+ * @throws {Error} If ML service returns no recommendations
+ * @author Shirley Ng Shuet Ling
+ */
 export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, exclude_ids, page_size }) {
   const algo = "deepfm";
   const ctx_hash = buildCtxHash({ city, travel_date, plan_id });

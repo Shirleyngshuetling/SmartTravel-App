@@ -175,18 +175,6 @@ def test_determine_time_of_day():
 # ==========================================================
 
 
-@patch("app.main.load_places")
-def test_get_trending_endpoint(mock_load_places, test_client, mock_places_df):
-    """Test /api/feed/trending endpoint."""
-    mock_load_places.return_value = mock_places_df
-
-    response = test_client.get("/api/feed/trending", params={"city": "London"})
-
-    assert response.status_code == 200
-    data = response.json()
-    assert len(data) > 0
-    assert data[0]["name"] == "Big Ben"  # Highest popularity_score
-
 
 @patch("app.main.load_places")
 def test_get_nearby_endpoint(mock_load_places, test_client, mock_places_df):

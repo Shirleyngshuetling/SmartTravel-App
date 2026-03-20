@@ -1,21 +1,25 @@
-import pool from "../utils/pgClient.js";
-import getMongo from "../utils/mongoClient.js";
+import pool from "../clients/pgClient.js";
+import getMongo from "../clients/mongoClient.js";
 import logger from '../utils/logger.js';
 import { mlTriggerAggregation } from '../clients/mlClient.js';
 import { Double } from 'mongodb';
 
-// Hard-intent events that warrant an immediate feature re-aggregation
+// Hard-intent events that warrant immediate feature re-aggregation for ML model
 const HARD_INTENT_EVENTS = new Set([
-    'tripbag_add', 'navigate_click', 'itinerary_add', 'feedback_submitted', 'modal_dwell'
+  'tripbag_add',
+  'navigate_click',
+  'itinerary_add',
+  'feedback_submitted',
+  'modal_dwell',
 ]);
 
 /**
- * Insert or update a tripbag (wishlist) item for a user.
+ * Inserts or updates a tripbag (wishlist) item for a user.
  * @param {number|string} user_id - User identifier
  * @param {number|string} place_id - Place identifier
- * @param {number|null} user_rating - Optional user rating
- * @returns {Promise<Object>} Result or confirmation message
- * @author - Ethan Williamson (logic and docs)
+ * @param {number|null} user_rating - Optional user rating (1-5 scale)
+ * @returns {Promise<Object>} Confirmation message
+ * @author Ethan Williamson
  */
 export const addToWishlist = async (user_id, place_id, user_rating) => {
     const client = await pool.connect();
@@ -40,11 +44,11 @@ export const addToWishlist = async (user_id, place_id, user_rating) => {
 }
 
 /**
- * Mark a tripbag item as removed for a user.
+ * Marks a tripbag item as removed for a user (soft delete).
  * @param {number|string} user_id - User identifier
  * @param {number|string} place_id - Place identifier
- * @returns {Promise<Object>} Result or confirmation message
- * @author - Ethan Williamson (logic and docs)
+ * @returns {Promise<Object>} Confirmation message
+ * @author Ethan Williamson
  */
 export const removeFromWishlist = async (user_id, place_id) => {
     const client = await pool.connect();

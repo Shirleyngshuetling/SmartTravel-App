@@ -4,11 +4,12 @@
  */
 
 import express from 'express';
+import logger from '../utils/logger.js';
 import {
   getPlaceInsights,
   recordUserFeedback,
   getUserFeedback,
-  deleteUserRating
+  deleteUserRating,
 } from '../services/aiInsightsService.js';
 import { authenticateToken } from '../middleware/authMiddleware.js';
 
@@ -48,12 +49,12 @@ router.get('/:placeId', authenticateToken, async (req, res) => {
     
     res.json(insights);
   } catch (error) {
-    console.error('Error getting place insights:', error);
-    
+    logger.error('Error getting place insights', { error: error.message });
+
     if (error.message === 'Place not found') {
       return res.status(404).json({ error: 'Place not found' });
     }
-    
+
     res.status(500).json({ error: 'Failed to get place insights' });
   }
 });
@@ -98,7 +99,7 @@ router.post('/:placeId/feedback', authenticateToken, async (req, res) => {
     
     res.json({ success: true, message: 'Feedback recorded successfully' });
   } catch (error) {
-    console.error('Error recording feedback:', error);
+    logger.error('Error recording feedback', { error: error.message });
     res.status(500).json({ error: 'Failed to record feedback' });
   }
 });
@@ -124,7 +125,7 @@ router.get('/:placeId/feedback', authenticateToken, async (req, res) => {
     
     res.json(feedback || { message: 'No feedback found' });
   } catch (error) {
-    console.error('Error getting feedback:', error);
+    logger.error('Error getting feedback', { error: error.message });
     res.status(500).json({ error: 'Failed to get feedback' });
   }
 });
@@ -152,7 +153,7 @@ router.delete('/:placeId/feedback/rating', authenticateToken, async (req, res) =
 
     res.json({ success: true, message: 'Ratings cleared successfully' });
   } catch (error) {
-    console.error('Error clearing rating:', error);
+    logger.error('Error clearing rating', { error: error.message });
     res.status(500).json({ error: 'Failed to clear rating' });
   }
 });
