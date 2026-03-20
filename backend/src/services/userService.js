@@ -14,7 +14,7 @@ export async function getUserProfile(userId) {
     try {
         //Query the user by their ID
         res = await client.query(
-            `SELECT user_id, username, full_name, age, email, signup_date, preferred_city_id, created_at, updated_at, last_login, is_active, profile_image_url
+            `SELECT user_id, username, full_name, age, email, signup_date, created_at, updated_at, last_login, is_active
             FROM users
             WHERE user_id = $1` ,
             [userId]
