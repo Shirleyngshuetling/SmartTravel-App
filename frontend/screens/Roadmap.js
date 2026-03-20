@@ -132,7 +132,7 @@ const Schedule = () => {
   const navigation = useNavigation();
   const {
     startDate, endDate, updatePlanDates, addDay,
-    aiAutoArrange, aiOptimizeDay, dayAssignments,
+    aiAutoArrange, dayAssignments,
     loadPlanSchedule, getActivePlanName, currentCity,
     activePlan, fetchPlanDetails, fetchUserPlans,
     savedPlans, isLoadingPlans, switchToPlan,
@@ -324,17 +324,14 @@ const Schedule = () => {
     }
   };
   const handleSelectPlan = (planId) => { switchToPlan(planId); setShowPlanList(false); };
-
-  const handleAiAction = async () => {
-    if (activeTab === "Overview") {
-      if (dayAssignments.unscheduled.length === 0) { Alert.alert("Nothing to Schedule", "Add places from Tripbag first."); return; }
-      analyticsService.trackAiSortUsed("auto_arrange"); await aiAutoArrange(); Alert.alert("AI Complete", "Your places have been organized.");
-    } else {
-      const dayIndex = parseInt(activeTab.split(" ")[1]) - 1;
-      const dayPlaces = dayAssignments.days[dayIndex] || [];
-      if (dayPlaces.length < 2) { Alert.alert("Need More Places", "Need at least 2 places to optimize route."); return; }
-      analyticsService.trackAiSortUsed("optimize_day", dayIndex); await aiOptimizeDay(dayIndex); Alert.alert("Day Optimized", `Day ${dayIndex + 1} reordered for shortest route.`);
+  const handleOverviewAutoArrange = async () => {
+    if (dayAssignments.unscheduled.length === 0) {
+      Alert.alert("Nothing to Schedule", "Add places from Tripbag first.");
+      return;
     }
+    analyticsService.trackAiSortUsed("auto_arrange");
+    await aiAutoArrange();
+    Alert.alert("AI Complete", "Your places have been organized.");
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -517,7 +514,7 @@ const Schedule = () => {
           >
             {/* ─── Page 1: Days ─── */}
             <View style={{ width: SCREEN_WIDTH, height: pageHeight }}>
-              {/* Sub-tabs row: Day tabs + action buttons */}
+              {/* Sub-tabs row: Day tabs */}
               <View style={s.subTabsContainer}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.subTabsContent}>
                   {tabs.map((tab) => (
@@ -531,24 +528,12 @@ const Schedule = () => {
                   }}>
                     <Ionicons name="add" size={16} color="#888" />
                   </TouchableOpacity>
-
-                  {/* Inline action buttons */}
-                  <View style={s.inlineActions}>
-                    <TouchableOpacity style={s.inlineBtn} onPress={handleAiAction}>
-                      <Ionicons name="sparkles" size={14} color="#333" />
-                      <Text style={s.inlineBtnText}>Auto arrange</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={s.inlineBtn} onPress={() => setShowICSExport(true)}>
-                      <Ionicons name="download-outline" size={14} color="#333" />
-                      <Text style={s.inlineBtnText}>Export</Text>
-                    </TouchableOpacity>
-                  </View>
                 </ScrollView>
               </View>
 
               <View style={{ flex: 1 }}>
                 {activeTab === "Overview" ? (
-                  <RoadmapOverview onChangeTab={setActiveTab} onSwitchToTripbag={switchToTripbag} />
+                  <RoadmapOverview onChangeTab={setActiveTab} onSwitchToTripbag={switchToTripbag} onExportPress={() => setShowICSExport(true)} onAutoArrangePress={handleOverviewAutoArrange} />
                 ) : (
                   <RoadmapDay dayIndex={parseInt(activeTab.split(" ")[1]) - 1} onDragStateChange={setIsDayDragging} />
                 )}
@@ -671,11 +656,6 @@ const s = StyleSheet.create({
   subTabText: { color: "#999", fontSize: 13, fontWeight: "600" },
   subTabTextActive: { color: "#333", fontWeight: "700" },
   addDayBtn: { width: 24, height: 24, borderRadius: 12, backgroundColor: "transparent", alignItems: "center", justifyContent: "center" },
-
-  // Inline action buttons (after day tabs)
-  inlineActions: { flexDirection: 'row', gap: 8, marginLeft: 8, borderLeftWidth: 1, borderLeftColor: '#E8E8E8', paddingLeft: 16 },
-  inlineBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F5F5', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16 },
-  inlineBtnText: { fontSize: 12, fontWeight: '600', color: '#333' },
 
   // Plan List
   planListScroll: { flex: 1, backgroundColor: "#FFFFFF" },
