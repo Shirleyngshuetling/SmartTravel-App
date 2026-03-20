@@ -83,7 +83,7 @@ const AppNavigator = () => {
         {/* Main App Screens */}
         <Stack.Screen name="Explore" component={ExploreScreen} />
         <Stack.Screen name="Tripbag" component={Tripbag} />
-        <Stack.Screen name="Schedule" component={Schedule} />
+        <Stack.Screen name="Roadmap" component={Schedule} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
 
         {/* Settings */}

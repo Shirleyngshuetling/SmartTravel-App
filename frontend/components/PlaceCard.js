@@ -38,11 +38,6 @@ const PlaceCard = ({
 }) => {
   const { t } = useTranslation();
 
-  // Scale 0-1 popularity score to 0-5 star rating
-  const rating = rawRating != null && rawRating <= 1
-    ? convertPopularityToRating(rawRating)
-    : rawRating;
-
   const isFood = category === 'Food & Drinks';
   const isHotel = category === 'Hotels';
   const isBasic = !isFood && !isHotel;

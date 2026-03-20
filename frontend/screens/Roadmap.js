@@ -32,7 +32,6 @@ import AutoSaveIndicator from "../components/AutoSaveIndicator";
 import { useTripContext } from "../contexts/TripContext";
 import { useFavorites } from "../contexts/FavoritesContext";
 import { FontFamily, Color } from "../GlobalStyles";
-import analyticsService from '../utils/AnalyticsService';
 import analyticsService from "../utils/AnalyticsService";
 import CalendarExportModal from "../components/CalendarExportModal";
 import { resolveImageUrl } from "../utils/imageUtils";
@@ -413,7 +412,7 @@ const Schedule = () => {
           </TouchableOpacity>
           {isLoadingPlans && <ActivityIndicator size="large" color="#333" style={{ marginTop: 30 }} />}
         </ScrollView>
-        <View style={s.bottomBarContainer}><BottomBar activeTab="Schedule" /></View>
+        <View style={s.bottomBarContainer}><BottomBar activeTab="Roadmap" /></View>
       </View>
     );
   }
@@ -553,7 +552,7 @@ const Schedule = () => {
 
       <CalendarExportModal visible={showICSExport} onClose={() => setShowICSExport(false)} dayAssignments={dayAssignments} startDate={startDate} tripName={getActivePlanName()} />
 
-      <View style={s.bottomBarContainer}><BottomBar activeTab="Schedule" /></View>
+      <View style={s.bottomBarContainer}><BottomBar activeTab="Roadmap" /></View>
 
       {/* ── Calendar Modal ── */}
       <Modal visible={showCalendar} transparent animationType="slide">

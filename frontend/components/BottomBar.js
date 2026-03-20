@@ -13,7 +13,7 @@ export default function BottomBar({ activeTab }) {
   const NAV_ITEMS = [
     { id: 'Explore', label: t('explore_nav'), icon: 'compass-outline', iconActive: 'compass' },
     { id: 'Tripbag', label: t('tripbag_nav'), icon: 'bag-outline', iconActive: 'bag' }, 
-    { id: 'Roadmap', label: t('roadmap_nav'), icon: 'map-outline', iconActive: 'map' },
+    { id: 'Roadmap', label: t('schedule_nav'), icon: 'map-outline', iconActive: 'map' },
     { id: 'Profile', label: t('profile_nav'), icon: 'person-outline', iconActive: 'person' },
   ];
 

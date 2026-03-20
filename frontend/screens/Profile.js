@@ -239,6 +239,42 @@ const styles = StyleSheet.create({
   menuIcon: { marginRight: 12 },
   menuItemText: { flex: 1, fontSize: 15, fontFamily: FontFamily.interMedium, color: Color.colorBlack },
   bottomSpacer: { height: 20 },
+
+
+  tripsSection: {
+    flexDirection: 'row',
+    paddingHorizontal: 20,
+    gap: 10,
+    marginBottom: 24,
+  },
+  tripCard: {
+    flex: 1,
+    backgroundColor: '#f7f2fc',
+    borderRadius: 16,
+    padding: 14,
+    justifyContent: 'space-between',
+    minHeight: 120,
+  },
+  tripIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#ede4f7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tripCardTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: Color.colorBlack,
+    fontFamily: FontFamily.interSemiBold,
+    marginTop: 12,
+  },
+  tripCardSub: {
+    fontSize: 12,
+    color: '#888',
+    fontFamily: FontFamily.interRegular,
+  },
 });
 
 export default Profile;
