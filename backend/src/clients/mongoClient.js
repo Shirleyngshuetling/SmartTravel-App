@@ -10,6 +10,7 @@ let dbInstance = null;
 /**
  * Get a singleton MongoDB database instance.
  * @returns {Promise<Object>} The MongoDB database instance
+ * @author Shirley Ng Shuet Ling (logic)
  */
 export default async function getMongo() {
   if (!dbInstance) {

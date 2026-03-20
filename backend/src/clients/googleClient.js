@@ -4,11 +4,13 @@ import logger from '../utils/logger.js';
 const GOOGLE_API_KEY = process.env.GOOGLE_PLACES_API_KEY;
 
 /**
- * Get photos, opening hours, formatted address and price range for a place from Google Places API.
+ * Get photos, opening hours, formatted address, price range and rating for a place from Google Places API.
  * @param {string} googlePlaceId - Google place identifier
  * @returns {Promise<Object|null>} The place details or null on error
+ * @author Ethan Williamson (logic)
  */
 export async function getPlaceDetails(googlePlaceId) {
+  // Only fetch if enable google api is true and we have a place id and api key, otherwise return null and throw a warning
   if (process.env.ENABLE_GOOGLE_API !== 'true') return null;
   if (!googlePlaceId || !GOOGLE_API_KEY) return null;
   try {

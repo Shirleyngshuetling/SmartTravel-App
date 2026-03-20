@@ -1,13 +1,11 @@
 import express from "express";
 import { authenticateToken } from "../middleware/authMiddleware.js";
 import {
-    getSmartRecommendationsHandler,
-    getTripbagHandler,
-    addToTripbagHandler,
-    removeFromTripbagHandler,
-    updateTripbagItemHandler
+  getSmartRecommendationsHandler,
+  getTripbagHandler,
+  addToTripbagHandler,
+  removeFromTripbagHandler,
 } from "../controllers/tripbagController.js";
-
 
 const router = express.Router();
 
@@ -39,14 +37,6 @@ router.get("/:userId", authenticateToken, getTripbagHandler);
 router.post("/", authenticateToken, addToTripbagHandler);
 
 /**
- * PUT /api/tripbag/:userId/:placeId
- * Update a tripbag item's notes or rating
- * @body {string} [notes] - Optional new notes
- * @body {number} [user_rating] - Optional rating (1-5)
- */
-router.put("/:userId/:placeId", authenticateToken, updateTripbagItemHandler);
-
-/**
  * DELETE /api/tripbag/:placeId
  * Soft delete a place from the user's tripbag (sets removed_at for ML tracking)
  * User ID is extracted from JWT token
@@ -59,6 +49,5 @@ router.delete("/:placeId", authenticateToken, removeFromTripbagHandler);
  * @author Ethan Williamson (logic and docs) and Elizabeth Hickmott (docs)
  */
 router.post("/smart_recommend", authenticateToken, getSmartRecommendationsHandler);
-
 
 export default router;

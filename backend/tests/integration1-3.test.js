@@ -6,7 +6,7 @@ const mockClient = {
   release: jest.fn()
 };
 
-jest.mock("../src/utils/pgClient.js", () => {
+jest.mock("../src/clients/pgClient.js", () => {
     return {
       __esModule: true,
       default: {
@@ -16,15 +16,24 @@ jest.mock("../src/utils/pgClient.js", () => {
     };
   });
 
-jest.mock("../src/utils/logger.js", () => ({
-  default: {
+jest.mock("../src/utils/logger.js", () => {
+  const mockLogger = {
     error: jest.fn(),
-    info: jest.fn()
-  }
-}));
+    info: jest.fn(),
+    child: jest.fn().mockReturnValue({
+      error: jest.fn(),
+      info: jest.fn(),
+      child: jest.fn()
+    })
+  };
+  return {
+    __esModule: true,
+    default: mockLogger
+  };
+});
 
 import { loginUserHandler, registerUserHandler } from "../src/controllers/authController.js";
-import pool from "../src/utils/pgClient.js";
+import pool from "../src/clients/pgClient.js";
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -82,7 +91,7 @@ describe("i2 - Login With Wrong Credentials (invalid password)", () => {
 
     expect(res.status).toHaveBeenCalledWith(401);
     expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ message: "Incorrect email or password." })
+      expect.objectContaining({ message: "Incorrect username or password." })
     );
 
 });

@@ -1,11 +1,11 @@
 import { sendRecoveryEmail } from "../services/otpService.js";
 
 /**
- * Handles the request to send a password recovery email with OTP.
- * @param {*} req - Express request object containing recipient_email and OTP in body
- * @param {*} res - Express response object
- * @returns - sends a JSON response with success or error message
- * @author - Refactored from frontend/Server
+ * Sends a password recovery email with an OTP code.
+ * @param {Object} req - Express request object (expects body.recipient_email and body.OTP)
+ * @param {Object} res - Express response object
+ * @returns {Promise<void>} JSON response with success or error message
+ * @author Qusai Altobi
  */
 export const sendRecoveryEmailHandler = async (req, res) => {
   const { recipient_email, OTP } = req.body;
