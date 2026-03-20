@@ -378,7 +378,7 @@ const RoadmapDay = ({ dayIndex }) => {
                             {isLoadingStats ? (
                                 <View style={styles.transportLoading}>
                                     <ActivityIndicator size="small" color="#ae3cff" />
-                                    <Text style={styles.transportLoadingText}>{t('calculating')}</Text>
+                                    <Text style={styles.transportLoadingText}>Calculating</Text>
                                 </View>
                             ) : (() => {
                                 const nextPlace = places[index + 1];

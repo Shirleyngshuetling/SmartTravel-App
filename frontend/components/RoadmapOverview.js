@@ -56,11 +56,11 @@ const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAuto
       <View style={styles.reelContainer}>
         <View style={styles.reelHeader}>
             <View style={styles.reelTitleRow}>
-              <Text style={styles.reelTitle}>{t('unscheduled_places')}</Text>
+              <Text style={styles.reelTitle}>Unscheduled Places</Text>
               <View style={styles.badge}><Text style={styles.badgeText}>{dayAssignments.unscheduled.length}</Text></View>
               <TouchableOpacity style={styles.autoArrangeBtn} onPress={onAutoArrangePress}>
                 <Ionicons name="sparkles" size={12} color="#333" />
-                <Text style={styles.autoArrangeBtnText}>t('auto_arrange')</Text>
+                <Text style={styles.autoArrangeBtnText}>Auto Arrange</Text>
               </TouchableOpacity>
             </View>
             {onSwitchToTripbag && (
@@ -76,7 +76,7 @@ const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAuto
                    <View style={styles.emptyIconCircle}>
                      <Ionicons name="bag-add-outline" size={24} color="#999" />
                    </View>
-                   <Text style={styles.emptyReelText}>t('tap_day_assign')</Text>
+                   <Text style={styles.emptyReelText}>Tap day to assign</Text>
                </TouchableOpacity>
            ) : (
                dayAssignments.unscheduled.map((place, idx) => {
@@ -127,7 +127,7 @@ const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAuto
           const placeName = places[0]?.name || places[0]?.title || 'Place';
           const subtitle = placeCount > 0 
               ? `${placeCount} stop${placeCount > 1 ? 's' : ''} · ${placeName.substring(0,15)}...` 
-              : t('tap_to_plan_this_day');
+              : "Tap to plan this day"
 
           return (
             <TouchableOpacity 
@@ -137,14 +137,14 @@ const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAuto
               activeOpacity={0.9}
             >
                <View style={styles.dayInfo}>
-                  <Text style={styles.dayLabel}>{t('day')} {index + 1}</Text>
+                  <Text style={styles.dayLabel}>Day {index + 1}</Text>
                   <Text style={styles.daySubLabel}>{subtitle}</Text>
                </View>
 
                <View style={styles.rightSection}>
                    {selectedPlaceId ? (
                        <View style={styles.assignBadge}>
-                           <Text style={styles.assignText}>{t('assign')}</Text>
+                           <Text style={styles.assignText}>Assign</Text>
                            <Ionicons name="arrow-down-circle" size={14} color="#333" />
                        </View>
                    ) : (
