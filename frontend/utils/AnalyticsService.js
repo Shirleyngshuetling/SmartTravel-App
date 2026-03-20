@@ -14,15 +14,25 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import { Platform, Dimensions } from 'react-native';
+import { Platform, Dimensions, AppState } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
+import { normalizeCuisineArray, normalizeTagArray } from './placeDataNormalization';
 
-const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.82.158:5000';
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.132.193.150:5000';
 const BATCH_SIZE = 10;
 const BATCH_INTERVAL = 5000; // ms
 const MAX_RETRY_ATTEMPTS = 3;
 const SESSION_STORAGE_KEY = '@analytics_session';
 const PENDING_EVENTS_KEY = '@analytics_pending_events';
+const CARD_CLICK_GUARD_MS = 2000;
+const TRIPBAG_REVERSAL_WINDOW_MS = 5000;
+const MIN_CARD_DWELL_MS = 1500;
+const MAX_CARD_DWELL_MS = 120000;
+const MIN_MODAL_DWELL_MS = 2000;
+const MAX_MODAL_DWELL_MS = 900000;
+const MAX_ROADMAP_DWELL_MS = 3600000;
+const SCROLL_EVENT_MIN_DELTA_PX = 200;
+const SCROLL_EVENT_MIN_INTERVAL_MS = 400;
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
@@ -78,9 +88,21 @@ class AnalyticsService {
     // Visible-card tracker for dwell calculation
     this.visibleCards = new Map();
 
-    // Current scroll depth (0-1)
+    // Current scroll depth (pixels)
     this.currentScrollDepth = 0;
-    this.scrollMilestonesReached = new Set();
+    this.maxScrollDepthPx = 0;
+    this.lastScrollDepthEventPx = 0;
+    this.lastScrollEventAt = 0;
+
+    // Deferred / correlated event guards
+    this.pendingCardClick = null;
+    this.pendingTripbagEvents = new Map();
+
+    // App visibility guard (for dwell reliability)
+    this.appState = AppState.currentState || 'active';
+    this.isAppVisible = this.appState === 'active';
+    this.hiddenSince = null;
+    this.appStateSubscription = AppState.addEventListener('change', this.handleAppStateChange);
 
     // Viewport bounds — default (0,0) prevents premature impressions
     this.viewportTop = 0;
@@ -92,7 +114,6 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   setPlanId(planId) {
     this.planId = planId || null;
-    console.log(`Analytics plan context: ${this.planId || '(no plan)'}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -103,12 +124,10 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   setRecId(recId) {
     this.recId = recId || null;
-    console.log(`Analytics rec context: ${this.recId || '(none)'}`);
   }
 
   setContext(context) {
     this.currentContext = context || null;
-    console.log(`Analytics destination context set:`, context ? Object.keys(context) : null);
   }
 
   // ---------------------------------------------------------------------------
@@ -117,6 +136,48 @@ class AnalyticsService {
   setViewportBounds(top, bottom) {
     this.viewportTop = top;
     this.viewportBottom = bottom;
+  }
+
+  handleAppStateChange = (nextState) => {
+    const now = Date.now();
+    const wasVisible = this.isAppVisible;
+    const isNowVisible = nextState === 'active';
+
+    this.appState = nextState;
+    this.isAppVisible = isNowVisible;
+
+    if (wasVisible && !isNowVisible) {
+      this.hiddenSince = now;
+      return;
+    }
+
+    if (!wasVisible && isNowVisible && this.hiddenSince) {
+      const hiddenDuration = now - this.hiddenSince;
+      this.hiddenSince = null;
+
+      if (this.activeModal?.openedAt) {
+        this.activeModal.openedAt += hiddenDuration;
+      }
+
+      if (this.roadmapOpenedAt) {
+        this.roadmapOpenedAt += hiddenDuration;
+      }
+
+      this.visibleCards.forEach((value) => {
+        value.startTime += hiddenDuration;
+      });
+    }
+  };
+
+  _clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  _clearPendingCardClick() {
+    if (this.pendingCardClick?.timer) {
+      clearTimeout(this.pendingCardClick.timer);
+    }
+    this.pendingCardClick = null;
   }
 
   // ---------------------------------------------------------------------------
@@ -287,11 +348,17 @@ class AnalyticsService {
     };
     // POI metadata for DeepFM training (per init_mongo.js schema)
     // Handle both naming conventions: poi_tags/tags, poi_cuisines/cuisine
-    const tags = d.poi_tags ?? d.tags;
-    const cuisines = d.poi_cuisines ?? d.cuisine ?? d.cuisines;
+      const tags = Array.isArray(d.poi_tags)
+        ? normalizeTagArray(d.poi_tags)
+        : (Array.isArray(d.tags) ? normalizeTagArray(d.tags) : []);
+      const cuisines = Array.isArray(d.poi_cuisines)
+        ? normalizeCuisineArray(d.poi_cuisines)
+        : (Array.isArray(d.cuisine)
+          ? normalizeCuisineArray(d.cuisine)
+          : (Array.isArray(d.cuisines) ? normalizeCuisineArray(d.cuisines) : []));
     const popularity = d.popularity_score ?? d.poi_popularity;
-    if (tags != null) entity.poi_tags = Array.isArray(tags) ? tags.join('|') : String(tags);
-    if (cuisines != null) entity.poi_cuisines = Array.isArray(cuisines) ? cuisines.join('|') : String(cuisines);
+      if (tags.length > 0) entity.poi_tags = tags.join('|');
+      if (cuisines.length > 0) entity.poi_cuisines = cuisines.join('|');
     if (popularity != null) entity.poi_popularity = Number(popularity);
     if (d.city != null) entity.poi_city = String(d.city);
     return entity;
@@ -302,6 +369,7 @@ class AnalyticsService {
   //     Called by useCardTracker the instant a card enters the viewport.
   // ---------------------------------------------------------------------------
   trackCardEnter(cardData) {
+    if (!this.isAppVisible) return;
     const key = cardData.trackingKey || cardData.place_id || cardData.id;
     this.autoCompleteStaleDwells();
     // (Re-)start dwell timer for this card
@@ -313,6 +381,8 @@ class AnalyticsService {
   //     useCardTracker handles cooldown / min-visible-time; this just records.
   // ---------------------------------------------------------------------------
   trackImpression(cardData) {
+    if (!this.isAppVisible) return;
+
     const event = this.buildEvent('card_impression', {
       entity: this._buildEntity(cardData),
       ui: {
@@ -324,7 +394,6 @@ class AnalyticsService {
 
     this.addEvent(event);
     this.stats.card_impression++;
-    console.log(`Impression: ${cardData.title || cardData.id} [${this._resolveCategory(cardData)}]`);
   }
 
   // ---------------------------------------------------------------------------
@@ -338,37 +407,48 @@ class AnalyticsService {
   }
 
   completeDwell(key, cardInfo) {
-    const dwellMs = Date.now() - cardInfo.startTime;
+    if (!this.isAppVisible) {
+      this.visibleCards.delete(key);
+      return;
+    }
+
+    const rawDwellMs = Date.now() - cardInfo.startTime;
     this.visibleCards.delete(key);
 
-    if (dwellMs < 500) return; // ignore sub-500 ms glances
+    if (rawDwellMs < MIN_CARD_DWELL_MS) return;
+
+    const dwellMs = this._clamp(rawDwellMs, MIN_CARD_DWELL_MS, MAX_CARD_DWELL_MS);
 
     const d = cardInfo.data;
+    const followedByClick = cardInfo.wasClicked || false;
     const event = this.buildEvent('card_dwell', {
       entity: this._buildEntity(d),
       ui: { surface: d.surface || 'explore', rank: d.rank ?? 0 },
-      metrics: { dwell_ms: dwellMs },
+      metrics: { dwell_ms: dwellMs, followed_by_click: followedByClick },
     });
 
     this.addEvent(event);
     this.stats.card_dwell++;
-    console.log(`Dwell: ${d.title || key} (${dwellMs}ms)`);
   }
 
   autoCompleteStaleDwells() {
     const now = Date.now();
-    const MAX = 30000;
     if (this.visibleCards.size > 10) {
       const sorted = [...this.visibleCards.entries()].sort((a, b) => a[1].startTime - b[1].startTime);
       sorted.slice(0, Math.floor(sorted.length / 2)).forEach(([k, v]) => this.completeDwell(k, v));
     }
-    this.visibleCards.forEach((v, k) => { if (now - v.startTime > MAX) this.completeDwell(k, v); });
+    this.visibleCards.forEach((v, k) => {
+      if (now - v.startTime > MAX_CARD_DWELL_MS) this.completeDwell(k, v);
+    });
   }
 
   // ---------------------------------------------------------------------------
   // 2b. card_click  (fired when user taps a card to open details modal)
   // ---------------------------------------------------------------------------
   trackCardClick(cardData) {
+    // Note: wasClicked is now set in trackModalOpen() before dwells are
+    // completed, since visibleCards is already empty by the time the
+    // deferred card_click fires.
     const event = this.buildEvent('card_click', {
       entity: this._buildEntity(cardData),
       ui: {
@@ -378,7 +458,25 @@ class AnalyticsService {
     });
     this.addEvent(event);
     this.stats.card_click++;
-    console.log(`Card click: ${cardData.title || cardData.id} [${this._resolveCategory(cardData)}]`);
+  }
+
+  trackCardClickDeferred(cardData, delayMs = CARD_CLICK_GUARD_MS) {
+    this._clearPendingCardClick();
+
+    const placeId = String(cardData?.id || cardData?.place_id || '');
+    const timer = setTimeout(() => {
+      const stillVisibleModalForPlace =
+        this.activeModal &&
+        String(this.activeModal.placeId || '') === placeId &&
+        this.isAppVisible;
+
+      if (stillVisibleModalForPlace) {
+        this.trackCardClick(cardData);
+      }
+      this.pendingCardClick = null;
+    }, delayMs);
+
+    this.pendingCardClick = { timer, placeId };
   }
 
   // ---------------------------------------------------------------------------
@@ -387,38 +485,86 @@ class AnalyticsService {
   //     trackModalClose() fires the event when the modal closes.
   // ---------------------------------------------------------------------------
   trackModalOpen(placeData) {
+    this._clearPendingCardClick();
+
+    // Complete all active dwells now so modal-viewing time doesn't inflate them.
+    // Mark the clicked card's dwell as followed_by_click = true.
+    const clickedId = String(placeData.id || placeData.place_id || '');
+    this._pausedCards = [];
+    if (this.visibleCards.size > 0) {
+      // Snapshot entries — completeDwell mutates the map via delete()
+      const entries = [...this.visibleCards.entries()];
+      for (const [k, v] of entries) {
+        const isClicked = String(v.data.place_id || v.data.id || '') === clickedId;
+        if (isClicked) {
+          v.wasClicked = true;
+        }
+        this.completeDwell(k, v);
+        // Remember non-clicked cards so we can restart their dwell on modal close
+        if (!isClicked) {
+          this._pausedCards.push({ key: k, data: v.data });
+        }
+      }
+    }
+
     this.activeModal = {
-      placeId: String(placeData.id || placeData.place_id || ''),
+      placeId: clickedId,
       placeName: placeData.name || placeData.title || '',
       // Store full place data for POI metadata in modal_dwell event
       placeData: placeData,
       category: this._resolveCategory(placeData),
       openedAt: Date.now(),
     };
-    console.log(`Modal open: ${this.activeModal.placeName}`);
   }
 
   trackModalClose() {
     if (!this.activeModal) return;
 
-    const dwellMs = Date.now() - this.activeModal.openedAt;
+    if (
+      this.pendingCardClick &&
+      this.pendingCardClick.placeId === String(this.activeModal.placeId || '')
+    ) {
+      this._clearPendingCardClick();
+    }
+
+    if (!this.isAppVisible) {
+      this.activeModal = null;
+      this._pausedCards = [];
+      return;
+    }
+
+    const rawDwellMs = Date.now() - this.activeModal.openedAt;
     const m = this.activeModal;
     this.activeModal = null;
 
-    if (dwellMs < 500) return; // ignore accidental open/close < 500 ms
+    if (rawDwellMs >= MIN_MODAL_DWELL_MS) {
+      const dwellMs = this._clamp(rawDwellMs, MIN_MODAL_DWELL_MS, MAX_MODAL_DWELL_MS);
 
-    const event = this.buildEvent('modal_dwell', {
-      entity: m.placeData ? this._buildEntity(m.placeData) : {
-        type: 'destination',
-        id: m.placeId,
-        name: m.placeName,
-        category: m.category,
-      },
-      metrics: { dwell_ms: dwellMs },
-    });
-    this.addEvent(event);
-    this.stats.modal_dwell++;
-    console.log(`Modal dwell: ${m.placeName} (${dwellMs}ms)`);
+      const event = this.buildEvent('modal_dwell', {
+        entity: m.placeData ? this._buildEntity(m.placeData) : {
+          type: 'destination',
+          id: m.placeId,
+          name: m.placeName,
+          category: m.category,
+        },
+        metrics: { dwell_ms: dwellMs },
+      });
+      this.addEvent(event);
+      this.stats.modal_dwell++;
+    }
+
+    // Restart dwell tracking for cards that were paused when the modal opened.
+    // These cards are still on-screen; their previous dwell was already recorded.
+    this._resumePausedDwells();
+  }
+
+  _resumePausedDwells() {
+    if (!this._pausedCards || this._pausedCards.length === 0) return;
+    const now = Date.now();
+    for (const { key, data } of this._pausedCards) {
+      this.visibleCards.set(key, { startTime: now, data });
+    }
+    this._pausedCards = [];
   }
 
   // ---------------------------------------------------------------------------
@@ -430,32 +576,59 @@ class AnalyticsService {
     });
     this.addEvent(event);
     this.stats.marker_click++;
-    console.log(`Marker click: ${poiData.name || poiData.id}`);
   }
 
   // ---------------------------------------------------------------------------
   // 4. tripbag_add
   // ---------------------------------------------------------------------------
   trackTripbagAdd(poiData) {
-    const event = this.buildEvent('tripbag_add', {
-      entity: this._buildEntity(poiData),
-    });
-    this.addEvent(event);
-    this.stats.tripbag_add++;
-    console.log(`Tripbag add: ${poiData.title || poiData.id}`);
+    this._bufferTripbagEvent('tripbag_add', poiData);
   }
 
   // ---------------------------------------------------------------------------
   // 5. tripbag_remove
   // ---------------------------------------------------------------------------
   trackTripbagRemove(poiData, page = null) {
-    const event = this.buildEvent('tripbag_remove', {
-      entity: this._buildEntity(poiData),
-      page,
+    this._bufferTripbagEvent('tripbag_remove', poiData, page);
+  }
+
+  _bufferTripbagEvent(eventType, poiData, page = null) {
+    const placeId = String(poiData?.id || poiData?.place_id || '');
+    if (!placeId) return;
+
+    const oppositeType = eventType === 'tripbag_add' ? 'tripbag_remove' : 'tripbag_add';
+    const pending = this.pendingTripbagEvents.get(placeId);
+
+    if (pending && pending.type === oppositeType) {
+      const elapsed = Date.now() - pending.startedAt;
+      if (elapsed <= TRIPBAG_REVERSAL_WINDOW_MS) {
+        clearTimeout(pending.timer);
+        this.pendingTripbagEvents.delete(placeId);
+        console.log(`Tripbag noise cancelled: ${oppositeType} + ${eventType} (${placeId})`);
+        return;
+      }
+    }
+
+    if (pending?.timer) {
+      clearTimeout(pending.timer);
+    }
+
+    const timer = setTimeout(() => {
+      const event = this.buildEvent(eventType, {
+        entity: this._buildEntity(poiData),
+        page,
+      });
+      this.addEvent(event);
+      this.stats[eventType]++;
+      this.pendingTripbagEvents.delete(placeId);
+      console.log(`Tripbag settled: ${eventType} ${poiData.title || poiData.id}`);
+    }, TRIPBAG_REVERSAL_WINDOW_MS);
+
+    this.pendingTripbagEvents.set(placeId, {
+      type: eventType,
+      startedAt: Date.now(),
+      timer,
     });
-    this.addEvent(event);
-    this.stats.tripbag_remove++;
-    console.log(`Tripbag remove: ${poiData.title || poiData.id}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -474,21 +647,34 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // 7. scroll_depth
   // ---------------------------------------------------------------------------
-  trackScroll(scrollDepth) {
-    this.currentScrollDepth = scrollDepth;
-    const milestones = [0.25, 0.5, 0.75, 0.9];
-    milestones.forEach((m) => {
-      if (scrollDepth >= m && !this.scrollMilestonesReached.has(m)) {
-        this.scrollMilestonesReached.add(m);
-        const event = this.buildEvent('scroll_depth', {
-          entity: { type: 'page', id: 'explore', name: 'Explore' },
-          metrics: { milestone: m },
-        });
-        this.addEvent(event);
-        this.stats.scroll_depth++;
-        console.log(`Scroll depth: ${(m * 100).toFixed(0)}%`);
-      }
+  trackScroll(scrollDepthPx, contentHeightPx = null) {
+    if (!this.isAppVisible) return;
+
+    const depthPx = Math.max(0, Number(scrollDepthPx) || 0);
+    this.currentScrollDepth = depthPx;
+    this.maxScrollDepthPx = Math.max(this.maxScrollDepthPx, depthPx);
+
+    const now = Date.now();
+    const depthDelta = this.maxScrollDepthPx - this.lastScrollDepthEventPx;
+    const elapsed = now - this.lastScrollEventAt;
+
+    const shouldEmit =
+      this.lastScrollEventAt === 0 ||
+      (depthDelta >= SCROLL_EVENT_MIN_DELTA_PX && elapsed >= SCROLL_EVENT_MIN_INTERVAL_MS);
+
+    if (!shouldEmit) return;
+
+    const event = this.buildEvent('scroll_depth', {
+      entity: { type: 'page', id: 'explore', name: 'Explore' },
+      metrics: {
+        depth_px: this.maxScrollDepthPx,
+        ...(contentHeightPx != null ? { content_height_px: Math.max(0, Number(contentHeightPx) || 0) } : {}),
+      },
     });
+    this.addEvent(event);
+    this.stats.scroll_depth++;
+    this.lastScrollDepthEventPx = this.maxScrollDepthPx;
+    this.lastScrollEventAt = now;
   }
 
   // ---------------------------------------------------------------------------
@@ -591,6 +777,7 @@ class AnalyticsService {
   //     Call trackRoadmapOpen() on mount, trackRoadmapClose() on unmount.
   // ---------------------------------------------------------------------------
   trackRoadmapOpen() {
+    if (!this.isAppVisible) return;
     this.roadmapOpenedAt = Date.now();
     console.log('Roadmap opened');
   }
@@ -598,10 +785,17 @@ class AnalyticsService {
   trackRoadmapClose() {
     if (!this.roadmapOpenedAt) return;
 
-    const dwellMs = Date.now() - this.roadmapOpenedAt;
+    if (!this.isAppVisible) {
+      this.roadmapOpenedAt = null;
+      return;
+    }
+
+    const rawDwellMs = Date.now() - this.roadmapOpenedAt;
     this.roadmapOpenedAt = null;
 
-    if (dwellMs < 1000) return; // ignore sub-1s visits
+    if (rawDwellMs < 1000) return; // ignore sub-1s visits
+
+    const dwellMs = this._clamp(rawDwellMs, 1000, MAX_ROADMAP_DWELL_MS);
 
     const event = this.buildEvent('roadmap_dwell', {
       entity: { type: 'page', id: 'roadmap', name: 'Roadmap' },
@@ -671,7 +865,6 @@ class AnalyticsService {
     this.eventQueue = [];
 
     try {
-      console.log(`📤 Sending batch of ${batch.length} events…`);
       await Promise.all(
         batch.map((evt) =>
           fetch(`${API_BASE_URL}/api/interactions/event`, {
@@ -686,7 +879,6 @@ class AnalyticsService {
       );
       this.stats.sent += batch.length;
       this.stats.pending = this.eventQueue.length;
-      console.log(`Batch sent (${batch.length} events)`);
       // Persist whatever remains (events added while the batch was in-flight)
       // instead of removeItem, which would wipe those new events.
       await this.savePendingEvents();
@@ -747,9 +939,16 @@ class AnalyticsService {
     this.eventQueue = [];
     this.activeModal = null;
     this.roadmapOpenedAt = null;
+    this._clearPendingCardClick();
+    this.pendingTripbagEvents.forEach((pending) => {
+      if (pending?.timer) clearTimeout(pending.timer);
+    });
+    this.pendingTripbagEvents.clear();
     this.visibleCards.clear();
-    this.scrollMilestonesReached.clear();
     this.currentScrollDepth = 0;
+    this.maxScrollDepthPx = 0;
+    this.lastScrollDepthEventPx = 0;
+    this.lastScrollEventAt = 0;
     this.notifyDebugListeners();
   }
 
@@ -760,6 +959,15 @@ class AnalyticsService {
   async shutdown() {
     this.stopBatchTimer();
     await this.flush();
+    this._clearPendingCardClick();
+    this.pendingTripbagEvents.forEach((pending) => {
+      if (pending?.timer) clearTimeout(pending.timer);
+    });
+    this.pendingTripbagEvents.clear();
+    if (this.appStateSubscription) {
+      this.appStateSubscription.remove();
+      this.appStateSubscription = null;
+    }
     // Clear persisted queue so a future initialize() won't reload sent events
     await AsyncStorage.removeItem(PENDING_EVENTS_KEY);
     this.eventQueue = [];

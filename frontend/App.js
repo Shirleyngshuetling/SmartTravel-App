@@ -26,7 +26,7 @@ import ChangeEmail from './settings/ChangeEmail';
 // Main Screens
 import ExploreScreen from './screens/Explore';
 import Tripbag from './screens/Tripbag';
-import Roadmap from './screens/Roadmap.js';
+import Schedule from './screens/Roadmap.js';
 import ProfileScreen from './screens/Profile';
 
 // New Onboarding Screens
@@ -83,7 +83,7 @@ const AppNavigator = () => {
         {/* Main App Screens */}
         <Stack.Screen name="Explore" component={ExploreScreen} />
         <Stack.Screen name="Tripbag" component={Tripbag} />
-        <Stack.Screen name="Roadmap" component={Roadmap} />
+        <Stack.Screen name="Schedule" component={Schedule} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
 
         {/* Settings */}

@@ -1,11 +1,12 @@
 import nodemailer from "nodemailer";
+import logger from "../utils/logger.js";
 
 /**
  * Sends a password recovery email with an OTP code.
  * @param {string} recipient_email - The email address to send the OTP to
  * @param {string} OTP - The one-time password to include in the email
- * @returns {Promise<{message: string}>} - Resolves with success message or rejects with error
- * @author - Refactored from frontend/Server
+ * @returns {Promise<{message: string}>} Resolves with success message or rejects with error
+ * @author Refactored from frontend/Server
  */
 export async function sendRecoveryEmail(recipient_email, OTP) {
   return new Promise((resolve, reject) => {
@@ -26,7 +27,7 @@ export async function sendRecoveryEmail(recipient_email, OTP) {
 
     transporter.sendMail(mail_configs, (error) => {
       if (error) {
-        console.log(error);
+        logger.error("OTP email send error", { error: error.message, recipient: recipient_email });
         return reject({ message: "Error sending email" });
       }
       return resolve({ message: "Email sent successfully" });

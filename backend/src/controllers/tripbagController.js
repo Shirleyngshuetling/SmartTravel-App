@@ -1,5 +1,5 @@
 import { mlGetSmartRecommendations } from "../clients/mlClient.js";
-import pool from "../utils/pgClient.js";
+import pool from "../clients/pgClient.js";
 import {
     getTripbagByUserAndCity,
     getTripbagByUser,

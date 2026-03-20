@@ -7,7 +7,7 @@ from uuid import uuid4
 # CSV-driven Cities & coordinates
 # ----------------------------------------
 # This script now reads a `cities.csv` (flexible column names) from the
-# ml_service2 processed data folder (or a few fallback locations). It will
+# ml_service processed data folder (or a few fallback locations). It will
 # skip inserting a city if a row with the same `city_name` already exists.
 
 # ----------------------------------------
@@ -65,7 +65,7 @@ def parse_city_row(row):
 
 def seed_cities():
     base = os.path.dirname(__file__)
-    csv_path = os.path.abspath(os.path.join(base, '../../ml_service2/data/processed/cities.csv'))
+    csv_path = os.path.abspath(os.path.join(base, '../../ml_service/data/processed/cities.csv'))
     if not csv_path:
         raise FileNotFoundError('cities.csv not found in expected locations')
 
@@ -128,7 +128,7 @@ def seed_cities():
     conn.commit()
     cur.close()
     conn.close()
-    print(f"✅ Cities seeding done. Inserted: {inserted}, Skipped: {skipped}")
+    print(f"Cities seeding done. Inserted: {inserted}, Skipped: {skipped}")
 
 
 if __name__ == "__main__":

@@ -1,83 +1,107 @@
-import pool from "../utils/pgClient.js";
-import { getPlaceDetails, getPhotoUrl } from "../utils/googleClient.js";
-import { normalizeImageUrl, parseImageUrls, normalizePriceRange, parseCategoryTypes } from "../utils/placeHelpers.js";
+import pool from "../clients/pgClient.js";
+import { getPlaceDetails, getPhotoUrl } from "../clients/googleClient.js";
+import { normalizeImageUrl, parseImageUrls, normalizePriceRange} from "../utils/placeHelpers.js";
 import logger from "../utils/logger.js";
 
 /**
- * Get the details of a destination from PostgreSQL, enriched with Google data.
+ * Retrieves destination details from PostgreSQL, enriched with Google Places data.
  * @param {number|string} destinationId - Destination identifier
  * @returns {Promise<Object>} Destination details with all available fields
- * @throws - will throw if the destination is not found in the database
+ * @throws {Error} - will throw if the destination is not found in the database
  * @author - Ethan Williamson (logic) and Elizabeth Hickmott (docs)
  */
 export const getDestinationDetails = async (destinationId) => {
-    const client = await pool.connect();
-    let place;
+  const client = await pool.connect();
+  let place;
 
-    try {
-        const res = await client.query( //fetches the destination info from postgreSQL
-            `SELECT place_id, place_name as name, description, category, category_type, 
-                    city_id, image_urls, cuisine, lat, lon, tags, 
-                    popularity_score, typical_duration_minutes, google_id
-             FROM places_of_interest
-             WHERE place_id = $1`,
-            [destinationId]
-        );
+  try {
+    // Fetch destination info from PostgreSQL with related tags and cuisines
+    const res = await client.query(
+      `SELECT poi.place_id, poi.place_name as name, poi.description, poi.category,
+          poi.city_id, poi.image_urls,
+          COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
+          poi.lat, poi.lon,
+          COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+          popularity_score, google_id
+       FROM places_of_interest poi
+       LEFT JOIN LATERAL (
+           SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+           FROM poi_tags pt
+           WHERE pt.place_id = poi.place_id
+       ) tags_agg ON TRUE
+       LEFT JOIN LATERAL (
+           SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+           FROM poi_cuisines pc
+           WHERE pc.place_id = poi.place_id
+       ) cuisines_agg ON TRUE
+       WHERE poi.place_id = $1`,
+      [destinationId],
+    );
 
-        if (res.rows.length === 0) {
-            throw new Error("Destination not found");
-        }
-
-        place = res.rows[0];
-
-        // get city name from cities table using city_id
-        const cityRes = await client.query(
-            `SELECT city_name
-             FROM cities
-             WHERE city_id = $1`,
-            [place.city_id]
-        );
-
-        place.city = cityRes.rows[0]?.city_name || null;
-
-    } finally {
-        client.release();
+    if (res.rows.length === 0) {
+      throw new Error("Destination not found");
     }
 
-    // Parse and normalize images
-    const images = parseImageUrls(place.image_urls);
-    place.images = images;
-    place.image = images[0] || null;
+    place = res.rows[0];
 
-    // Parse category types
-    place.category_type = parseCategoryTypes(place.category_type);
+    // Fetch city name from cities table using city_id
+    const cityRes = await client.query(
+      `SELECT city_name
+       FROM cities
+       WHERE city_id = $1`,
+      [place.city_id],
+    );
 
-    // Initialize Google-only fields
-    place.rating = null;
-    place.price = null;
-    place.opening_hours = null;
+    place.city = cityRes.rows[0]?.city_name || null;
+  } finally {
+    client.release();
+  }
 
-    // Enrich with Google Places data if google_id exists
-    if (place.google_id) {
-        try {
-            const googleDetails = await getPlaceDetails(place.google_id);
-            
-            if (googleDetails) {
-                // Update image if not available from database
-                if ((!place.images || place.images.length === 0) && googleDetails.photos && googleDetails.photos.length > 0) {
-                    const photoUrl = getPhotoUrl(googleDetails.photos[0].name);
-                    if (photoUrl) {
-                        place.image = normalizeImageUrl(photoUrl);
-                        place.images = [place.image];
-                    }
-                }
+  // Parse and normalize image URLs
+  const images = parseImageUrls(place.image_urls);
+  place.images = images;
+  place.image = images[0] || null;
 
-                // Add opening hours
-                if (googleDetails.currentOpeningHours) {
-                    place.opening_hours = googleDetails.currentOpeningHours;
-                }
+  // Keep tags and cuisine from database
+  place.tags = place.tags;
+  place.cuisine = place.cuisine;
 
-                // Add price range
+  // Initialize Google-only fields with null defaults
+  place.rating = null;
+  place.price = null;
+  place.opening_hours = null;
+  place.address = null;
+
+  // Enrich with Google Places data if google_id is available
+  if (place.google_id) {
+    try {
+      const googleDetails = await getPlaceDetails(place.google_id);
+
+      if (googleDetails) {
+        // Update image if not available from database
+        if (
+          (!place.images || place.images.length === 0)
+          && googleDetails.photos
+          && googleDetails.photos.length > 0
+        ) {
+          const photoUrl = getPhotoUrl(googleDetails.photos[0].name);
+          if (photoUrl) {
+            place.image = normalizeImageUrl(photoUrl);
+            place.images = [place.image];
+          }
+        }
+
+        // Add opening hours from Google Places API
+        if (googleDetails.currentOpeningHours) {
+          place.opening_hours = googleDetails.currentOpeningHours;
+        }
+
+        // Add formatted address from Google Places API
+        if (googleDetails.formattedAddress) {
+          place.address = googleDetails.formattedAddress;
+        }
+
+        // Add price range from Google Places API
                 if (googleDetails.priceRange) {
                     place.price = normalizePriceRange(googleDetails.priceRange);
                 }
@@ -92,6 +116,11 @@ export const getDestinationDetails = async (destinationId) => {
                 error: gErr && gErr.message 
             });
         }
+    }
+
+    // Fall back to popularity_score (0-1 scale) converted to 5-star rating
+    if (place.rating == null && place.popularity_score != null) {
+        place.rating = Math.round(parseFloat(place.popularity_score) * 5 * 10) / 10;
     }
 
     return place;
@@ -126,10 +155,23 @@ export const getNearbyDestinations = async (destinationId) => {
 
         //Query nearby destinations within 5km radius, excluding the source.
         res = await client.query(
-            `SELECT place_id AS id, place_name, city_id, description, category_type as category,
-                    image_urls, lat, lon, tags, popularity_score, cuisine
-             FROM places_of_interest
-             WHERE ST_DWithin(geom, $1, 5000) AND place_id != $2
+            `SELECT poi.place_id AS id, poi.place_name, poi.city_id, poi.description, poi.category,
+                    poi.image_urls, poi.lat, poi.lon,
+                    COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+                    poi.popularity_score,
+                    COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine
+             FROM places_of_interest poi
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                 FROM poi_tags pt
+                 WHERE pt.place_id = poi.place_id
+             ) tags_agg ON TRUE
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+                 FROM poi_cuisines pc
+                 WHERE pc.place_id = poi.place_id
+             ) cuisines_agg ON TRUE
+             WHERE ST_DWithin(poi.geom, $1, 5000) AND poi.place_id != $2
              LIMIT 10`,
             [geom, destinationId]
         );
@@ -138,7 +180,11 @@ export const getNearbyDestinations = async (destinationId) => {
         client.release();
     }
 
-    return res.rows ||  []; // return empty array if no nearby destinations
+    return (res.rows || []).map(row => ({
+        ...row,
+        tags: row.tags,
+        cuisine: row.cuisine,
+    })); // return empty array if no nearby destinations
 }
 
 /**

@@ -1,16 +1,8 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Image,
-  TouchableOpacity,
-  Dimensions
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
-import { FontFamily, Color } from '../GlobalStyles';
+import { FontFamily } from '../GlobalStyles';
 import analyticsService from '../utils/AnalyticsService';
 import { useTranslation } from 'react-i18next';
 
@@ -21,31 +13,35 @@ import { useTranslation } from 'react-i18next';
  * @param {Function} props.onChangeTab - Tab change handler
  * @returns {JSX.Element} Roadmap overview UI
  */
-const RoadmapOverview = ({ onChangeTab }) => {
+const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAutoArrangePress }) => {
   const { t } = useTranslation();
-  const { dayAssignments, movePlace } = useTripContext();
+  const { dayAssignments, movePlace, removePlaceFromTrip, addPlaceToTrip } = useTripContext();
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
 
-  /**
-   * Handles place selection for assignment
-   * @param {string} id - Place ID
-   */
   const handleSelectPlace = (id) => {
     setSelectedPlaceId(selectedPlaceId === id ? null : id);
   };
 
-  /**
-   * Handles day press for navigation or place assignment
-   * @param {number} dayIndex - Day index (0-based)
-   * @param {string} dayLabel - Day label
-   */
+  const handleDeletePlace = (place) => {
+    Alert.alert("Remove Place", `Remove ${place.name || 'this place'} from unscheduled?`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove", style: "destructive", onPress: () => {
+          removePlaceFromTrip(place.id, 'unscheduled');
+          setSelectedPlaceId(null);
+      }}
+    ]);
+  };
+
+  const handleCopyPlace = (place) => {
+    const duplicatedPlace = { ...place, id: `${place.id}_copy_${Date.now()}` };
+    addPlaceToTrip(duplicatedPlace);
+    setSelectedPlaceId(null);
+  };
+
   const handleDayPress = (dayIndex, dayLabel) => {
     if (selectedPlaceId) {
-      // Track itinerary_add event
       const place = dayAssignments.unscheduled.find(p => p.id === selectedPlaceId);
-      if (place) {
-        analyticsService.trackItineraryAdd(place, dayIndex);
-      }
+      if (place) analyticsService.trackItineraryAdd(place, dayIndex);
       movePlace(selectedPlaceId, 'unscheduled', `day${dayIndex}`);
       setSelectedPlaceId(null);
     } else {
@@ -56,59 +52,76 @@ const RoadmapOverview = ({ onChangeTab }) => {
   return (
     <View style={styles.container}>
       
-      {/* 1. Top Reel (Premium Look) */}
+      {/* 1. Unscheduled Reel (Minimalist Clean Section) */}
       <View style={styles.reelContainer}>
         <View style={styles.reelHeader}>
-            <Text style={styles.reelTitle}>{t('unscheduled_places')}</Text>
-            <Text style={styles.reelSubtitle}>
-                {selectedPlaceId ? t('tap_day_assign') : `${dayAssignments.unscheduled.length} places`}
-            </Text>
+            <View style={styles.reelTitleRow}>
+              <Text style={styles.reelTitle}>{t('unscheduled_places')}</Text>
+              <View style={styles.badge}><Text style={styles.badgeText}>{dayAssignments.unscheduled.length}</Text></View>
+              <TouchableOpacity style={styles.autoArrangeBtn} onPress={onAutoArrangePress}>
+                <Ionicons name="sparkles" size={12} color="#333" />
+                <Text style={styles.autoArrangeBtnText}>t('auto_arrange')</Text>
+              </TouchableOpacity>
+            </View>
+            {onSwitchToTripbag && (
+              <TouchableOpacity onPress={onSwitchToTripbag} style={styles.addBtn}>
+                <Ionicons name="add" size={18} color="#333" />
+              </TouchableOpacity>
+            )}
         </View>
         
-        <ScrollView 
-            horizontal 
-            showsHorizontalScrollIndicator={false} 
-            contentContainerStyle={styles.reelContent}
-        >
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.reelContent}>
            {dayAssignments.unscheduled.length === 0 ? (
-               <View style={styles.emptyStateReel}>
-                   <Ionicons name="map-outline" size={20} color="#ccc" />
-                   <Text style={styles.emptyReelText}>{t('no_unscheduled_places')}</Text>
-               </View>
+               <TouchableOpacity onPress={onSwitchToTripbag} style={styles.emptyStateReel}>
+                   <View style={styles.emptyIconCircle}>
+                     <Ionicons name="bag-add-outline" size={24} color="#999" />
+                   </View>
+                   <Text style={styles.emptyReelText}>t('tap_day_assign')</Text>
+               </TouchableOpacity>
            ) : (
-               dayAssignments.unscheduled.map((place, idx) => (
+               dayAssignments.unscheduled.map((place, idx) => {
+                 const isSelected = selectedPlaceId === place.id;
+                 return (
                    <TouchableOpacity 
                         key={`${place.id}-${idx}`} 
-                        style={[
-                            styles.placeCard, 
-                            selectedPlaceId === place.id && styles.selectedCard
-                        ]}
+                        style={styles.placeCardWrapper}
                         onPress={() => handleSelectPlace(place.id)}
-                        activeOpacity={0.8}
+                        activeOpacity={0.9}
                    >
-                        <Image source={place.image} style={styles.cardImage} />
-                        <View style={styles.cardOverlay}>
-                             <Text style={styles.cardTitle} numberOfLines={1}>
-                                {place.name || place.title || "Place"}
-                             </Text>
+                        <View style={styles.imageContainer}>
+                            <Image source={place.image} style={styles.cardImage} />
+                            
+                            {/* Selected State Overlay */}
+                            {isSelected && (
+                                <View style={styles.actionOverlay}>
+                                    <TouchableOpacity style={styles.iconAction} onPress={(e) => { e.stopPropagation(); handleDeletePlace(place); }}>
+                                       <Ionicons name="trash-outline" size={20} color="white" />
+                                    </TouchableOpacity>
+                                    <View style={styles.actionDivider} />
+                                    <TouchableOpacity style={styles.iconAction} onPress={(e) => { e.stopPropagation(); handleCopyPlace(place); }}>
+                                       <Ionicons name="copy-outline" size={20} color="white" />
+                                    </TouchableOpacity>
+                                </View>
+                            )}
+                            {isSelected && <View style={styles.selectedRing} />}
                         </View>
-                        {selectedPlaceId === place.id && (
-                            <View style={styles.checkBadge}>
-                                <Ionicons name="checkmark" size={12} color="white" />
-                            </View>
-                        )}
+                        
+                        <View style={styles.cardTextContent}>
+                             <Text style={styles.cardTitle} numberOfLines={1}>{place.name || place.title || "Place"}</Text>
+                             <Text style={styles.cardSub} numberOfLines={1}>{place.category || place.displayCategory || "Point of Interest"}</Text>
+                        </View>
                    </TouchableOpacity>
-               ))
+                 );
+               })
            )}
         </ScrollView>
+        {selectedPlaceId && (
+            <Text style={styles.instructionText}>Tap a Day below to assign</Text>
+        )}
       </View>
 
-      {/* 2. Days List */}
-      <ScrollView 
-        style={styles.mainScroll} 
-        contentContainerStyle={{paddingBottom: 120, paddingTop: 16}}
-        showsVerticalScrollIndicator={false}
-      >
+      {/* 2. Days List (Clean Flat List) */}
+      <ScrollView style={styles.mainScroll} contentContainerStyle={{paddingBottom: 120, paddingTop: 16}} showsVerticalScrollIndicator={false}>
         {dayAssignments.days.map((places, index) => {
           const placeCount = places.length;
           const placeName = places[0]?.name || places[0]?.title || 'Place';
@@ -119,10 +132,7 @@ const RoadmapOverview = ({ onChangeTab }) => {
           return (
             <TouchableOpacity 
               key={`day${index}`}
-              style={[
-                  styles.dayRow,
-                  selectedPlaceId && styles.targetDayRow
-              ]}
+              style={[styles.dayRow, selectedPlaceId && styles.targetDayRow]}
               onPress={() => handleDayPress(index, `Day ${index + 1}`)}
               activeOpacity={0.9}
             >
@@ -135,63 +145,80 @@ const RoadmapOverview = ({ onChangeTab }) => {
                    {selectedPlaceId ? (
                        <View style={styles.assignBadge}>
                            <Text style={styles.assignText}>{t('assign')}</Text>
-                           <Ionicons name="arrow-down-circle" size={14} color="white" />
+                           <Ionicons name="arrow-down-circle" size={14} color="#333" />
                        </View>
                    ) : (
                        <View style={styles.previewStack}>
                            {places.slice(0, 3).map((p, i) => (
-                               <Image key={`${p.id}-${i}`} source={p.image} style={[styles.miniThumb, {zIndex: 3-i, marginLeft: i===0?0:-10}]} />
+                               <Image key={`${p.id}-${i}`} source={p.image} style={[styles.miniThumb, {zIndex: 3-i, marginLeft: i===0?0:-12}]} />
                            ))}
-                           {placeCount === 0 && <Ionicons name="add-circle-outline" size={24} color="#ddd" />}
+                           {placeCount === 0 && <Ionicons name="add-circle-outline" size={28} color="#E0E0E0" />}
                        </View>
                    )}
                </View>
             </TouchableOpacity>
           );
         })}
+
+        <TouchableOpacity style={styles.exportBtn} onPress={onExportPress}>
+          <Ionicons name="download-outline" size={16} color="#333" />
+          <Text style={styles.exportBtnText}>Export</Text>
+        </TouchableOpacity>
       </ScrollView>
     </View>
   );
 };
 
-/**
- * Stylesheet for RoadmapOverview component
- * @type {Object}
- */
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   
-  // Reel Styles
-  reelContainer: { backgroundColor: 'white', paddingVertical: 16, shadowColor: "#000", shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.05, elevation: 4, zIndex: 10 },
-  reelHeader: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, marginBottom: 12, alignItems: 'center' },
-  reelTitle: { fontWeight: '700', fontSize: 15, color: '#333' },
-  reelSubtitle: { fontSize: 12, color: '#ae3cff', fontWeight: '600' },
-  reelContent: { paddingHorizontal: 16 },
+  reelContainer: { paddingTop: 20, paddingBottom: 24, borderBottomWidth: 1, borderBottomColor: '#F5F5F5' },
+  reelHeader: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 32, marginBottom: 16, alignItems: 'center' },
+  reelTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  reelTitle: { fontWeight: '800', fontSize: 12, letterSpacing: 1, color: '#888' }, // PRO Airbnb uppercase look
+  badge: { backgroundColor: '#F0F0F0', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 12 },
+  badgeText: { fontSize: 11, fontWeight: '700', color: '#666' },
+  autoArrangeBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F5F5', paddingVertical: 4, paddingHorizontal: 8, borderRadius: 12 },
+  autoArrangeBtnText: { fontSize: 11, fontWeight: '700', color: '#333' },
+  addBtn: { padding: 4, backgroundColor: '#F5F5F5', borderRadius: 20 },
   
-  emptyStateReel: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 8 },
-  emptyReelText: { color: '#999', fontStyle: 'italic' },
+  reelContent: { paddingHorizontal: 32, gap: 16 }, 
+  emptyStateReel: { width: 140, height: 100, borderRadius: 12, borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAFAFA' },
+  emptyIconCircle: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F0F0F0', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  emptyReelText: { color: '#888', fontSize: 12, fontWeight: '500' },
 
-  placeCard: { width: 100, height: 100, borderRadius: 12, marginRight: 12, backgroundColor: '#f0f0f0', overflow: 'hidden', position: 'relative' },
-  selectedCard: { borderWidth: 3, borderColor: '#ae3cff' },
+  placeCardWrapper: { width: 140 },
+  imageContainer: { width: 140, height: 100, borderRadius: 12, backgroundColor: '#f0f0f0', overflow: 'hidden', position: 'relative', borderWidth: 1, borderColor: '#F0F0F0' },
   cardImage: { width: '100%', height: '100%' },
-  cardOverlay: { position: 'absolute', bottom: 0, width: '100%', backgroundColor: 'rgba(0,0,0,0.6)', padding: 4 },
-  cardTitle: { color: 'white', fontSize: 10, fontWeight: '600', textAlign: 'center' },
-  checkBadge: { position: 'absolute', top: 6, right: 6, backgroundColor: '#ae3cff', width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'white' },
-
-  // Main List
-  mainScroll: { flex: 1, paddingHorizontal: 20 },
-  dayRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'white', padding: 16, borderRadius: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.03, elevation: 2 },
-  targetDayRow: { backgroundColor: '#F3E5FF', borderColor: '#ae3cff', borderWidth: 1 },
+  selectedRing: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 3, borderColor: '#333', borderRadius: 12 },
   
-  dayLabel: { fontSize: 18, fontFamily: FontFamily.interSemiBold, fontWeight: '700', color: '#333', marginBottom: 4 },
-  daySubLabel: { fontSize: 12, color: '#888' },
+  cardTextContent: { marginTop: 8 },
+  cardTitle: { fontSize: 14, fontWeight: '700', color: '#333' },
+  cardSub: { fontSize: 12, color: '#888', marginTop: 2, fontWeight: '500' },
+  
+  actionOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', zIndex: 10 },
+  iconAction: { padding: 12 },
+  actionDivider: { width: 1, height: 24, backgroundColor: 'rgba(255,255,255,0.4)', marginHorizontal: 2 },
+
+  instructionText: { textAlign: 'center', fontSize: 13, color: '#333', fontWeight: '600', marginTop: 16, backgroundColor: '#F5F5F5', alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 16, borderRadius: 16 },
+
+  mainScroll: { flex: 1, paddingHorizontal: 32 }, 
+  dayRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFFFFF', paddingVertical: 24, borderBottomWidth: 1, borderBottomColor: '#F5F5F5' }, // Removed shadow, pure clean list
+  targetDayRow: { backgroundColor: '#FAFAFA', paddingHorizontal: 16, marginHorizontal: -16, borderRadius: 12 }, // Subtle highlight when assigning
+  
+  dayInfo: { flex: 1, paddingRight: 16 },
+  dayLabel: { fontSize: 18, fontWeight: '700', color: '#333', marginBottom: 4 },
+  daySubLabel: { fontSize: 13, color: '#888' },
   
   rightSection: { flexDirection: 'row', alignItems: 'center' },
-  assignBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ae3cff', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 20, gap: 4 },
-  assignText: { color: 'white', fontSize: 10, fontWeight: 'bold' },
+  assignBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0F0F0', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 24, gap: 4 },
+  assignText: { color: '#333', fontSize: 13, fontWeight: '700' },
   
   previewStack: { flexDirection: 'row', alignItems: 'center' },
-  miniThumb: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: 'white' }
+  miniThumb: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: 'white' },
+
+  exportBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#F5F5F5', borderRadius: 14, paddingVertical: 12, marginTop: 20 },
+  exportBtnText: { fontSize: 13, fontWeight: '700', color: '#333' }
 });
 
 export default RoadmapOverview;

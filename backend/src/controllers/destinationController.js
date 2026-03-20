@@ -1,54 +1,92 @@
-// import from destination service
 import {
-    getDestinationDetails,
-    getNearbyDestinations,
-    searchDestinations
+  getDestinationDetails,
+  getNearbyDestinations,
+  searchDestinations,
 } from "../services/destinationService.js";
+import { mlGetRecommendationScore } from "../clients/mlClient.js";
+import logger from "../utils/logger.js";
 
 /**
- * Get details for a destination by id.
+ * Retrieves destination details by ID.
  * @param {Object} req - Express request (expects query.id)
  * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with destination details
- * @author Ethan Williamson (logic and documentation)
+ * @author Ethan Williamson
  */
 export const destinationDetailsHandler = async (req, res) => {
-    const { id } = req.query;
-    if (!id) return res.status(400).json({ message: "Destination ID is required" });
-    
-    const destinationDetails = await getDestinationDetails(id);
-    
-    res.json(destinationDetails);
-}
+  const { id } = req.query;
+
+  if (!id) {
+    return res.status(400).json({ message: "Destination ID is required" });
+  }
+
+  const destinationDetails = await getDestinationDetails(id);
+  res.json(destinationDetails);
+};
 
 /**
- * Get destinations nearby a given destination id.
+ * Retrieves nearby destinations.
  * @param {Object} req - Express request (expects query.id)
  * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with nearby destinations
- * @author Ethan Williamson (logic and documentation)
+ * @author Ethan Williamson
  */
 export const nearbyDestinationsHandler = async (req, res) => {
-    const { id } = req.query;
-    if (!id) return res.status(400).json({ message: "Destination ID is required" });
+  const { id } = req.query;
 
-    const nearbyDestinations = await getNearbyDestinations(id);
-    
-    res.json(nearbyDestinations);
-}
+  if (!id) {
+    return res.status(400).json({ message: "Destination ID is required" });
+  }
+
+  const nearbyDestinations = await getNearbyDestinations(id);
+  res.json(nearbyDestinations);
+};
 
 /**
- * Search destinations by query string.
+ * Searches destinations by query string.
  * @param {Object} req - Express request (expects query.query)
  * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with search results
- * @author Ethan Williamson (logic and documentation)
+ * @author Ethan Williamson
  */
 export const destinationSearchHandler = async (req, res) => {
-    const { query } = req.query;
-    if (!query) return res.status(400).json({ message: "Search query is required" });
+  const { query } = req.query;
 
-    const searchResults = await searchDestinations(query);
-    
-    res.json(searchResults);
-}
+  if (!query) {
+    return res.status(400).json({ message: "Search query is required" });
+  }
+
+  const searchResults = await searchDestinations(query);
+  res.json(searchResults);
+};
+
+/**
+ * Retrieves DeepFM recommendation score for a user/place pair.
+ * @param {Object} req - Express request (expects query.place_id, user from JWT)
+ * @param {Object} res - Express response
+ * @returns {Promise<void>} JSON response with prediction score or error
+ * @author Ethan Williamson
+ */
+export const recommendationScoreHandler = async (req, res) => {
+  const { place_id } = req.query;
+  const user_id = req.user?.user_id;
+
+  if (!place_id) {
+    return res.status(400).json({ message: "place_id is required" });
+  }
+
+  if (!user_id) {
+    return res.status(401).json({ message: "Authentication required" });
+  }
+
+  try {
+    const result = await mlGetRecommendationScore({ user_id, place_id });
+    res.json(result);
+  } catch (error) {
+    logger.error('Recommendation score error', { error: error.message });
+    res.status(error.response?.status || 500).json({
+      message: "Failed to get recommendation score",
+      details: error.response?.data || error.message,
+    });
+  }
+};

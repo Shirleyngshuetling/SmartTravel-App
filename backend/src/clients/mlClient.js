@@ -27,17 +27,6 @@ export async function mlGetRecommended({ user_id, city, travel_date, plan_id, ex
   return res.data;
 }
 
-/**
- * This function fetches the trending destinations for a given city.
- * @param city - the city that the database is querying.
- * @returns {Promise<any>} - the ML service's response data.
- * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
- */
-export async function mlGetTrending({ city }) {
-    // GET /api/feed/trending?city=...
-    const res = await mlClient.get("/api/feed/trending", { params: { city } });
-  return res.data;
-}
 
 /**
  * This function gets the nearby attractions for a given city.
@@ -149,6 +138,7 @@ export async function mlGetSmartRecommendations({ user_id, saved_places, travel_
  * Fire-and-forget — callers should NOT await this.
  * @param {string} user_id - The user whose features should be re-aggregated
  * @returns {Promise<any>} - the ML service's response data.
+ * @author: Shirley Ng Shuet Ling (logic)
  */
 export async function mlTriggerAggregation({ user_id }) {
   // POST /api/features/aggregate

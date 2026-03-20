@@ -8,14 +8,14 @@ import {
 } from "../GlobalStyles";
 import { useTranslation } from "react-i18next";
 
-/**
- * Convert popularity score (0-1) to 5-star rating rounded to nearest 0.5.
- * Matches the same conversion used in ExploreScreen for RecommendationCard.
- */
-const convertPopularityToRating = (score) => {
-  if (score == null || isNaN(score)) return 0;
-  const parsed = parseFloat(score);
-  return Math.round(parsed * 5 * 2) / 2;
+const getCuisineLabel = (cuisine) => {
+  if (Array.isArray(cuisine)) {
+    return cuisine.find(Boolean) || null;
+  }
+  if (typeof cuisine === 'string' && cuisine.trim()) {
+    return cuisine.trim();
+  }
+  return null;
 };
 
 const PlaceCard = ({
@@ -24,7 +24,7 @@ const PlaceCard = ({
   image,
   category,
   location,
-  rating: rawRating,
+  rating,    // Expected 0-5 scale (converted by backend)
   status,
   closeTime,
   tag,
@@ -48,7 +48,7 @@ const PlaceCard = ({
   const isBasic = !isFood && !isHotel;
 
   const renderMetaRow = () => {
-    const label = isFood ? cuisine : tag;
+    const label = isFood ? getCuisineLabel(cuisine) : tag;
     const hasOpeningInfo = status && closeTime;
     
     // Determine status color

@@ -1,30 +1,29 @@
 import express from "express";
 import {
-    destinationDetailsHandler,
-    nearbyDestinationsHandler,
-    destinationSearchHandler
+  destinationDetailsHandler,
+  nearbyDestinationsHandler,
+  destinationSearchHandler,
+  recommendationScoreHandler,
 } from "../controllers/destinationController.js";
-
+import { authenticateToken } from "../middleware/authMiddleware.js";
 
 /**
- * This file stores the destination endpoints that interact with ML service and database. This retrieves the POI info for nearby recommendations and search results.
- * @author Ethan Williamson (logic) and Elizabeth Hickmott (docs)
+ * Destination routes for retrieving POI details and recommendations.
+ * Interacts with ML service and database for nearby recommendations and search.
+ * @author Ethan Williamson
  */
 const router = express.Router();
 
-// GET /api/destination/details
+// GET /api/destination/details - Retrieves destination details by ID
 router.get("/details", destinationDetailsHandler);
 
-// GET /api/destination/nearby
+// GET /api/destination/nearby - Retrieves destinations nearby a given location
 router.get("/nearby", nearbyDestinationsHandler);
 
-// GET /api/destination/search
+// GET /api/destination/search - Searches for destinations by query
 router.get("/search", destinationSearchHandler);
 
-export default router;
+// GET /api/destination/recommendation_score - Gets ML recommendation score for user/place pair
+router.get("/recommendation_score", authenticateToken, recommendationScoreHandler);
 
-/*
-| GET | /api/destination/details | Gets the details of the destination (POI) |
-| GET | /api/destination/related | Gets related destinations |
-| GET | /api/destination/recommendation\_score | Gets recommendation score |
-| GET | /api/destination/search | Searches for nearby POIs in the database |*/
+export default router;

@@ -1,9 +1,10 @@
-import pool from "../utils/pgClient.js";
+import pool from "../clients/pgClient.js";
+import logger from "../utils/logger.js";
 
 /**
- * Gets all travel plans for a user with city names, trip_days, and schedule_entries.
- * @param {string} userId - The user id to get plans for
- * @returns {Promise<Array>} - Array of travel plans with nested trip_days and schedule_entries
+ * Retrieves all travel plans for a user with associated trip days and schedule entries.
+ * @param {string} userId - The user ID to retrieve plans for
+ * @returns {Promise<Array>} Array of travel plans with nested trip_days and schedule_entries
  */
 export async function getUserTravelPlans(userId) {
     const client = await pool.connect();
@@ -44,7 +45,6 @@ export async function getUserTravelPlans(userId) {
                         poi.lon,
                         poi.image_urls,
                         poi.category,
-                        poi.typical_duration_minutes,
                         td.day_number
                      FROM schedule_entries se
                      LEFT JOIN places_of_interest poi ON se.place_id = poi.place_id
@@ -110,13 +110,16 @@ export async function getTravelPlan(planId) {
                     poi.lon,
                     poi.image_urls,
                     poi.category,
-                    poi.category_type,
-                    poi.typical_duration_minutes,
-                    poi.tags,
+                    COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
                     poi.description,
                     td.day_number
                  FROM schedule_entries se
                  LEFT JOIN places_of_interest poi ON se.place_id = poi.place_id
+                 LEFT JOIN LATERAL (
+                     SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                     FROM poi_tags pt
+                     WHERE pt.place_id = poi.place_id
+                 ) tags_agg ON TRUE
                  LEFT JOIN trip_days td ON se.day_id = td.day_id
                  WHERE se.day_id = ANY($1)
                  ORDER BY td.day_number, se.sequence_order`,
@@ -231,13 +234,12 @@ export async function createTravelPlan(userId, planDetails) {
                 for (const entry of dayEntries) {
                     const entryRes = await client.query(
                         `INSERT INTO schedule_entries (
-                            day_id, tripbag_id, place_id, sequence_order, notes
+                            day_id, place_id, sequence_order, notes
                         )
                         VALUES ($1, $2, $3, $4, $5)
                         RETURNING *`,
                         [
                             tripDay.day_id,
-                            entry.tripbag_id || null,
                             entry.place_id,
                             entry.sequence_order,
                             entry.notes || null
@@ -274,27 +276,6 @@ export async function deleteTravelPlan(planId) {
 
     try {
         await client.query("BEGIN");
-
-        // Get all day_ids for this plan to delete schedule_links
-        const daysRes = await client.query(
-            `SELECT day_id FROM trip_days WHERE plan_id = $1`,
-            [planId]
-        );
-        const dayIds = daysRes.rows.map(row => row.day_id);
-
-        if (dayIds.length > 0) {
-            // Delete schedule_links associated with schedule_entries of this plan
-            await client.query(
-                `DELETE FROM schedule_links
-                 WHERE from_schedule_id IN (
-                     SELECT schedule_id FROM schedule_entries WHERE day_id = ANY($1)
-                 )
-                 OR to_schedule_id IN (
-                     SELECT schedule_id FROM schedule_entries WHERE day_id = ANY($1)
-                 )`,
-                [dayIds]
-            );
-        }
 
         // Delete travel plan (trip_days and schedule_entries cascade)
         const result = await client.query(
@@ -423,7 +404,7 @@ export async function updateTravelPlan(planId, updates) {
                                 [planId, i, dayDateStr]
                             );
                         }
-                        console.log(`[TRIP_DAYS] Added ${newDayCount - currentDayCount} new days`);
+                        logger.debug("Trip days added", { count: newDayCount - currentDayCount });
                     } else {
                         // Remove excess days and their schedule entries
                         const daysToRemove = currentDaysRes.rows.slice(newDayCount);
@@ -442,7 +423,9 @@ export async function updateTravelPlan(planId, updates) {
                                 [dayIdsToRemove]
                             );
 
-                            console.log(`[TRIP_DAYS] Removed ${currentDayCount - newDayCount} days and their entries`);
+                            logger.debug("Trip days removed", {
+                              count: currentDayCount - newDayCount,
+                            });
                         }
                     }
 
@@ -476,18 +459,6 @@ export async function updateTravelPlan(planId, updates) {
             const existingDayIds = existingDaysRes.rows.map(row => row.day_id);
 
             if (existingDayIds.length > 0) {
-                // Delete schedule_links for existing entries
-                await client.query(
-                    `DELETE FROM schedule_links
-                     WHERE from_schedule_id IN (
-                         SELECT schedule_id FROM schedule_entries WHERE day_id = ANY($1)
-                     )
-                     OR to_schedule_id IN (
-                         SELECT schedule_id FROM schedule_entries WHERE day_id = ANY($1)
-                     )`,
-                    [existingDayIds]
-                );
-
                 // Delete existing schedule_entries
                 await client.query(
                     `DELETE FROM schedule_entries WHERE day_id = ANY($1)`,
@@ -593,52 +564,6 @@ export async function updateTravelPlan(planId, updates) {
 }
 
 /**
- * Creates a link between two schedule entries.
- * @param {string} fromScheduleId - The source schedule entry id
- * @param {string} toScheduleId - The destination schedule entry id
- * @returns {Promise<object>} - The created schedule link
- */
-export async function createScheduleLink(fromScheduleId, toScheduleId) {
-    const client = await pool.connect();
-
-    try {
-        const res = await client.query(
-            `INSERT INTO schedule_links (from_schedule_id, to_schedule_id)
-             VALUES ($1, $2)
-             RETURNING *`,
-            [fromScheduleId, toScheduleId]
-        );
-        return res.rows[0];
-    } finally {
-        client.release();
-    }
-}
-
-/**
- * Deletes a schedule link by its id.
- * @param {string} linkId - The id of the schedule link to delete
- * @returns {Promise<{message: string}>} - Confirmation message
- */
-export async function deleteScheduleLink(linkId) {
-    const client = await pool.connect();
-
-    try {
-        const result = await client.query(
-            `DELETE FROM schedule_links WHERE link_id = $1 RETURNING link_id`,
-            [linkId]
-        );
-
-        if (result.rowCount === 0) {
-            return { message: "Schedule link not found" };
-        }
-
-        return { message: "Schedule link deleted successfully" };
-    } finally {
-        client.release();
-    }
-}
-
-/**
  * Updates a single schedule entry.
  * @param {string} scheduleId - The id of the schedule entry to update
  * @param {object} updates - The fields to update
@@ -648,7 +573,7 @@ export async function updateScheduleEntry(scheduleId, updates) {
     const client = await pool.connect();
 
     try {
-        const allowedFields = ["tripbag_id", "place_id", "sequence_order", "notes", "is_completed"];
+        const allowedFields = ["place_id", "sequence_order", "notes", "is_completed"];
         const setClauses = [];
         const values = [];
         let idx = 1;
@@ -694,13 +619,6 @@ export async function deleteScheduleEntry(scheduleId) {
 
     try {
         await client.query("BEGIN");
-
-        // Delete associated schedule_links first
-        await client.query(
-            `DELETE FROM schedule_links
-             WHERE from_schedule_id = $1 OR to_schedule_id = $1`,
-            [scheduleId]
-        );
 
         const result = await client.query(
             `DELETE FROM schedule_entries WHERE schedule_id = $1 RETURNING schedule_id`,

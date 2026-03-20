@@ -20,7 +20,6 @@ CREATE TABLE users (
 
     age INTEGER,
     price_sensitivity INTEGER,          -- 1–5
-    home_city VARCHAR(255),             -- for distance & context
 
     signup_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     last_login TIMESTAMP WITH TIME ZONE,
@@ -42,17 +41,32 @@ CREATE TABLE places_of_interest (
     place_name VARCHAR(255) NOT NULL,
     description TEXT,
     category VARCHAR(100),
-    category_type VARCHAR(100),
     popularity_score DECIMAL(4,3),
     image_urls TEXT,
-    typical_duration_minutes INTEGER,
-    tags TEXT[], 
-    cuisine VARCHAR(100),
     lat DECIMAL(10, 8),
     lon DECIMAL(11, 8),
     geom GEOGRAPHY(Point, 4326),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Normalized POI categorical attributes
+CREATE TABLE poi_tags (
+    poi_tag_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
+    place_id TEXT NOT NULL REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
+    tag_name VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(place_id, tag_name),
+    CHECK (btrim(tag_name) <> '')
+);
+
+CREATE TABLE poi_cuisines (
+    poi_cuisine_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
+    place_id TEXT NOT NULL REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
+    cuisine_name VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(place_id, cuisine_name),
+    CHECK (btrim(cuisine_name) <> '')
 );
 
 CREATE TABLE travel_plans (
@@ -115,14 +129,6 @@ CREATE TABLE schedule_entries (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE schedule_links (
-    link_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
-    from_schedule_id TEXT NOT NULL REFERENCES schedule_entries(schedule_id) ON DELETE CASCADE,
-    to_schedule_id TEXT NOT NULL REFERENCES schedule_entries(schedule_id) ON DELETE CASCADE,
-
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
 CREATE TABLE search_history (
     search_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
@@ -142,19 +148,9 @@ CREATE TABLE ai_insights_cache (
     dynamic_tags TEXT[],          -- ["Family Favorite", "Rainy Day Escape", "Hidden Gem"]
     short_description TEXT,       -- Why this place fits the user's plan
     pro_tips TEXT[],              -- Array of insider tips
-    perfect_for TEXT[],           -- ["solo", "couple", "family", "rainy day"]
-    perfect_pairings TEXT,        -- Suggested activity pairing
-    must_do_move TEXT,            -- Single punchy recommendation
     crowd_vibe_guess TEXT,        -- Atmosphere prediction
-    -- Heuristic-based data (computed, not LLM)
-    walkability_score INTEGER,    -- 1-100 based on nearby POI density
-    area_vibe TEXT,               -- "High Energy / Evening Spot", "Relaxed / Cultural"
-    combine_with JSONB,           -- [{place_id, name, distance_m, walk_mins}]
-    -- Explainability
+    -- Personalisation
     match_percentage INTEGER,     -- 0-100 vibe match score
-    match_reasons TEXT[],         -- Bullet point reasons
-    -- Metadata
-    model_version TEXT,           -- Track which LLM version generated this
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     expires_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP + INTERVAL '24 hours',
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -186,6 +182,10 @@ CREATE TABLE user_place_interactions (
 -- Instead of scanning every row, the database traverses the tree to jump directly to the data.
 
 CREATE INDEX idx_poi_city ON places_of_interest(city_id);
+CREATE INDEX idx_poi_tags_place ON poi_tags(place_id);
+CREATE INDEX idx_poi_tags_name ON poi_tags(tag_name);
+CREATE INDEX idx_poi_cuisines_place ON poi_cuisines(place_id);
+CREATE INDEX idx_poi_cuisines_name ON poi_cuisines(cuisine_name);
 CREATE INDEX idx_tripbag_plan ON tripbag_items(user_id);
 CREATE INDEX idx_days_plan ON trip_days(plan_id);
 CREATE INDEX idx_schedule_day ON schedule_entries(day_id);

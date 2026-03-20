@@ -8,7 +8,6 @@ Matches DB schema:
     city_id
     place_name
     category
-    category_type
     place_popularity
     image_urls[]
     opening_hours JSONB // for some
@@ -27,7 +26,7 @@ from pathlib import Path
 import time
 
 BASE_DIR = Path(__file__).resolve().parents[2]
-DATA_DIR = BASE_DIR / "ml_service2"/"data"/"processed"
+DATA_DIR = BASE_DIR / "ml_service"/"data"/"processed"
 
 # path for new deepfm CSV
 DATASET_PATH = DATA_DIR / "deepfm_training_dataset.csv"
@@ -49,17 +48,44 @@ def safe_list(val):
     except:
         return [str(val)]
 
+
+def _normalize_text_label(text):
+    normalized = str(text).strip()
+    if (normalized.startswith('"') and normalized.endswith('"')) or (
+        normalized.startswith("'") and normalized.endswith("'")
+    ):
+        normalized = normalized[1:-1].strip()
+    normalized = normalized.replace('_', ' ')
+    return ' '.join(word.capitalize() for word in normalized.split())
+
+
 def safe_tags(val):
+    if isinstance(val, list):
+        return [_normalize_text_label(v) for v in val if str(v).strip()]
     if pd.isna(val):
         return []
-    return str(val).split("|")
+    text = str(val).strip()
+    if not text:
+        return []
+    return [_normalize_text_label(t) for t in text.replace(';', '|').split("|") if t.strip()]
+
+
+def safe_cuisines(val):
+    if isinstance(val, list):
+        return [_normalize_text_label(v) for v in val if str(v).strip()]
+    if pd.isna(val):
+        return []
+    text = str(val).strip()
+    if not text:
+        return []
+    return [_normalize_text_label(c) for c in text.replace(';', ',').replace('|', ',').split(',') if c.strip()]
 
 
 def extract_tags_from_binary_columns(row, dataset_columns):
-    """Extract tags from binary tag_* and cuisine_* columns.
+    """Extract tags only from binary tag_* columns.
     
     Returns a list of tag names where the binary value is 1.
-    For example, if tag_museum=1 and cuisine_italian=1, returns ['museum', 'italian'].
+    For example, if tag_museum=1 and cuisine_italian=1, returns ['museum'].
     """
     tags = []
     
@@ -69,17 +95,21 @@ def extract_tags_from_binary_columns(row, dataset_columns):
         if col in row.index and row[col] == 1:
             # Extract the tag name (remove 'tag_' prefix)
             tag_name = col.replace('tag_', '')
-            tags.append(tag_name)
+            tags.append(_normalize_text_label(tag_name))
     
-    # Get all cuisine_* columns
+    return tags
+
+
+def extract_cuisines_from_binary_columns(row, dataset_columns):
+    cuisines = []
     cuisine_cols = [col for col in dataset_columns if col.startswith('cuisine_')]
     for col in cuisine_cols:
         if col in row.index and row[col] == 1:
-            # Extract the cuisine name (remove 'cuisine_' prefix)
             cuisine_name = col.replace('cuisine_', '')
-            tags.append(cuisine_name)
-    
-    return tags
+            formatted = cuisine_name.replace('_', ' ')
+            formatted = ' '.join(word.capitalize() for word in formatted.split())
+            cuisines.append(formatted)
+    return cuisines
 
 
 # --------------------------
@@ -88,7 +118,15 @@ def extract_tags_from_binary_columns(row, dataset_columns):
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"}
 # cap how many external fetches we perform in one run to avoid overloading the network
 MAX_WIKIMEDIA_FETCH = 10000
-_fetch_stats = {"count": 0}
+_fetch_stats = {
+    "api_calls": 0,
+    "api_lookup_requests": 0,
+    "next_log_at": 500,
+    "last_sleep_call": 0,
+}
+API_MAX_RETRIES = 3
+API_REQUEST_TIMEOUT_SEC = 10
+API_RETRY_BACKOFF_SEC = 0.75
 
 
 @lru_cache(maxsize=4096)
@@ -96,30 +134,36 @@ def _fetch_wikimedia_image_url_cached(image_name: str):
     """Return the direct image URL via Wikimedia Commons API or None."""
     if not image_name or not isinstance(image_name, str):
         return None
-    # Normalise spaces to underscores (Wikimedia convention)
-    normalised = image_name.strip().replace(" ", "_")
-    try:
-        resp = requests.get(
-            "https://commons.wikimedia.org/w/api.php",
-            params={
-                "action": "query",
-                "titles": f"File:{normalised}",
-                "prop": "imageinfo",
-                "iiprop": "url",
-                "format": "json",
-            },
-            headers=HEADERS,
-            timeout=10,
-        )
-        if resp.status_code != 200:
+    params = {
+        "action": "query",
+        "titles": f"File:{image_name}",
+        "prop": "imageinfo",
+        "iiprop": "url",
+        "redirects": 1,
+        "format": "json",
+    }
+    for attempt in range(1, API_MAX_RETRIES + 1):
+        _fetch_stats["api_calls"] += 1
+        try:
+            resp = requests.get(
+                "https://commons.wikimedia.org/w/api.php",
+                params=params,
+                headers=HEADERS,
+                timeout=API_REQUEST_TIMEOUT_SEC,
+            )
+            if resp.status_code == 200:
+                pages = resp.json().get("query", {}).get("pages", {})
+                for page in pages.values():
+                    imageinfo = page.get("imageinfo", [])
+                    if imageinfo:
+                        return imageinfo[0].get("url")
+            if attempt < API_MAX_RETRIES:
+                time.sleep(API_RETRY_BACKOFF_SEC * attempt)
+        except Exception:
+            if attempt < API_MAX_RETRIES:
+                time.sleep(API_RETRY_BACKOFF_SEC * attempt)
+                continue
             return None
-        pages = resp.json().get("query", {}).get("pages", {})
-        for page in pages.values():
-            imageinfo = page.get("imageinfo", [])
-            if imageinfo:
-                return imageinfo[0].get("url")
-    except Exception:
-        return None
     return None
 
 
@@ -128,22 +172,14 @@ def fetch_wikimedia_image_url(image_name: str):
 
     Uses an LRU-cached HTTP fetch under the hood so repeated names are cheap.
     """
-    if _fetch_stats["count"] >= MAX_WIKIMEDIA_FETCH:
+    _fetch_stats["api_lookup_requests"] += 1
+    # Canonicalize key before entering cache to maximize hit-rate
+    key = str(image_name).strip().replace(" ", "_") if image_name is not None else ""
+    if not key:
         return None
-    url = _fetch_wikimedia_image_url_cached(image_name)
-    # only increment if we actually attempted a network fetch for this name
-    # the lru_cache prevents duplicate fetches for the same name
-    _fetch_stats["count"] += 1
-    return url
-
-
-def typical_duration(category):
-    """Simple duration heuristic."""
-    if category in ["museum", "art_gallery", "tourist_attraction"]:
-        return 120
-    if category in ["restaurant", "cafe"]:
-        return 60
-    return 45
+    if _fetch_stats["api_calls"] >= MAX_WIKIMEDIA_FETCH:
+        return None
+    return _fetch_wikimedia_image_url_cached(key)
 
 
 def choose_popularity_column(df_row, raw_row=None):
@@ -170,7 +206,7 @@ def choose_popularity_column(df_row, raw_row=None):
 # ==========================================================
 def prepare_places_for_db():
 
-    print("📥 Loading datasets...")
+    print("[INFO] Loading datasets...")
     #osm = pd.read_csv(OSM_PATH) if OSM_PATH.exists() else pd.DataFrame()
     cities = pd.read_csv(CITIES_PATH)
     dataset = pd.read_csv(DATASET_PATH)
@@ -178,7 +214,7 @@ def prepare_places_for_db():
     
 
     if cities.empty:
-        raise ValueError("❌ cities.csv must contain: city_name, city_id")
+        raise ValueError("[ERROR] cities.csv must contain: city_name, city_id")
 
     frames = []
 
@@ -193,13 +229,16 @@ def prepare_places_for_db():
                 "place_name": dataset.get("name"),
                 "city": dataset.get("city"),
                 "category": dataset.get("category"),
-                "category_type": dataset.get("category_type") if "category_type" in dataset.columns and dataset.get("category_type").notna().any() else dataset.get("category"),
                 "popularity_score": dataset.get("popularity_score"),
                 "opening_hours": dataset.get("opening_hours").apply(
                     lambda x: safe_list(x) if isinstance(x, str) else None
                 ) if "opening_hours" in dataset.columns else None,
                 "tags": dataset.apply(lambda row: extract_tags_from_binary_columns(row, dataset_columns), axis=1),
-                "cuisine": dataset.get("cuisine") if "cuisine" in dataset.columns else None,
+                "cuisine": (
+                    dataset.get("cuisine").apply(safe_cuisines)
+                    if "cuisine" in dataset.columns
+                    else dataset.apply(lambda row: extract_cuisines_from_binary_columns(row, dataset_columns), axis=1)
+                ),
                 "image_urls": dataset.get("images").apply(lambda x: safe_list(x) if not pd.isna(x) else []) if "images" in dataset.columns else dataset.get("image").apply(lambda x: [x] if isinstance(x, str) else []) if "image" in dataset.columns else [[] for _ in range(len(dataset))],
                 "lat": dataset.get("latitude") if "latitude" in dataset.columns else dataset.get("lat"),
                 "lon": dataset.get("longitude") if "longitude" in dataset.columns else dataset.get("lon"),
@@ -210,24 +249,22 @@ def prepare_places_for_db():
 
 
     # ======================================================
-    # 🟧 COMBINE
+    # COMBINE
     # ======================================================
     df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
     # Cleanup missing place names
     df = df.dropna(subset=["place_name"]).copy()
 
-    print(f"📊 Total combined POIs: {len(df)}")
+    print(f"[INFO] Total combined POIs: {len(df)}")
 
     # ======================================================
-    # Ensure new DB schema fields: category_type, place_popularity
+    # Ensure new DB schema fields: tags, place_popularity
     # ======================================================
     if not df.empty:
         # derive tags into lists if necessary
         if "tags" not in df.columns:
             df["tags"] = [[] for _ in range(len(df))]
-
-        # derive category_type from tags/category
 
         # derive place_popularity from best available columns
         if "place_popularity" not in df.columns or df["place_popularity"].isnull().all():
@@ -256,7 +293,6 @@ def prepare_places_for_db():
             "city_id",
             "place_name",
             "category",
-            "category_type",
             "place_popularity",
             "image_urls",
             "opening_hours",
@@ -276,9 +312,16 @@ def prepare_places_for_db():
         # Attempt to resolve Wikimedia File: names into real image URLs for image_urls lists.
         # Only applies when an item does not already look like a URL. We keep a hard cap on
         # external fetches (MAX_WIKIMEDIA_FETCH) to avoid long runs.
-        print(f"\n🔄 Resolving Wikimedia image URLs (max {MAX_WIKIMEDIA_FETCH} fetches)...")
+        print(f"\n[INFO] Resolving Wikimedia image URLs (max {MAX_WIKIMEDIA_FETCH} fetches)...")
         
         resolved_count = [0]  # Using list to allow modification in nested function
+        processed_count = [0]
+        next_image_log_at = [250]
+        resolution_stats = {
+            "api": 0,
+            "fallback": 0,
+            "direct": 0,
+        }
         total_images = df["image_urls"].apply(lambda x: len(x) if isinstance(x, list) else 0).sum()
         
         def _resolve_image_list(items):
@@ -302,38 +345,82 @@ def prepare_places_for_db():
                 if it.startswith("http://") or it.startswith("https://"):
                     resolved.append(it)
                     resolved_count[0] += 1
+                    resolution_stats["direct"] += 1
+                    processed_count[0] += 1
                     continue
 
-                # try raw name then underscore variant
+                # Single API attempt; fetch_wikimedia_image_url already normalizes spaces to underscores.
                 url = fetch_wikimedia_image_url(it)
-                if not url:
-                    url = fetch_wikimedia_image_url(it.replace(" ", "_"))
                 
                 if url:
                     resolved_count[0] += 1
-                    print(f"  ✅ [{resolved_count[0]}/{total_images}] Resolved: {it[:50]}{'...' if len(it) > 50 else ''}")
+                    resolution_stats["api"] += 1
 
                 if not url:
                     # Fall back to Special:FilePath redirect — works for most Wikimedia files
                     # without an extra network request at resolve time
                     encoded = it.strip().replace(" ", "_")
                     url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{encoded}"
+                    resolved_count[0] += 1
+                    resolution_stats["fallback"] += 1
 
                 resolved.append(url)
+                processed_count[0] += 1
                 
-                # Show progress for fetch limit
-                if _fetch_stats["count"] % 100 == 0 and _fetch_stats["count"] > 0:
-                    print(f"  📡 Fetched {_fetch_stats['count']}/{MAX_WIKIMEDIA_FETCH} from Wikimedia API")
+                # Show progress for real API calls (cache misses)
+                while _fetch_stats["api_calls"] >= _fetch_stats["next_log_at"]:
+                    milestone = _fetch_stats["next_log_at"]
+                    api_pct = (milestone / MAX_WIKIMEDIA_FETCH) * 100 if MAX_WIKIMEDIA_FETCH else 0
+                    img_pct = (processed_count[0] / total_images) * 100 if total_images else 0
+                    current_hit_rate = (
+                        resolution_stats["api"] / _fetch_stats["api_calls"]
+                        if _fetch_stats["api_calls"] > 0
+                        else 0
+                    )
+                    cache_info = _fetch_wikimedia_image_url_cached.cache_info()
+                    print(
+                        f"[PROGRESS] API calls: {milestone}/{MAX_WIKIMEDIA_FETCH} ({api_pct:.1f}%) | "
+                        f"images processed: {processed_count[0]}/{total_images} ({img_pct:.1f}%) | "
+                        f"resolved: {resolved_count[0]} "
+                        f"(api: {resolution_stats['api']}, fallback: {resolution_stats['fallback']}, direct: {resolution_stats['direct']}) | "
+                        f"hit-rate: {current_hit_rate:.1%} | cache(hits:{cache_info.hits}, misses:{cache_info.misses})"
+                    )
+
+                    _fetch_stats["next_log_at"] += 100
+
+                # Show periodic image progress even when API calls are low (cache hits/direct URLs)
+                while processed_count[0] >= next_image_log_at[0]:
+                    img_pct = (processed_count[0] / total_images) * 100 if total_images else 0
+                    print(
+                        f"[PROGRESS] Images: {processed_count[0]}/{total_images} ({img_pct:.1f}%) | "
+                        f"resolved: {resolved_count[0]} "
+                        f"(api: {resolution_stats['api']}, fallback: {resolution_stats['fallback']}, direct: {resolution_stats['direct']}) | "
+                        f"api calls: {_fetch_stats['api_calls']}"
+                    )
+                    next_image_log_at[0] += 250
                 
                 # Add small delay to avoid rate limiting
-                if _fetch_stats["count"] % 50 == 0:
+                if (
+                    _fetch_stats["api_calls"] > 0
+                    and _fetch_stats["api_calls"] % 50 == 0
+                    and _fetch_stats["api_calls"] != _fetch_stats["last_sleep_call"]
+                ):
+                    _fetch_stats["last_sleep_call"] = _fetch_stats["api_calls"]
                     time.sleep(0.5)
 
             return resolved
 
         if "image_urls" in df.columns:
             df["image_urls"] = df["image_urls"].apply(_resolve_image_list)
-            print(f"\n✅ Image resolution complete: {resolved_count[0]} URLs resolved out of {total_images} images")
+            final_api_pct = (_fetch_stats["api_calls"] / MAX_WIKIMEDIA_FETCH) * 100 if MAX_WIKIMEDIA_FETCH else 0
+            print(f"\n[SUCCESS] Image resolution complete: {resolved_count[0]} URLs resolved out of {total_images} images")
+            print(
+                f"[INFO] Resolution breakdown -> api: {resolution_stats['api']}, "
+                f"fallback: {resolution_stats['fallback']}, direct: {resolution_stats['direct']}"
+            )
+            cache_info = _fetch_wikimedia_image_url_cached.cache_info()
+            print(f"[INFO] Wikimedia cache -> hits: {cache_info.hits}, misses: {cache_info.misses}, size: {cache_info.currsize}")
+            print(f"[INFO] Wikimedia API calls used: {_fetch_stats['api_calls']}/{MAX_WIKIMEDIA_FETCH} ({final_api_pct:.1f}%)")
 
     # ======================================================
     # 🔗 MAP CITY → city_id
@@ -346,7 +433,7 @@ def prepare_places_for_db():
     df.drop(columns=["city"], inplace=True)
 
     # ======================================================
-    # 🗺 GEOMETRY COLUMN
+    # GEOMETRY COLUMN
     # ======================================================
     df["geom"] = df.apply(
         lambda r: f"POINT({r['lon']} {r['lat']})" if pd.notna(r["lon"]) else None,
@@ -357,7 +444,7 @@ def prepare_places_for_db():
     # Save Final Output
     # ======================================================
     df.to_csv(OUTPUT_PATH, index=False)
-    print("💾 Saved →", OUTPUT_PATH)
+    print("[INFO] Saved →", OUTPUT_PATH)
 
     return df
 

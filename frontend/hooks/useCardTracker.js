@@ -9,8 +9,8 @@
  *     once IMPRESSION_COOLDOWN (120 s) has elapsed since the last impression
  *
  * Dwell logic:
- *   - Dwell timer starts the instant the card enters the viewport
- *   - card_dwell event fires when the card exits (if dwell ≥ 500 ms)
+ *   - Dwell timer starts when card enters viewport
+ *   - card_dwell event fires when the card exits (if dwell ≥ 1500 ms)
  *   - Each enter/exit cycle produces its own dwell record
  *
  * @module hooks/useCardTracker
@@ -23,7 +23,7 @@ import analyticsService from '../utils/AnalyticsService';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 /** Minimum time (ms) a card must be continuously visible before an impression counts */
-const MIN_VISIBLE_TIME = 1000;
+const MIN_VISIBLE_TIME = 800;
 
 /** Cooldown (ms) between repeated impressions for the same card instance */
 const IMPRESSION_COOLDOWN = 120000;

@@ -166,7 +166,7 @@ const PlaceInsightsModal = ({
   placeData = {},
 }) => {
   const { apiFetch } = useApiClient();
-  const { fetchPlaceDetails: fetchCachedPlaceDetails } = usePlaces();
+  const { fetchPlaceDetails: fetchCachedPlaceDetails, getPlace, cachePlaces } = usePlaces();
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState(null);
@@ -245,8 +245,9 @@ const PlaceInsightsModal = ({
     }
     return [rawImage];
   }, [rawImage]);
+  const cachedActivePlace = getPlace(activePlaceId);
   const placeRating = activeData.rating || details?.rating || null;
-  const placeAddress = activeData.location || activeData.address || details?.address || null;
+  const placeAddress = cachedActivePlace?.address || activeData.location || null;
   const placeOpenTime = activeData.openTime || activeData.opening_hours || details?.opening_hours || null;
   const placeLat = activeData.lat || details?.lat || null;
   const placeLon = activeData.lon || details?.lon || null;
@@ -355,9 +356,7 @@ const PlaceInsightsModal = ({
       fetchInsights();
       fetchNearbyPlaces();
       fetchUserFeedback();
-      if (!activeData.image || !activeData.lat) {
-        fetchPlaceDetails();
-      }
+      fetchPlaceDetails();
       scrollRef.current?.scrollTo({ y: 0, animated: false });
     }
     prevVisibleRef.current = visible;
@@ -378,13 +377,21 @@ const PlaceInsightsModal = ({
   const fetchInsights = async () => {
     const pid = internalPlaceId || placeId;
     try {
+      const prediction = activeData?.prediction;
+      const predictionParam = prediction != null && !isNaN(parseFloat(prediction))
+        ? `&prediction=${parseFloat(prediction)}`
+        : '';
       const url = planId
-        ? `${API_BASE_URL}/api/insights/${pid}?planId=${planId}`
-        : `${API_BASE_URL}/api/insights/${pid}`;
+        ? `${API_BASE_URL}/api/insights/${pid}?planId=${planId}${predictionParam}`
+        : `${API_BASE_URL}/api/insights/${pid}${predictionParam ? `?${predictionParam.slice(1)}` : ''}`;
       const data = await apiFetch(url, {
         cache: 'no-store',
       });
       setInsights(data);
+      // Cache the match percentage as prediction so other cards/screens can use it
+      if (data?.match_percentage != null) {
+        cachePlaces([{ id: pid, matchPercentage: data.match_percentage }]);
+      }
     } catch (err) {
       console.error('Error fetching insights:', err);
       setError('Unable to load insights. Please try again.');
@@ -396,9 +403,7 @@ const PlaceInsightsModal = ({
   const fetchPlaceDetails = async () => {
     const pid = internalPlaceId || placeId;
     try {
-      const data = await apiFetch(
-        `${API_BASE_URL}/api/destination/details?id=${pid}`
-      );
+      const data = await fetchCachedPlaceDetails(pid);
       setDetails(data);
     } catch (err) {
       console.error('Error fetching place details:', err);
@@ -410,7 +415,7 @@ const PlaceInsightsModal = ({
       const details = await fetchCachedPlaceDetails(place.id);
       return {
         ...place,
-        rating: details.rating ?? details.place_rating ?? place.rating ?? place.place_rating,
+        rating: details.rating ?? place.rating,
         opening_hours: (details.opening_hours && details.opening_hours !== 'None')
           ? details.opening_hours
           : place.opening_hours,
@@ -436,6 +441,30 @@ const PlaceInsightsModal = ({
       // Enrich with cached place details (rating, hours, image) in background
       Promise.all(raw.map(enrichNearbyPlace)).then(enriched => {
         setNearbyPlaces(enriched);
+        // Cache enriched nearby places so handleNearbyPress can access rating/prediction
+        cachePlaces(enriched.map(p => ({
+          id: p.id,
+          rating: p.rating,
+        })));
+        // Fetch predictions for nearby places that don't have one
+        const needsPrediction = enriched.filter(p => getPlace(p.id)?.prediction == null);
+        if (needsPrediction.length > 0) {
+          Promise.all(needsPrediction.map(async (p) => {
+            try {
+              const data = await apiFetch(
+                `${API_BASE_URL}/api/destination/recommendation_score?place_id=${p.id}`
+              );
+              return { id: p.id, prediction: data.prediction ?? null };
+            } catch {
+              return { id: p.id, prediction: null };
+            }
+          })).then((results) => {
+            const withPrediction = results.filter(r => r.prediction != null);
+            if (withPrediction.length > 0) {
+              cachePlaces(withPrediction.map(r => ({ id: r.id, prediction: r.prediction })));
+            }
+          });
+        }
         // Trigger visibility checks after enriched cards re-render
         setTimeout(() => triggerNearbyChecks(), 300);
       });
@@ -519,13 +548,32 @@ const PlaceInsightsModal = ({
     });
   };
 
+  const handleClearRating = async () => {
+    if (postVisitRating === 0 && preVisitInterest === 0) return;
+    setFeedbackSubmitting(true);
+    try {
+      await apiFetch(`${API_BASE_URL}/api/insights/${activePlaceId}/feedback/rating`, {
+        method: 'DELETE',
+      });
+      setPreVisitInterest(0);
+      setPostVisitRating(0);
+      preVisitDirty.current = false;
+      postVisitDirty.current = false;
+    } catch (err) {
+      console.error('Error clearing rating:', err);
+      Alert.alert('Error', 'Failed to clear rating. Please try again.');
+    } finally {
+      setFeedbackSubmitting(false);
+    }
+  };
+
   // ── Like toggle ──
   const handleToggleLike = async () => {
     if (isLiked) {
-      const success = await removeFromTripbag(null, activePlaceId);
+      const success = await removeFromTripbag(activePlaceId);
       if (!success) Alert.alert('Error', 'Failed to remove from tripbag');
     } else {
-      const success = await addToTripbag(null, activePlaceId, activeData);
+      const success = await addToTripbag(activePlaceId, activeData);
       if (!success) Alert.alert('Error', 'Failed to add to tripbag');
     }
   };
@@ -553,11 +601,16 @@ const PlaceInsightsModal = ({
     setInternalPlaceId(place.id);
     setInternalPlaceName(place.place_name || place.name || 'Place');
     setInternalPlaceCategory((place.category || '').split(';')[0].trim());
+    // Include prediction from PlacesContext cache so insights modal can use it
+    const cached = getPlace(place.id);
     setInternalPlaceData({
       image: place.image_urls || place.image,
       lat: place.lat,
       lon: place.lon,
-      rating: place.place_rating || place.rating,
+      address: place.address,
+      // rating is already 0-5 from enrichment (backend converts popularity if needed)
+      rating: place.rating || cached?.rating || null,
+      prediction: cached?.prediction ?? null,
     });
   };
 
@@ -611,13 +664,6 @@ const PlaceInsightsModal = ({
       postVisitRating,
     });
   }, [activePlaceId, activePlaceName, activePlaceCategory, preVisitInterest, postVisitRating, selectedFeedbackTags, onClose]);
-
-  const getWalkabilityIcon = (score) => {
-    if (score >= 80) return { icon: 'walk', color: '#ae3cff', label: 'Excellent' };
-    if (score >= 60) return { icon: 'walk', color: '#90EE90', label: 'Good' };
-    if (score >= 40) return { icon: 'walk', color: '#FFD93D', label: 'Moderate' };
-    return { icon: 'car', color: '#FF6B6B', label: 'Limited' };
-  };
 
   const hours = parseOpeningHours(placeOpenTime);
   const canGoBack = navStack.length > 0;
@@ -808,8 +854,16 @@ const PlaceInsightsModal = ({
                           <Text style={s.ratingDot}> · </Text>
                         </>
                       )}
-                      {insights?.match_percentage != null && (
-                        <Text style={s.matchVal}>{insights.match_percentage}% Match</Text>
+                      {insights?.match_percentage != null && insights.match_percentage >= 60 && (
+                        <Text style={[s.matchVal, {color:"rgb(0, 162, 255)"}]}>
+                          {insights.match_percentage >= 90
+                            ? 'Excellent Match'
+                            : insights.match_percentage >= 80
+                              ? 'Great Match'
+                              : insights.match_percentage >= 70
+                                ? 'Good Match'
+                                : 'Decent Match'}
+                        </Text>
                       )}
                     </View>
 
@@ -819,33 +873,38 @@ const PlaceInsightsModal = ({
                     {/* Opening hours */}
                     <View style={s.detailRow}>
                       <Text style={s.detailLabel}>Opening hours:</Text>
-                      <Text
-                        style={[
-                          s.detailValue,
-                          hours.isOpen === true && { color: '#419600' },
-                          hours.isOpen === false && { color: '#ff4444' },
-                        ]}
-                      >
-                        {hours.text}
-                      </Text>
+                      <View style={s.detailContent}>
+                        <Text
+                          style={[
+                            s.detailValue,
+                            hours.isOpen === true && { color: '#419600' },
+                            hours.isOpen === false && { color: '#ff4444' },
+                          ]}
+                        >
+                          {hours.text}
+                        </Text>
+                      </View>
                     </View>
 
                     {/* Address + Map link */}
                     {placeAddress && (
                       <View style={s.detailRow}>
-                        <Text style={s.detailLabel} numberOfLines={1}>
-                          {placeAddress}
-                        </Text>
-                        {placeLat && placeLon && (
-                          <TouchableOpacity
-                            style={s.mapLink}
-                            onPress={() => openMapsNavigation(placeLat, placeLon, activePlaceName)}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          >
-                            <Ionicons name="map-outline" size={14} color="#ae3cff" />
-                            <Text style={s.mapLinkText}>Map</Text>
-                          </TouchableOpacity>
-                        )}
+                        <Text style={s.detailLabel}>Address:</Text>
+                        <View style={s.detailContentWithLink}>
+                          <Text style={s.detailValue} numberOfLines={3}>
+                            {placeAddress}
+                          </Text>
+                          {placeLat && placeLon && (
+                            <TouchableOpacity
+                              style={s.mapLink}
+                              onPress={() => openMapsNavigation(placeLat, placeLon, activePlaceName)}
+                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                              <Ionicons name="map-outline" size={14} color="#ae3cff" />
+                              <Text style={s.mapLinkText}>Map</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
                       </View>
                     )}
 
@@ -853,9 +912,11 @@ const PlaceInsightsModal = ({
                     {insights?.crowd_vibe_guess && (
                       <View style={s.detailRow}>
                         <Text style={s.detailLabel}>Crowded Vibe:</Text>
-                        <Text style={s.detailValue} numberOfLines={2}>
-                          {insights.crowd_vibe_guess}
-                        </Text>
+                        <View style={s.detailContent}>
+                          <Text style={s.detailValue} numberOfLines={3}>
+                            {insights.crowd_vibe_guess}
+                          </Text>
+                        </View>
                       </View>
                     )}
 
@@ -865,6 +926,16 @@ const PlaceInsightsModal = ({
                     {/* ════ INLINE FEEDBACK SECTION (pre + post visit ratings) ════ */}
                     <View style={s.feedbackInlineSection}>
                       <Text style={s.sectionHeader}>My Rating</Text>
+                      <TouchableOpacity
+                        style={[s.clearRatingBtn, postVisitRating === 0 && preVisitInterest === 0 && s.clearRatingBtnDisabled]}
+                        onPress={handleClearRating}
+                        disabled={(postVisitRating === 0 && preVisitInterest === 0) || feedbackSubmitting}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Text style={[s.clearRatingText, postVisitRating === 0 && preVisitInterest === 0 && s.clearRatingTextDisabled]}>
+                          Clear rating
+                        </Text>
+                      </TouchableOpacity>
 
                       {/* Pre-visit interest */}
                       <View style={s.feedbackRow}>
@@ -1280,7 +1351,7 @@ const s = StyleSheet.create({
   /* Detail rows (label: value) */
   detailRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: 10,
     paddingHorizontal: 4,
   },
@@ -1289,20 +1360,35 @@ const s = StyleSheet.create({
     color: '#000',
     fontWeight: '500',
     fontFamily: FontFamily.interMedium,
-    marginRight: 6,
-    flexShrink: 1,
+    width: 96,
+    marginRight: 8,
+    paddingTop: 1,
+    flexShrink: 0,
+  },
+  detailContent: {
+    flex: 1,
+    minWidth: 0,
+  },
+  detailContentWithLink: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
   },
   detailValue: {
     fontSize: 12,
     color: '#878787',
     fontFamily: FontFamily.interRegular,
     flex: 1,
+    minWidth: 0,
+    lineHeight: 17,
   },
   mapLink: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    marginLeft: 'auto',
+    marginTop: 1,
   },
   mapLinkText: {
     fontSize: 11,
@@ -1369,6 +1455,24 @@ const s = StyleSheet.create({
     fontFamily: FontFamily.interSemiBold,
     marginBottom: 12,
     paddingHorizontal: 2,
+  },
+  clearRatingBtn: {
+    alignSelf: 'flex-end',
+    marginTop: -6,
+    marginBottom: 8,
+    paddingVertical: 2,
+    paddingHorizontal: 2,
+  },
+  clearRatingBtnDisabled: {
+    opacity: 0.45,
+  },
+  clearRatingText: {
+    fontSize: 12,
+    color: '#ae3cff',
+    fontFamily: FontFamily.interMedium,
+  },
+  clearRatingTextDisabled: {
+    color: '#a1a1aa',
   },
 
   /* ── Online Search ── */

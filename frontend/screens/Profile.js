@@ -168,6 +168,34 @@ const Profile = ({ navigation }) => {
           </View>
         </View>
 
+        {/* Trips Section (Airbnb-style) */}
+        <View style={styles.tripsSection}>
+          <TouchableOpacity style={styles.tripCard} activeOpacity={0.7}>
+            <View style={styles.tripIconWrap}>
+              <Ionicons name="navigate-outline" size={28} color="#ae3cff" />
+            </View>
+            <Text style={styles.tripCardTitle}>Current trips</Text>
+            <Text style={styles.tripCardSub}>1 trip in progress</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.tripCard} activeOpacity={0.7}>
+            <View style={styles.tripIconWrap}>
+              <Ionicons name="calendar-outline" size={28} color="#ae3cff" />
+            </View>
+            <Text style={styles.tripCardTitle}>Future trips</Text>
+            <Text style={styles.tripCardSub}>0 upcoming</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.tripCard} activeOpacity={0.7}>
+            <View style={styles.tripIconWrap}>
+              <Ionicons name="checkmark-done-outline" size={28} color="#ae3cff" />
+            </View>
+            <Text style={styles.tripCardTitle}>Past trips</Text>
+            <Text style={styles.tripCardSub}>0 completed</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Manage Account Section */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{t('manage_account')}</Text>
           {manageAccountItems.map(renderMenuItem)}

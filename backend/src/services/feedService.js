@@ -1,15 +1,54 @@
+/**
+ * @fileoverview Feed Service - Generates personalized recommendation feeds
+ * Combines ML predictions with behavioral features from MongoDB and place details from PostgreSQL
+ */
+
 import crypto from "crypto";
-import redis from "../utils/redisClient.js";
-import getMongo from "../utils/mongoClient.js";
-import pool from "../utils/pgClient.js";
+import redis from "../clients/redisClient.js";
+import getMongo from "../clients/mongoClient.js";
+import pool from "../clients/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
 
+/**
+ * Builds an 8-character MD5 hash of context (city, travel_date, plan_id).
+ * Used for creating cache keys that differentiate recommendations by context.
+ * @param {Object} ctx - Context object
+ * @param {string} ctx.city - City name
+ * @param {string} ctx.travel_date - Travel date in YYYY-MM-DD format
+ * @param {string|null} ctx.plan_id - Optional plan ID
+ * @returns {string} 8-character MD5 hash
+ */
 function buildCtxHash({ city, travel_date, plan_id }) {
   const raw = JSON.stringify({ city, travel_date, plan_id: plan_id || null });
   return crypto.createHash("md5").update(raw).digest("hex").slice(0, 8);
 }
 
+/**
+ * Generates a personalized feed of recommended places for a user.
+ * Combines ML recommendations with behavioral features, place details, and caching.
+ * Results are cached in Redis by context hash and exclude list.
+ *
+ * @param {Object} params - Feed generation parameters
+ * @param {number|string} params.user_id - User identifier
+ * @param {string} params.city - City name for filtering recommendations
+ * @param {string} params.travel_date - Travel date in YYYY-MM-DD format (optional context)
+ * @param {string|null} params.plan_id - Optional travel plan ID for plan-specific features
+ * @param {string|null} params.exclude_ids - Comma-separated place IDs to exclude from results
+ * @param {number} params.page_size - Number of recommendations to return
+ *
+ * @returns {Promise<Object>} Feed response object containing:
+ *   - source: "cache" or "generated" indicating if result came from cache
+ *   - recommendations: array of place recommendations with ML scores
+ *   - user_features: user demographic and preference data from ML service
+ *   - rec_id: unique recommendation batch ID for analytics tracking
+ *   - behavioral_features: user's behavioral metrics and preferences
+ *   - user_age: resolved user age (from features or ML snapshot)
+ *   - enriched_recommendations: recommendations with place details from PostgreSQL
+ *
+ * @throws {Error} If ML service returns no recommendations
+ * @author Shirley Ng Shuet Ling
+ */
 export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, exclude_ids, page_size }) {
   const algo = "deepfm";
   const ctx_hash = buildCtxHash({ city, travel_date, plan_id });
@@ -48,6 +87,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
     total_sessions:           null,
     avg_dwell_ms_by_category: null,
     category_interactions:    null,
+    contradiction_scores:     null,
     ctr_7d:                   null,
     last_modal_dwell_ms:      null,
     clicks_last_session:      null,
@@ -95,6 +135,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
         total_sessions:           num('total_sessions'),
         avg_dwell_ms_by_category: val('avg_dwell_ms_by_category'),
         category_interactions:    val('category_interactions'),
+        contradiction_scores:     val('contradiction_scores'),
         ctr_7d:                   val('ctr_7d'),
         last_modal_dwell_ms:      val('last_modal_dwell_ms'),
         clicks_last_session:      num('clicks_last_session'),
@@ -128,22 +169,42 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
   if (placeIds.length > 0) {
     try {
       const placesQuery = await pool.query(
-        `SELECT google_id, place_id, place_name, category, category_type, popularity_score, 
-         image_urls, lat, lon, description, tags, cuisine, typical_duration_minutes
-         FROM places_of_interest
-         WHERE place_id = ANY($1)`,
-        [placeIds]
+        `SELECT 
+           poi.google_id,
+           poi.place_id,
+           poi.place_name,
+           poi.category,
+           poi.popularity_score,
+           poi.image_urls,
+           poi.lat,
+           poi.lon,
+           poi.description,
+           COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+           COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine
+         FROM places_of_interest poi
+         LEFT JOIN LATERAL (
+           SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+           FROM poi_tags pt
+           WHERE pt.place_id = poi.place_id
+         ) tags_agg ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+           FROM poi_cuisines pc
+           WHERE pc.place_id = poi.place_id
+         ) cuisines_agg ON TRUE
+         WHERE poi.place_id::text = ANY($1::text[])`,
+        [placeIds.map(id => String(id))]
       );
 
       // Create a map of place details
       const placeDetailsMap = new Map(
-        placesQuery.rows.map(p => [p.place_id, p])
+        placesQuery.rows.map(p => [String(p.place_id), p])
       );
 
       // Merge ML predictions with place details from PostgreSQL
       enrichedRecommendations = mlResponse.recommendations.map(item => ({
         ...item,
-        ...(placeDetailsMap.get(item.place_id) || {})
+        ...(placeDetailsMap.get(String(item.place_id)) || {})
       }));
 
     } catch (err) {
@@ -171,20 +232,22 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
     }
 
     // Build item objects with explicit type handling
-    const items = enrichedRecommendations.map((item, idx) => ({
+    const items = enrichedRecommendations.map((item, idx) => {
+      return {
       place_id: String(item.place_id || ""),
       rank: idx + 1,
       prediction: item.prediction != null ? Number(item.prediction) : (item.score != null ? Number(item.score) : null),
       poi_name: String(item.place_name || "Unknown"),
       poi_category: String(item.category || "unknown"),
       poi_city: String(city),
-      poi_tags: Array.isArray(item.tags) ? item.tags.join("|") : String(item.tags || ""),
-      poi_cuisines: String(item.cuisine || ""),
+      poi_tags: item.tags.join("|"),
+      poi_cuisines: item.cuisines.join('|'),
       poi_popularity_score: Number(item.popularity_score || 0.5),
       tag_match_ratio: Number(item.tag_match_ratio || 0),
       weighted_match_score: Number(item.weighted_match_score || 0),
       global_poi_ctr: poiCtrMap.get(String(item.place_id)) ?? null,
-    }));
+      };
+    });
 
     const doc = {
       rec_id: recId,
@@ -213,6 +276,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
         total_sessions:           behavioralFeatures.total_sessions,
         avg_dwell_ms_by_category: behavioralFeatures.avg_dwell_ms_by_category,
         category_interactions:    behavioralFeatures.category_interactions,
+        contradiction_scores:     behavioralFeatures.contradiction_scores,
         ctr_7d:                   behavioralFeatures.ctr_7d,
         last_modal_dwell_ms:      behavioralFeatures.last_modal_dwell_ms,
         clicks_last_session:      behavioralFeatures.clicks_last_session,
