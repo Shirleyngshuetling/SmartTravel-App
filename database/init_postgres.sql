@@ -86,6 +86,10 @@ CREATE TABLE travel_plans (
     wants_accommodation BOOLEAN DEFAULT FALSE,
     wants_attractions BOOLEAN DEFAULT FALSE,
 
+    plan_icon VARCHAR(100),
+    plan_icon_lib VARCHAR(100),
+    plan_icon_color VARCHAR(7),
+
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
