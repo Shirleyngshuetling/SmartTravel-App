@@ -1,329 +1,391 @@
-import React, { useState, useRef, useEffect } from 'react';
-import {
-  View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, ActivityIndicator, Linking, Platform
-} from 'react-native';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, ActivityIndicator, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
 
-/**
- * RoadmapDay component for displaying daily itinerary
- * @component
- * @param {Object} props - Component props
- * @param {number} props.dayIndex - Index of the day (0-based)
- * @returns {JSX.Element} Daily roadmap UI
- */
-const RoadmapDay = ({ dayIndex }) => {
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats } = useTripContext();
+const AUTO_SCROLL_EDGE = 100;   // px from ScrollView edge to trigger auto-scroll
+const AUTO_SCROLL_SPEED = 10;   // px per tick
+const AUTO_SCROLL_INTERVAL = 16; // ~60fps
+const LONG_PRESS_MS = 300;      // hold duration before drag activates
+const CLAMP_PADDING = 20;       // px inset from ScrollView edges to clamp card
+
+const BOTTOM_BAR_HEIGHT = 80; // approximate BottomBar height including safe area
+
+const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, aiOptimizeDay, calculateLegStats } = useTripContext();
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
+  const [targetIndex, setTargetIndex] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [legStats, setLegStats] = useState({});
   const [isLoadingStats, setIsLoadingStats] = useState(false);
-  const scrollViewRef = useRef(null);
   const draggedY = useRef(new Animated.Value(0)).current;
-  const itemHeight = 100; // Approximate height of each item
+  const CARD_HEIGHT = 88;   // placeCard visual height (12 + 64 + 12 padding)
+  const SLOT_HEIGHT = 136;  // full item slot: card 88 + paddingBottom 8 + transport row 40
 
-  // Fetch leg stats when places change
+  // Auto-scroll refs
+  const scrollViewRef = useRef(null);
+  const scrollOffsetRef = useRef(0);
+  const scrollViewLayoutRef = useRef({ y: 0, height: 0 });
+  const autoScrollTimerRef = useRef(null);
+  const lastMoveYRef = useRef(0);
+  const scrollOffsetAtDragStartRef = useRef(0);
+  const lastGestureDyRef = useRef(0);
+  const updateDragPositionRef = useRef(null);
+
   useEffect(() => {
     const fetchLegStats = async () => {
-      if (places.length < 2) {
-        setLegStats({});
-        return;
-      }
-
+      if (places.length < 2) { setLegStats({}); return; }
       setIsLoadingStats(true);
-      try {
-        const stats = await calculateLegStats(places);
-        setLegStats(stats);
-      } catch (error) {
-        console.error('Failed to calculate leg stats:', error);
-        setLegStats({});
-      } finally {
-        setIsLoadingStats(false);
-      }
+      try { setLegStats(await calculateLegStats(places)); }
+      catch { setLegStats({}); }
+      finally { setIsLoadingStats(false); }
     };
-
     fetchLegStats();
   }, [places, calculateLegStats]);
 
-  /**
-   * Open native maps app for directions
-   */
+  // Clean up auto-scroll on unmount
+  useEffect(() => {
+    return () => { if (autoScrollTimerRef.current) clearInterval(autoScrollTimerRef.current); };
+  }, []);
+
   const openMapDirections = (lat1, lon1, lat2, lon2) => {
-    const origin = `${lat1},${lon1}`;
-    const destination = `${lat2},${lon2}`;
-
-    let url;
-    if (Platform.OS === 'ios') {
-      // Apple Maps with transit directions
-      url = `http://maps.apple.com/?saddr=${origin}&daddr=${destination}&dirflg=r`;
-    } else {
-      // Google Maps with transit directions
-      url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=transit`;
-    }
-
-    Linking.canOpenURL(url)
-      .then((supported) => {
-        if (supported) {
-          Linking.openURL(url);
-        } else {
-          Alert.alert('Error', 'Cannot open maps application');
-        }
-      })
-      .catch((err) => console.error('Error opening maps:', err));
+    const origin = `${lat1},${lon1}`; const destination = `${lat2},${lon2}`;
+    const url = Platform.OS === 'ios' ? `http://maps.apple.com/?saddr=${origin}&daddr=${destination}&dirflg=r` : `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=transit`;
+    Linking.canOpenURL(url).then(s => s ? Linking.openURL(url) : Alert.alert('Error', 'Cannot open maps app'));
   };
 
-  /**
-   * Format time for display
-   */
-  const formatTime = (minutes) => {
-    if (minutes < 60) {
-      return `${minutes} min`;
+  const handleOptimizeDay = async () => {
+    if (places.length < 2) {
+      Alert.alert('Need More Places', 'Need at least 2 places to optimize route.');
+      return;
     }
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+    analyticsService.trackAiSortUsed('optimize_day', dayIndex);
+    await aiOptimizeDay(dayIndex);
+    Alert.alert('Day Optimized', `Day ${dayIndex + 1} reordered for shortest route.`);
   };
 
-  /**
-   * Create PanResponder for drag handle
-   */
-  const createPanResponder = (index) => {
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: () => {
-        setDraggedIndex(index);
-        setIsDragging(true); 
+  const formatTime = (minutes) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60 > 0 ? minutes % 60 + 'm' : ''}`;
+
+  const computeTarget = useCallback((dy) => {
+    const currentIdx = dragIndexRef.current;
+    if (currentIdx === null) return null;
+    return Math.max(0, Math.min(places.length - 1, currentIdx + Math.round(dy / SLOT_HEIGHT)));
+  }, [places.length]);
+
+  // Shared logic: recompute card translateY and drop target accounting for scroll
+  const updateDragPosition = useCallback((gestureDy) => {
+    const scrollDelta = scrollOffsetRef.current - scrollOffsetAtDragStartRef.current;
+    const effectiveDy = gestureDy + scrollDelta;
+
+    const { y: layoutY, height: layoutH } = scrollViewLayoutRef.current;
+    const cardH = CARD_HEIGHT;
+    let clampedTranslateY = effectiveDy;
+
+    if (layoutH) {
+      // Card screen Y = cardStartScreenYRef + gestureDy (independent of scroll)
+      const cardScreenY = cardStartScreenYRef.current + gestureDy;
+      const minY = layoutY + CLAMP_PADDING;
+      const maxY = layoutY + layoutH - CLAMP_PADDING - cardH - BOTTOM_BAR_HEIGHT;
+      if (cardScreenY < minY) {
+        clampedTranslateY = effectiveDy + (minY - cardScreenY);
+      } else if (cardScreenY > maxY) {
+        clampedTranslateY = effectiveDy + (maxY - cardScreenY);
+      }
+    }
+
+    draggedY.setValue(clampedTranslateY);
+
+    const newTarget = computeTarget(effectiveDy);
+    setTargetIndex(prev => prev !== newTarget ? newTarget : prev);
+  }, [computeTarget, draggedY]);
+
+  updateDragPositionRef.current = updateDragPosition;
+
+  const startAutoScroll = useCallback((moveY) => {
+    if (autoScrollTimerRef.current) clearInterval(autoScrollTimerRef.current);
+
+    const { y: layoutY, height: layoutH } = scrollViewLayoutRef.current;
+    if (!layoutH) return;
+
+    // Top edge = ScrollView's absolute Y on screen
+    // Bottom edge = layoutY + layoutH
+    const topEdge = layoutY;
+    const bottomEdge = layoutY + layoutH;
+    let scrollDelta = 0;
+
+    if (moveY < topEdge + AUTO_SCROLL_EDGE) {
+      // Finger is near or above the top of the ScrollView — scroll up
+      // intensity = 1 when at/above topEdge, fades to 0 at topEdge + EDGE
+      const intensity = Math.min(1, (topEdge + AUTO_SCROLL_EDGE - moveY) / AUTO_SCROLL_EDGE);
+      scrollDelta = -AUTO_SCROLL_SPEED * (0.3 + 0.7 * intensity);
+    } else if (moveY > bottomEdge - AUTO_SCROLL_EDGE) {
+      // Finger is near or below the bottom of the ScrollView — scroll down
+      const intensity = Math.min(1, (moveY - (bottomEdge - AUTO_SCROLL_EDGE)) / AUTO_SCROLL_EDGE);
+      scrollDelta = AUTO_SCROLL_SPEED * (0.3 + 0.7 * intensity);
+    }
+
+    if (scrollDelta === 0) {
+      autoScrollTimerRef.current = null;
+      return;
+    }
+
+    autoScrollTimerRef.current = setInterval(() => {
+      // Only request the scroll — onScroll will update scrollOffsetRef with the
+      // real position and call updateDragPosition, so the card never overshoots.
+      scrollViewRef.current?.scrollTo({ y: Math.max(0, scrollOffsetRef.current + scrollDelta), animated: false });
+    }, AUTO_SCROLL_INTERVAL);
+  }, []);
+
+  const stopAutoScroll = useCallback(() => {
+    if (autoScrollTimerRef.current) {
+      clearInterval(autoScrollTimerRef.current);
+      autoScrollTimerRef.current = null;
+    }
+  }, []);
+
+  // Stable PanResponder refs — one per place, keyed by place id
+  const panRespondersRef = useRef({});
+  const dragIndexRef = useRef(null);
+  const longPressTimerRef = useRef(null);
+  const longPressActiveRef = useRef(false);
+  const cardStartScreenYRef = useRef(0); // card's screen Y when drag starts
+  const cardRefs = useRef({});
+
+  const panResponders = useMemo(() => {
+    const responders = {};
+    places.forEach((place, index) => {
+      const key = `${place.id}-${index}`;
+      if (panRespondersRef.current[key]) {
+        responders[key] = panRespondersRef.current[key];
+        return;
+      }
+      const resetDrag = () => {
+        draggedY.stopAnimation();
         draggedY.setValue(0);
-      },
-      onPanResponderMove: (evt, gestureState) => {
-        draggedY.setValue(gestureState.dy);
-      },
-      onPanResponderRelease: (evt, gestureState) => {
-        const dy = gestureState.dy;
-        const movement = Math.round(dy / itemHeight);
-        const newIndex = Math.max(0, Math.min(places.length - 1, index + movement));
-        
-        if (newIndex !== index) {
-          analyticsService.trackManualReorder(places[index], dayIndex, index, newIndex);
-          reorderPlaces(dayIndex, index, newIndex);
-        }
-        
-        Animated.spring(draggedY, {
-          toValue: 0,
-          useNativeDriver: true,
-        }).start(() => {
-          setDraggedIndex(null);
-          setIsDragging(false);  
-        });
-      },
+        dragIndexRef.current = null;
+        longPressActiveRef.current = false;
+        if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
+        setDraggedIndex(null);
+        setTargetIndex(null);
+        setIsDragging(false);
+        onDragStateChange?.(false);
+        stopAutoScroll();
+      };
+      responders[key] = PanResponder.create({
+        // Claim touch on press so we can start the long-press timer
+        onStartShouldSetPanResponder: () => true,
+        // Only claim movement after long press is active
+        onMoveShouldSetPanResponder: () => longPressActiveRef.current,
+        onPanResponderGrant: (_, gestureState) => {
+          // Start long-press timer — don't activate drag yet
+          longPressActiveRef.current = false;
+          // Record finger start Y so we can compute card screen position later
+          cardStartScreenYRef.current = gestureState.y0;
+          longPressTimerRef.current = setTimeout(() => {
+            longPressActiveRef.current = true;
+            dragIndexRef.current = index;
+            scrollOffsetAtDragStartRef.current = scrollOffsetRef.current;
+            lastGestureDyRef.current = 0;
+            // Measure the card's actual screen position
+            const cardView = cardRefs.current[`${place.id}-${index}`];
+            if (cardView) {
+              cardView.measureInWindow((_x, y) => {
+                cardStartScreenYRef.current = y;
+              });
+            }
+            setDraggedIndex(index);
+            setTargetIndex(index);
+            setIsDragging(true);
+            onDragStateChange?.(true);
+            draggedY.setValue(0);
+          }, LONG_PRESS_MS);
+        },
+        onPanResponderMove: (_, gestureState) => {
+          if (!longPressActiveRef.current) {
+            if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
+            return;
+          }
+
+          lastGestureDyRef.current = gestureState.dy;
+          lastMoveYRef.current = gestureState.moveY;
+          updateDragPositionRef.current?.(gestureState.dy);
+          startAutoScroll(gestureState.moveY);
+        },
+        onPanResponderRelease: (_, gestureState) => {
+          if (!longPressActiveRef.current) {
+            // Was never dragging — just clean up the timer
+            if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
+            return;
+          }
+          stopAutoScroll();
+          const currentIdx = dragIndexRef.current;
+          const scrollDelta = scrollOffsetRef.current - scrollOffsetAtDragStartRef.current;
+          const newIndex = computeTarget(gestureState.dy + scrollDelta);
+          if (newIndex !== null && newIndex !== currentIdx) {
+            analyticsService.trackManualReorder(places[currentIdx], dayIndex, currentIdx, newIndex);
+            resetDrag();
+            reorderPlaces(dayIndex, currentIdx, newIndex);
+          } else {
+            Animated.spring(draggedY, { toValue: 0, useNativeDriver: false }).start(resetDrag);
+          }
+        },
+        onPanResponderTerminate: () => resetDrag(),
+        // Allow ScrollView to take over if long press hasn't fired yet
+        onPanResponderTerminationRequest: () => !longPressActiveRef.current,
+      });
     });
+    panRespondersRef.current = responders;
+    return responders;
+  }, [places.map(p => p.id).join(','), dayIndex]);
+
+  // Determine if a drop indicator should show before a given index
+  const getDropIndicator = (index) => {
+    if (draggedIndex === null || targetIndex === null || targetIndex === draggedIndex) return false;
+    // Show indicator above the target position in both directions
+    return index === targetIndex;
   };
 
-  /**
-   * Handles sorting options
-   */
-  const handleSort = () => {
-    Alert.alert(
-      'Sort Places',
-      'Choose sorting method:',
-      [
-        { text: 'By Distance (Shortest Route)', onPress: () => sortDay(dayIndex, 'distance') },
-        { text: 'By Name (A-Z)', onPress: () => sortDay(dayIndex, 'name') },
-        { text: 'Cancel', style: 'cancel' }
-      ]
-    );
+  // Should this card shift to make visual room?
+  const shouldShiftDown = (index) => {
+    if (draggedIndex === null || targetIndex === null || targetIndex === draggedIndex) return false;
+    if (index === draggedIndex) return false;
+    if (draggedIndex < targetIndex) return index > draggedIndex && index <= targetIndex;
+    return index >= targetIndex && index < draggedIndex;
+  };
+
+  const getTargetLabel = () => {
+    if (targetIndex === null || draggedIndex === null || targetIndex === draggedIndex) return null;
+    // The position number the card will occupy after drop
+    return targetIndex + 1;
   };
 
   if (places.length === 0) {
     return (
       <View style={styles.emptyContainer}>
-        <Image source={require('../assets/adaptive-icon.png')} style={styles.emptyIcon} />
-        <Text style={styles.emptyTitle}>No plans yet</Text>
-        <Text style={styles.emptyText}>Go to Overview to add places to Day {dayIndex + 1}</Text>
+        <Ionicons name="map-outline" size={48} color="#E0E0E0" style={{marginBottom: 16}} />
+        <Text style={styles.emptyTitle}>Your day is empty</Text>
+        <Text style={styles.emptyText}>Switch to Overview to add places to Day {dayIndex + 1}</Text>
       </View>
     );
   }
 
+  const dropLabel = getTargetLabel();
+
+  const renderDropIndicator = () => (
+    <View style={styles.dropIndicatorWrapper}>
+      <View style={styles.dropIndicatorBadge}>
+        <Text style={styles.dropIndicatorBadgeText}>{dropLabel}</Text>
+      </View>
+      <View style={styles.dropIndicatorLine} />
+      <Ionicons name="chevron-down" size={12} color="#333" style={styles.dropIndicatorChevron} />
+    </View>
+  );
+
   return (
-    <ScrollView 
-        style={styles.container} 
-        contentContainerStyle={{paddingBottom: 120, paddingTop: 20}}
-        showsVerticalScrollIndicator={false}
-        scrollEnabled={!isDragging}
+    <ScrollView
+      ref={scrollViewRef}
+      style={styles.container}
+      contentContainerStyle={{paddingBottom: 120, paddingTop: 20}}
+      showsVerticalScrollIndicator={false}
+      scrollEnabled={!isDragging}
+      onScroll={(e) => {
+        scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+        // During auto-scroll the finger isn't moving but scroll is — keep card tracking
+        if (longPressActiveRef.current) {
+          updateDragPositionRef.current?.(lastGestureDyRef.current);
+        }
+      }}
+      scrollEventThrottle={16}
+      onLayout={() => {
+        // Measure absolute position on screen so auto-scroll zones are correct
+        scrollViewRef.current?.measureInWindow((_x, y, _w, height) => {
+          scrollViewLayoutRef.current = { y, height };
+        });
+      }}
     >
       <View style={styles.headerRow}>
-          <Text style={styles.headerTitle}>Day {dayIndex + 1} Schedule</Text>
+          <Text style={styles.headerTitle}>Day {dayIndex + 1}</Text>
           <View style={styles.headerActions}>
-            <TouchableOpacity onPress={handleSort} style={styles.sortBtn}>
-              <Ionicons name="swap-vertical" size={16} color="#ae3cff" />
-              <Text style={styles.sortText}>Sort</Text>
+            <TouchableOpacity style={styles.headerBtn} onPress={handleOptimizeDay}>
+              <Ionicons name="sparkles" size={14} color="#333" />
+              <Text style={styles.headerBtnText}>Auto arrange</Text>
             </TouchableOpacity>
-            <Text style={styles.itemCount}>{places.length} stops</Text>
           </View>
       </View>
-      
-      {draggedIndex !== null && (
-        <View style={styles.dragHint}>
-          <Ionicons name="hand-left" size={14} color="#ae3cff" />
-          <Text style={styles.dragHintText}>Drag up or down to reorder</Text>
-        </View>
-      )}
-      
+
       <View style={styles.timelineWrapper}>
-        {places.map((place, index) => (
-           <View key={`${place.id}-${index}`} style={styles.itemWrapper}>
-                
-                {/* Place Row */}
-                <Animated.View style={[
-                  styles.placeCard,
-                  draggedIndex === index && styles.placeCardDragging,
-                  draggedIndex === index && {
-                    transform: [
-                        { translateY: draggedY },
-                        { scale: draggedIndex === index ? 1.03 : 1 }
-                    ],
-                    zIndex: 1000,
-                  }
-                ]}>
-                    
-                    {/* 1. Content */}
+        {places.map((place, index) => {
+           const panKey = `${place.id}-${index}`;
+           const responder = panResponders[panKey];
+           const isBeingDragged = draggedIndex === index;
+           const showIndicator = getDropIndicator(index);
+           const shifting = shouldShiftDown(index);
+           return (
+             <View key={`${place.id}-${index}`} style={styles.itemWrapper}>
+                {/* Drop indicator */}
+                {showIndicator && renderDropIndicator()}
+
+                <Animated.View
+                  ref={(ref) => { cardRefs.current[panKey] = ref; }}
+                  {...(responder ? responder.panHandlers : {})}
+                  style={[
+                    styles.placeCard,
+                    isBeingDragged && styles.placeCardDragging,
+                    isBeingDragged && { transform: [{ translateY: draggedY }, { scale: 1.05 }], zIndex: 1000 },
+                    !isBeingDragged && shifting && styles.placeCardShifted,
+                    !isBeingDragged && isDragging && !shifting && styles.placeCardDimmed,
+                  ]}
+                >
                     <Image source={place.image} style={styles.placeImage} />
-                    
+
                     <View style={styles.textContainer}>
                         <Text style={styles.placeTitle} numberOfLines={1}>{place.name || place.title || 'Place'}</Text>
-                        <View style={styles.metaRow}>
-                            <Text style={styles.metaText}>{place.duration || '1-2h'} · {place.priceLevel || '$$'}</Text>
-                        </View>
-                        <TouchableOpacity style={styles.remarkBtn}>
-                            <Ionicons name="create-outline" size={12} color="#aaa" />
-                            <Text style={styles.remarkText}>Add note</Text>
-                        </TouchableOpacity>
+                        <Text style={styles.metaText}>{place.duration || '1-2h'} · {place.priceLevel || '$$'}</Text>
                     </View>
 
-                    {/* 2. Actions (Right Side) */}
                     <View style={styles.actionCol}>
                         <TouchableOpacity onPress={() => { analyticsService.trackItineraryRemove(place, dayIndex); removePlaceFromTrip(place.id, `day${dayIndex}`); }} style={styles.delBtn}>
-                            <Ionicons name="close" size={16} color="#ccc" />
+                            <Ionicons name="close-circle" size={24} color="#E0E0E0" />
                         </TouchableOpacity>
-                        
-                        <View 
-                          {...createPanResponder(index).panHandlers}
-                          style={styles.dragHandle}
-                        >
-                            <Ionicons name="reorder-three" size={24} color={draggedIndex === index ? "#ae3cff" : "#999"} />
+                        <View style={styles.dragHandle}>
+                            <Ionicons name="menu" size={20} color={isBeingDragged ? "#333" : "#999"} />
                         </View>
                     </View>
                 </Animated.View>
 
-                {/* Timeline Decoration (Left Side Absolute) */}
+                {/* Timeline Dots */}
                 <View style={styles.timelineDecor}>
-                    <View style={styles.dot}>
-                        <Text style={styles.dotNum}>{index + 1}</Text>
-                    </View>
+                    <View style={styles.dot}><Text style={styles.dotNum}>{index + 1}</Text></View>
                 </View>
 
-                {/* Transport Row (between items) */}
+                {/* Transport Row */}
                 {index !== places.length - 1 && (
                     <View style={styles.transportRow}>
-                        {/* Dashed Line Connector */}
-                        <View style={styles.transportLineConnector}>
-                            <View style={styles.dashedLine} />
-                        </View>
-                        
-                        {/* Transport Content */}
+                        <View style={styles.transportLineConnector}><View style={styles.dashedLine} /></View>
                         <View style={styles.transportContent}>
                             {isLoadingStats ? (
-                                <View style={styles.transportLoading}>
-                                    <ActivityIndicator size="small" color="#ae3cff" />
-                                    <Text style={styles.transportLoadingText}>Calculating...</Text>
-                                </View>
+                                <View style={styles.transportLoading}><ActivityIndicator size="small" color="#999" /></View>
                             ) : (() => {
                                 const nextPlace = places[index + 1];
-                                const legKey = `${place.id}-${nextPlace.id}`;
-                                const stats = legStats[legKey];
-                                
-                                if (!stats) {
-                                    return (
-                                        <View style={styles.transportInfo}>
-                                            <Ionicons name="walk" size={12} color="#dbff3c" />
-                                            <Text style={styles.transText}>--</Text>
-                                        </View>
-                                    );
-                                }
-                                
+                                const stats = legStats[`${place.id}-${nextPlace.id}`];
+                                if (!stats) return null;
                                 const isWalkBest = stats.bestMode === 'walk';
-                                
                                 return (
                                     <View style={styles.transportCard}>
-                                        {/* Transport Modes */}
-                                        <View style={styles.transportModes}>
-                                            {/* Walk Mode */}
-                                            <View style={[
-                                                styles.transportMode,
-                                                isWalkBest && styles.transportModeActive
-                                            ]}>
-                                                <Ionicons 
-                                                    name="walk" 
-                                                    size={14} 
-                                                    color={isWalkBest ? "#ae3cff" : "#999"} 
-                                                />
-                                                <Text style={[
-                                                    styles.transportModeText,
-                                                    isWalkBest && styles.transportModeTextActive
-                                                ]}>
-                                                    {formatTime(stats.walkTime)}
-                                                </Text>
-                                            </View>
-                                            
-                                            {/* Divider */}
-                                            <View style={styles.transportDivider} />
-                                            
-                                            {/* Drive Mode */}
-                                            <View style={[
-                                                styles.transportMode,
-                                                !isWalkBest && styles.transportModeDriveActive
-                                            ]}>
-                                                <Ionicons 
-                                                    name="car" 
-                                                    size={14} 
-                                                    color={!isWalkBest ? "#3b82f6" : "#999"} 
-                                                />
-                                                <Text style={[
-                                                    styles.transportModeText,
-                                                    !isWalkBest && styles.transportModeTextDrive
-                                                ]}>
-                                                    {formatTime(stats.driveTime)}
-                                                </Text>
-                                            </View>
+                                        <View style={[styles.transportModeInfo, isWalkBest && styles.transportModeBest]}>
+                                            <Ionicons name="walk" size={14} color={isWalkBest ? "#333" : "#bbb"} />
+                                            <Text style={[styles.transportModeText, isWalkBest && styles.transportModeTextBest]}>{formatTime(stats.walkTime)}</Text>
                                         </View>
-                                        
-                                        {/* Distance Badge */}
-                                        <View style={styles.distanceBadge}>
-                                            <Text style={styles.distanceText}>
-                                                {stats.distance >= 1000 
-                                                    ? `${(stats.distance / 1000).toFixed(1)} km`
-                                                    : `${stats.distance} m`
-                                                }
-                                            </Text>
+                                        <View style={styles.transportDivider} />
+                                        <View style={[styles.transportModeInfo, !isWalkBest && styles.transportModeBest]}>
+                                            <Ionicons name="car" size={14} color={!isWalkBest ? "#333" : "#bbb"} />
+                                            <Text style={[styles.transportModeText, !isWalkBest && styles.transportModeTextBest]}>{formatTime(stats.driveTime)}</Text>
                                         </View>
-                                        
-                                        {/* Navigate Button */}
-                                        <TouchableOpacity
-                                            style={styles.navigateBtn}
-                                            onPress={() => {
-                                                analyticsService.trackNavigateClick(place, nextPlace, dayIndex);
-                                                openMapDirections(
-                                                    place.lat, place.lon,
-                                                    nextPlace.lat, nextPlace.lon
-                                                );
-                                            }}
-                                        >
-                                            <Text style={styles.navigateBtnText}>Navigate</Text>
-                                            <Ionicons name="open-outline" size={12} color="#ae3cff" />
+                                        <Text style={styles.distanceText}>{stats.distance >= 1000 ? `${(stats.distance / 1000).toFixed(1)} km` : `${stats.distance} m`}</Text>
+                                        <TouchableOpacity style={styles.navigateBtn} onPress={() => { analyticsService.trackNavigateClick(place, nextPlace, dayIndex); openMapDirections(place.lat, place.lon, nextPlace.lat, nextPlace.lon); }}>
+                                            <Ionicons name="navigate-outline" size={14} color="#333" />
                                         </TouchableOpacity>
                                     </View>
                                 );
@@ -331,176 +393,69 @@ const RoadmapDay = ({ dayIndex }) => {
                         </View>
                     </View>
                 )}
-           </View>
-        ))}
+             </View>
+           );
+        })}
+
       </View>
     </ScrollView>
   );
 };
 
-/**
- * Stylesheet for RoadmapDay component
- * @type {Object}
- */
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingHorizontal: 20 },
-  
-  emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', marginTop: 60 },
-  emptyIcon: { width: 80, height: 80, opacity: 0.2, marginBottom: 20 },
-  emptyTitle: { fontSize: 18, fontWeight: 'bold', color: '#333' },
-  emptyText: { color: '#999', marginTop: 8, textAlign: 'center', width: '70%' },
-  
+  container: { flex: 1, paddingHorizontal: 32, backgroundColor: '#FFFFFF' },
+
+  emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', marginTop: 100 },
+  emptyTitle: { fontSize: 20, fontWeight: '700', color: '#333' },
+  emptyText: { color: '#888', marginTop: 8, textAlign: 'center', fontSize: 14 },
+
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#333' },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  sortBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E5FF', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, gap: 4 },
-  sortText: { fontSize: 12, color: '#ae3cff', fontWeight: '600' },
-  itemCount: { fontSize: 12, color: '#999' },
+  headerTitle: { fontSize: 17, fontWeight: '700', color: '#333' },
+  headerActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  headerBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F5F5', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16 },
+  headerBtnText: { fontSize: 12, fontWeight: '600', color: '#333' },
+  sortBtn: { padding: 6, backgroundColor: '#F5F5F5', borderRadius: 16 },
 
-  dragHint: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E5FF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, marginBottom: 16, gap: 6 },
-  dragHintText: { fontSize: 12, color: '#ae3cff', fontWeight: '500', flex: 1 },
-
-  timelineWrapper: { paddingLeft: 24 }, // Space for timeline line
-  
+  timelineWrapper: { paddingLeft: 20 },
   itemWrapper: { marginBottom: 0, position: 'relative', paddingBottom: 8 },
-  
-  // Timeline Styles
-  timelineDecor: { position: 'absolute', left: -24, top: 0, height: 88, alignItems: 'center', width: 24 },
-  dot: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#FFB7C5', alignItems: 'center', justifyContent: 'center', zIndex: 2, borderWidth: 2, borderColor: '#F8F9FA' },
-  dotNum: { fontSize: 10, fontWeight: 'bold', color: 'white' },
-  line: { width: 2, flex: 1, backgroundColor: '#E0E0E0', marginVertical: 4 },
 
-  // Card
-  placeCard: { flexDirection: 'row', backgroundColor: 'white', borderRadius: 16, padding: 12, shadowColor: "#000", shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.05, elevation: 2, alignItems: 'center' },
-  placeCardDragging: { opacity: 0.9, borderWidth: 2, borderColor: '#ae3cff', shadowOpacity: 0.3, elevation: 8 },
-  placeImage: { width: 64, height: 64, borderRadius: 12, backgroundColor: '#eee' },
-  textContainer: { flex: 1, marginLeft: 12, justifyContent: 'center' },
-  placeTitle: { fontSize: 15, fontWeight: '600', color: '#333', marginBottom: 4 },
-  metaRow: { flexDirection: 'row', marginBottom: 6 },
-  metaText: { fontSize: 11, color: '#888', backgroundColor: '#f5f5f5', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: 'hidden' },
-  remarkBtn: { flexDirection: 'row', alignItems: 'center' },
-  remarkText: { fontSize: 11, color: '#ccc', marginLeft: 4 },
+  timelineDecor: { position: 'absolute', left: -20, top: 16, height: 88, alignItems: 'center', width: 24 },
+  dot: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#333', alignItems: 'center', justifyContent: 'center', zIndex: 2, borderWidth: 2, borderColor: '#FFFFFF' },
+  dotNum: { fontSize: 10, fontWeight: '700', color: 'white' },
 
-  // Actions
+  placeCard: { flexDirection: 'row', backgroundColor: 'white', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: '#F0F0F0', alignItems: 'center' },
+  placeCardDragging: { borderColor: '#333', backgroundColor: '#F8F8F8', shadowColor: "#000", shadowOffset: {width: 0, height: 10}, shadowOpacity: 0.18, shadowRadius: 20, elevation: 14 },
+  placeCardShifted: { opacity: 0.45, transform: [{ scale: 0.96 }] },
+  placeCardDimmed: { opacity: 0.65 },
+  placeImage: { width: 64, height: 64, borderRadius: 12, backgroundColor: '#F0F0F0' },
+  textContainer: { flex: 1, marginLeft: 16, justifyContent: 'center' },
+  placeTitle: { fontSize: 16, fontWeight: '600', color: '#333', marginBottom: 6 },
+  metaText: { fontSize: 12, color: '#888', fontWeight: '500' },
+
   actionCol: { justifyContent: 'space-between', alignItems: 'flex-end', height: 64 },
-  delBtn: { padding: 4 },
-  dragHandle: { padding: 4, backgroundColor: '#F9F9F9', borderRadius: 8 },
+  delBtn: { padding: 0 },
+  dragHandle: { padding: 8 },
 
-  // Transport Row Styles
-  transportRow: { 
-    flexDirection: 'row', 
-    marginLeft: -24, 
-    marginTop: -8,
-    marginBottom: 8,
-    minHeight: 50,
-  },
-  transportLineConnector: {
-    width: 24,
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  dashedLine: {
-    width: 2,
-    flex: 1,
-    backgroundColor: 'transparent',
-    borderLeftWidth: 2,
-    borderLeftColor: '#E0E0E0',
-    borderStyle: 'dashed',
-  },
-  transportContent: {
-    flex: 1,
-    paddingLeft: 8,
-    justifyContent: 'center',
-  },
-  transportLoading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
-    gap: 8,
-  },
-  transportLoadingText: {
-    fontSize: 11,
-    color: '#999',
-  },
-  transportCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FAFAFA',
-    borderRadius: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: '#f0f0f0',
-  },
-  transportModes: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  transportMode: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 6,
-    borderRadius: 8,
-  },
-  transportModeActive: {
-    backgroundColor: '#F3E5FF',
-  },
-  transportModeDriveActive: {
-    backgroundColor: '#EBF5FF',
-  },
-  transportModeText: {
-    fontSize: 11,
-    color: '#999',
-    fontWeight: '500',
-  },
-  transportModeTextActive: {
-    color: '#ae3cff',
-    fontWeight: '600',
-  },
-  transportModeTextDrive: {
-    color: '#3b82f6',
-    fontWeight: '600',
-  },
-  transportDivider: {
-    width: 1,
-    height: 16,
-    backgroundColor: '#E0E0E0',
-  },
-  distanceBadge: {
-    backgroundColor: '#f5f5f5',
-    paddingVertical: 3,
-    paddingHorizontal: 6,
-    borderRadius: 6,
-  },
-  distanceText: {
-    fontSize: 10,
-    color: '#666',
-    fontWeight: '500',
-  },
-  navigateBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#F3E5FF',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    marginLeft: 'auto',
-  },
-  navigateBtnText: {
-    fontSize: 11,
-    color: '#ae3cff',
-    fontWeight: '600',
-  },
-  
-  // Legacy transport info (keep for fallback)
-  transportInfo: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: '#f0f0f0' },
-  transText: { fontSize: 10, color: '#666', marginLeft: 4 },
+  dropIndicatorWrapper: { flexDirection: 'row', alignItems: 'center', marginVertical: 6, marginLeft: -20, zIndex: 500 },
+  dropIndicatorBadge: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#333', alignItems: 'center', justifyContent: 'center' },
+  dropIndicatorBadgeText: { fontSize: 9, fontWeight: '800', color: '#FFFFFF' },
+  dropIndicatorLine: { flex: 1, height: 2.5, backgroundColor: '#333', borderRadius: 2 },
+  dropIndicatorChevron: { marginLeft: -2 },
 
+  transportRow: { flexDirection: 'row', marginLeft: -20, marginTop: -8, marginBottom: 8, minHeight: 40 },
+  transportLineConnector: { width: 20, alignItems: 'center', paddingVertical: 4 },
+  dashedLine: { width: 1.5, flex: 1, backgroundColor: '#E0E0E0' },
+  transportContent: { flex: 1, paddingLeft: 16, justifyContent: 'center' },
+  transportLoading: { paddingVertical: 8 },
+
+  transportCard: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#FAFAFA', borderRadius: 16, paddingVertical: 6, paddingHorizontal: 12, gap: 12, borderWidth: 1, borderColor: '#F0F0F0' },
+  transportModeInfo: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2, paddingHorizontal: 6, borderRadius: 10 },
+  transportModeBest: { backgroundColor: '#F0F0F0' },
+  transportModeText: { fontSize: 12, color: '#bbb', fontWeight: '500' },
+  transportModeTextBest: { color: '#333', fontWeight: '700' },
+  transportDivider: { width: 1, height: 14, backgroundColor: '#E0E0E0' },
+  distanceText: { fontSize: 12, color: '#999' },
+  navigateBtn: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#F0F0F0', alignItems: 'center', justifyContent: 'center' },
 });
 
 export default RoadmapDay;
