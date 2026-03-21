@@ -144,6 +144,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [selectedPlaceForInsights, setSelectedPlaceForInsights] = useState(null);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
+  // Weather state
+  const [weatherData, setWeatherData] = useState(null);
+
   // Analytics tracking
   const [showDebugPanel, setShowDebugPanel] = useState(true); // Set to true for testing
   const visibilityCheckers = useRef(new Map());
@@ -170,6 +173,36 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   useEffect(() => {
     analyticsService.setPlanId(activePlan?.backendId || null);
   }, [activePlan]);
+
+  /**
+   * Fetch weather: uses plan start date if a plan is active, otherwise today.
+   */
+  useEffect(() => {
+    if (!currentCity) return;
+
+    const planDate = activePlan && startDate
+      ? startDate.toISOString().split('T')[0]
+      : null;
+
+    const queryParams = planDate
+      ? `city=${encodeURIComponent(currentCity)}&date=${planDate}`
+      : `city=${encodeURIComponent(currentCity)}`;
+
+    apiFetch(`${API_BASE_URL}/api/weather/current?${queryParams}`)
+      .then((res) => {
+        const data = res?.results || res;
+        setWeatherData({
+          weather: data.weather || 'Clear',
+          temperature: data.temperature ?? null,
+          date: data.date || null,
+          isPlanDate: !!planDate,
+        });
+      })
+      .catch((err) => {
+        console.warn('[Weather] fetch failed:', err);
+        setWeatherData(null);
+      });
+  }, [currentCity, activePlan, startDate]);
 
   /**
    * Trigger visibility checks for all registered cards (throttled to 250ms)
@@ -854,29 +887,31 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 <Text style={styles.locationText}>{t(currentCity)}</Text>
                 <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
               </TouchableOpacity>
+            </View>
 
+            {/* Row 2: Weather + Date */}
+            <View style={styles.weatherDateRow}>
+              <View style={styles.weatherInfo}>
+                <WeatherEveningHot1 width={12} height={12} />
+                <Text style={styles.weatherText}>
+                  {weatherData ? `${Math.round(weatherData.temperature)}°C` : '—'}
+                </Text>
+                {weatherData?.isPlanDate && (
+                  <Text style={styles.weatherLabel}>plan</Text>
+                )}
+              </View>
               <TouchableOpacity
                 onPress={() => setDatePickerVisible(true)}
                 style={styles.dateRangeButtonTop}
               >
                 <Ionicons name="calendar-outline" size={14} color="#fbfbfb" />
                 <Text style={styles.dateRangeTextTop} numberOfLines={1}>
-                  {startDate && endDate 
+                  {startDate && endDate
                     ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
                     : t('Dates')
                   }
                 </Text>
               </TouchableOpacity>
-            </View>
-
-            {/* Row 2: Weather */}
-            <View style={styles.weatherRow}>
-              <WeatherEveningHot1 width={12} height={12} />
-              <Text style={styles.weatherText}>25c</Text>
-              <View style={styles.eventsContainer}>
-                <Ionicons name="calendar" size={10} color={Color.colorLemonchiffon} />
-                <Text style={styles.weatherText}>{t("t1688_events")}</Text>
-              </View>
             </View>
           </View>
 
@@ -1358,20 +1393,25 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Color.colorLemonchiffon,
   },
-  weatherRow: {
+  weatherDateRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  weatherInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   weatherText: {
     fontSize: 10,
     fontFamily: FontFamily.interRegular,
     color: Color.colorLemonchiffon,
   },
-  eventsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+  weatherLabel: {
+    fontSize: 9,
+    fontFamily: FontFamily.interRegular,
+    color: 'rgba(255,255,255,0.6)',
   },
   dateRangeButtonTop: {
     flexDirection: 'row',

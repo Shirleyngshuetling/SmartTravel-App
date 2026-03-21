@@ -101,20 +101,6 @@ export async function mlUserOnboarding({ user_id, preferences }) {
 }
 
 /**
- * This function fetches the weather data for a city
- * @param city - the city we need to fetch the weather for
- * @returns {Promise<any>} - the ML service's response data.
- * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
- */
-export async function mlGetCurrentWeather({ city }) {
-    // GET /api/weather/current?city=...
-  const res = await mlClient.get("/api/weather/current", {
-    params: { city },
-  });
-  return res.data;
-}
-
-/**
  * Get smart recommendations based on saved places in tripbag.
  * @param {Object} params - The parameters object
  * @param {string} params.user_id - The id of the user requesting recommendations
