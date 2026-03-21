@@ -448,4 +448,5 @@ EVENT_CATEGORY_TO_POI_TAGS: Dict[str, Set[str]] = {
     "Arts & Theatre":  {"theatre", "art", "gallery", "museum", "cultural"},
     "Film":            {"cinema", "entertainment"},
     "Miscellaneous":   {"attraction", "entertainment"},
+    "Event":           {"attraction", "entertainment"},  # fallback for uncategorized events
 }
