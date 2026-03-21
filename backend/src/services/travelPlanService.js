@@ -238,7 +238,7 @@ export async function createTravelPlan(userId, planDetails) {
                 for (const entry of dayEntries) {
                     const entryRes = await client.query(
                         `INSERT INTO schedule_entries (
-                            day_id, place_id, sequence_order, notes
+                            day_id, place_id, sequence_order, notes, scheduled_time
                         )
                         VALUES ($1, $2, $3, $4, $5)
                         RETURNING *`,
@@ -246,7 +246,8 @@ export async function createTravelPlan(userId, planDetails) {
                             tripDay.day_id,
                             entry.place_id,
                             entry.sequence_order,
-                            entry.notes || null
+                            entry.notes || null,
+                            entry.scheduled_time || null
                         ]
                     );
                     createdEntries.push(entryRes.rows[0]);
@@ -512,16 +513,17 @@ export async function updateTravelPlan(planId, updates) {
                 for (const entry of dayEntries) {
                     const entryRes = await client.query(
                         `INSERT INTO schedule_entries (
-                            day_id, tripbag_id, place_id, sequence_order, notes
+                            day_id, tripbag_id, place_id, sequence_order, notes, scheduled_time
                         )
-                        VALUES ($1, $2, $3, $4, $5)
+                        VALUES ($1, $2, $3, $4, $5, $6)
                         RETURNING *`,
                         [
                             tripDay.day_id,
                             entry.tripbag_id || null,
                             entry.place_id,
                             entry.sequence_order,
-                            entry.notes || null
+                            entry.notes || null,
+                            entry.scheduled_time || null
                         ]
                     );
                     createdEntries.push(entryRes.rows[0]);
@@ -578,7 +580,7 @@ export async function updateScheduleEntry(scheduleId, updates) {
     const client = await pool.connect();
 
     try {
-        const allowedFields = ["place_id", "sequence_order", "notes", "is_completed"];
+        const allowedFields = ["place_id", "sequence_order", "notes", "is_completed", "scheduled_time"];
         const setClauses = [];
         const values = [];
         let idx = 1;
