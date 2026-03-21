@@ -23,6 +23,13 @@ router.get("/user/:userId", authenticateToken, getUserPlansHandler);
 // GET /api/travelplan?user_id=xxx - Alternative: get plans by query param
 router.get("/", authenticateToken, getUserPlansHandler);
 
+// Schedule Entry routes (must be before /:planId to avoid conflicts)
+// PATCH /api/travelplan/schedule/:scheduleId - Updates a schedule entry
+router.patch("/schedule/:scheduleId", authenticateToken, updateScheduleEntryHandler);
+
+// DELETE /api/travelplan/schedule/:scheduleId - Deletes a schedule entry
+router.delete("/schedule/:scheduleId", authenticateToken, deleteScheduleEntryHandler);
+
 // GET /api/travelplan/:planId - Retrieves a travel plan by ID (not implemented yet)
 router.get("/:planId", authenticateToken, getTravelPlanHandler);
 
@@ -34,12 +41,5 @@ router.delete("/:planId", authenticateToken, deleteTravelPlanHandler);
 
 // PATCH /api/travelplan/:planId - Updates an existing travel plan with new data
 router.patch("/:planId", authenticateToken, updateTravelPlanHandler);
-
-// Schedule Entry routes
-// PATCH /api/travelplan/schedule/:scheduleId - Updates a schedule entry
-router.patch("/schedule/:scheduleId", authenticateToken, updateScheduleEntryHandler);
-
-// DELETE /api/travelplan/schedule/:scheduleId - Deletes a schedule entry
-router.delete("/schedule/:scheduleId", authenticateToken, deleteScheduleEntryHandler);
 
 export default router;
