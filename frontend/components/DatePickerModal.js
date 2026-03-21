@@ -5,10 +5,9 @@ import {
   Modal,
   TouchableOpacity,
   StyleSheet,
-  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { FontFamily, Color } from '../GlobalStyles';
+import { FontFamily } from '../GlobalStyles';
 
 const DatePickerModal = ({ visible, onClose, onSelect, initialStartDate, initialEndDate }) => {
   const [selectedStart, setSelectedStart] = useState(initialStartDate);
@@ -63,7 +62,15 @@ const DatePickerModal = ({ visible, onClose, onSelect, initialStartDate, initial
   };
 
   const handlePrevMonth = () => {
-    setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1));
+    const newDate = new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1);
+    const today = new Date();
+    if (
+      newDate.getFullYear() < today.getFullYear() ||
+      (newDate.getFullYear() === today.getFullYear() && newDate.getMonth() < today.getMonth())
+    ) {
+      return;
+    }
+    setCurrentMonth(newDate);
   };
 
   const handleNextMonth = () => {
@@ -85,6 +92,13 @@ const DatePickerModal = ({ visible, onClose, onSelect, initialStartDate, initial
     const date = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day);
     return (selectedStart && date.toDateString() === selectedStart.toDateString()) ||
            (selectedEnd && date.toDateString() === selectedEnd.toDateString());
+  };
+
+  const isDatePast = (day) => {
+    const date = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return date < today;
   };
 
   const { daysInMonth, firstDayOfMonth } = getDaysInMonth(currentMonth);
@@ -146,11 +160,11 @@ const DatePickerModal = ({ visible, onClose, onSelect, initialStartDate, initial
           {/* Month Navigation */}
           <View style={styles.monthHeader}>
             <TouchableOpacity onPress={handlePrevMonth} style={styles.monthButton}>
-              <Ionicons name="chevron-back" size={24} color={Color.colorLightpink} />
+              <Ionicons name="chevron-back" size={24} color="#333" />
             </TouchableOpacity>
             <Text style={styles.monthText}>{monthName}</Text>
             <TouchableOpacity onPress={handleNextMonth} style={styles.monthButton}>
-              <Ionicons name="chevron-forward" size={24} color={Color.colorLightpink} />
+              <Ionicons name="chevron-forward" size={24} color="#333" />
             </TouchableOpacity>
           </View>
 
@@ -158,7 +172,7 @@ const DatePickerModal = ({ visible, onClose, onSelect, initialStartDate, initial
           <View style={styles.calendar}>
             {/* Weekday Headers */}
             <View style={styles.weekdayRow}>
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+              {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => (
                 <Text key={day} style={styles.weekdayText}>{day}</Text>
               ))}
             </View>
@@ -168,11 +182,12 @@ const DatePickerModal = ({ visible, onClose, onSelect, initialStartDate, initial
               {Array.from({ length: firstDayOfMonth }).map((_, index) => (
                 <View key={`empty-${index}`} style={styles.dayCell} />
               ))}
-              
+
               {Array.from({ length: daysInMonth }).map((_, index) => {
                 const day = index + 1;
                 const inRange = isDateInRange(day);
                 const selected = isDateSelected(day);
+                const past = isDatePast(day);
 
                 return (
                   <TouchableOpacity
@@ -183,11 +198,13 @@ const DatePickerModal = ({ visible, onClose, onSelect, initialStartDate, initial
                       selected && styles.dayCellSelected,
                     ]}
                     onPress={() => handleDateSelect(day)}
+                    disabled={past}
                   >
                     <Text style={[
                       styles.dayText,
                       selected && styles.dayTextSelected,
                       inRange && !selected && styles.dayTextInRange,
+                      past && styles.dayTextPast,
                     ]}>
                       {day}
                     </Text>
@@ -280,8 +297,8 @@ const styles = StyleSheet.create({
     borderColor: '#f0f0f0',
   },
   dateBoxActive: {
-    borderColor: Color.colorLightpink,
-    backgroundColor: '#fef3f9',
+    borderColor: '#333',
+    backgroundColor: '#F5F5F5',
   },
   dateLabel: {
     fontSize: 11,
@@ -296,7 +313,7 @@ const styles = StyleSheet.create({
     color: '#333',
   },
   dateValueActive: {
-    color: Color.colorLightpink,
+    color: '#333',
   },
   monthHeader: {
     flexDirection: 'row',
@@ -344,10 +361,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   dayCellInRange: {
-    backgroundColor: '#fef3f9',
+    backgroundColor: '#F0F0F0',
   },
   dayCellSelected: {
-    backgroundColor: Color.colorLightpink,
+    backgroundColor: '#333',
   },
   dayText: {
     fontSize: 14,
@@ -359,12 +376,15 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   dayTextInRange: {
-    color: Color.colorLightpink,
+    color: '#333',
+  },
+  dayTextPast: {
+    color: '#ccc',
   },
   confirmButton: {
-    backgroundColor: Color.colorLightpink,
-    borderRadius: 12,
-    paddingVertical: 14,
+    backgroundColor: '#333',
+    borderRadius: 30,
+    paddingVertical: 16,
     alignItems: 'center',
   },
   confirmButtonText: {
@@ -375,8 +395,8 @@ const styles = StyleSheet.create({
   },
   cancelButton: {
     backgroundColor: '#f5f5f5',
-    borderRadius: 12,
-    paddingVertical: 14,
+    borderRadius: 30,
+    paddingVertical: 16,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#e0e0e0',
