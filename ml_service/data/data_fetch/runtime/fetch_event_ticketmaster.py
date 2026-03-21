@@ -47,8 +47,8 @@ BASE_URL = "https://app.ticketmaster.com/discovery/v2/events.json"
 DEFAULT_COUNTRY = "GB"
 
 CITY_LIST = [
-    "London", "Manchester", "Birmingham", "Edinburgh", "Glasgow",
-    "Liverpool", "Paris", "Berlin", "Madrid"
+    "Nottingham", "London", "Manchester", "Birmingham", "Edinburgh", "Bristol", "Glasgow",
+    "Liverpool", "Leeds", "Cardiff"
 ]
 
 
@@ -83,7 +83,7 @@ def query_ticketmaster(city: str, start_date: str, end_date: str, size: int = 50
         "city": city,
         "countryCode": DEFAULT_COUNTRY,
         "size": size,
-        "sort": "date,asc",
+        "sort": "relevance,desc",
         "startDateTime": start_date,
         "endDateTime": end_date,
     }
@@ -97,16 +97,19 @@ def query_ticketmaster(city: str, start_date: str, end_date: str, size: int = 50
 
     data = res.json()
     events = data.get("_embedded", {}).get("events", [])
+    print(f"[DEBUG-TM] {city}: API returned {len(events)} raw events")
     parsed: List[Dict[str, Any]] = []
 
     for e in events:
         embedded = e.get("_embedded", {})
         venue = embedded.get("venues", [{}])[0]
+        category = e.get("classifications", [{}])[0].get("segment", {}).get("name", "Event")
+        title = e.get("name")
+        print(f"[DEBUG-TM]   -> '{title}' | category='{category}' | venue='{venue.get('name')}'")
         parsed.append({
             "city": venue.get("city", {}).get("name", city),
-            "title": e.get("name"),
-            "category": e.get("classifications", [{}])[0]
-                .get("segment", {}).get("name", "Event"),
+            "title": title,
+            "category": category,
             "start": e.get("dates", {}).get("start", {}).get("localDate"),
             "end": e.get("dates", {}).get("end", {}).get("localDate"),
             "venue": venue.get("name"),
