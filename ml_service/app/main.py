@@ -1162,7 +1162,16 @@ def get_recommended(
                 compute_tag_matching=True,
             )
 
-        
+        # ==================================================
+        # EVENT BOOST: Apply before Thompson sampling so event-relevant
+        # POIs can be promoted into the final selection pool
+        # ==================================================
+        results = apply_event_boost(
+            results=results,
+            candidates_df=candidates,
+            events_df=events,
+        )
+
         # THOMPSON SAMPLING: Directed exploration via Beta posteriors
         # Use plan-specific posteriors when plan_id exists, fall back to user-level
         fs_doc_for_thompson = None
@@ -1197,15 +1206,6 @@ def get_recommended(
 
     # Defensive dedupe: guarantee unique place_ids in final response order
     results = dedupe_ranked_results(results)
-
-    # ======================================================
-    # EVENT BOOST: Nudge POIs matching active local events
-    # ======================================================
-    results = apply_event_boost(
-        results=results,
-        candidates_df=candidates,
-        events_df=events,
-    )
 
     # ======================================================
     # MINIMAL RESPONSE: Only return place_id and scores
