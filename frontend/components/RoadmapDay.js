@@ -26,6 +26,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
   const { t } = useTranslation();
   const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, updatePlaceTime } = useTripContext();
   const [timePickerPlace, setTimePickerPlace] = useState(null);
+  const [timePickerIndex, setTimePickerIndex] = useState(null);
   const [timePickerDate, setTimePickerDate] = useState(new Date());
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
@@ -81,7 +82,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
 
   const formatTime = (minutes) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60 > 0 ? minutes % 60 + 'm' : ''}`;
 
-  const openTimePicker = (place) => {
+  const openTimePicker = (place, index) => {
     const initial = new Date();
     if (place.scheduled_time) {
       const [h, m] = place.scheduled_time.split(':').map(Number);
@@ -91,6 +92,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
     }
     setTimePickerDate(initial);
     setTimePickerPlace(place);
+    setTimePickerIndex(index);
   };
 
   const handleTimeChange = (event, selectedDate) => {
@@ -99,7 +101,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
       if (event.type === 'set' && selectedDate && timePickerPlace) {
         const hh = String(selectedDate.getHours()).padStart(2, '0');
         const mm = String(selectedDate.getMinutes()).padStart(2, '0');
-        updatePlaceTime(dayIndex, timePickerPlace.place_id || timePickerPlace.id, `${hh}:${mm}`);
+        updatePlaceTime(dayIndex, timePickerPlace.place_id || timePickerPlace.id, `${hh}:${mm}`, timePickerIndex);
       }
       return;
     }
@@ -110,14 +112,14 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
     if (timePickerPlace) {
       const hh = String(timePickerDate.getHours()).padStart(2, '0');
       const mm = String(timePickerDate.getMinutes()).padStart(2, '0');
-      updatePlaceTime(dayIndex, timePickerPlace.place_id || timePickerPlace.id, `${hh}:${mm}`);
+      updatePlaceTime(dayIndex, timePickerPlace.place_id || timePickerPlace.id, `${hh}:${mm}`, timePickerIndex);
     }
     setTimePickerPlace(null);
   };
 
   const clearTime = () => {
     if (timePickerPlace) {
-      updatePlaceTime(dayIndex, timePickerPlace.place_id || timePickerPlace.id, null);
+      updatePlaceTime(dayIndex, timePickerPlace.place_id || timePickerPlace.id, null, timePickerIndex);
     }
     setTimePickerPlace(null);
   };
@@ -408,10 +410,10 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                     </View>
 
                     <View style={styles.actionCol}>
-                        <TouchableOpacity onPress={() => { analyticsService.trackItineraryRemove(place, dayIndex); removePlaceFromTrip(place.id, `day${dayIndex}`); }} style={styles.delBtn}>
+                        <TouchableOpacity onPress={() => { analyticsService.trackItineraryRemove(place, dayIndex); removePlaceFromTrip(place.id, `day${dayIndex}`, index); }} style={styles.delBtn}>
                             <Ionicons name="close-circle" size={24} color="#E0E0E0" />
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => openTimePicker(place)} style={styles.timeBtn}>
+                        <TouchableOpacity onPress={() => openTimePicker(place, index)} style={styles.timeBtn}>
                             <Ionicons name="time-outline" size={18} color={place.scheduled_time ? "#ae3cff" : "#CCC"} />
                         </TouchableOpacity>
                         <View style={styles.dragHandle}>

@@ -905,7 +905,7 @@ export const TripProvider = ({ children }) => {
 
   // Remove place from a day and move it back to unscheduled (auto-saved)
   // Removing from unscheduled deletes it completely
-  const removePlaceFromTrip = useCallback((placeId, location) => {
+  const removePlaceFromTrip = useCallback((placeId, location, placeIndex) => {
     setDayAssignments(prev => {
       if (location === 'unscheduled') {
         return {
@@ -915,8 +915,12 @@ export const TripProvider = ({ children }) => {
       } else {
         const dayIndex = parseInt(location.replace('day', ''));
         const newDays = [...prev.days];
-        const place = newDays[dayIndex].find(p => p.id === placeId);
-        newDays[dayIndex] = newDays[dayIndex].filter(p => p.id !== placeId);
+        const dayPlaces = [...newDays[dayIndex]];
+        // Use placeIndex to remove the exact entry when provided (handles duplicates)
+        const removeIdx = placeIndex !== undefined ? placeIndex : dayPlaces.findIndex(p => p.id === placeId);
+        if (removeIdx === -1) return prev;
+        const [place] = dayPlaces.splice(removeIdx, 1);
+        newDays[dayIndex] = dayPlaces;
         // Move to unscheduled if not already there
         if (place && !prev.unscheduled.find(p => p.id === placeId)) {
           return { unscheduled: [...prev.unscheduled, place], days: newDays };
@@ -1180,14 +1184,15 @@ export const TripProvider = ({ children }) => {
    * @param {string} placeId - The place ID to update
    * @param {string|null} time - The time string in HH:MM format, or null to clear
    */
-  const updatePlaceTime = useCallback(async (dayIndex, placeId, time) => {
+  const updatePlaceTime = useCallback(async (dayIndex, placeId, time, placeIndex) => {
     let scheduleId = null;
 
     setDayAssignments(prev => {
       const newDays = [...prev.days];
       const dayPlaces = [...(newDays[dayIndex] || [])];
-      const placeIdx = dayPlaces.findIndex(p => (p.place_id || p.id) === placeId);
-      if (placeIdx === -1) return prev;
+      // Use placeIndex to target the exact entry when provided (handles duplicates)
+      const placeIdx = placeIndex !== undefined ? placeIndex : dayPlaces.findIndex(p => (p.place_id || p.id) === placeId);
+      if (placeIdx === -1 || placeIdx >= dayPlaces.length) return prev;
 
       scheduleId = dayPlaces[placeIdx].schedule_id;
       dayPlaces[placeIdx] = { ...dayPlaces[placeIdx], scheduled_time: time };
