@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, ActivityIndicator, Linking, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, ActivityIndicator, Linking, Platform, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
 import { useTranslation } from 'react-i18next';
@@ -21,9 +22,11 @@ const CLAMP_PADDING = 20;       // px inset from ScrollView edges to clamp card
 
 const BOTTOM_BAR_HEIGHT = 80; // approximate BottomBar height including safe area
 
-const RoadmapDay = ({ dayIndex }) => {
+const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
   const { t } = useTranslation();
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats } = useTripContext();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, updatePlaceTime } = useTripContext();
+  const [timePickerPlace, setTimePickerPlace] = useState(null);
+  const [timePickerDate, setTimePickerDate] = useState(new Date());
   const places = dayAssignments.days[dayIndex] || [];
   const [draggedIndex, setDraggedIndex] = useState(null);
   const [targetIndex, setTargetIndex] = useState(null);
@@ -77,6 +80,47 @@ const RoadmapDay = ({ dayIndex }) => {
   };
 
   const formatTime = (minutes) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60 > 0 ? minutes % 60 + 'm' : ''}`;
+
+  const openTimePicker = (place) => {
+    const initial = new Date();
+    if (place.scheduled_time) {
+      const [h, m] = place.scheduled_time.split(':').map(Number);
+      initial.setHours(h, m, 0, 0);
+    } else {
+      initial.setHours(9, 0, 0, 0);
+    }
+    setTimePickerDate(initial);
+    setTimePickerPlace(place);
+  };
+
+  const handleTimeChange = (event, selectedDate) => {
+    if (Platform.OS === 'android') {
+      setTimePickerPlace(null);
+      if (event.type === 'set' && selectedDate && timePickerPlace) {
+        const hh = String(selectedDate.getHours()).padStart(2, '0');
+        const mm = String(selectedDate.getMinutes()).padStart(2, '0');
+        updatePlaceTime(dayIndex, timePickerPlace.place_id || timePickerPlace.id, `${hh}:${mm}`);
+      }
+      return;
+    }
+    if (selectedDate) setTimePickerDate(selectedDate);
+  };
+
+  const confirmTime = () => {
+    if (timePickerPlace) {
+      const hh = String(timePickerDate.getHours()).padStart(2, '0');
+      const mm = String(timePickerDate.getMinutes()).padStart(2, '0');
+      updatePlaceTime(dayIndex, timePickerPlace.place_id || timePickerPlace.id, `${hh}:${mm}`);
+    }
+    setTimePickerPlace(null);
+  };
+
+  const clearTime = () => {
+    if (timePickerPlace) {
+      updatePlaceTime(dayIndex, timePickerPlace.place_id || timePickerPlace.id, null);
+    }
+    setTimePickerPlace(null);
+  };
 
   const computeTarget = useCallback((dy) => {
     const currentIdx = dragIndexRef.current;
@@ -352,12 +396,23 @@ const RoadmapDay = ({ dayIndex }) => {
 
                     <View style={styles.textContainer}>
                         <Text style={styles.placeTitle} numberOfLines={1}>{place.name || place.title || 'Place'}</Text>
-                        <Text style={styles.metaText}>{place.duration || '1-2h'} · {place.priceLevel || '$$'}</Text>
+                        <View style={styles.metaRow}>
+                            {place.scheduled_time && (
+                                <View style={styles.timeBadge}>
+                                    <Ionicons name="time-outline" size={12} color="#ae3cff" />
+                                    <Text style={styles.timeText}>{place.scheduled_time.substring(0, 5)}</Text>
+                                </View>
+                            )}
+                            <Text style={styles.metaText}>{place.duration || '1-2h'} · {place.priceLeveltransportModeText || '$$'}</Text>
+                        </View>
                     </View>
 
                     <View style={styles.actionCol}>
                         <TouchableOpacity onPress={() => { analyticsService.trackItineraryRemove(place, dayIndex); removePlaceFromTrip(place.id, `day${dayIndex}`); }} style={styles.delBtn}>
                             <Ionicons name="close-circle" size={24} color="#E0E0E0" />
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => openTimePicker(place)} style={styles.timeBtn}>
+                            <Ionicons name="time-outline" size={18} color={place.scheduled_time ? "#ae3cff" : "#CCC"} />
                         </TouchableOpacity>
                         <View style={styles.dragHandle}>
                             <Ionicons name="menu" size={20} color={isBeingDragged ? "#333" : "#999"} />
@@ -411,6 +466,47 @@ const RoadmapDay = ({ dayIndex }) => {
         })}
 
       </View>
+
+      {/* Time Picker Modal */}
+      {timePickerPlace && (
+        Platform.OS === 'ios' ? (
+          <Modal transparent animationType="fade" visible>
+            <View style={styles.timeModalOverlay}>
+              <View style={styles.timeModalContent}>
+                <Text style={styles.timeModalTitle}>Set time for {timePickerPlace.name || timePickerPlace.title}</Text>
+                <DateTimePicker
+                  value={timePickerDate}
+                  mode="time"
+                  display="spinner"
+                  onChange={handleTimeChange}
+                  minuteInterval={5}
+                  themeVariant="light"
+                  style={styles.timeModalText}
+                />
+                <View style={styles.timeModalActions}>
+                  <TouchableOpacity onPress={clearTime} style={styles.timeModalBtnClear}>
+                    <Text style={styles.timeModalBtnClearText}>Clear</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => setTimePickerPlace(null)} style={styles.timeModalBtnCancel}>
+                    <Text style={styles.timeModalBtnCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={confirmTime} style={styles.timeModalBtnConfirm}>
+                    <Text style={styles.timeModalBtnConfirmText}>Set</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          </Modal>
+        ) : (
+          <DateTimePicker
+            value={timePickerDate}
+            mode="time"
+            display="default"
+            onChange={handleTimeChange}
+            minuteInterval={5}
+          />
+        )
+      )}
     </ScrollView>
   );
 };
@@ -443,11 +539,15 @@ const styles = StyleSheet.create({
   placeImage: { width: 64, height: 64, borderRadius: 12, backgroundColor: '#F0F0F0' },
   textContainer: { flex: 1, marginLeft: 16, justifyContent: 'center' },
   placeTitle: { fontSize: 16, fontWeight: '600', color: '#333', marginBottom: 6 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  timeBadge: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  timeText: { fontSize: 12, fontWeight: '600', color: '#ae3cff' },
   metaText: { fontSize: 12, color: '#888', fontWeight: '500' },
 
   actionCol: { justifyContent: 'space-between', alignItems: 'flex-end', height: 64 },
   delBtn: { padding: 0 },
-  dragHandle: { padding: 8 },
+  timeBtn: { padding: 2 },
+  dragHandle: { padding: 4 },
 
   dropIndicatorWrapper: { flexDirection: 'row', alignItems: 'center', marginVertical: 6, marginLeft: -20, zIndex: 500 },
   dropIndicatorBadge: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#333', alignItems: 'center', justifyContent: 'center' },
@@ -469,6 +569,18 @@ const styles = StyleSheet.create({
   transportDivider: { width: 1, height: 14, backgroundColor: '#E0E0E0' },
   distanceText: { fontSize: 12, color: '#999' },
   navigateBtn: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#F0F0F0', alignItems: 'center', justifyContent: 'center' },
+
+  timeModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center' },
+  timeModalContent: { color: '#333', backgroundColor: '#fff', borderRadius: 20, padding: 24, width: '85%', alignItems: 'center'},
+  timeModalTitle: { fontSize: 16, fontWeight: '700', color: '#333', marginBottom: 12 },
+  timeModalActions: { flexDirection: 'row', gap: 12, marginTop: 16},
+  timeModalBtnClear: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 12, backgroundColor: '#F5F5F5' },
+  timeModalBtnClearText: { fontSize: 14, fontWeight: '600', color: '#999' },
+  timeModalBtnCancel: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 12, backgroundColor: '#F5F5F5' },
+  timeModalBtnCancelText: { fontSize: 14, fontWeight: '600', color: '#333' },
+  timeModalBtnConfirm: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 12, backgroundColor: '#ae3cff' },
+  timeModalBtnConfirmText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+
 });
 
 export default RoadmapDay;
