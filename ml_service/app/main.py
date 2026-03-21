@@ -409,23 +409,28 @@ def load_excluded_place_ids(user_id: str, plan_id: str = None) -> set:
 # ==========================================================
 
 # [CONFIG] Event-based score boost.
-# POIs whose tags match active event categories receive this additive bonus
-# on their final score.  Set to 0.0 to disable.
-EVENT_BOOST_AMOUNT = 0.10
+# Per-category base boost: each matched event category contributes this amount,
+# scaled by how many events exist in that category (event density).
+# Total boost is capped at MAX_EVENT_BOOST to prevent extreme re-ranking.
+BOOST_PER_CATEGORY = 0.05
+MAX_EVENT_BOOST = 0.20
 
 
 def apply_event_boost(
     results: list[dict],
     candidates_df,
     events_df,
-    boost: float = EVENT_BOOST_AMOUNT,
+    boost_per_cat: float = BOOST_PER_CATEGORY,
+    max_boost: float = MAX_EVENT_BOOST,
 ) -> list[dict]:
-    """Apply an additive score boost to POIs whose tags match active events.
+    """Apply a scaled score boost to POIs whose tags match active events.
 
-    This is a lightweight runtime signal — instead of teaching the model about
-    events (which requires historical event data in training), we nudge the
-    final ranking toward POIs that are contextually relevant to what's
-    happening in the city right now.
+    Boost scales by:
+    - Number of matching categories: +``boost_per_cat`` per matched category.
+    - Event density: categories with more events produce a stronger signal
+      (weight ranges from 1.0x for 1 event up to 2.0x for 10+ events).
+
+    Total boost per POI is capped at ``max_boost``.
 
     Parameters
     ----------
@@ -437,8 +442,10 @@ def apply_event_boost(
     events_df : DataFrame
         Events returned by ``fetch_events_with_fallback``.  Expected to have
         a ``category`` column.  May be empty.
-    boost : float
-        Additive score bonus for matching POIs (default 0.10).
+    boost_per_cat : float
+        Base additive boost per matched event category (default 0.05).
+    max_boost : float
+        Maximum total boost per POI (default 0.20).
 
     Returns
     -------
@@ -446,23 +453,37 @@ def apply_event_boost(
         Results with ``event_boost`` field added and scores adjusted.
         Re-sorted by adjusted score.
     """
-    if events_df is None or events_df.empty or boost <= 0:
+    if events_df is None or events_df.empty or boost_per_cat <= 0:
+        print(f"[DEBUG-BOOST] Skipping event boost (events_empty={events_df is None or events_df.empty}, boost_per_cat={boost_per_cat})")
         return results
 
-    # Collect all POI tags that are relevant to active events
-    active_event_categories = set()
+    # Count events per category for density weighting
+    category_counts: dict[str, int] = {}
     if "category" in events_df.columns:
-        active_event_categories = set(events_df["category"].dropna().unique())
+        category_counts = events_df["category"].dropna().value_counts().to_dict()
 
-    boosted_tags: set[str] = set()
-    for event_cat in active_event_categories:
+    print(f"[DEBUG-BOOST] Event counts per category: {category_counts}")
+
+    # Build per-category boost: base * event_weight
+    # event_weight: 1.0 (1 event) -> 2.0 (10+ events), linear ramp
+    category_boost: dict[str, float] = {}
+    category_to_tags: dict[str, set[str]] = {}
+    for event_cat, count in category_counts.items():
         matched = EVENT_CATEGORY_TO_POI_TAGS.get(event_cat, set())
-        boosted_tags.update(matched)
+        if not matched:
+            print(f"[DEBUG-BOOST]   '{event_cat}' ({count} events) -> NO matching POI tags in taxonomy")
+            continue
+        event_weight = min(1.0 + (count - 1) / 9, 2.0)  # 1 event=1.0x, 10+=2.0x
+        cat_boost = boost_per_cat * event_weight
+        category_boost[event_cat] = cat_boost
+        category_to_tags[event_cat] = matched
+        print(f"[DEBUG-BOOST]   '{event_cat}' ({count} events) -> weight={event_weight:.2f}x, boost={cat_boost:.4f}, tags={matched}")
 
-    if not boosted_tags:
+    if not category_to_tags:
+        print(f"[DEBUG-BOOST] No boosted tags resolved - skipping boost")
         return results
 
-    # Build lookup: place_id → set of tags
+    # Build lookup: place_id -> set of tags
     poi_tags_lookup: dict[str, set[str]] = {}
     for _, row in candidates_df.iterrows():
         pid = str(row.get("osm_id", ""))
@@ -479,10 +500,21 @@ def apply_event_boost(
     for item in results:
         pid = str(item["place_id"])
         poi_tags = poi_tags_lookup.get(pid, set())
-        if poi_tags & boosted_tags:
-            item["event_boost"] = boost
+
+        # Sum boost across all matched categories
+        total_boost = 0.0
+        matched_cats = []
+        for event_cat, tags in category_to_tags.items():
+            if poi_tags & tags:
+                total_boost += category_boost[event_cat]
+                matched_cats.append(event_cat)
+
+        if total_boost > 0:
+            total_boost = min(total_boost, max_boost)  # cap
+            item["event_boost"] = total_boost
             score_key = "slot_score" if "slot_score" in item else "prediction"
-            item[score_key] = item[score_key] + boost
+            old_score = item[score_key]
+            item[score_key] = old_score + total_boost
             boosted_count += 1
         else:
             item["event_boost"] = 0.0
@@ -492,8 +524,8 @@ def apply_event_boost(
     results.sort(key=lambda r: r[sort_key], reverse=True)
 
     if boosted_count:
-        print(f"[EVENT_BOOST] {boosted_count} POIs boosted by {boost} "
-              f"(active event categories: {active_event_categories})")
+        print(f"[EVENT_BOOST] {boosted_count} POIs boosted "
+              f"(categories: {dict(category_boost)})")
 
     return results
 
