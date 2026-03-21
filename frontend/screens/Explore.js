@@ -889,28 +889,29 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               </TouchableOpacity>
             </View>
 
-            {/* Row 2: Weather */}
-            <View style={styles.weatherRow}>
-              <WeatherEveningHot1 width={12} height={12} />
-              <Text style={styles.weatherText}>
-                {weatherData
-                  ? `${Math.round(weatherData.temperature)}°C${weatherData.isPlanDate ? ' (plan date)' : ''}`
-                  : '—'}
-              </Text>
-              <View>
-                <TouchableOpacity
-                  onPress={() => setDatePickerVisible(true)}
-                  style={styles.dateRangeButtonTop}
-                >
-                  <Ionicons name="calendar-outline" size={14} color="#fbfbfb" />
-                  <Text style={styles.dateRangeTextTop} numberOfLines={1}>
-                    {startDate && endDate 
-                      ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
-                      : t('Dates')
-                    }
-                  </Text>
-                </TouchableOpacity>
+            {/* Row 2: Weather + Date */}
+            <View style={styles.weatherDateRow}>
+              <View style={styles.weatherInfo}>
+                <WeatherEveningHot1 width={12} height={12} />
+                <Text style={styles.weatherText}>
+                  {weatherData ? `${Math.round(weatherData.temperature)}°C` : '—'}
+                </Text>
+                {weatherData?.isPlanDate && (
+                  <Text style={styles.weatherLabel}>plan</Text>
+                )}
               </View>
+              <TouchableOpacity
+                onPress={() => setDatePickerVisible(true)}
+                style={styles.dateRangeButtonTop}
+              >
+                <Ionicons name="calendar-outline" size={14} color="#fbfbfb" />
+                <Text style={styles.dateRangeTextTop} numberOfLines={1}>
+                  {startDate && endDate
+                    ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                    : t('Dates')
+                  }
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -1392,15 +1393,25 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Color.colorLemonchiffon,
   },
-  weatherRow: {
+  weatherDateRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  weatherInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   weatherText: {
     fontSize: 10,
     fontFamily: FontFamily.interRegular,
     color: Color.colorLemonchiffon,
+  },
+  weatherLabel: {
+    fontSize: 9,
+    fontFamily: FontFamily.interRegular,
+    color: 'rgba(255,255,255,0.6)',
   },
   dateRangeButtonTop: {
     flexDirection: 'row',
