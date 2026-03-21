@@ -125,6 +125,7 @@ CREATE TABLE schedule_entries (
     place_id TEXT REFERENCES places_of_interest(place_id) ON DELETE SET NULL,
 
     sequence_order INTEGER NOT NULL,
+    scheduled_time TIME,
 
     notes TEXT,
     is_completed BOOLEAN DEFAULT FALSE,

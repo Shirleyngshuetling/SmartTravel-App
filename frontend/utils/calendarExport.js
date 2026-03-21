@@ -284,14 +284,15 @@ export const buildEventsFromDayAssignments = (dayAssignments, tripStartDate) => 
       let startHour = cursorHour;
       let startMinute = cursorMinute;
 
-      if (place.scheduledTime) {
-        if (typeof place.scheduledTime === 'string') {
-          const [h, m] = place.scheduledTime.split(':').map(Number);
+      const time = place.scheduled_time || place.scheduledTime;
+      if (time) {
+        if (typeof time === 'string') {
+          const [h, m] = time.split(':').map(Number);
           startHour = h;
           startMinute = m || 0;
-        } else if (typeof place.scheduledTime === 'object') {
-          startHour = place.scheduledTime.hour ?? cursorHour;
-          startMinute = place.scheduledTime.minute ?? 0;
+        } else if (typeof time === 'object') {
+          startHour = time.hour ?? cursorHour;
+          startMinute = time.minute ?? 0;
         }
       }
 
