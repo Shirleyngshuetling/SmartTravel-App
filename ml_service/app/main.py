@@ -490,10 +490,7 @@ def apply_event_boost(
         tags = set()
         tags_str = str(row.get("poi_tags", ""))
         if tags_str:
-            tags.update(t.strip() for t in tags_str.split("|") if t.strip())
-        cat = normalise_category(str(row.get("category", "")))
-        if cat:
-            tags.add(cat)
+            tags.update(t.strip().lower() for t in tags_str.split("|") if t.strip())
         poi_tags_lookup[pid] = tags
 
     boosted_count = 0
@@ -523,9 +520,8 @@ def apply_event_boost(
     sort_key = "slot_score" if results and "slot_score" in results[0] else "prediction"
     results.sort(key=lambda r: r[sort_key], reverse=True)
 
-    if boosted_count:
-        print(f"[EVENT_BOOST] {boosted_count} POIs boosted "
-              f"(categories: {dict(category_boost)})")
+    print(f"[EVENT_BOOST] {boosted_count}/{len(results)} POIs boosted "
+          f"(categories: {dict(category_boost)})")
 
     return results
 
