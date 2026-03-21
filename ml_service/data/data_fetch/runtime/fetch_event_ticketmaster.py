@@ -97,7 +97,6 @@ def query_ticketmaster(city: str, start_date: str, end_date: str, size: int = 50
 
     data = res.json()
     events = data.get("_embedded", {}).get("events", [])
-    print(f"[DEBUG-TM] {city}: API returned {len(events)} raw events")
     parsed: List[Dict[str, Any]] = []
 
     for e in events:
@@ -105,7 +104,6 @@ def query_ticketmaster(city: str, start_date: str, end_date: str, size: int = 50
         venue = embedded.get("venues", [{}])[0]
         category = e.get("classifications", [{}])[0].get("segment", {}).get("name", "Event")
         title = e.get("name")
-        print(f"[DEBUG-TM]   -> '{title}' | category='{category}' | venue='{venue.get('name')}'")
         parsed.append({
             "city": venue.get("city", {}).get("name", city),
             "title": title,
