@@ -528,6 +528,7 @@ export const TripProvider = ({ children }) => {
           tripbag_id: entry.tripbag_id,
           schedule_id: entry.schedule_id,
           notes: entry.notes,
+          scheduled_time: entry.scheduled_time || null,
         };
 
         newDays[dayIndex].push(place);
@@ -1173,6 +1174,42 @@ export const TripProvider = ({ children }) => {
   }, [startDate, endDate, updatePlanDates]);
 
   /**
+   * Update the scheduled_time for a place in a specific day.
+   * Updates local state immediately and persists to backend if schedule_id exists.
+   * @param {number} dayIndex - The day index (0-based)
+   * @param {string} placeId - The place ID to update
+   * @param {string|null} time - The time string in HH:MM format, or null to clear
+   */
+  const updatePlaceTime = useCallback(async (dayIndex, placeId, time) => {
+    let scheduleId = null;
+
+    setDayAssignments(prev => {
+      const newDays = [...prev.days];
+      const dayPlaces = [...(newDays[dayIndex] || [])];
+      const placeIdx = dayPlaces.findIndex(p => (p.place_id || p.id) === placeId);
+      if (placeIdx === -1) return prev;
+
+      scheduleId = dayPlaces[placeIdx].schedule_id;
+      dayPlaces[placeIdx] = { ...dayPlaces[placeIdx], scheduled_time: time };
+      newDays[dayIndex] = dayPlaces;
+      return { ...prev, days: newDays };
+    });
+
+    // Persist to backend if this entry has been saved before
+    if (scheduleId) {
+      try {
+        await apiFetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scheduled_time: time }),
+        });
+      } catch (error) {
+        console.error('[FAIL] Failed to update scheduled_time:', error);
+      }
+    }
+  }, [apiFetch]);
+
+  /**
    * Save trip schedule to backend
    * Converts dayAssignments into the format expected by the backend API
    * @param {Object} planInfo - Plan information { planId, userId, planName, city, cityId, startDate, endDate, vibes }
@@ -1189,7 +1226,8 @@ export const TripProvider = ({ children }) => {
           day_number: dayIndex + 1,
           place_id: place.place_id || place.id,
           sequence_order: sequenceIndex + 1,
-          notes: place.notes || null
+          notes: place.notes || null,
+          scheduled_time: place.scheduled_time || null
         });
       });
     });
@@ -1257,7 +1295,35 @@ export const TripProvider = ({ children }) => {
       }
 
       console.log('[SUCCESS] Trip saved to backend:', savedPlan.plan_id);
-      
+
+      // Sync new schedule_ids back into local state so targeted PATCHes work.
+      // We only update schedule_id fields — we do NOT replace the full days array,
+      // which would wipe places added while the save was in-flight.
+      if (savedPlan.schedule_entries?.length) {
+        // Build dayId → dayNumber lookup from trip_days
+        const dayIdToNumber = {};
+        (savedPlan.trip_days || []).forEach(d => {
+          dayIdToNumber[d.day_id] = d.day_number;
+        });
+        // Build lookup: "dayNumber-placeId-sequenceOrder" → schedule_id
+        const idMap = {};
+        savedPlan.schedule_entries.forEach(e => {
+          const dayNum = e.day_number || dayIdToNumber[e.day_id];
+          if (dayNum) idMap[`${dayNum}-${e.place_id}-${e.sequence_order}`] = e.schedule_id;
+        });
+        skipNextAutoSave.current = true;
+        setDayAssignments(prev => {
+          const newDays = prev.days.map((dayPlaces, dayIndex) =>
+            dayPlaces.map((place, seqIndex) => {
+              const key = `${dayIndex + 1}-${place.place_id || place.id}-${seqIndex + 1}`;
+              const newScheduleId = idMap[key];
+              return newScheduleId ? { ...place, schedule_id: newScheduleId } : place;
+            })
+          );
+          return { ...prev, days: newDays };
+        });
+      }
+
       // Update activePlan with new backend data
       if (activePlan) {
         const updatedPlan = {
@@ -1266,11 +1332,11 @@ export const TripProvider = ({ children }) => {
           backendData: savedPlan,
         };
         setActivePlan(updatedPlan);
-        setSavedPlans(prev => 
+        setSavedPlans(prev =>
           prev.map(p => p.id === activePlan.id ? updatedPlan : p)
         );
       }
-      
+
       return savedPlan;
     } catch (error) {
       console.error('[FAIL] Failed to save trip to backend:', error);
@@ -1389,6 +1455,7 @@ export const TripProvider = ({ children }) => {
     calculateLegStats,
     saveTripToBackend,
     loadPlanSchedule,
+    updatePlaceTime,
 
     // Auto-save
     saveStatus,
