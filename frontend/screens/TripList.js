@@ -164,7 +164,7 @@ const TripList = ({ navigation, route }) => {
                   { backgroundColor: (plan.iconColor || '#ae3cff') + '15' },
                 ]}
               >
-                {renderPlanIcon(plan, 24)}
+                {renderPlanIcon(plan, 22)}
               </View>
               <View style={styles.planInfo}>
                 <Text style={styles.planName} numberOfLines={1}>
@@ -239,15 +239,18 @@ const styles = StyleSheet.create({
   planCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f7f2fc',
+    backgroundColor: 'white',
     borderRadius: 16,
-    padding: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
     marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#F0F0F0',
   },
   planIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
@@ -255,20 +258,17 @@ const styles = StyleSheet.create({
   planInfo: { flex: 1 },
   planName: {
     fontSize: 16,
-    fontFamily: FontFamily.interSemiBold,
     fontWeight: '600',
     color: '#333',
   },
   planCity: {
     fontSize: 13,
-    color: '#666',
-    fontFamily: FontFamily.interRegular,
-    marginTop: 2,
+    color: '#888',
+    marginTop: 4,
   },
   planDate: {
     fontSize: 12,
     color: '#999',
-    fontFamily: FontFamily.interRegular,
     marginTop: 2,
   },
 });
