@@ -30,6 +30,7 @@ import { usePlaces } from '../contexts/PlacesContext';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
 import { normalizeCuisineArray } from '../utils/placeDataNormalization';
+import { resolveImageUrl } from '../utils/imageUtils';
 import {
   FontFamily,
   Color,
@@ -127,7 +128,7 @@ const Tripbag = () => {
       id: place.place_id,
       name: details.name || place.title || place.name,
       image: details.image
-        ? { uri: details.image }
+        ? { uri: resolveImageUrl(details.image) }
         : (typeof place.image === 'string' ? { uri: place.image } : place.image),
       category: details.category || place.category,
       location: details.address,
