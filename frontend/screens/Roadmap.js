@@ -23,7 +23,7 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { renderPlanIcon } from '../utils/renderPlanIcon';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 
 import BottomBar from "../components/BottomBar";
 import RoadmapOverview from "../components/RoadmapOverview";
@@ -147,6 +147,7 @@ const tb = StyleSheet.create({
 const Schedule = () => {
   const { t } = useTranslation();
   const navigation = useNavigation();
+  const route = useRoute();
   const {
     startDate, endDate, updatePlanDates, addDay,
     aiAutoArrange, dayAssignments,
@@ -234,6 +235,12 @@ const Schedule = () => {
   const [isDayDragging, setIsDayDragging] = useState(false);
 
   useEffect(() => { fetchUserPlans(); }, []);
+  useEffect(() => {
+    // If navigated from TripList with a specific planId, select that plan
+    if (route.params?.planId) {
+      setShowPlanList(false);
+    }
+  }, [route.params?.planId]);
   useEffect(() => { analyticsService.trackRoadmapOpen(); return () => analyticsService.trackRoadmapClose(); }, []);
   useEffect(() => {
     if (activePlan?.backendId) {
