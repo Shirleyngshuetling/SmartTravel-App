@@ -26,3 +26,5 @@ Thumbs.db
 *.pid
 *.log
 docker-compose.override.yml
+
+mock-google-api/photos/*

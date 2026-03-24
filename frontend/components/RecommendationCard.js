@@ -50,6 +50,72 @@ export default function RecommendationCard({
 
   const label = Array.isArray(cuisine) ? (cuisine.find(Boolean) || tag) : (cuisine || tag);
 
+  const normalizeTimeRange = (rawTime) => {
+    if (typeof rawTime !== 'string') return null;
+
+    let simplifiedTime = rawTime
+      .replace(/\s*([AaPp][Mm])\b/g, (_, meridiem) => meridiem.toUpperCase())
+      .replace(/\s*–\s*/g, '-')
+      .replace(/\s*-\s*/g, '-')
+      .replace(/:00/g, '')
+      .trim();
+
+    const rangeMatch = simplifiedTime.match(/^(.+?)-(.+)$/);
+    if (rangeMatch) {
+      let startTime = rangeMatch[1].trim();
+      const endTime = rangeMatch[2].trim();
+      const startHasMeridiem = /(AM|PM)$/i.test(startTime);
+      const endMeridiemMatch = endTime.match(/(AM|PM)$/i);
+
+      if (!startHasMeridiem && endMeridiemMatch) {
+        startTime = `${startTime}${endMeridiemMatch[1].toUpperCase()}`;
+      }
+
+      simplifiedTime = `${startTime}-${endTime}`;
+    }
+
+    return simplifiedTime;
+  };
+
+  const inferIsOpenFromTimeRange = (timeRange) => {
+    if (!timeRange || typeof timeRange !== 'string') return null;
+
+    const rangeMatch = timeRange.match(/^(.+?)-(.+)$/);
+    if (!rangeMatch) return null;
+
+    const parseTimeToMinutes = (timeValue) => {
+      const match = timeValue.trim().match(/^(\d{1,2})(?::(\d{2}))?(AM|PM)$/i);
+      if (!match) return null;
+
+      const hours = Number(match[1]);
+      const minutes = Number(match[2] || '0');
+      const meridiem = match[3].toUpperCase();
+
+      if (Number.isNaN(hours) || Number.isNaN(minutes) || hours < 1 || hours > 12 || minutes < 0 || minutes > 59) {
+        return null;
+      }
+
+      let normalizedHours = hours % 12;
+      if (meridiem === 'PM') normalizedHours += 12;
+
+      return (normalizedHours * 60) + minutes;
+    };
+
+    const start = parseTimeToMinutes(rangeMatch[1]);
+    const end = parseTimeToMinutes(rangeMatch[2]);
+
+    if (start === null || end === null) return null;
+
+    const now = new Date();
+    const currentMinutes = (now.getHours() * 60) + now.getMinutes();
+
+    if (start <= end) {
+      return currentMinutes >= start && currentMinutes <= end;
+    }
+
+    return currentMinutes >= start || currentMinutes <= end;
+  };
+
   /**
    * Parses opening hours object and returns formatted string for current day
    * @param {Object|string} openingHours - Opening hours from Google Places API
@@ -64,8 +130,17 @@ export default function RecommendationCard({
 
     // If it's already a formatted string (legacy format)
     if (typeof openingHours === 'string') {
-      const isOpen = openingHours.toLowerCase().includes('open');
-      return { text: openingHours, isOpen };
+      const normalizedTime = normalizeTimeRange(openingHours);
+      const inferredIsOpen = inferIsOpenFromTimeRange(normalizedTime);
+
+      if (inferredIsOpen !== null) {
+        return { text: normalizedTime, isOpen: inferredIsOpen };
+      }
+
+      const normalizedText = normalizedTime || openingHours;
+      const lowerText = normalizedText.toLowerCase();
+      const isOpen = lowerText.includes('open') ? true : lowerText.includes('closed') ? false : null;
+      return { text: normalizedText, isOpen };
     }
 
     // Handle Google Places API object format
@@ -77,8 +152,9 @@ export default function RecommendationCard({
       }
 
       // Get current day (0 = Sunday, 1 = Monday, etc.)
+      // Use English day names to match API response (weekdayDescriptions are always in English)
       const today = new Date().getDay();
-      const dayNames = [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
+      const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
       const todayName = dayNames[today];
 
       // Find today's hours from weekdayDescriptions
@@ -98,15 +174,12 @@ export default function RecommendationCard({
             return { text: t('Open 24 hours'), isOpen: true };
           }
           
-          // Format time range (e.g., "9:00 AM – 5:00 PM" -> "9AM-5PM")
-          const simplifiedTime = timeStr
-            .replace(/\s*AM/g, 'AM')
-            .replace(/\s*PM/g, 'PM')
-            .replace(/\s*–\s*/g, '-')
-            .replace(/\s*-\s*/g, '-')
-            .replace(/:00/g, ''); // Remove :00 for cleaner display
-          
-          return { text: simplifiedTime, isOpen: openNow };
+          const simplifiedTime = normalizeTimeRange(timeStr);
+          const inferredIsOpen = inferIsOpenFromTimeRange(simplifiedTime);
+          const resolvedIsOpen = typeof openNow === 'boolean' ? openNow : inferredIsOpen;
+
+          return { text: simplifiedTime, isOpen: resolvedIsOpen };
+
         }
       }
     }
