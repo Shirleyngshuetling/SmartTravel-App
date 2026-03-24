@@ -71,7 +71,7 @@ export default function NearbyPlaceCard({ place, onPress, cardRef, onLayout }) {
         {/* Star rating (top-right of info area) */}
         {rating != null && (
           <View style={s.ratingWrap}>
-            <Ionicons name="star" size={10} color="#FFD700" />
+            <Ionicons name="star" size={10} color="#000000" />
             <Text style={s.ratingVal}>{rating}</Text>
           </View>
         )}

@@ -80,10 +80,13 @@ export const getDestinationDetails = async (destinationId) => {
       if (googleDetails) {
         // Prioritize Google images over database images
         if (googleDetails.photos && googleDetails.photos.length > 0) {
-          const photoUrl = getPhotoUrl(googleDetails.photos[0].name);
-          if (photoUrl) {
-            place.image = normalizeImageUrl(photoUrl);
-            place.images = [place.image];
+          const photoUrls = googleDetails.photos
+            .map(p => getPhotoUrl(p.name))
+            .filter(Boolean)
+            .map(url => normalizeImageUrl(url));
+          if (photoUrls.length > 0) {
+            place.images = photoUrls;
+            place.image = photoUrls[0];
           }
         }
 
