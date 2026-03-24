@@ -668,28 +668,32 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         }
       });
 
-      recommendedPlaces.forEach(place => {
-        if (place.categoryTypes && Array.isArray(place.categoryTypes)) {
-          place.categoryTypes.forEach(catType => {
-            const formattedCat = formatCategoryType(catType);
-            if (byCategory[formattedCat]) {
-              byCategory[formattedCat].push(place);
-
-            }
-          });
-        }
-        
-        if (byCategory[place.displayCategory] && 
-            !byCategory[place.displayCategory].some(p => p.id === place.id)) {
-          byCategory[place.displayCategory].push(place);
-        }
-      });
+      // Bucket each place into only its primary category (first tag) to avoid duplicates
+      recommendedPlaces
+        .forEach(place => {
+          const cat = place.displayCategory;
+          if (cat && byCategory[cat]) {
+            byCategory[cat].push(place);
+          }
+        });
 
       const sections = [];
-      
+
+      const seenIds = new Set();
       const popularMix = Object.values(byCategory)
         .filter(arr => arr.length > 0)
-        .map(arr => arr[0]);
+        .map(arr => arr.reduce((best, place) => {
+          const score = place.popularity_score ?? 0;
+          const bestScore = best.popularity_score ?? 0;
+          return score > bestScore ? place : best;
+        }))
+        .filter(place => (place.popularity_score ?? 0) > 0)
+        .filter(place => {
+          if (seenIds.has(place.id)) return false;
+          seenIds.add(place.id);
+          return true;
+        })
+        .sort((a, b) => (b.popularity_score ?? 0) - (a.popularity_score ?? 0));
       
       if (popularMix.length > 0) {
         sections.push({
@@ -712,7 +716,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       if (sections.length === 0 && recommendedPlaces.length > 0) {
         sections.push({
           title: `Explore ${currentCity}`,
-          data: recommendedPlaces.slice(0, ITEMS_PER_SECTION),
+          data: recommendedPlaces.filter(p => p.rating >= 1).slice(0, ITEMS_PER_SECTION),
         });
       }
 
@@ -722,6 +726,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       // so category filters always reflect all currently loaded POIs.
       const allLoadedPlaces = [...recommendedPlaces, ...infiniteScrollPlaces];
       const filtered = allLoadedPlaces
+        .filter(place => place.rating >= 1)
         .filter(place => {
           if (place.displayCategory === selectedFilter) return true;
           if (Array.isArray(place.categoryTypes) &&

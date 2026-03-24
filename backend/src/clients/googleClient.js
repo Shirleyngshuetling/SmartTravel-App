@@ -2,6 +2,7 @@ import axios from 'axios';
 import logger from '../utils/logger.js';
 
 const GOOGLE_API_KEY = process.env.GOOGLE_PLACES_API_KEY;
+const GOOGLE_PLACES_BASE_URL = process.env.GOOGLE_PLACES_BASE_URL || 'https://places.googleapis.com';
 
 /**
  * Get photos, opening hours, formatted address, price range and rating for a place from Google Places API.
@@ -15,7 +16,7 @@ export async function getPlaceDetails(googlePlaceId) {
   if (!googlePlaceId || !GOOGLE_API_KEY) return null;
   try {
     // New Places API (v1)
-    const url = `https://places.googleapis.com/v1/places/${googlePlaceId}`;
+    const url = `${GOOGLE_PLACES_BASE_URL}/v1/places/${googlePlaceId}`;
     const response = await axios.get(url, {
       headers: {
         'X-Goog-Api-Key': GOOGLE_API_KEY,
@@ -38,5 +39,5 @@ export async function getPlaceDetails(googlePlaceId) {
  */
 export function getPhotoUrl(photoName, maxWidth = 400) {
   if (!photoName || !GOOGLE_API_KEY) return null;
-  return `https://places.googleapis.com/v1/${photoName}/media?key=${GOOGLE_API_KEY}&maxWidthPx=${maxWidth}`;
+  return `${GOOGLE_PLACES_BASE_URL}/v1/${photoName}/media?key=${GOOGLE_API_KEY}&maxWidthPx=${maxWidth}`;
 }
