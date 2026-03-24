@@ -30,8 +30,6 @@ const PlaceCard = ({
   tag,
   cuisine,
   price,
-  checked,
-  onToggleCheckbox,
   onDelete,
   onSeeMore,
   onPress,   // New: callback for opening AI Insights modal
@@ -100,15 +98,7 @@ const PlaceCard = ({
             contentFit="cover"
             source={image}
           />
-          <View style={styles.checkboxContainer}>
-            <Pressable onPress={onToggleCheckbox}>
-              <Ionicons 
-                name={checked ? "checkbox" : "square-outline"} 
-                size={24} 
-                color={checked ? "#575757ff" : "rgba(239, 239, 239, 0)"}
-              />
-            </Pressable>
-          </View>
+
         </Pressable>
 
         <Pressable 
@@ -184,13 +174,6 @@ const styles = StyleSheet.create({
   image: {
     width: "100%",
     height: "100%",
-  },
-  checkboxContainer: {
-    position: "absolute",
-    top: 6,
-    left: 6,
-    borderRadius: 4,
-    backgroundColor: "rgba(255,255,255,0.5)",
   },
   contentContainer: {
     flex: 1,
