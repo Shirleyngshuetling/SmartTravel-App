@@ -405,7 +405,8 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                                     <Text style={styles.timeText}>{place.scheduled_time.substring(0, 5)}</Text>
                                 </View>
                             )}
-                            <Text style={styles.metaText}>{place.duration || '1-2h'} · {place.priceLeveltransportModeText || '$$'}</Text>
+                            <Text style={styles.metaText}>1-2h</Text> 
+                            {/* should be replaced with dwell duration*/}                            
                         </View>
                     </View>
 
