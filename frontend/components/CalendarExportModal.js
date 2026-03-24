@@ -196,18 +196,68 @@ const TimePicker = ({hour, minute, onChange}) => {
       const createLocalCalendar = async (name) => {
         try {
           if (Platform.OS === 'ios') {
-            const defaultCalendar = await Calendar.getDefaultCalendarAsync();
-            const newId = await Calendar.createCalendarAsync({
-              title: name,
-              color: '#ae3cff',
-              entityType: Calendar.EntityTypes.EVENT,
-              sourceId: defaultCalendar.source.id,
-              source: defaultCalendar.source,
-              name,
-              ownerAccount: 'personal',
-              accessLevel: Calendar.CalendarAccessLevel.OWNER,
-            });
-            return newId;
+            // Find a source that allows calendar creation.
+            // The default calendar's source (e.g. Exchange/managed) may not permit it,
+            // so we enumerate all sources and prefer local/iCloud CalDAV sources.
+            const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
+            const sources = calendars.map((c) => c.source).filter(Boolean);
+
+            // Deduplicate sources by id
+            const uniqueSources = [...new Map(sources.map((s) => [s.id, s])).values()];
+
+            // Try the default calendar's source first
+            let chosenSource = null;
+            try {
+              const defaultCalendar = await Calendar.getDefaultCalendarAsync();
+              if (defaultCalendar?.source?.id) {
+                chosenSource = defaultCalendar.source;
+              }
+            } catch (_) {
+              // default calendar lookup can fail on some devices
+            }
+
+            // If the default source fails, try other sources (prefer local, then iCloud/CalDAV)
+            const fallbackSources = uniqueSources
+              .filter((s) => s.id !== chosenSource?.id)
+              .sort((a, b) => {
+                const aLocal = a.isLocalAccount || a.type === 'LOCAL' ? 0 : 1;
+                const bLocal = b.isLocalAccount || b.type === 'LOCAL' ? 0 : 1;
+                return aLocal - bLocal;
+              });
+
+            const sourcesToTry = chosenSource
+              ? [chosenSource, ...fallbackSources]
+              : fallbackSources;
+
+            for (const source of sourcesToTry) {
+              try {
+                const newId = await Calendar.createCalendarAsync({
+                  title: name,
+                  color: '#ae3cff',
+                  entityType: Calendar.EntityTypes.EVENT,
+                  sourceId: source.id,
+                  source,
+                  name,
+                  ownerAccount: 'personal',
+                  accessLevel: Calendar.CalendarAccessLevel.OWNER,
+                });
+
+                // Verify the calendar actually persisted — some iOS sources
+                // return an ID but silently discard the calendar.
+                const allCals = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
+                const persisted = allCals.some((c) => c.id === newId);
+                if (persisted) return newId;
+
+                console.warn(`[CalendarExportModal] Source "${source.name}" returned id but calendar did not persist`);
+                // try next source
+              } catch (err) {
+                console.warn(`[CalendarExportModal] Source "${source.name}" rejected creation:`, err?.message || err);
+                // try next source
+              }
+            }
+
+            console.error('[CalendarExportModal] No iOS source allowed calendar creation');
+            return null;
           }
        
           // Android — local type
@@ -398,6 +448,17 @@ const CalendarExportModal = ({
     
         
         let calendarId = selectedCalendarId;
+
+        // Verify the selected calendar still exists on the device — it may have
+        // been silently removed by iOS or become stale since creation.
+        if (calendarId) {
+          const allCals = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
+          if (!allCals.some((c) => c.id === calendarId)) {
+            console.warn('[CalendarExportModal] Selected calendar no longer exists, falling back');
+            calendarId = null;
+            setSelectedCalendarId(null);
+          }
+        }
 
         if (!calendarId) {
           calendarId = await getOrCreateCalendar(tripName || "My Trip!"); //Finds or creates a dedicated calendar slot for the trip -> trip name or defaults to My Trip if no name added!
