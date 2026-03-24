@@ -25,9 +25,11 @@ services:
       - PG_URI=${PG_URI}
       - REDIS_HOST=${REDIS_HOST}
       - REDIS_PORT=${REDIS_PORT}
+      - GOOGLE_PLACES_BASE_URL=${GOOGLE_PLACES_BASE_URL}
     depends_on:
       - mongo
       - redis
+      - mock-google-api
     networks:
       - smarttravel
 
@@ -69,6 +71,18 @@ services:
     #           count: all
     #           capabilities: [gpu]
     # Fallback for non-GPU systems - comment out deploy section above if no GPU
+
+  mock-google-api:
+    build:
+      context: ./mock-google-api
+      dockerfile: Dockerfile
+    volumes:
+      - ./mock-google-api/index.js:/app/index.js
+      - ./mock-google-api/data.csv:/app/data.csv
+    ports:
+      - "3001:3001"
+    networks:
+      - smarttravel
 
   mongo:
     image: mongo:7.0
