@@ -30,7 +30,6 @@ const PlaceCard = ({
   tag,
   cuisine,
   price,
-  checked,
   onDelete,
   onPress,   // New: callback for opening AI Insights modal
 }) => {
@@ -166,13 +165,6 @@ const styles = StyleSheet.create({
   image: {
     width: "100%",
     height: "100%",
-  },
-  checkboxContainer: {
-    position: "absolute",
-    top: 6,
-    left: 6,
-    borderRadius: 4,
-    backgroundColor: "rgba(255,255,255,0.5)",
   },
   contentContainer: {
     flex: 1,
