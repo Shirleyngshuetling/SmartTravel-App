@@ -43,7 +43,7 @@ const Tripbag = () => {
   useFonts({ 'OceanTrace': require('../assets/fonts/OceanTrace.ttf') });
 
   const { favoritePlaces, fetchTripbagByCity, removeFromTripbag } = useFavorites();
-  const { getPlace } = usePlaces();
+  const { getPlace } = usePlaces(); // source of truth for place details
   const {
     currentCity,
     currentCityId,
@@ -84,7 +84,7 @@ const Tripbag = () => {
     if (typeof openingHours === 'object') {
       const { openNow, weekdayDescriptions } = openingHours;
       if (!weekdayDescriptions || weekdayDescriptions.length === 0) {
-        return { status: null, closeTime: null, isOpen: openNow };
+        return { status: openNow ? "Open" : "Closed", closeTime: null, isOpen: openNow };
       }
       const today = new Date().getDay();
       const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -97,12 +97,22 @@ const Tripbag = () => {
           if (timeStr.toLowerCase().includes('open 24 hours')) return { status: "24H", closeTime: "Always", isOpen: true };
           const timeRange = timeStr.split('–').map(t => t.trim());
           if (timeRange.length === 2) {
+            // Extract end time and clean it up
+            const endTime = timeRange[1]
+              .replace(/\s*(AM|PM)/g, '$1')
+              .replace(/:00/g, '');
             return {
               status: openNow ? "Open" : "Closed",
-              closeTime: timeRange[1].replace(/\s*PM/g, 'PM').replace(/\s*AM/g, 'AM').replace(/:00/g, ''),
+              closeTime: endTime,
               isOpen: openNow
             };
           }
+          // Handle single time value (fallback)
+          return {
+            status: openNow ? "Open" : "Closed",
+            closeTime: timeStr.replace(/\s*(AM|PM)/g, '$1').replace(/:00/g, ''),
+            isOpen: openNow
+          };
         }
       }
     }
@@ -110,20 +120,25 @@ const Tripbag = () => {
   };
 
   const tripbagPlaces = (favoritePlaces || []).map(place => {
-    const { status, closeTime } = parseOpeningHours(place.openTime);
-    const cuisines = normalizeCuisineArray(place.cuisine);
+    const details = getPlace(place.place_id) || {};
+    const { status, closeTime } = parseOpeningHours(details.opening_hours);
+    const cuisines = normalizeCuisineArray(details.cuisine?.length ? details.cuisine : place.cuisine);
     return {
-      id: place.id,
-      name: place.title,
-      image: typeof place.image === 'string' ? { uri: place.image } : place.image,
-      category: place.category,
-      location: place.location,
-      rating: place.rating,
-      tag: Array.isArray(place.tags) && place.tags.length > 0 ? place.tags[0] : place.displayCategory || place.tag || null,        
+      id: place.place_id,
+      name: details.name || place.title || place.name,
+      image: details.image
+        ? { uri: details.image }
+        : (typeof place.image === 'string' ? { uri: place.image } : place.image),
+      category: details.category || place.category,
+      location: details.address,
+      rating: details.rating,
+      tag: Array.isArray(details.tags) && details.tags.length > 0
+        ? details.tags[0]
+        : (place.displayCategory || place.tag || null),
       cuisine: cuisines,
-      price: place.price,
-      status: status,
-      closeTime: closeTime,
+      price: details.price,
+      status,
+      closeTime,
       prediction: place.prediction ?? null,
     };
   });
@@ -157,19 +172,20 @@ const Tripbag = () => {
   };
 
   const handlePlacePress = (placeId, placeName, placeCategory) => {
-    const fullPlace = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
-    const prediction = fullPlace?.prediction ?? getPlace(placeId)?.prediction ?? null;
+    const minimalPlace = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
+    const details = getPlace(placeId) || {};
+    const prediction = minimalPlace?.prediction ?? details.prediction ?? null;
     setSelectedPlaceForInsights({
       id: placeId,
       name: placeName,
       category: placeCategory,
-      image: typeof fullPlace?.image === 'string' ? fullPlace.image : fullPlace?.image?.uri,
-      rating: fullPlace?.rating,
-      location: fullPlace?.location,
-      openTime: fullPlace?.openTime,
-      lat: fullPlace?.lat,
-      lon: fullPlace?.lon,
-      tag: fullPlace?.tag,
+      image: details.image || null,
+      rating: details.rating,
+      location: details.address,
+      openTime: details.opening_hours,
+      lat: details.lat ?? minimalPlace?.lat,
+      lon: details.lon ?? minimalPlace?.lon,
+      tag: Array.isArray(details.tags) && details.tags.length > 0 ? details.tags[0] : null,
       displayCategory: placeCategory,
       prediction,
     });
@@ -292,22 +308,23 @@ const Tripbag = () => {
           placeData={selectedPlaceForInsights || {}}
           onNavigateToPlace={(placeId) => {
             setInsightsModalVisible(false);
-            const place = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
-            if (place) {
-              const prediction = place.prediction ?? getPlace(placeId)?.prediction ?? null;
+            const minimalPlace = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
+            const details = getPlace(placeId) || {};
+            if (minimalPlace || details.name) {
+              const prediction = minimalPlace?.prediction ?? details.prediction ?? null;
               setTimeout(() => {
                 setSelectedPlaceForInsights({
                   id: placeId,
-                  name: place.name,
-                  category: place.category,
-                  image: typeof place.image === 'string' ? place.image : place.image?.uri,
-                  rating: place.rating,
-                  location: place.location,
-                  openTime: place.openTime,
-                  lat: place.lat,
-                  lon: place.lon,
-                  tag: place.tag,
-                  displayCategory: place.category,
+                  name: details.name || minimalPlace?.name,
+                  category: details.category || minimalPlace?.category,
+                  image: details.image || null,
+                  rating: details.rating,
+                  location: details.address,
+                  openTime: details.opening_hours,
+                  lat: details.lat ?? minimalPlace?.lat,
+                  lon: details.lon ?? minimalPlace?.lon,
+                  tag: Array.isArray(details.tags) && details.tags.length > 0 ? details.tags[0] : null,
+                  displayCategory: details.category || minimalPlace?.category,
                   prediction,
                 });
                 setInsightsModalVisible(true);
