@@ -79,6 +79,7 @@ services:
     volumes:
       - ./mock-google-api/index.js:/app/index.js
       - ./mock-google-api/data.csv:/app/data.csv
+      - ./mock-google-api/photos:/app/photos
     ports:
       - "3001:3001"
     networks:
