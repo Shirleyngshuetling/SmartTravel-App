@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
+import { usePlaces } from '../contexts/PlacesContext';
+import { resolveImageUrl } from '../utils/imageUtils';
 import { FontFamily } from '../GlobalStyles';
 import analyticsService from '../utils/AnalyticsService';
 import { useTranslation } from 'react-i18next';
@@ -16,7 +18,25 @@ import { useTranslation } from 'react-i18next';
 const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAutoArrangePress }) => {
   const { t } = useTranslation();
   const { dayAssignments, movePlace, removePlaceFromTrip, addPlaceToTrip } = useTripContext();
+  const { getPlace, fetchPlaceDetails } = usePlaces();
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
+
+  const getPlaceImage = (place) => {
+    const details = getPlace(place.place_id || place.id);
+    if (details?.image) return { uri: resolveImageUrl(details.image) };
+    return typeof place.image === 'string' ? { uri: place.image } : place.image;
+  };
+
+  useEffect(() => {
+    const allPlaces = [
+      ...dayAssignments.unscheduled,
+      ...dayAssignments.days.flat(),
+    ];
+    allPlaces.forEach(place => {
+      const id = place.place_id || place.id;
+      if (id && !getPlace(id)) fetchPlaceDetails(id).catch(() => null);
+    });
+  }, [dayAssignments]);
 
   const handleSelectPlace = (id) => {
     setSelectedPlaceId(selectedPlaceId === id ? null : id);
@@ -89,7 +109,7 @@ const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAuto
                         activeOpacity={0.9}
                    >
                         <View style={styles.imageContainer}>
-                            <Image source={place.image} style={styles.cardImage} />
+                            <Image source={getPlaceImage(place)} style={styles.cardImage} />
                             
                             {/* Selected State Overlay */}
                             {isSelected && (
@@ -150,7 +170,7 @@ const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAuto
                    ) : (
                        <View style={styles.previewStack}>
                            {places.slice(0, 3).map((p, i) => (
-                               <Image key={`${p.id}-${i}`} source={p.image} style={[styles.miniThumb, {zIndex: 3-i, marginLeft: i===0?0:-12}]} />
+                               <Image key={`${p.id}-${i}`} source={getPlaceImage(p)} style={[styles.miniThumb, {zIndex: 3-i, marginLeft: i===0?0:-12}]} />
                            ))}
                            {placeCount === 0 && <Ionicons name="add-circle-outline" size={28} color="#E0E0E0" />}
                        </View>

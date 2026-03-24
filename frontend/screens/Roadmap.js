@@ -32,6 +32,7 @@ import MapSection from "../components/MapSection";
 import AutoSaveIndicator from "../components/AutoSaveIndicator";
 import { useTripContext } from "../contexts/TripContext";
 import { useFavorites } from "../contexts/FavoritesContext";
+import { usePlaces } from "../contexts/PlacesContext";
 import { FontFamily, Color } from "../GlobalStyles";
 import analyticsService from "../utils/AnalyticsService";
 import CalendarExportModal from "../components/CalendarExportModal";
@@ -45,6 +46,7 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const ScheduleTripbag = ({ onAddPlace }) => {
   const { favoritePlaces, fetchTripbagByCity, isLoading } = useFavorites();
   const { currentCity, currentCityId, activePlan } = useTripContext();
+  const { getPlace } = usePlaces();
   const [confirmedId, setConfirmedId] = useState(null);
   const confirmAnim = useRef(new Animated.Value(0)).current;
 
@@ -92,11 +94,10 @@ const ScheduleTripbag = ({ onAddPlace }) => {
       </Text>
       {favoritePlaces.map((place) => {
         const isConfirmed = confirmedId === place.id;
-        const rawImg = place.image_urls || place.image;
-        const imgStr = typeof rawImg === 'string' ? rawImg
-          : (rawImg && typeof rawImg === 'object' && rawImg.uri) ? rawImg.uri
-          : Array.isArray(rawImg) ? rawImg[0] : null;
-        const imageUri = imgStr ? resolveImageUrl(imgStr) : null;
+        const details = getPlace(place.place_id || place.id);
+        const imageSource = details?.image
+          ? { uri: resolveImageUrl(details.image) }
+          : (typeof place.image === 'string' ? { uri: place.image } : place.image);
         return (
           <TouchableOpacity
             key={place.id}
@@ -105,7 +106,7 @@ const ScheduleTripbag = ({ onAddPlace }) => {
             onPress={() => handleAdd(place)}
           >
             <Image
-              source={imageUri ? { uri: imageUri } : undefined}
+              source={imageSource}
               style={tb.cardImg}
             />
             <View style={tb.cardInfo}>
