@@ -5,6 +5,7 @@ const { parse } = require('csv-parse/sync');
 
 const app = express();
 const PORT = process.env.MOCK_GOOGLE_PORT || 3001;
+const PHOTOS_DIR = path.join(__dirname, 'photos');
 
 // --- Load CSV data into a Map keyed by google_place_id ---
 
@@ -86,7 +87,7 @@ function buildPlaceResponse(row, fieldMask) {
   const result = {};
 
   if (fields.includes('photos') && row.photo_name) {
-    result.photos = [{ name: row.photo_name }];
+    result.photos = row.photo_name.split('|').filter(Boolean).map(name => ({ name }));
   }
 
   if (fields.includes('rating') && row.rating) {
@@ -149,11 +150,41 @@ app.get('/v1/places/:placeId', (req, res) => {
 
 // GET /v1/places/:placeId/photos/:photoId/media  — Photo media
 app.get('/v1/places/:placeId/photos/:photoId/media', (req, res) => {
-  const maxWidth = parseInt(req.query.maxWidthPx) || 400;
-  console.log(`[mock] GET photo: ${req.params.placeId}/${req.params.photoId} (${maxWidth}px)`);
+  const { placeId, photoId } = req.params;
+  console.log(`[mock] GET photo: ${placeId}/${photoId}`);
 
-  // Redirect to a placeholder image
-  res.redirect(`https://placehold.co/${maxWidth}x${Math.round(maxWidth * 0.75)}?text=Mock+Photo`);
+  // Determine photo index from the photo resource name
+  const row = placeData.get(placeId);
+  let photoIndex = 0;
+  if (row && row.photo_name) {
+    const names = row.photo_name.split('|');
+    const fullName = `places/${placeId}/photos/${photoId}`;
+    const idx = names.indexOf(fullName);
+    if (idx >= 0) photoIndex = idx;
+  }
+
+  // Look for a downloaded photo: {placeId}_0.jpg, {placeId}_1.jpg, etc.
+  const exts = ['jpg', 'png', 'webp'];
+  for (const ext of exts) {
+    const filePath = path.join(PHOTOS_DIR, `${placeId}_${photoIndex}.${ext}`);
+    if (fs.existsSync(filePath)) {
+      return res.sendFile(filePath);
+    }
+  }
+
+  // Fallback: try legacy single-photo naming ({placeId}.jpg) for index 0
+  if (photoIndex === 0) {
+    for (const ext of exts) {
+      const filePath = path.join(PHOTOS_DIR, `${placeId}.${ext}`);
+      if (fs.existsSync(filePath)) {
+        return res.sendFile(filePath);
+      }
+    }
+  }
+
+  // Fallback to placeholder
+  const maxWidth = parseInt(req.query.maxWidthPx) || 400;
+  res.redirect(`https://placehold.co/${maxWidth}x${Math.round(maxWidth * 0.75)}?text=No+Photo`);
 });
 
 // --- Reload CSV endpoint (useful during development) ---
