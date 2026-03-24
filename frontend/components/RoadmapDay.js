@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Ani
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useTripContext } from '../contexts/TripContext';
+import { usePlaces } from '../contexts/PlacesContext';
+import { resolveImageUrl } from '../utils/imageUtils';
 import analyticsService from '../utils/AnalyticsService';
 import { useTranslation } from 'react-i18next';
 
@@ -25,6 +27,7 @@ const BOTTOM_BAR_HEIGHT = 80; // approximate BottomBar height including safe are
 const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
   const { t } = useTranslation();
   const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, updatePlaceTime } = useTripContext();
+  const { getPlace, fetchPlaceDetails } = usePlaces();
   const [timePickerPlace, setTimePickerPlace] = useState(null);
   const [timePickerIndex, setTimePickerIndex] = useState(null);
   const [timePickerDate, setTimePickerDate] = useState(new Date());
@@ -47,6 +50,19 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
   const scrollOffsetAtDragStartRef = useRef(0);
   const lastGestureDyRef = useRef(0);
   const updateDragPositionRef = useRef(null);
+
+  useEffect(() => {
+    places.forEach(place => {
+      const id = place.place_id || place.id;
+      if (id && !getPlace(id)) fetchPlaceDetails(id).catch(() => null);
+    });
+  }, [places]);
+
+  const getPlaceImage = (place) => {
+    const details = getPlace(place.place_id || place.id);
+    if (details?.image) return { uri: resolveImageUrl(details.image) };
+    return typeof place.image === 'string' ? { uri: place.image } : place.image;
+  };
 
   useEffect(() => {
     const fetchLegStats = async () => {
@@ -394,7 +410,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                     !isBeingDragged && isDragging && !shifting && styles.placeCardDimmed,
                   ]}
                 >
-                    <Image source={place.image} style={styles.placeImage} />
+                    <Image source={getPlaceImage(place)} style={styles.placeImage} />
 
                     <View style={styles.textContainer}>
                         <Text style={styles.placeTitle} numberOfLines={1}>{place.name || place.title || 'Place'}</Text>
@@ -405,7 +421,8 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                                     <Text style={styles.timeText}>{place.scheduled_time.substring(0, 5)}</Text>
                                 </View>
                             )}
-                            <Text style={styles.metaText}>{place.duration || '1-2h'} · {place.priceLeveltransportModeText || '$$'}</Text>
+                            <Text style={styles.metaText}>1-2h</Text> 
+                            {/* should be replaced with dwell duration*/}                            
                         </View>
                     </View>
 
