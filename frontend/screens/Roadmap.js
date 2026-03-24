@@ -305,6 +305,7 @@ const Schedule = () => {
     if (!date) return null; const dTime = new Date(date).setHours(0, 0, 0, 0);
     const sTime = selectedStartDate ? new Date(selectedStartDate).setHours(0, 0, 0, 0) : null;
     const eTime = selectedEndDate ? new Date(selectedEndDate).setHours(0, 0, 0, 0) : null;
+    if (sTime !== null && eTime !== null && sTime === eTime && sTime === dTime) return "single";
     if (sTime === dTime) return "start"; if (eTime === dTime) return "end"; if (sTime && eTime && dTime > sTime && dTime < eTime) return "middle";
     return null;
   };
@@ -594,13 +595,14 @@ const Schedule = () => {
                             status === "start" && s.startDay,
                             status === "end"   && s.endDay,
                             status === "middle" && s.middleDay,
+                            status === "single" && s.singleDay,
                           ]}
                           onPress={() => handleDatePress(date)}
                           disabled={isPast}
                         >
                           <Text style={[
                             s.dayText,
-                            (status === "start" || status === "end") && s.selectedDayText,
+                            (status === "start" || status === "end" || status === "single") && s.selectedDayText,
                             status === "middle" && s.middleDayText,
                             isPast && s.pastDayText,
                           ]}>{date.getDate()}</Text>
@@ -702,6 +704,7 @@ const s = StyleSheet.create({
   dayCell: { flex: 1, height: 44, alignItems: "center", justifyContent: "center", marginVertical: 2 },
   startDay: { backgroundColor: "#333", borderTopLeftRadius: 22, borderBottomLeftRadius: 22 },
   endDay: { backgroundColor: "#333", borderTopRightRadius: 22, borderBottomRightRadius: 22 },
+  singleDay: { backgroundColor: "#333", borderRadius: 22 },
   middleDay: { backgroundColor: "#F0F0F0" },
   calDayText: { fontSize: 15, color: "#333", fontWeight: "500" },
   pastDayText: { color: '#ccc' },
