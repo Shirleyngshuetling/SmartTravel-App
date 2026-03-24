@@ -78,12 +78,8 @@ export const getDestinationDetails = async (destinationId) => {
       const googleDetails = await getPlaceDetails(place.google_id);
 
       if (googleDetails) {
-        // Update image if not available from database
-        if (
-          (!place.images || place.images.length === 0)
-          && googleDetails.photos
-          && googleDetails.photos.length > 0
-        ) {
+        // Prioritize Google images over database images
+        if (googleDetails.photos && googleDetails.photos.length > 0) {
           const photoUrl = getPhotoUrl(googleDetails.photos[0].name);
           if (photoUrl) {
             place.image = normalizeImageUrl(photoUrl);
