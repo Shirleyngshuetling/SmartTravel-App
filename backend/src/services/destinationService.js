@@ -116,7 +116,7 @@ export const getDestinationDetails = async (destinationId) => {
 
     // Fall back to popularity_score (0-1 scale) converted to 5-star rating
     if (place.rating == null && place.popularity_score != null) {
-        place.rating = Math.round(parseFloat(place.popularity_score) * 5 * 10) / 10;
+        place.rating = Math.round((parseFloat(place.popularity_score) * 4 + 1) * 10) / 10;
     }
 
     return place;
