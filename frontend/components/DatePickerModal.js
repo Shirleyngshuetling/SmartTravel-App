@@ -5,11 +5,17 @@ import {
   Modal,
   TouchableOpacity,
   StyleSheet,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
 
 const DatePickerModal = ({ visible, onClose, onSelect, initialStartDate, initialEndDate }) => {
+  const { width: screenWidth } = useWindowDimensions();
+  const modalWidth = Math.min(screenWidth - 40, 400); // overlay padding 20 each side
+  const calendarWidth = modalWidth - 40; // modal padding 20 each side
+  const cellSize = Math.floor(calendarWidth / 7);
+
   const [selectedStart, setSelectedStart] = useState(initialStartDate);
   const [selectedEnd, setSelectedEnd] = useState(initialEndDate);
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -173,14 +179,14 @@ const DatePickerModal = ({ visible, onClose, onSelect, initialStartDate, initial
             {/* Weekday Headers */}
             <View style={styles.weekdayRow}>
               {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => (
-                <Text key={day} style={styles.weekdayText}>{day}</Text>
+                <Text key={day} style={[styles.weekdayText, { width: cellSize }]}>{day}</Text>
               ))}
             </View>
 
             {/* Calendar Days */}
             <View style={styles.daysContainer}>
               {Array.from({ length: firstDayOfMonth }).map((_, index) => (
-                <View key={`empty-${index}`} style={styles.dayCell} />
+                <View key={`empty-${index}`} style={{ width: cellSize, height: cellSize }} />
               ))}
 
               {Array.from({ length: daysInMonth }).map((_, index) => {
@@ -194,6 +200,7 @@ const DatePickerModal = ({ visible, onClose, onSelect, initialStartDate, initial
                     key={day}
                     style={[
                       styles.dayCell,
+                      { width: cellSize, height: cellSize },
                       inRange && styles.dayCellInRange,
                       selected && styles.dayCellSelected,
                     ]}
@@ -343,7 +350,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   weekdayText: {
-    flex: 1,
     textAlign: 'center',
     fontSize: 12,
     fontFamily: FontFamily.interMedium,
@@ -354,8 +360,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   dayCell: {
-    width: '14.28%',
-    aspectRatio: 1,
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 8,
