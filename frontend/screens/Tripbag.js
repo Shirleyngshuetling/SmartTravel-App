@@ -20,7 +20,6 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts } from 'expo-font';
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation } from '@react-navigation/native';
 import BottomBar from "../components/BottomBar";
 import PlaceCard from "../components/PlaceCard";
 import PlaceInsightsModal from "../components/PlaceInsightsModal";
@@ -38,7 +37,6 @@ import { useTranslation } from 'react-i18next';
 
 const Tripbag = () => {
   const { t } = useTranslation();
-  const navigation = useNavigation();
 
   useFonts({ 'OceanTrace': require('../assets/fonts/OceanTrace.ttf') });
 
@@ -168,11 +166,6 @@ const Tripbag = () => {
     ]);
   };
 
-  const handleSeeMore = (category) => {
-    if (!category) return;
-    navigation.navigate('Explore', { targetFilter: category });
-  };
-
   const handlePlacePress = (placeId, placeName, placeCategory) => {
     const fullPlace = favoritePlaces.find(p => p.id === placeId || p.place_id === placeId);
     const prediction = fullPlace?.prediction ?? getPlace(placeId)?.prediction ?? null;
@@ -274,7 +267,6 @@ const Tripbag = () => {
                   key={place.id}
                   {...place}
                   onDelete={() => handleDelete(place.id)}
-                  onSeeMore={handleSeeMore}
                   onPress={handlePlacePress}
                 />
               ))}

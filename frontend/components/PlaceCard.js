@@ -31,9 +31,7 @@ const PlaceCard = ({
   cuisine,
   price,
   checked,
-  onToggleCheckbox,
   onDelete,
-  onSeeMore,
   onPress,   // New: callback for opening AI Insights modal
 }) => {
   const { t } = useTranslation();
@@ -100,15 +98,6 @@ const PlaceCard = ({
             contentFit="cover"
             source={image}
           />
-          <View style={styles.checkboxContainer}>
-            <Pressable onPress={onToggleCheckbox}>
-              <Ionicons 
-                name={checked ? "checkbox" : "square-outline"} 
-                size={24} 
-                color={checked ? "#575757ff" : "rgba(239, 239, 239, 0)"}
-              />
-            </Pressable>
-          </View>
         </Pressable>
 
         <Pressable 
@@ -136,13 +125,6 @@ const PlaceCard = ({
           <View style={styles.buttonContainer}>
             <Pressable style={[styles.button, styles.deleteButton]} onPress={onDelete}>
               <Text style={styles.deleteButtonText}>{t('delete')}</Text>
-            </Pressable>
-            
-            <Pressable 
-              style={[styles.button, styles.seeMoreButton]} 
-              onPress={() => onSeeMore && onSeeMore(category)}
-            >
-              <Text style={styles.seeMoreButtonText}>{t('see_more_like_this')}</Text>
             </Pressable>
           </View>
         </Pressable>
