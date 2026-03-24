@@ -689,7 +689,12 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       
       const popularMix = Object.values(byCategory)
         .filter(arr => arr.length > 0)
-        .map(arr => arr[0]);
+        .map(arr => arr.reduce((best, place) => {
+          const score = place.popularity_score ?? 0;
+          const bestScore = best.popularity_score ?? 0;
+          return score > bestScore ? place : best;
+        }))
+        .sort((a, b) => (b.popularity_score ?? 0) - (a.popularity_score ?? 0));
       
       if (popularMix.length > 0) {
         sections.push({
