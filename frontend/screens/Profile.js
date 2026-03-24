@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -17,6 +17,8 @@ import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
 import { useAuth } from '../contexts/AuthContext';
 import { useApiClient } from '../utils/apiClient';
+import { useTripContext } from '../contexts/TripContext';
+import { categorizePlans } from './TripList';
 import { useTranslation } from 'react-i18next';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
@@ -25,7 +27,14 @@ const Profile = ({ navigation }) => {
   const { t } = useTranslation();
   const { user, isLoading } = useAuth();
   const { apiFetch } = useApiClient();
+  const { savedPlans, fetchUserPlans } = useTripContext();
   const [profileImage, setProfileImage] = useState(null);
+
+  // Categorize plans by date
+  const tripCounts = useMemo(() => {
+    const { past, current, future } = categorizePlans(savedPlans);
+    return { past: past.length, current: current.length, future: future.length };
+  }, [savedPlans]);
 
   // 1. Define Menu Items INSIDE the component to use the 't' function
   const manageAccountItems = [
@@ -45,6 +54,10 @@ const Profile = ({ navigation }) => {
     { id: 9, title: t('contact_customer_services'), icon: 'mail-outline', screen: 'ContactSupport' },
     { id: 10, title: t('privacy_and_data_management'), icon: 'lock-closed-outline', screen: 'PrivacySettings' },
   ];
+
+  useEffect(() => {
+    fetchUserPlans();
+  }, []);
 
   useEffect(() => {
     if (user?.user_id) {
@@ -170,28 +183,46 @@ const Profile = ({ navigation }) => {
 
         {/* Trips Section (Airbnb-style) */}
         <View style={styles.tripsSection}>
-          <TouchableOpacity style={styles.tripCard} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={styles.tripCard}
+            activeOpacity={0.7}
+            onPress={() => navigation.navigate('TripList', { category: 'current' })}
+          >
             <View style={styles.tripIconWrap}>
               <Ionicons name="navigate-outline" size={28} color="#ae3cff" />
             </View>
-            <Text style={styles.tripCardTitle}>Current trips</Text>
-            <Text style={styles.tripCardSub}>1 trip in progress</Text>
+            <Text style={styles.tripCardTitle}>{t('current_trips', 'Current trips')}</Text>
+            <Text style={styles.tripCardSub}>
+              {tripCounts.current} {t('in_progress', 'in progress')}
+            </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.tripCard} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={styles.tripCard}
+            activeOpacity={0.7}
+            onPress={() => navigation.navigate('TripList', { category: 'future' })}
+          >
             <View style={styles.tripIconWrap}>
               <Ionicons name="calendar-outline" size={28} color="#ae3cff" />
             </View>
-            <Text style={styles.tripCardTitle}>Future trips</Text>
-            <Text style={styles.tripCardSub}>0 upcoming</Text>
+            <Text style={styles.tripCardTitle}>{t('future_trips', 'Future trips')}</Text>
+            <Text style={styles.tripCardSub}>
+              {tripCounts.future} {t('upcoming', 'upcoming')}
+            </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.tripCard} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={styles.tripCard}
+            activeOpacity={0.7}
+            onPress={() => navigation.navigate('TripList', { category: 'past' })}
+          >
             <View style={styles.tripIconWrap}>
               <Ionicons name="checkmark-done-outline" size={28} color="#ae3cff" />
             </View>
-            <Text style={styles.tripCardTitle}>Past trips</Text>
-            <Text style={styles.tripCardSub}>0 completed</Text>
+            <Text style={styles.tripCardTitle}>{t('past_trips', 'Past trips')}</Text>
+            <Text style={styles.tripCardSub}>
+              {tripCounts.past} {t('completed', 'completed')}
+            </Text>
           </TouchableOpacity>
         </View>
 

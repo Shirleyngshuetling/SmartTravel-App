@@ -20,7 +20,6 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts } from 'expo-font';
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation } from '@react-navigation/native';
 import BottomBar from "../components/BottomBar";
 import PlaceCard from "../components/PlaceCard";
 import PlaceInsightsModal from "../components/PlaceInsightsModal";
@@ -39,7 +38,6 @@ import { useTranslation } from 'react-i18next';
 
 const Tripbag = () => {
   const { t } = useTranslation();
-  const navigation = useNavigation();
 
   useFonts({ 'OceanTrace': require('../assets/fonts/OceanTrace.ttf') });
 
@@ -52,8 +50,6 @@ const Tripbag = () => {
   } = useTripContext();
 
   const [activeFilter, setActiveFilter] = useState("All");
-  // Translated Filter Tabs using underscores
-  const filterTabs = [t('All'), t('Hotels'), t('Food_Drinks'), t('Entertainment'), t('Tourism'), t('Shopping')];
 
   // AI Insights modal state
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
@@ -133,6 +129,7 @@ const Tripbag = () => {
       category: details.category || place.category,
       location: details.address,
       rating: details.rating,
+      tags: Array.isArray(details.tags) ? details.tags : [],
       tag: Array.isArray(details.tags) && details.tags.length > 0
         ? details.tags[0]
         : (place.displayCategory || place.tag || null),
@@ -144,12 +141,30 @@ const Tripbag = () => {
     };
   });
 
-  const getFilteredPlaces = () => {
-    if (activeFilter === "All") return tripbagPlaces;
-    return tripbagPlaces.filter(place => place.category === activeFilter);
+  // Count by first tag (one place = one category), take top 5
+  const tagCount = {};
+  tripbagPlaces.forEach(place => {
+    const primary = place.tags[0];
+    if (primary) tagCount[primary] = (tagCount[primary] || 0) + 1;
+  });
+  const topTags = Object.entries(tagCount)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([tag]) => tag);
+
+  const filterTabs = ["All", ...topTags];
+
+  const formatTabLabel = (tag) => {
+    if (tag === "All") return t('All');
+    return tag.charAt(0).toUpperCase() + tag.slice(1).replace(/_/g, ' ');
   };
 
-  const filteredPlaces = getFilteredPlaces();
+  // Reset to "All" if the active tag dropped out of the top 5
+  const effectiveFilter = filterTabs.includes(activeFilter) ? activeFilter : "All";
+
+  const filteredPlaces = effectiveFilter === "All"
+    ? tripbagPlaces
+    : tripbagPlaces.filter(place => place.tags[0] === effectiveFilter);
 
   const handleDelete = async (placeId) => {
     Alert.alert(t('Remove_from_Tripbag'), t('Are_you_sure?'), [
@@ -165,11 +180,6 @@ const Tripbag = () => {
         }
       },
     ]);
-  };
-
-  const handleSeeMore = (category) => {
-    if (!category) return;
-    navigation.navigate('Explore', { targetFilter: category });
   };
 
   const handlePlacePress = (placeId, placeName, placeCategory) => {
@@ -250,14 +260,14 @@ const Tripbag = () => {
             {/* Filter Tabs */}
             <View style={styles.filterContainer}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                {filterTabs.map((tab) => (
+                {filterTabs.map((tag) => (
                   <Pressable
-                    key={tab}
-                    style={[styles.filterTab, activeFilter === tab && styles.activeFilterTab]}
-                    onPress={() => setActiveFilter(tab)}
+                    key={tag}
+                    style={[styles.filterTab, effectiveFilter === tag && styles.activeFilterTab]}
+                    onPress={() => setActiveFilter(tag)}
                   >
-                    <Text style={[styles.filterText, activeFilter === tab && styles.activeFilterText]}>
-                      {tab}
+                    <Text style={[styles.filterText, effectiveFilter === tag && styles.activeFilterText]}>
+                      {formatTabLabel(tag)}
                     </Text>
                   </Pressable>
                 ))}
@@ -274,7 +284,6 @@ const Tripbag = () => {
                   key={place.id}
                   {...place}
                   onDelete={() => handleDelete(place.id)}
-                  onSeeMore={handleSeeMore}
                   onPress={handlePlacePress}
                 />
               ))}

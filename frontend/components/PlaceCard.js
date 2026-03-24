@@ -31,7 +31,6 @@ const PlaceCard = ({
   cuisine,
   price,
   onDelete,
-  onSeeMore,
   onPress,   // New: callback for opening AI Insights modal
 }) => {
   const { t } = useTranslation();
@@ -98,7 +97,6 @@ const PlaceCard = ({
             contentFit="cover"
             source={image}
           />
-
         </Pressable>
 
         <Pressable 
@@ -126,13 +124,6 @@ const PlaceCard = ({
           <View style={styles.buttonContainer}>
             <Pressable style={[styles.button, styles.deleteButton]} onPress={onDelete}>
               <Text style={styles.deleteButtonText}>{t('delete')}</Text>
-            </Pressable>
-            
-            <Pressable 
-              style={[styles.button, styles.seeMoreButton]} 
-              onPress={() => onSeeMore && onSeeMore(category)}
-            >
-              <Text style={styles.seeMoreButtonText}>{t('see_more_like_this')}</Text>
             </Pressable>
           </View>
         </Pressable>
