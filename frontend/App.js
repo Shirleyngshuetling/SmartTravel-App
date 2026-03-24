@@ -28,6 +28,7 @@ import ExploreScreen from './screens/Explore';
 import Tripbag from './screens/Tripbag';
 import Schedule from './screens/Roadmap.js';
 import ProfileScreen from './screens/Profile';
+import TripList from './screens/TripList';
 
 // New Onboarding Screens
 import LoginPage from './screens/LoginPage';
@@ -85,6 +86,7 @@ const AppNavigator = () => {
         <Stack.Screen name="Tripbag" component={Tripbag} />
         <Stack.Screen name="Roadmap" component={Schedule} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
+        <Stack.Screen name="TripList" component={TripList} options={{ animation: 'slide_from_right', animationDuration: 350 }} />
 
         {/* Settings */}
         <Stack.Screen name="CurrencySettings" component={CurrencySettings} options={{ animation: 'slide_from_right', animationDuration: 350 }} />
