@@ -134,6 +134,15 @@ export const TripProvider = ({ children }) => {
       });
 
       setSavedPlans(localPlans);
+
+      // Sync activePlan icon fields with fresh backend data
+      setActivePlan(prev => {
+        if (!prev) return prev;
+        const fresh = localPlans.find(p => p.id === prev.id);
+        if (!fresh) return prev;
+        return { ...prev, icon: fresh.icon, iconLib: fresh.iconLib, iconColor: fresh.iconColor };
+      });
+
       return localPlans;
     } catch (error) {
       console.error('[FAIL] Failed to fetch travel plans:', error);
