@@ -19,6 +19,7 @@ import {
   TouchableWithoutFeedback,
   ActivityIndicator,
   Alert,
+  PanResponder,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -49,7 +50,7 @@ import { useTranslation } from 'react-i18next';
 import { normalizeCuisineArray } from '../utils/placeDataNormalization';
 
 // Screen dimensions for responsive layout
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const SIDE_PADDING = 20;
 const GAP = 15;
 
@@ -136,10 +137,46 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const hasMorePagesRef = useRef(true);
   const currentCityRef = useRef(currentCity);
   
-  // Map visibility and animation
+  // Map visibility and animation (drag-to-resize)
   const [isMapVisible, setIsMapVisible] = useState(true);
   const mapHeight = useRef(new Animated.Value(280)).current;
+  const currentMapHeight = useRef(280);
+  const lastMapHeight = useRef(280);
+  const mapDragRef = useRef(280);
   const scrollViewRef = useRef(null);
+
+  useEffect(() => {
+    mapHeight.addListener(({ value }) => {
+      currentMapHeight.current = value;
+    });
+    return () => mapHeight.removeAllListeners();
+  }, [mapHeight]);
+
+  const mapPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        mapDragRef.current = currentMapHeight.current;
+      },
+      onPanResponderMove: (_, g) => {
+        const h = Math.max(100, Math.min(SCREEN_HEIGHT * 0.65, mapDragRef.current + g.dy));
+        mapHeight.setValue(h);
+      },
+      onPanResponderRelease: (_, g) => {
+        const h = mapDragRef.current + g.dy;
+        if (h < 140) {
+          // Snap closed
+          setIsMapVisible(false);
+          Animated.timing(mapHeight, { toValue: 0, duration: 200, useNativeDriver: false }).start();
+        } else {
+          const snap = Math.max(200, Math.min(SCREEN_HEIGHT * 0.65, h));
+          lastMapHeight.current = snap;
+          Animated.spring(mapHeight, { toValue: snap, useNativeDriver: false }).start();
+        }
+      },
+    })
+  ).current;
 
   // AI Insights modal state
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
@@ -808,13 +845,14 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Toggles map visibility with animation
    */
   const toggleMapVisibility = () => {
-    const toValue = isMapVisible ? 0 : 280;
-    setIsMapVisible(!isMapVisible);
-    Animated.timing(mapHeight, {
-      toValue,
-      duration: 300,
-      useNativeDriver: false,
-    }).start();
+    if (isMapVisible) {
+      setIsMapVisible(false);
+      Animated.timing(mapHeight, { toValue: 0, duration: 250, useNativeDriver: false }).start();
+    } else {
+      setIsMapVisible(true);
+      mapHeight.setValue(100);
+      Animated.spring(mapHeight, { toValue: lastMapHeight.current, useNativeDriver: false }).start();
+    }
   };
 
   // Calculate grid card width for responsive layout
@@ -1078,9 +1116,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         />
       </Animated.View>
 
-      {/* Map Toggle Handle */}
-      <View style={styles.swipeHandleContainer}>
-        <TouchableOpacity 
+      {/* Map Drag Handle */}
+      <View style={styles.swipeHandleContainer} {...mapPanResponder.panHandlers}>
+        <TouchableOpacity
           onPress={toggleMapVisibility}
           style={styles.swipeHandleTouchable}
         >
@@ -1536,19 +1574,20 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
-    paddingVertical: 8,
+    paddingVertical: 6,
     alignItems: 'center',
   },
   swipeHandleTouchable: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 40,
   },
   swipeIndicator: {
     width: 40,
-    height: 4,
-    backgroundColor: '#ddd',
-    borderRadius: 2,
+    height: 5,
+    backgroundColor: '#ccc',
+    borderRadius: 3,
   },
   scrollView: {
     flex: 1,
