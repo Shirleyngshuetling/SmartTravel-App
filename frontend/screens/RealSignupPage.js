@@ -80,65 +80,86 @@ const RealSignupPage = ({ navigation }) => {
   };
 
   return (
-    <ImageBackground source={require('../appPhoto/V1_background.png')} style={styles.background}>
+    <ImageBackground
+      source={require('../appPhoto/V1_background.png')}
+      style={styles.background}
+      imageStyle={styles.backgroundImageStyle}
+    >
       <SafeAreaView style={styles.container}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
-          <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
 
-            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-              <Ionicons name="chevron-back" size={28} color="#000" />
-            </TouchableOpacity>
+            <View style={styles.topBar}>
+              <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+                <Ionicons name="chevron-back" size={28} color="#000" />
+              </TouchableOpacity>
+            </View>
 
             <View style={styles.headerSection}>
               <Text style={styles.title}>Create Account</Text>
+              <Text style={styles.subtitle}>Fill in your details to get started.</Text>
             </View>
 
-            <View style={styles.formSection}>
-              <View style={styles.inputContainer}>
+            {/* Account Details Card */}
+            <View style={styles.formCard}>
+              <View style={styles.inputRow}>
                 <Ionicons name="person-outline" size={20} color="#666" style={styles.inputIcon} />
-                <TextInput style={styles.input} placeholder="Username" value={username} onChangeText={setUsername} autoCapitalize="none" />
+                <TextInput style={styles.input} placeholder="Username" placeholderTextColor="#999" value={username} onChangeText={setUsername} autoCapitalize="none" />
               </View>
-
-              <View style={styles.inputContainer}>
+              <View style={styles.divider} />
+              <View style={styles.inputRow}>
                 <Ionicons name="card-outline" size={20} color="#666" style={styles.inputIcon} />
-                <TextInput style={styles.input} placeholder="Full Name" value={fullName} onChangeText={setFullName} />
+                <TextInput style={styles.input} placeholder="Full Name" placeholderTextColor="#999" value={fullName} onChangeText={setFullName} />
               </View>
-
-              <View style={styles.inputContainer}>
+              <View style={styles.divider} />
+              <View style={styles.inputRow}>
                 <Ionicons name="calendar-outline" size={20} color="#666" style={styles.inputIcon} />
-                <TextInput style={styles.input} placeholder="Age" value={age} onChangeText={setAge} keyboardType="numeric" />
+                <TextInput style={styles.input} placeholder="Age" placeholderTextColor="#999" value={age} onChangeText={setAge} keyboardType="numeric" />
               </View>
-
-              <View style={styles.inputContainer}>
+              <View style={styles.divider} />
+              <View style={styles.inputRow}>
                 <Ionicons name="mail-outline" size={20} color="#666" style={styles.inputIcon} />
-                <TextInput style={styles.input} placeholder="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+                <TextInput style={styles.input} placeholder="Email" placeholderTextColor="#999" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
               </View>
-
-              <View style={styles.inputContainer}>
+              <View style={styles.divider} />
+              <View style={styles.inputRow}>
                 <Ionicons name="lock-closed-outline" size={20} color="#666" style={styles.inputIcon} />
-                <TextInput style={styles.input} placeholder="Password" value={password} onChangeText={setPassword} secureTextEntry />
+                <TextInput style={styles.input} placeholder="Password" placeholderTextColor="#999" value={password} onChangeText={setPassword} secureTextEntry />
               </View>
             </View>
 
-            {/* Optional Budget Section */}
-            <View style={styles.budgetSection}>
-              <Text style={styles.sectionLabel}>Monthly Travel Budget (Optional)</Text>
+            {/* Budget Card */}
+            <View style={styles.budgetCard}>
+              <View style={styles.budgetHeader}>
+                <Ionicons name="wallet-outline" size={18} color="#666" />
+                <Text style={styles.budgetLabel}>Monthly Travel Budget</Text>
+                <Text style={styles.budgetOptional}>Optional</Text>
+              </View>
               <View style={styles.budgetGrid}>
                 {budgetRanges.map((range) => (
                   <TouchableOpacity
                     key={range}
-                    style={[styles.budgetBtn, budgetLimit === range && styles.budgetBtnSelected]}
-                    onPress={() => setBudgetLimit(budgetLimit === range ? '' : range)} // Toggle selection
+                    style={[styles.budgetChip, budgetLimit === range && styles.budgetChipSelected]}
+                    onPress={() => setBudgetLimit(budgetLimit === range ? '' : range)}
                   >
-                    <Text style={[styles.budgetBtnText, budgetLimit === range && styles.budgetBtnTextSelected]}>{range}</Text>
+                    <Text style={[styles.budgetChipText, budgetLimit === range && styles.budgetChipTextSelected]}>{range}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
             </View>
 
-            <TouchableOpacity style={styles.signupButton} onPress={handleSignupSubmit} disabled={loading}>
-              {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.signupButtonText}>Sign Up</Text>}
-            </TouchableOpacity>
+            <View style={styles.actionSection}>
+              <TouchableOpacity style={[styles.signupButton, loading && { opacity: 0.7 }]} onPress={handleSignupSubmit} disabled={loading}>
+                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.signupButtonText}>Sign Up</Text>}
+              </TouchableOpacity>
+
+              <View style={styles.footerRow}>
+                <Text style={styles.footerText}>Already have an account? </Text>
+                <TouchableOpacity onPress={() => navigation.navigate('RealLogin')}>
+                  <Text style={styles.loginLink}>Log in</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
 
           </ScrollView>
         </KeyboardAvoidingView>
@@ -148,51 +169,192 @@ const RealSignupPage = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  background: { flex: 1 },
-  container: { flex: 1, paddingHorizontal: 20 },
-  scrollContent: { paddingBottom: 40 },
-  backButton: { marginTop: 10, width: 40 },
-  headerSection: { marginVertical: 20 },
-  title: { fontSize: 28, fontWeight: 'bold' },
-  formSection: { gap: 15 },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    paddingHorizontal: 15,
-    height: 55,
-    borderWidth: 1,
-    borderColor: '#ddd'
+  background: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
   },
-  inputIcon: { marginRight: 10 },
-  input: { flex: 1, fontSize: 16 },
-
-  // Added missing Budget Styles
-  budgetSection: { marginTop: 25 },
-  sectionLabel: { fontSize: 14, fontWeight: '600', color: '#555', marginBottom: 10 },
-  budgetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  budgetBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#ddd'
+  backgroundImageStyle: {
+    resizeMode: 'cover',
+    transform: [
+      { scale: 1.2 },
+      { translateY: 15 },
+      { translateX: 6 }
+    ]
   },
-  budgetBtnSelected: { backgroundColor: '#000', borderColor: '#000' },
-  budgetBtnText: { fontSize: 13, color: '#333' },
-  budgetBtnTextSelected: { color: '#fff', fontWeight: 'bold' },
-
-  signupButton: {
-    backgroundColor: '#000',
-    height: 55,
-    borderRadius: 10,
+  container: {
+    flex: 1,
+    paddingHorizontal: 24,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingBottom: 20,
+  },
+  topBar: {
+    height: 50,
+    justifyContent: 'center',
+    marginTop: 10,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 30
+    backgroundColor: 'rgba(255,255,255,0.5)',
+    borderRadius: 20,
   },
-  signupButtonText: { color: '#fff', fontSize: 18, fontWeight: 'bold' }
+  headerSection: {
+    marginTop: 20,
+    marginBottom: 24,
+  },
+  title: {
+    fontFamily: 'Poppins-Bold',
+    fontSize: 32,
+    color: '#000',
+  },
+  subtitle: {
+    fontFamily: 'Inter-Regular',
+    fontSize: 16,
+    color: '#444',
+    marginTop: 5,
+  },
+
+  // Form Card
+  formCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.95)',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 52,
+    paddingHorizontal: 18,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(0, 0, 0, 0.1)',
+  },
+  inputIcon: {
+    marginRight: 12,
+  },
+  input: {
+    flex: 1,
+    height: '100%',
+    fontFamily: 'Inter-Medium',
+    fontSize: 16,
+    color: '#000',
+  },
+
+  // Budget Card
+  budgetCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.95)',
+    padding: 18,
+    marginTop: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  budgetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 14,
+    gap: 8,
+  },
+  budgetLabel: {
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 14,
+    color: '#333',
+    flex: 1,
+  },
+  budgetOptional: {
+    fontFamily: 'Inter-Regular',
+    fontSize: 12,
+    color: '#999',
+  },
+  budgetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  budgetChip: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.6)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(0, 0, 0, 0.08)',
+  },
+  budgetChipSelected: {
+    backgroundColor: '#000',
+    borderColor: '#000',
+  },
+  budgetChipText: {
+    fontFamily: 'Inter-Medium',
+    fontSize: 13,
+    color: '#333',
+  },
+  budgetChipTextSelected: {
+    color: '#fff',
+    fontFamily: 'Inter-SemiBold',
+  },
+
+  // Action Section
+  actionSection: {
+    marginTop: 'auto',
+    alignItems: 'center',
+    gap: 20,
+    paddingTop: 30,
+    paddingBottom: 20,
+  },
+  signupButton: {
+    backgroundColor: '#000',
+    borderRadius: 12,
+    width: '100%',
+    height: 56,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 8,
+  },
+  signupButtonText: {
+    fontFamily: 'Poppins-Bold',
+    fontSize: 16,
+    color: '#fff',
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  footerText: {
+    fontFamily: 'Inter-Medium',
+    fontSize: 14,
+    color: '#333',
+    textShadowColor: 'rgba(255, 255, 255, 0.9)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+  loginLink: {
+    fontFamily: 'Poppins-SemiBold',
+    fontSize: 15,
+    color: '#000',
+    textDecorationLine: 'underline',
+    textShadowColor: 'rgba(255, 255, 255, 0.9)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+    letterSpacing: 0.5,
+  },
 });
 
 export default RealSignupPage;
