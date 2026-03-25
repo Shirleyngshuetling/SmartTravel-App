@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
-import Profile from '../Profile';
+import ProfileScreen from '../ProfileScreen';
 
 // Mock dependencies
 jest.mock('expo-linear-gradient', () => ({
@@ -16,7 +16,7 @@ jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',
 }));
 
-jest.mock('../../components/BottomBar', () => 'BottomBar');
+jest.mock('../../components/BottomNavigationBar', () => 'BottomNavigationBar');
 
 jest.mock('../../GlobalStyles', () => ({
   FontFamily: {
@@ -43,19 +43,19 @@ describe('Profile Component', () => {
 
   describe('Rendering', () => {
     it('should render the component without crashing', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       expect(getByText('SmartTravel')).toBeTruthy();
     });
 
     it('should display user profile information', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       expect(getByText('user1')).toBeTruthy();
       expect(getByText('user1@travel.com')).toBeTruthy();
     });
 
     it('should render all section headers', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       expect(getByText('Manage account')).toBeTruthy();
       expect(getByText('Preferences')).toBeTruthy();
@@ -63,7 +63,7 @@ describe('Profile Component', () => {
     });
 
     it('should render all Manage Account menu items', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       expect(getByText('Personal details')).toBeTruthy();
       expect(getByText('Security settings')).toBeTruthy();
@@ -71,7 +71,7 @@ describe('Profile Component', () => {
     });
 
     it('should render all Preferences menu items', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       expect(getByText('Language')).toBeTruthy();
       expect(getByText('Distance Units')).toBeTruthy();
@@ -81,15 +81,15 @@ describe('Profile Component', () => {
     });
 
     it('should render all Privacy and Support menu items', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       expect(getByText('Contact Customer services')).toBeTruthy();
       expect(getByText('Privacy and data management')).toBeTruthy();
     });
 
     it('should render BottomBar with correct activeTab', () => {
-      const { UNSAFE_getByType } = render(<Profile navigation={mockNavigation} />);
-      const bottomBar = UNSAFE_getByType('BottomBar');
+      const { UNSAFE_getByType } = render(<ProfileScreen navigation={mockNavigation} />);
+      const bottomBar = UNSAFE_getByType('BottomNavigationBar');
       
       expect(bottomBar.props.activeTab).toBe('Profile');
     });
@@ -97,7 +97,7 @@ describe('Profile Component', () => {
 
   describe('Navigation', () => {
     it('should navigate to DistanceSettings when Distance Units is pressed', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       const distanceUnitsButton = getByText('Distance Units');
       fireEvent.press(distanceUnitsButton);
@@ -106,7 +106,7 @@ describe('Profile Component', () => {
     });
 
     it('should navigate to TemperatureSettings when Temperature units is pressed', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       const temperatureButton = getByText('Temperature units');
       fireEvent.press(temperatureButton);
@@ -115,7 +115,7 @@ describe('Profile Component', () => {
     });
 
     it('should navigate to CurrencySettings when Currency is pressed', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       const currencyButton = getByText('Currency');
       fireEvent.press(currencyButton);
@@ -125,7 +125,7 @@ describe('Profile Component', () => {
 
     it('should log message for unimplemented menu items', () => {
       const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       const personalDetailsButton = getByText('Personal details');
       fireEvent.press(personalDetailsButton);
@@ -139,7 +139,7 @@ describe('Profile Component', () => {
 
   describe('Menu Item Interactions', () => {
     it('should handle multiple rapid presses correctly', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       const distanceButton = getByText('Distance Units');
       
@@ -152,7 +152,7 @@ describe('Profile Component', () => {
     });
 
     it('should not crash when pressing items without screen mappings', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       const languageButton = getByText('Language');
       
@@ -164,20 +164,20 @@ describe('Profile Component', () => {
 
   describe('Component Structure', () => {
     it('should have correct number of menu items in each section', () => {
-      const { getAllByTestId } = render(<Profile navigation={mockNavigation} />);
+      const { getAllByTestId } = render(<ProfileScreen navigation={mockNavigation} />);
       
       // This test assumes you add testID props to menu items
       // If not implemented, this test can be skipped or modified
     });
 
     it('should render LinearGradient for top bar', () => {
-      const { UNSAFE_getByType } = render(<Profile navigation={mockNavigation} />);
+      const { UNSAFE_getByType } = render(<ProfileScreen navigation={mockNavigation} />);
       
       expect(() => UNSAFE_getByType('LinearGradient')).not.toThrow();
     });
 
     it('should render ScrollView for content', () => {
-  const { UNSAFE_getByType } = render(<Profile navigation={mockNavigation} />);
+  const { UNSAFE_getByType } = render(<ProfileScreen navigation={mockNavigation} />);
   const { ScrollView } = require('react-native');
   
   expect(() => UNSAFE_getByType(ScrollView)).not.toThrow();
@@ -186,7 +186,7 @@ describe('Profile Component', () => {
 
   describe('Accessibility', () => {
     it('should have accessible menu items', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       const distanceButton = getByText('Distance Units');
       
@@ -197,7 +197,7 @@ describe('Profile Component', () => {
   describe('Edge Cases', () => {
       it('should handle missing navigation prop gracefully', () => {
     // Component provides default navigation or handles it gracefully
-    const { getByText } = render(<Profile />);
+    const { getByText } = render(<ProfileScreen />);
     expect(getByText('SmartTravel')).toBeTruthy(); // Just verify it renders
     });
 
@@ -205,14 +205,14 @@ describe('Profile Component', () => {
       const invalidNavigation = {};
       
       expect(() => {
-        render(<Profile navigation={invalidNavigation} />);
+        render(<ProfileScreen navigation={invalidNavigation} />);
       }).not.toThrow();
     });
   });
 
   describe('Styling', () => {
     it('should apply correct styles to active tab', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       const menuItem = getByText('Distance Units');
       
@@ -223,7 +223,7 @@ describe('Profile Component', () => {
 
   describe('Profile Information', () => {
     it('should display profile image placeholder', () => {
-      const { UNSAFE_getAllByType } = render(<Profile navigation={mockNavigation} />);
+      const { UNSAFE_getAllByType } = render(<ProfileScreen navigation={mockNavigation} />);
       
       // Check for Ionicons person icon
       const icons = UNSAFE_getAllByType('Ionicons');
@@ -233,7 +233,7 @@ describe('Profile Component', () => {
     });
 
     it('should render username with correct style', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       const username = getByText('user1');
       
@@ -241,7 +241,7 @@ describe('Profile Component', () => {
     });
 
     it('should render email with correct style', () => {
-      const { getByText } = render(<Profile navigation={mockNavigation} />);
+      const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
       
       const email = getByText('user1@travel.com');
       

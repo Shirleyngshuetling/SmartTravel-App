@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
  * @param {Function} props.onChangeTab - Tab change handler
  * @returns {JSX.Element} Roadmap overview UI
  */
-const RoadmapOverview = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAutoArrangePress }) => {
+const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAutoArrangePress }) => {
   const { t } = useTranslation();
   const { dayAssignments, movePlace, removePlaceFromTrip, addPlaceToTrip } = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
@@ -241,4 +241,4 @@ const styles = StyleSheet.create({
   exportBtnText: { fontSize: 13, fontWeight: '700', color: '#333' }
 });
 
-export default RoadmapOverview;
+export default ScheduleOverviewSection;

@@ -9,7 +9,7 @@ import Constants from 'expo-constants';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
-const ForgotPassword = ({ navigation, route }) => {
+const ForgotPasswordScreen = ({ navigation, route }) => {
 const [email, setEmail] = useState(route.params?.email || '');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -95,4 +95,4 @@ const styles = StyleSheet.create({
   resetButtonText: { fontFamily: 'Poppins-Bold', fontSize: 16, color: '#fff' },
 });
 
-export default ForgotPassword;
+export default ForgotPasswordScreen;

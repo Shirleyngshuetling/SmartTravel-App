@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 
 const { width } = Dimensions.get('window');
 
-const WherePage = ({ navigation }) => {
+const DestinationSelectionScreen = ({ navigation }) => {
   const { t } = useTranslation();
   const [selectedCity, setSelectedCity] = useState(null);
   const [selectedPlanId, setSelectedPlanId] = useState(null);
@@ -398,4 +398,4 @@ const styles = StyleSheet.create({
   continueText: { fontFamily: 'Poppins-Bold', fontSize: 16, color: '#fff' },
 });
 
-export default WherePage;
+export default DestinationSelectionScreen;

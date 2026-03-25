@@ -35,7 +35,7 @@ import {
   buildSearchQuery,
 } from '../utils/ExternalSearchService';
 import MapSection from './MapSection';
-import NearbyPlaceCard from './NearbyPlaceCard';
+import PlaceInsightsNearbyCard from './PlaceInsightsNearbyCard';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import analyticsService from '../utils/AnalyticsService';
@@ -131,7 +131,7 @@ function openMapsNavigation(lat, lon, label) {
   Linking.openURL(url).catch((err) => console.error('Failed to open maps:', err));
 }
 
-/* ─────────────── Tracked wrapper for NearbyPlaceCard ─────────────── */
+/* ─────────────── Tracked wrapper for PlaceInsightsNearbyCard ─────────────── */
 function TrackedNearbyPlaceCard({ place, onPress, rank, onRegisterChecker }) {
   const { cardRef, onLayout, checkVisibility } = useCardTracker(
     {
@@ -149,7 +149,7 @@ function TrackedNearbyPlaceCard({ place, onPress, rank, onRegisterChecker }) {
     return () => { if (onRegisterChecker) onRegisterChecker(key, null); };
   }, [onRegisterChecker, place.id, rank, checkVisibility]);
 
-  return <NearbyPlaceCard place={place} onPress={onPress} cardRef={cardRef} onLayout={onLayout} />;
+  return <PlaceInsightsNearbyCard place={place} onPress={onPress} cardRef={cardRef} onLayout={onLayout} />;
 }
 
 /* ═══════════════════════════════════════════════════════

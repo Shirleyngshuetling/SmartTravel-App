@@ -25,17 +25,17 @@ import { Ionicons } from "@expo/vector-icons";
 import { renderPlanIcon } from '../utils/renderPlanIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
-import BottomBar from "../components/BottomBar";
-import RoadmapOverview from "../components/RoadmapOverview";
+import BottomNavigationBar from "../components/BottomNavigationBar";
+import ScheduleOverviewSection from "../components/ScheduleOverviewSection";
 import RoadmapDay from "../components/RoadmapDay";
 import MapSection from "../components/MapSection";
-import AutoSaveIndicator from "../components/AutoSaveIndicator";
+import SaveStatusIndicator from "../components/SaveStatusIndicator";
 import { useTripContext } from "../contexts/TripContext";
 import { useFavorites } from "../contexts/FavoritesContext";
 import { usePlaces } from "../contexts/PlacesContext";
 import { FontFamily, Color } from "../GlobalStyles";
 import analyticsService from "../utils/AnalyticsService";
-import CalendarExportModal from "../components/CalendarExportModal";
+import ItineraryCalendarExportModal from "../components/ItineraryCalendarExportModal";
 import { resolveImageUrl } from "../utils/imageUtils";
 import { useTranslation } from 'react-i18next';
 
@@ -145,7 +145,7 @@ const tb = StyleSheet.create({
 });
 
 // ─── Main Schedule Component ─────────────────────────────────────────────────
-const Schedule = () => {
+const ScheduleScreen = () => {
   const { t } = useTranslation();
   const navigation = useNavigation();
   const route = useRoute();
@@ -422,7 +422,7 @@ const Schedule = () => {
           </TouchableOpacity>
           {isLoadingPlans && <ActivityIndicator size="large" color="#333" style={{ marginTop: 30 }} />}
         </ScrollView>
-        <View style={s.bottomBarContainer}><BottomBar activeTab="Roadmap" /></View>
+        <View style={s.bottomBarContainer}><BottomNavigationBar activeTab="Schedule" /></View>
       </View>
     );
   }
@@ -519,7 +519,7 @@ const Schedule = () => {
           </TouchableOpacity>
         </View>
         <View style={{position: 'absolute', right: 32}}>
-          <AutoSaveIndicator status={saveStatus} onRetry={retrySave} />
+          <SaveStatusIndicator status={saveStatus} onRetry={retrySave} />
         </View>
       </View>
 
@@ -551,7 +551,7 @@ const Schedule = () => {
 
               <View style={{ flex: 1 }}>
                 {activeTab === "Overview" ? (
-                  <RoadmapOverview onChangeTab={setActiveTab} onSwitchToTripbag={switchToTripbag} onExportPress={() => setShowICSExport(true)} onAutoArrangePress={handleOverviewAutoArrange} />
+                  <ScheduleOverviewSection onChangeTab={setActiveTab} onSwitchToTripbag={switchToTripbag} onExportPress={() => setShowICSExport(true)} onAutoArrangePress={handleOverviewAutoArrange} />
                 ) : (
                   <RoadmapDay dayIndex={parseInt(activeTab.split(" ")[1]) - 1} onDragStateChange={setIsDayDragging} />
                 )}
@@ -566,9 +566,9 @@ const Schedule = () => {
         )}
       </View>
 
-      <CalendarExportModal visible={showICSExport} onClose={() => setShowICSExport(false)} dayAssignments={dayAssignments} startDate={startDate} tripName={getActivePlanName()} />
+      <ItineraryCalendarExportModal visible={showICSExport} onClose={() => setShowICSExport(false)} dayAssignments={dayAssignments} startDate={startDate} tripName={getActivePlanName()} />
 
-      <View style={s.bottomBarContainer}><BottomBar activeTab="Roadmap" /></View>
+      <View style={s.bottomBarContainer}><BottomNavigationBar activeTab="Schedule" /></View>
 
       {/* ── Calendar Modal ── */}
       <Modal visible={showCalendar} transparent animationType="slide">
@@ -722,4 +722,4 @@ const s = StyleSheet.create({
   confirmBtnText: { color: "white", fontWeight: "bold", fontSize: 16 },
 });
 
-export default Schedule;
+export default ScheduleScreen;

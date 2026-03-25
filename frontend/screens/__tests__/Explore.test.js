@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { render } from '@testing-library/react-native';
-import ExploreScreen from '../Explore';
+import ExploreScreen from '../ExploreScreen';
 
 // ============================================================================
 // MOCKS
@@ -15,9 +15,9 @@ const mockRoute = { params: {} };
 const mockNavigation = { navigate: jest.fn() };
 
 // Mock all child components
-jest.mock('../../components/BottomBar', () => 'BottomBar');
+jest.mock('../../components/BottomNavigationBar', () => 'BottomNavigationBar');
 jest.mock('../../components/MapSection', () => 'MapSection');
-jest.mock('../../components/RecommendationCard', () => 'RecommendationCard');
+jest.mock('../../components/ExploreRecommendationCard', () => 'ExploreRecommendationCard');
 
 // Mock contexts - return stable references
 const mockToggleFavorite = jest.fn();
@@ -87,7 +87,7 @@ describe('Explore - Basic Tests', () => {
       <ExploreScreen navigation={mockNavigation} route={mockRoute} />
     );
     
-    expect(UNSAFE_getByType('BottomBar')).toBeTruthy();
+    expect(UNSAFE_getByType('BottomNavigationBar')).toBeTruthy();
   });
 
   test('handles navigation prop', () => {

@@ -18,7 +18,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 
-const SearchModal = ({ visible, onClose, onSearch }) => {
+const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   const { t } = useTranslation();
   
   // UI State
@@ -551,4 +551,4 @@ const styles = StyleSheet.create({
   retryButtonText: { color: '#ae3cff', fontWeight: '700', fontSize: 16 },
 });
 
-export default SearchModal;
+export default PlaceSearchModal;

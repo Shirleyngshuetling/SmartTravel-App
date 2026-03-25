@@ -65,7 +65,7 @@ const CATEGORY_CONFIG = {
   },
 };
 
-const TripList = ({ navigation, route }) => {
+const TripListScreen = ({ navigation, route }) => {
   const { t } = useTranslation();
   const { category } = route.params;
   const { savedPlans, fetchUserPlans, isLoadingPlans, switchToPlan } = useTripContext();
@@ -103,7 +103,7 @@ const TripList = ({ navigation, route }) => {
 
   const handleSelectPlan = async (plan) => {
     await switchToPlan(plan.id);
-    navigation.navigate('Roadmap', { planId: plan.id });
+    navigation.navigate('Schedule', { planId: plan.id });
   };
 
   return (
@@ -273,4 +273,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default TripList;
+export default TripListScreen;

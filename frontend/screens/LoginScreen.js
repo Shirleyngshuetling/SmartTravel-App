@@ -19,7 +19,7 @@ import { useAuth } from '../contexts/AuthContext';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.132.193.150:5000';
 
-const RealLoginPage = ({ navigation }) => {
+const LoginScreen = ({ navigation }) => {
   const { login } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -307,4 +307,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default RealLoginPage;
+export default LoginScreen;

@@ -72,7 +72,7 @@ const RAINBOW_COLORS = [
   '#FFD700', '#C0C0C0',            
 ];
 
-const NamePage = ({ navigation, route }) => {
+const TripStyleSelectionScreen = ({ navigation, route }) => {
   const { selectedCity } = route.params || { selectedCity: 'London' };
   
   // TripContext for creating the plan
@@ -473,4 +473,4 @@ const styles = StyleSheet.create({
   skipText: { fontFamily: 'Inter-Medium', fontSize: 16, color: '#666', textDecorationLine: 'underline' },
 });
 
-export default NamePage;
+export default TripStyleSelectionScreen;

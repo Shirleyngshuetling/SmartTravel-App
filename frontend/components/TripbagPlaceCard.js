@@ -18,7 +18,7 @@ const getCuisineLabel = (cuisine) => {
   return null;
 };
 
-const PlaceCard = ({
+const TripbagPlaceCard = ({
   id,        // Place ID for AI Insights
   name,
   image,
@@ -264,4 +264,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default PlaceCard;
+export default TripbagPlaceCard;
