@@ -18,16 +18,21 @@ import Constants from 'expo-constants';
 import { useAuth } from '../contexts/AuthContext';
 import { useApiClient } from '../utils/apiClient';
 import { useTripContext } from '../contexts/TripContext';
+import { useFavorites } from '../contexts/FavoritesContext';
+import { usePlaces } from '../contexts/PlacesContext';
 import { categorizePlans } from './TripList';
 import { useTranslation } from 'react-i18next';
+import analyticsService from '../utils/AnalyticsService';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 const Profile = ({ navigation }) => {
   const { t } = useTranslation();
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, logout } = useAuth();
   const { apiFetch } = useApiClient();
-  const { savedPlans, fetchUserPlans } = useTripContext();
+  const { savedPlans, fetchUserPlans, resetTripContext } = useTripContext();
+  const { clearFavorites } = useFavorites();
+  const { clearCache } = usePlaces();
   const [profileImage, setProfileImage] = useState(null);
 
   // Categorize plans by date
@@ -130,6 +135,42 @@ const Profile = ({ navigation }) => {
     } else if (item.screen) {
       navigation.navigate(item.screen);
     }
+  };
+
+  const handleLogout = () => {
+    Alert.alert(
+      t('logout', 'Log out'),
+      t('logout_confirmation', 'Are you sure you want to log out?'),
+      [
+        { text: t('cancel', 'Cancel'), style: 'cancel' },
+        {
+          text: t('logout', 'Log out'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              clearFavorites();
+              clearCache();
+              resetTripContext();
+              setProfileImage(null);
+              await analyticsService.shutdown();
+              analyticsService.setAuthToken(null);
+              logout();
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'RealLogin' }],
+              });
+            } catch (error) {
+              console.error('[LOGOUT] Failed to logout cleanly:', error);
+              logout();
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'RealLogin' }],
+              });
+            }
+          },
+        },
+      ]
+    );
   };
 
   const renderMenuItem = (item) => (
@@ -242,6 +283,13 @@ const Profile = ({ navigation }) => {
           {privacySupportItems.map(renderMenuItem)}
         </View>
 
+        <View style={styles.section}>
+          <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+            <Ionicons name="log-out-outline" size={20} color="#b42318" style={styles.menuIcon} />
+            <Text style={styles.logoutText}>{t('logout', 'Log out')}</Text>
+          </TouchableOpacity>
+        </View>
+
         <View style={styles.bottomSpacer} />
       </ScrollView>
 
@@ -269,6 +317,8 @@ const styles = StyleSheet.create({
   menuItem: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e8dff5', borderRadius: 12, paddingVertical: 16, paddingHorizontal: 16, marginBottom: 8 },
   menuIcon: { marginRight: 12 },
   menuItemText: { flex: 1, fontSize: 15, fontFamily: FontFamily.interMedium, color: Color.colorBlack },
+  logoutButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fdecec', borderRadius: 12, paddingVertical: 16, paddingHorizontal: 16 },
+  logoutText: { fontSize: 15, fontFamily: FontFamily.interSemiBold, color: '#b42318' },
   bottomSpacer: { height: 20 },
 
 
