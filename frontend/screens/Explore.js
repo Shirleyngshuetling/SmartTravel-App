@@ -131,8 +131,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   // Refs for synchronous guards (prevents race conditions in scroll handler)
   const isLoadingMoreRef = useRef(false);
+  const isLoadingRef = useRef(false);
   const seenPlaceIdsRef = useRef(new Set());
   const hasMorePagesRef = useRef(true);
+  const currentCityRef = useRef(currentCity);
   
   // Map visibility and animation
   const [isMapVisible, setIsMapVisible] = useState(true);
@@ -369,12 +371,14 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       : new Date().toISOString().split('T')[0];
       
     setIsLoading(true);
+    isLoadingRef.current = true;
     setError(null);
 
     // Reset infinite scroll state for fresh load
     setInfiniteScrollPlaces([]);
     hasMorePagesRef.current = true;
     setHasMorePages(true);
+    isLoadingMoreRef.current = false;
     seenPlaceIdsRef.current = new Set();
     setSeenPlaceIds(new Set());
     
@@ -426,6 +430,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       setCategoryFilters(['All']);
     } finally {
       setIsLoading(false);
+      isLoadingRef.current = false;
     }
   };
 
@@ -434,13 +439,16 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Sends already-seen place IDs so the backend returns completely new POIs.
    */
   const fetchMoreRecommendations = useCallback(async () => {
-    // Use refs for guards — state updates are async and can't prevent concurrent calls
-    if (isLoadingMoreRef.current || !hasMorePagesRef.current || isLoading) {
+    // Use refs for all guards — state values in closures can be stale
+    if (isLoadingMoreRef.current || !hasMorePagesRef.current || isLoadingRef.current) {
       return;
     }
 
     isLoadingMoreRef.current = true;
     setIsLoadingMore(true);
+
+    // Snapshot city from ref (always current) — closure value may be stale
+    const cityAtFetchTime = currentCityRef.current;
 
     const travelDate = activePlan?.startDate
       ? (typeof activePlan.startDate === 'string'
@@ -455,13 +463,18 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       const data = await apiFetch(url, {
         method: 'POST',
         body: JSON.stringify({
-          city: currentCity,
+          city: cityAtFetchTime,
           travel_date: travelDate,
           plan_id: activePlan?.backendId || null,
           exclude_ids: excludeIds,
           page_size: INFINITE_SCROLL_PAGE_SIZE,
         }),
       });
+
+      // Discard results if the city changed while the request was in flight
+      if (currentCityRef.current !== cityAtFetchTime) {
+        return;
+      }
 
       const newPlaces = (data.recommendations || []).map(transformRecommendation);
 
@@ -497,10 +510,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       isLoadingMoreRef.current = false;
       setIsLoadingMore(false);
     }
-  }, [isLoading, activePlan, currentCity, apiFetch]);
+  }, [activePlan, apiFetch]);
 
   // Fetch data when city changes
   useEffect(() => {
+    currentCityRef.current = currentCity;
     fetchRecommendations(currentCity);
   }, [currentCity]);
 
