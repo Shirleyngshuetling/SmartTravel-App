@@ -399,7 +399,7 @@ const Schedule = () => {
               {displayedPlans.map((plan) => (
                 <TouchableOpacity key={plan.id} style={s.planCard} onPress={() => handleSelectPlan(plan.id)}>
                   <View style={[s.planIcon, { backgroundColor: (plan.iconColor || "#ae3cff") + "15" }]}>
-                    <Ionicons name={plan.icon || "airplane"} size={22} color={plan.iconColor || "#ae3cff"} />
+                    {renderPlanIcon(plan, 22)}
                   </View>
                   <View style={s.planInfo}>
                     <Text style={s.planName} numberOfLines={1}>{plan.name}</Text>
