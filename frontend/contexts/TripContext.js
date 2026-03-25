@@ -1420,6 +1420,30 @@ export const TripProvider = ({ children }) => {
     performAutoSave();
   }, [performAutoSave]);
 
+  const resetTripContext = useCallback(() => {
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+    }
+    if (saveStatusTimeoutRef.current) {
+      clearTimeout(saveStatusTimeoutRef.current);
+      saveStatusTimeoutRef.current = null;
+    }
+
+    setCurrentCity('London');
+    setCurrentCityId(null);
+    setActivePlan(null);
+    setSavedPlans([]);
+    setIsLoadingPlans(false);
+    setStartDate(null);
+    setEndDate(null);
+    setSortMode('distance');
+    setRouteCache({});
+    setDayAssignments({ unscheduled: [], days: [] });
+    setSaveStatus('idle');
+    skipNextAutoSave.current = true;
+  }, []);
+
   // ============================================
   // CONTEXT VALUE
   // ============================================
@@ -1473,7 +1497,10 @@ export const TripProvider = ({ children }) => {
 
     // Auto-save
     saveStatus,
-    retrySave
+    retrySave,
+
+    // Context Reset
+    resetTripContext
   };
 
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
