@@ -61,11 +61,18 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
   const cached = await redis.get(cacheKey);
   if (cached) return { source: "cache", ...JSON.parse(cached) };
 
-  // 2. Call ML
-  const mlResponse = await mlGetRecommended({ user_id, city, travel_date, plan_id, exclude_ids, limit: page_size });
+  // 2. Call ML — treat any ML error as exhausted (404 = city pool empty, etc.)
+  let mlResponse;
+  try {
+    mlResponse = await mlGetRecommended({ user_id, city, travel_date, plan_id, exclude_ids, limit: page_size });
+  } catch (mlErr) {
+    const status = mlErr?.response?.status;
+    logger.warn('ML service error, returning empty recommendations', { status, error: mlErr.message });
+    return { source: "ml", recommendations: [], category_list: [] };
+  }
 
   if (!mlResponse.recommendations?.length)
-    throw new Error("ML service returned no recommendations");
+    return { source: "ml", recommendations: [], category_list: [] };
 
   // 3. Generate recommendation ID for tracking
   const recId = `rec_${user_id}_${Date.now()}_${Math.random().toString(36).substring(7)}`;
