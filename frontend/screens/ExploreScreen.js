@@ -26,13 +26,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import WeatherEveningHot1 from '../assets/Weather-Evening-Hot-1.svg';
 import MapSection from '../components/MapSection';
-import TrackableCard from '../components/TrackableCard';
-import AnalyticsDebugPanel from '../components/AnalyticsDebugPanel';
-import BottomBar from '../components/BottomBar';
-import SearchModal from '../components/SearchModal';
-import DatePickerModal from '../components/DatePickerModal';
+import AnalyticsTrackedRecommendationCard from '../components/AnalyticsTrackedRecommendationCard';
+import AnalyticsEventDebugPanel from '../components/AnalyticsEventDebugPanel';
+import BottomNavigationBar from '../components/BottomNavigationBar';
+import PlaceSearchModal from '../components/PlaceSearchModal';
+import TripDateRangeModal from '../components/TripDateRangeModal';
 import PlaceInsightsModal from '../components/PlaceInsightsModal';
-import FeedbackModal from '../components/FeedbackModal';
+import PlaceFeedbackModal from '../components/PlaceFeedbackModal';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -877,7 +877,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   return (
     <View style={styles.container}>
       {/* Search Modal */}
-      <SearchModal
+      <PlaceSearchModal
         visible={isSearchModalVisible}
         onClose={() => setSearchModalVisible(false)}
         onSearch={handleSearch}
@@ -1140,7 +1140,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                   {smartRecommendations.map((item, itemIndex) => (
                     <View key={`smart-${item.id}-${itemIndex}`} style={styles.smartCardContainer}>
                       <View style={styles.smartCardWrapper}>
-                        <TrackableCard
+                        <AnalyticsTrackedRecommendationCard
                           cardData={item}
                           surface="smart_recommendations"
                           rank={itemIndex}
@@ -1191,7 +1191,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                   scrollEventThrottle={250}
                 >
                   {section.data.map((item, itemIndex) => (
-                    <TrackableCard
+                    <AnalyticsTrackedRecommendationCard
                       key={`${sectionIndex}-${item.id}-${itemIndex}`}
                       cardData={item}
                       surface={section.targetFilter || 'explore'}
@@ -1206,7 +1206,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               ) : (
                 <View style={styles.gridContainer}>
                   {section.data.map((item, itemIndex) => (
-                    <TrackableCard
+                    <AnalyticsTrackedRecommendationCard
                       key={`${sectionIndex}-${item.id}-${itemIndex}`}
                       cardData={item}
                       surface={selectedFilter}
@@ -1236,7 +1236,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 </View>
                 <View style={styles.gridContainer}>
                   {infiniteScrollPlaces.map((item, itemIndex) => (
-                    <TrackableCard
+                    <AnalyticsTrackedRecommendationCard
                       key={`inf-${item.id}-${itemIndex}`}
                       cardData={item}
                       surface="infinite_scroll"
@@ -1277,13 +1277,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       </ScrollView>
 
       {/* Bottom Navigation Bar */}
-      <BottomBar activeTab="Explore" />
+      <BottomNavigationBar activeTab="Explore" />
 
       {/* Analytics Debug Panel */}
-      <AnalyticsDebugPanel visible={showDebugPanel} />
+      <AnalyticsEventDebugPanel visible={showDebugPanel} />
 
       {/* Date Picker Modal */}
-      <DatePickerModal
+      <TripDateRangeModal
         visible={isDatePickerVisible}
         onClose={() => setDatePickerVisible(false)}
         onSelect={handleDateChange}
@@ -1346,7 +1346,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       />
 
       {/* Feedback Modal - auto-shows after insights modal closes */}
-      <FeedbackModal
+      <PlaceFeedbackModal
         visible={showFeedbackModal}
         onClose={() => {
           setShowFeedbackModal(false);

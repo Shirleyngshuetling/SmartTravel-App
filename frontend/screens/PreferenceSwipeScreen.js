@@ -67,7 +67,7 @@ const CATEGORIES = [
   },
 ];
 
-const TindercardPage = ({ navigation, route }) => {
+const PreferenceSwipeScreen = ({ navigation, route }) => {
   const params = route.params || {};
   const { journeyName } = params;
 
@@ -426,4 +426,4 @@ const styles = StyleSheet.create({
   finishedSubtitle: { fontFamily: 'Inter-Regular', fontSize: 18, color: '#333', textAlign: 'center', lineHeight: 26 },
 });
 
-export default TindercardPage;
+export default PreferenceSwipeScreen;

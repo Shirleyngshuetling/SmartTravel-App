@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 
-const StartPage = ({ navigation }) => {
+const WelcomeScreen = ({ navigation }) => {
   const { user } = useAuth();
 
   const handleStart = () => {
@@ -138,4 +138,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default StartPage;
+export default WelcomeScreen;

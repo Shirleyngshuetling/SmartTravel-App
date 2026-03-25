@@ -18,7 +18,7 @@ import Constants from 'expo-constants';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
-const RealSignupPage = ({ navigation }) => {
+const SignupScreen = ({ navigation }) => {
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -357,4 +357,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default RealSignupPage;
+export default SignupScreen;

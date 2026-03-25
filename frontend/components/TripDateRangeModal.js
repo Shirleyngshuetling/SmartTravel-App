@@ -10,7 +10,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
 
-const DatePickerModal = ({ visible, onClose, onSelect, initialStartDate, initialEndDate }) => {
+const TripDateRangeModal = ({ visible, onClose, onSelect, initialStartDate, initialEndDate }) => {
   const { width: screenWidth } = useWindowDimensions();
   const modalWidth = Math.min(screenWidth - 40, 400); // overlay padding 20 each side
   const calendarWidth = modalWidth - 40; // modal padding 20 each side
@@ -413,4 +413,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default DatePickerModal;
+export default TripDateRangeModal;

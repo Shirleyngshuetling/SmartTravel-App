@@ -50,7 +50,7 @@ const TagChip = ({ tag, selected, onPress }) => (
   </TouchableOpacity>
 );
 
-const FeedbackModal = ({
+const PlaceFeedbackModal = ({
   visible,
   onClose,
   placeId,
@@ -353,4 +353,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default FeedbackModal;
+export default PlaceFeedbackModal;

@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
  * @param {Function} props.onArrange - Callback function when arrange button is pressed
  * @returns {JSX.Element} Arrange bar UI or null if no places selected
  */
-const ArrangeBar = ({ selectedCount = 0, onArrange }) => {
+const SelectedPlacesActionBar = ({ selectedCount = 0, onArrange }) => {
   const { t } = useTranslation();
   if (selectedCount === 0) return null;
   
@@ -83,4 +83,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default ArrangeBar;
+export default SelectedPlacesActionBar;

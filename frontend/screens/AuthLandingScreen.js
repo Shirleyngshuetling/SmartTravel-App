@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, ImageBackground, Image, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const LoginPage = ({ navigation }) => {
+const AuthLandingScreen = ({ navigation }) => {
   
   // [Modified] Navigate to Real Login Page
   const handleLogin = () => {
@@ -150,4 +150,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default LoginPage;
+export default AuthLandingScreen;

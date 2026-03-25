@@ -1,16 +1,16 @@
 /**
- * TrackableCard - Wrapper for RecommendationCard with analytics tracking
+ * AnalyticsTrackedRecommendationCard - Wrapper for ExploreRecommendationCard with analytics tracking
  * Automatically tracks impressions, clicks, and dwell time
- * @module components/TrackableCard
+ * @module components/AnalyticsTrackedRecommendationCard
  */
 
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
-import RecommendationCard from './RecommendationCard';
+import ExploreRecommendationCard from './ExploreRecommendationCard';
 import useCardTracker from '../hooks/useCardTracker';
 
 /**
- * TrackableCard component with built-in analytics
+ * AnalyticsTrackedRecommendationCard component with built-in analytics
  * @param {Object} props - Component props
  * @param {Object} props.cardData - Full card data
  * @param {string} props.surface - UI surface name (e.g., 'explore', 'trending')
@@ -22,7 +22,7 @@ import useCardTracker from '../hooks/useCardTracker';
  * @param {Function} props.onVisibilityCheck - Callback for visibility checking
  * @returns {JSX.Element} Trackable card component
  */
-const TrackableCard = ({
+const AnalyticsTrackedRecommendationCard = ({
   cardData,
   surface = 'explore',
   rank = 0,
@@ -63,7 +63,7 @@ const TrackableCard = ({
       onLayout={onLayout}
     >
       <TouchableOpacity activeOpacity={0.85} onPress={handlePress}>
-        <RecommendationCard
+        <ExploreRecommendationCard
           {...cardData}
           isFavorite={isFavorite}
           onToggleFavorite={onToggleFavorite}
@@ -74,4 +74,4 @@ const TrackableCard = ({
   );
 };
 
-export default TrackableCard;
+export default AnalyticsTrackedRecommendationCard;
