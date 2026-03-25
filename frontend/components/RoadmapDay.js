@@ -361,7 +361,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
       style={styles.container}
       contentContainerStyle={{paddingBottom: 120, paddingTop: 20}}
       showsVerticalScrollIndicator={false}
-      scrollEnabled={!isDragging}
+      scrollEnabled={Platform.OS === 'android' ? true : !isDragging}
       onScroll={(e) => {
         scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
         // During auto-scroll the finger isn't moving but scroll is — keep card tracking
@@ -401,7 +401,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
 
                 <Animated.View
                   ref={(ref) => { cardRefs.current[panKey] = ref; }}
-                  {...(responder ? responder.panHandlers : {})}
+                  {...(Platform.OS !== 'android' && responder ? responder.panHandlers : {})}
                   style={[
                     styles.placeCard,
                     isBeingDragged && styles.placeCardDragging,
@@ -421,8 +421,8 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                                     <Text style={styles.timeText}>{place.scheduled_time.substring(0, 5)}</Text>
                                 </View>
                             )}
-                            <Text style={styles.metaText}>1-2h</Text> 
-                            {/* should be replaced with dwell duration*/}                            
+                            <Text style={styles.metaText}>1-2h</Text>
+                            {/* should be replaced with dwell duration*/}
                         </View>
                     </View>
 
@@ -433,9 +433,28 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                         <TouchableOpacity onPress={() => openTimePicker(place, index)} style={styles.timeBtn}>
                             <Ionicons name="time-outline" size={18} color={place.scheduled_time ? "#ae3cff" : "#CCC"} />
                         </TouchableOpacity>
-                        <View style={styles.dragHandle}>
+                        {Platform.OS === 'android' ? (
+                          <View style={styles.reorderArrows}>
+                            <TouchableOpacity
+                              onPress={() => { analyticsService.trackManualReorder(place, dayIndex, index, index - 1); reorderPlaces(dayIndex, index, index - 1); }}
+                              disabled={index === 0}
+                              style={styles.arrowBtn}
+                            >
+                              <Ionicons name="chevron-up" size={18} color={index === 0 ? "#E0E0E0" : "#999"} />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => { analyticsService.trackManualReorder(place, dayIndex, index, index + 1); reorderPlaces(dayIndex, index, index + 1); }}
+                              disabled={index === places.length - 1}
+                              style={styles.arrowBtn}
+                            >
+                              <Ionicons name="chevron-down" size={18} color={index === places.length - 1 ? "#E0E0E0" : "#999"} />
+                            </TouchableOpacity>
+                          </View>
+                        ) : (
+                          <View style={styles.dragHandle}>
                             <Ionicons name="menu" size={20} color={isBeingDragged ? "#333" : "#999"} />
-                        </View>
+                          </View>
+                        )}
                     </View>
                 </Animated.View>
 
@@ -567,6 +586,8 @@ const styles = StyleSheet.create({
   delBtn: { padding: 0 },
   timeBtn: { padding: 2 },
   dragHandle: { padding: 4 },
+  reorderArrows: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  arrowBtn: { padding: 2 },
 
   dropIndicatorWrapper: { flexDirection: 'row', alignItems: 'center', marginVertical: 6, marginLeft: -20, zIndex: 500 },
   dropIndicatorBadge: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#333', alignItems: 'center', justifyContent: 'center' },
