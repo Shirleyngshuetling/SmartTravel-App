@@ -150,7 +150,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [weatherData, setWeatherData] = useState(null);
 
   // Analytics tracking
-  const [showDebugPanel, setShowDebugPanel] = useState(true); // Set to true for testing
+  const [showDebugPanel, setShowDebugPanel] = useState(false);
   const visibilityCheckers = useRef(new Map());
   const lastVisibilityCheck = useRef(0);
 
