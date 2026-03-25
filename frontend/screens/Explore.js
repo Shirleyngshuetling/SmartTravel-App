@@ -1058,7 +1058,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       {/* Animated Map Section */}
       <Animated.View style={[styles.mapWrapper, { height: mapHeight }]}>
         <MapSection
-          city={currentCity}
+          cityName={currentCity}
           recommendations={recommendedPlaces}
           onMarkerPress={(location) => analyticsService.trackMarkerClick(location)}
         />
