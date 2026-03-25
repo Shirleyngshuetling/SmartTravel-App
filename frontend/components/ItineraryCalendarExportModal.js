@@ -281,7 +281,7 @@ const TimePicker = ({hour, minute, onChange}) => {
  * This is the calendar export modal -> what gets exported e.g. times, events
  * This is show when the user taps the calendar FAB on the roadmap screen.
  */
-const CalendarExportModal = ({
+const ItineraryCalendarExportModal = ({
     visible,
     onClose,
     dayAssignments,
@@ -884,4 +884,4 @@ const CalendarExportModal = ({
     footerHint: { textAlign: "center", fontSize: 12, color: "#bbb", marginTop: 10 },
   });
    
-  export default CalendarExportModal;
+  export default ItineraryCalendarExportModal;

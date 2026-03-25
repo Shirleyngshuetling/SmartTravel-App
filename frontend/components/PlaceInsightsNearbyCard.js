@@ -1,5 +1,5 @@
 /**
- * @fileoverview NearbyPlaceCard - Card for nearby places list in PlaceInsightsModal
+ * @fileoverview PlaceInsightsNearbyCard - Card for nearby places list in PlaceInsightsModal
  * Matches Figma: tick icon | image | stacked info (Name, Type, Hours, Location) | star rating
  */
 
@@ -19,7 +19,7 @@ function parseHoursSimple(hours) {
   return null;
 }
 
-export default function NearbyPlaceCard({ place, onPress, cardRef, onLayout }) {
+export default function PlaceInsightsNearbyCard({ place, onPress, cardRef, onLayout }) {
   const imageUrl = place.image_urls || place.image || PLACEHOLDER_IMAGE;
   const firstImage =
     typeof imageUrl === 'string' && imageUrl.includes(',')

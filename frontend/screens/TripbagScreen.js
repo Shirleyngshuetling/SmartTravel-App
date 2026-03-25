@@ -20,10 +20,10 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts } from 'expo-font';
 import { SafeAreaView } from "react-native-safe-area-context";
-import BottomBar from "../components/BottomBar";
-import PlaceCard from "../components/PlaceCard";
+import BottomNavigationBar from "../components/BottomNavigationBar";
+import TripbagPlaceCard from "../components/TripbagPlaceCard";
 import PlaceInsightsModal from "../components/PlaceInsightsModal";
-import FeedbackModal from "../components/FeedbackModal";
+import PlaceFeedbackModal from "../components/PlaceFeedbackModal";
 import { useFavorites } from '../contexts/FavoritesContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import { useTripContext } from '../contexts/TripContext';
@@ -36,7 +36,7 @@ import {
 } from "../GlobalStyles";
 import { useTranslation } from 'react-i18next';
 
-const Tripbag = () => {
+const TripbagScreen = () => {
   const { t } = useTranslation();
 
   useFonts({ 'OceanTrace': require('../assets/fonts/OceanTrace.ttf') });
@@ -280,7 +280,7 @@ const Tripbag = () => {
               showsVerticalScrollIndicator={false}
             >
               {filteredPlaces.map((place) => (
-                <PlaceCard
+                <TripbagPlaceCard
                   key={place.id}
                   {...place}
                   onDelete={() => handleDelete(place.id)}
@@ -293,7 +293,7 @@ const Tripbag = () => {
           </>
         )}
 
-        <BottomBar activeTab="Tripbag" />
+        <BottomNavigationBar activeTab="Tripbag" />
 
         <PlaceInsightsModal
           visible={insightsModalVisible}
@@ -343,7 +343,7 @@ const Tripbag = () => {
           }}
         />
 
-        <FeedbackModal
+        <PlaceFeedbackModal
           visible={showFeedbackModal}
           onClose={() => {
             setShowFeedbackModal(false);
@@ -385,4 +385,4 @@ const styles = StyleSheet.create({
   bottomSpacer: { height: 20 },
 });
 
-export default Tripbag;
+export default TripbagScreen;

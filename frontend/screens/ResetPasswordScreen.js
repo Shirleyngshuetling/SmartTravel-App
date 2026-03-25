@@ -4,7 +4,7 @@ import Constants from 'expo-constants';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
-const NewPassword = ({ navigation, route }) => {
+const ResetPasswordScreen = ({ navigation, route }) => {
   const { email } = route.params; // email passed from OTP page
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -84,4 +84,4 @@ const styles = StyleSheet.create({
     buttonText: { color: 'white', fontWeight: 'bold' }
 });
 
-export default NewPassword;
+export default ResetPasswordScreen;

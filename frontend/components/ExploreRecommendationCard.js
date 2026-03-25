@@ -14,7 +14,7 @@ const IMAGE_HEIGHT = 160;
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
 
 /**
- * RecommendationCard component for displaying recommended places
+ * ExploreRecommendationCard component for displaying recommended places
  * @component
  * @param {Object} props - Component props
  * @param {string} props.category - Place category
@@ -32,7 +32,7 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1506905925346-21bda4d3
  * @param {boolean} [props.showPrice=true] - Whether to show price
  * @returns {JSX.Element} Recommendation card UI
  */
-export default function RecommendationCard({
+export default function ExploreRecommendationCard({
   title,
   location,
   rating,
@@ -304,7 +304,7 @@ export default function RecommendationCard({
 }
 
 /**
- * Stylesheet for RecommendationCard component
+ * Stylesheet for ExploreRecommendationCard component
  * @type {Object}
  */
 const styles = StyleSheet.create({

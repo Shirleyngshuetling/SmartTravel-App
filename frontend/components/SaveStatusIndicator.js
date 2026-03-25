@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-const AutoSaveIndicator = ({ status, onRetry }) => {
+const SaveStatusIndicator = ({ status, onRetry }) => {
   const opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -93,4 +93,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default AutoSaveIndicator;
+export default SaveStatusIndicator;

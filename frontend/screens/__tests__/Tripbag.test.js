@@ -1,14 +1,13 @@
 import React from 'react';
 import { render } from '@testing-library/react-native';
-import Tripbag from '../Tripbag';
+import TripbagScreen from '../TripbagScreen';
 
 // Mocks are handled in expoSetup.js
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: jest.fn() }),
 }));
-jest.mock('../../components/BottomBar', () => 'BottomBar');
-jest.mock('../../components/PlaceCard', () => 'PlaceCard');
-jest.mock('../../components/SimilarPlacesSection', () => 'SimilarPlacesSection');
+jest.mock('../../components/BottomNavigationBar', () => 'BottomNavigationBar');
+jest.mock('../../components/TripbagPlaceCard', () => 'TripbagPlaceCard');
 jest.mock('../../contexts/FavoritesContext', () => ({
   useFavorites: () => ({
     favoritePlaces: [],
@@ -23,19 +22,19 @@ jest.mock('../../contexts/TripContext', () => ({
 
 describe('Tripbag - Basic Tests', () => {
   test('renders without crashing', () => {
-    const { getByText } = render(<Tripbag />);
+    const { getByText } = render(<TripbagScreen />);
     expect(getByText('SmartTravel')).toBeTruthy();
   });
 
   test('shows empty state when no favorites', () => {
-    const { getByText } = render(<Tripbag />);
+    const { getByText } = render(<TripbagScreen />);
     // Fix: Use the actual text from the component
     expect(getByText(/Your Tripbag is empty/i)).toBeTruthy();
     expect(getByText(/Go to Explore to add some places/i)).toBeTruthy();
   });
 
   test('displays search input', () => {
-    const { getByPlaceholderText } = render(<Tripbag />);
+    const { getByPlaceholderText } = render(<TripbagScreen />);
     // Filter tabs are hidden when empty, but search is always there
     expect(getByPlaceholderText('Make your final decision')).toBeTruthy();
   });
