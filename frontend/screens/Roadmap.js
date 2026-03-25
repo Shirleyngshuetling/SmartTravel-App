@@ -449,7 +449,13 @@ const Schedule = () => {
       >
         {showMap ? (
             <View style={StyleSheet.absoluteFill}>
-                <MapSection key={activeTab} locations={mapLocations} showRoute={activeTab !== "Overview" && mapLocations.length >= 2} itineraryMode />
+                <MapSection
+                  key={activeTab}
+                  locations={mapLocations}
+                  cityName={currentCity || activePlan?.city}
+                  showRoute={activeTab !== "Overview" && mapLocations.length >= 2}
+                  itineraryMode
+                />
                 <LinearGradient
                     colors={['rgba(255,255,255,0.95)', 'rgba(255,255,255,0.5)', 'transparent']}
                     style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 180 }}
