@@ -105,8 +105,8 @@ const RealLoginPage = ({ navigation }) => {
               <Text style={styles.subtitle}>Please enter your details.</Text>
             </View>
 
-            <View style={styles.formSection}>
-              <View style={styles.inputContainer}>
+            <View style={styles.formCard}>
+              <View style={styles.inputRow}>
                 <Ionicons name="person-outline" size={20} color="#666" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
@@ -118,7 +118,9 @@ const RealLoginPage = ({ navigation }) => {
                 />
               </View>
 
-              <View style={styles.inputContainer}>
+              <View style={styles.divider} />
+
+              <View style={styles.inputRow}>
                 <Ionicons name="lock-closed-outline" size={20} color="#666" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
@@ -130,8 +132,10 @@ const RealLoginPage = ({ navigation }) => {
                 />
               </View>
 
-              <TouchableOpacity 
-                style={styles.forgotButton} 
+              <View style={styles.divider} />
+
+              <TouchableOpacity
+                style={styles.forgotRow}
                 onPress={() => navigation.navigate('ForgotPassword')}
               >
                 <Text style={styles.forgotText}>Forgot Password?</Text>
@@ -185,6 +189,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1, 
+    paddingBottom: 20,
   },
   topBar: {
     height: 50,
@@ -214,21 +219,30 @@ const styles = StyleSheet.create({
     color: '#444',
     marginTop: 5,
   },
-  formSection: {
-    gap: 20,
+  formCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.95)',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
   },
-  inputContainer: {
+  inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.8)', 
-    borderRadius: 12,
     height: 56,
-    paddingHorizontal: 15,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.9)',
+    paddingHorizontal: 18,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(0, 0, 0, 0.1)',
   },
   inputIcon: {
-    marginRight: 10,
+    marginRight: 12,
   },
   input: {
     flex: 1,
@@ -237,17 +251,20 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#000',
   },
-  forgotButton: {
+  forgotRow: {
     alignSelf: 'flex-end',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
   },
   forgotText: {
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'Inter-SemiBold',
     fontSize: 14,
-    color: '#333',
+    color: '#555',
+    textDecorationLine: 'underline'
   },
   actionSection: {
     marginTop: 'auto', 
-    paddingBottom: 40,
+    paddingBottom: 20,
     paddingTop: 40,
     alignItems: 'center',
     gap: 20,
@@ -271,15 +288,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   footerText: {
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'Inter-Medium', 
     fontSize: 14,
     color: '#333',
+    textShadowColor: 'rgba(255, 255, 255, 0.9)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2, 
   },
   signupLink: {
     fontFamily: 'Poppins-SemiBold',
-    fontSize: 14,
+    fontSize: 15,
     color: '#000',
     textDecorationLine: 'underline',
+    textShadowColor: 'rgba(255, 255, 255, 0.9)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3, 
+    letterSpacing: 0.5,
   },
 });
 

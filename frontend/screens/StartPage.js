@@ -93,7 +93,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
     alignItems: 'center',
-    paddingBottom: 80,
+    paddingBottom: 40,
     gap: 20,
   },
   startButton: {
@@ -125,13 +125,16 @@ const styles = StyleSheet.create({
   },
   skipButton: {
     paddingVertical: 10,
-    paddingHorizontal: 30,
+    paddingHorizontal: 24,
   },
   skipText: {
-    fontFamily: 'Inter-Medium',
-    fontSize: 16,
-    color: '#1e1e1eff', 
-    textDecorationLine: 'underline', 
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 15,
+    color: '#000',
+    textShadowColor: 'rgba(255, 255, 255, 0.9)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+    textDecorationLine: 'underline'
   },
 });
 
