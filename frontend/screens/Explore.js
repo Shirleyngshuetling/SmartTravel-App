@@ -160,7 +160,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         mapDragRef.current = currentMapHeight.current;
       },
       onPanResponderMove: (_, g) => {
-        const h = Math.max(100, Math.min(SCREEN_HEIGHT * 0.65, mapDragRef.current + g.dy));
+        const h = Math.max(100, Math.min(SCREEN_HEIGHT * 0.5, mapDragRef.current + g.dy));
         mapHeight.setValue(h);
       },
       onPanResponderRelease: (_, g) => {
@@ -170,7 +170,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           setIsMapVisible(false);
           Animated.timing(mapHeight, { toValue: 0, duration: 200, useNativeDriver: false }).start();
         } else {
-          const snap = Math.max(200, Math.min(SCREEN_HEIGHT * 0.65, h));
+          const snap = Math.max(200, Math.min(SCREEN_HEIGHT * 0.5, h));
           lastMapHeight.current = snap;
           Animated.spring(mapHeight, { toValue: snap, useNativeDriver: false }).start();
         }
