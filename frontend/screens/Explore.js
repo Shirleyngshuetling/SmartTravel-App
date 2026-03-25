@@ -48,6 +48,7 @@ import { usePlaces } from '../contexts/PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
 import { useTranslation } from 'react-i18next';
 import { normalizeCuisineArray } from '../utils/placeDataNormalization';
+import CITIES from '../utils/cities';
 
 // Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -1036,26 +1037,28 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             <TouchableWithoutFeedback>
               <View style={styles.modalContent}>
                 <Text style={styles.modalTitle}>{t("Select_City")}</Text>
-                {[t('Nottingham'), t('London')].map((city) => (
-                  <TouchableOpacity
-                    key={city}
-                    style={[
-                      styles.cityOption,
-                      currentCity === city && styles.cityOptionSelected
-                    ]}
-                    onPress={() => handleCityChange(city)}
-                  >
-                    <Text style={[
-                      styles.cityOptionText,
-                      currentCity === city && styles.cityOptionTextSelected
-                    ]}>
-                      {city}
-                    </Text>
-                    {currentCity === city && (
-                      <Ionicons name="checkmark" size={18} color={Color.colorPlum} />
-                    )}
-                  </TouchableOpacity>
-                ))}
+                <ScrollView style={{ maxHeight: 400 }} showsVerticalScrollIndicator={false}>
+                  {CITIES.map((city) => (
+                    <TouchableOpacity
+                      key={city.name}
+                      style={[
+                        styles.cityOption,
+                        currentCity === city.name && styles.cityOptionSelected
+                      ]}
+                      onPress={() => handleCityChange(city.name)}
+                    >
+                      <Text style={[
+                        styles.cityOptionText,
+                        currentCity === city.name && styles.cityOptionTextSelected
+                      ]}>
+                        {t(city.key)}
+                      </Text>
+                      {currentCity === city.name && (
+                        <Ionicons name="checkmark" size={18} color={Color.colorPlum} />
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
               </View>
             </TouchableWithoutFeedback>
           </View>
@@ -1305,7 +1308,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             {/* End-of-feed indicator */}
             {selectedFilter === 'All' && !hasMorePages && infiniteScrollPlaces.length > 0 && (
               <View style={styles.endOfFeedContainer}>
-                <Text style={styles.endOfFeedText}>{t("Youve_seen_all_the_places!")}</Text>
+                <Text style={styles.endOfFeedText}>{t("Youve_seen_all_the_places")}</Text>
               </View>
             )}
           </>
