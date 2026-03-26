@@ -127,10 +127,16 @@ export async function mlGetSmartRecommendations({ user_id, saved_places, travel_
  * @returns {Promise<Object>} Weather alert recommendations
  */
 export async function mlGetWeatherAlerts({ user_id, city, start_date, end_date, plan_id }) {
-  const res = await mlClient.post("/api/feed/weather_alerts", {
-    user_id, city, start_date, end_date, plan_id: plan_id || null,
-  });
-  return res.data;
+  const payload = { user_id, city, start_date, end_date, plan_id: plan_id || null };
+  try {
+    const res = await mlClient.post("/api/feed/weather_alerts", payload);
+    return res.data;
+  } catch (err) {
+    logger.error('[mlClient] weather_alerts error status:', err?.response?.status);
+    logger.error('[mlClient] weather_alerts error data:', JSON.stringify(err?.response?.data));
+    logger.error('[mlClient] weather_alerts error message:', err?.message);
+    throw err;
+  }
 }
 
 /**
