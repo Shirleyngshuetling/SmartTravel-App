@@ -6,7 +6,7 @@
  * Supports native swipe-right gesture to go back through the navigation stack.
  */
 
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -22,7 +22,6 @@ import {
   Platform,
   Linking,
   Alert,
-  PanResponder,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -283,67 +282,68 @@ const PlaceInsightsModal = ({
     }
   };
 
-  const panResponder = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gestureState) => {
-      const isHorizontal = Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.5;
-      if (!isHorizontal) return false;
-      // Swipe right: only if we can go back
-      if (gestureState.dx > 10 && navStackRef.current.length > 0) return true;
-      // Swipe left: to navigate to next similar place
-      if (gestureState.dx < -10 && nearbyPlacesRef.current.length > 0) return true;
-      return false;
-    },
-    onPanResponderMove: (_, gestureState) => {
-      swipeAnim.setValue(gestureState.dx);
-    },
-    onPanResponderRelease: (_, gestureState) => {
-      if (gestureState.dx > SWIPE_THRESHOLD && navStackRef.current.length > 0) {
-        // Swipe right → go back
+  // ── Raw touch handlers for horizontal swipe (bypasses ScrollView's gesture system) ──
+  const touchStartRef = useRef({ x: 0, y: 0 });
+  const swipingRef = useRef(false);
+  const [scrollEnabled, setScrollEnabled] = useState(true);
+
+  const handleTouchStart = useCallback((e) => {
+    touchStartRef.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+    swipingRef.current = false;
+  }, []);
+
+  const handleTouchMove = useCallback((e) => {
+    const dx = e.nativeEvent.pageX - touchStartRef.current.x;
+    const dy = e.nativeEvent.pageY - touchStartRef.current.y;
+
+    if (!swipingRef.current) {
+      // Only commit to horizontal swipe if clearly horizontal and past 15px
+      if (Math.abs(dx) < 15 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const canSwipeRight = dx > 0 && navStackRef.current.length > 0;
+      const canSwipeLeft = dx < 0 && nearbyPlacesRef.current.length > 0;
+      if (!canSwipeRight && !canSwipeLeft) return;
+      swipingRef.current = true;
+      setScrollEnabled(false);
+    }
+
+    if (swipingRef.current) {
+      swipeAnim.setValue(dx);
+    }
+  }, [swipeAnim]);
+
+  const handleTouchEnd = useCallback((e) => {
+    setScrollEnabled(true);
+    if (!swipingRef.current) return;
+    swipingRef.current = false;
+
+    const dx = e.nativeEvent.pageX - touchStartRef.current.x;
+
+    if (dx > SWIPE_THRESHOLD && navStackRef.current.length > 0) {
+      Animated.timing(swipeAnim, {
+        toValue: SCREEN_WIDTH, duration: 200, useNativeDriver: true,
+      }).start(() => {
+        handleGoBack();
+        swipeAnim.setValue(-SCREEN_WIDTH);
         Animated.timing(swipeAnim, {
-          toValue: SCREEN_WIDTH,
-          duration: 200,
-          useNativeDriver: true,
-        }).start(() => {
-          handleGoBack();
-          swipeAnim.setValue(-SCREEN_WIDTH);
-          Animated.timing(swipeAnim, {
-            toValue: 0,
-            duration: 250,
-            useNativeDriver: true,
-          }).start();
-        });
-      } else if (gestureState.dx < -SWIPE_THRESHOLD && nearbyPlacesRef.current.length > 0) {
-        // Swipe left → next similar place
-        Animated.timing(swipeAnim, {
-          toValue: -SCREEN_WIDTH,
-          duration: 200,
-          useNativeDriver: true,
-        }).start(() => {
-          handleSwipeToNextSimilar();
-          swipeAnim.setValue(SCREEN_WIDTH);
-          Animated.timing(swipeAnim, {
-            toValue: 0,
-            duration: 250,
-            useNativeDriver: true,
-          }).start();
-        });
-      } else {
-        // Snap back
-        Animated.spring(swipeAnim, {
-          toValue: 0,
-          useNativeDriver: true,
-          tension: 100,
-          friction: 10,
+          toValue: 0, duration: 250, useNativeDriver: true,
         }).start();
-      }
-    },
-    onPanResponderTerminate: () => {
+      });
+    } else if (dx < -SWIPE_THRESHOLD && nearbyPlacesRef.current.length > 0) {
+      Animated.timing(swipeAnim, {
+        toValue: -SCREEN_WIDTH, duration: 200, useNativeDriver: true,
+      }).start(() => {
+        handleSwipeToNextSimilar();
+        swipeAnim.setValue(SCREEN_WIDTH);
+        Animated.timing(swipeAnim, {
+          toValue: 0, duration: 250, useNativeDriver: true,
+        }).start();
+      });
+    } else {
       Animated.spring(swipeAnim, {
-        toValue: 0,
-        useNativeDriver: true,
+        toValue: 0, useNativeDriver: true, tension: 100, friction: 10,
       }).start();
-    },
-  }), []);
+    }
+  }, [swipeAnim]);
 
   // Reset internal nav state when modal opens/closes or placeId prop changes
   useEffect(() => {
@@ -812,13 +812,16 @@ const PlaceInsightsModal = ({
           {/* Swipe-enabled scroll container */}
           <Animated.View
             style={{ flex: 1, transform: [{ translateX: swipeAnim }] }}
-            {...panResponder.panHandlers}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
           >
             <ScrollView
               ref={scrollRef}
               style={s.scrollView}
               showsVerticalScrollIndicator={false}
               bounces={false}
+              scrollEnabled={scrollEnabled}
               onScroll={triggerNearbyChecks}
               scrollEventThrottle={150}
             >
