@@ -129,6 +129,7 @@ CREATE TABLE schedule_entries (
 
     notes TEXT,
     is_completed BOOLEAN DEFAULT FALSE,
+    dwell_minutes INTEGER,
 
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
