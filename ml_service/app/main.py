@@ -1813,7 +1813,7 @@ class WeatherAlertRequest(BaseModel):
     city: str
     start_date: str
     end_date: str
-    plan_id: str = None
+    plan_id: str | None = None
 
 @app.post("/api/feed/weather_alerts")
 def get_weather_alert_recommendations(body: WeatherAlertRequest):
@@ -1919,6 +1919,11 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
                 results = []
 
             if results:
+                # Build lookup for place details from candidates
+                place_lookup = {
+                    str(row["osm_id"]): row
+                    for _, row in candidates.iterrows()
+                }
                 alerts.append({
                     "date": date_str,
                     "day_name": day_name,
@@ -1928,8 +1933,8 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
                     "recommendations": [
                         {
                             "place_id": r["place_id"],
-                            "name": r.get("name", ""),
-                            "category": r.get("category", ""),
+                            "name": place_lookup.get(str(r["place_id"]), {}).get("name", r.get("name", "")),
+                            "category": place_lookup.get(str(r["place_id"]), {}).get("category", r.get("category", "")),
                             "prediction": r["prediction"],
                         }
                         for r in results[:6]
