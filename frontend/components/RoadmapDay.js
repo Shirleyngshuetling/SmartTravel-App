@@ -31,7 +31,8 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
   const [timePickerPlace, setTimePickerPlace] = useState(null);
   const [timePickerIndex, setTimePickerIndex] = useState(null);
   const [timePickerDate, setTimePickerDate] = useState(new Date());
-  const places = dayAssignments.days[dayIndex] || [];
+  const rawPlaces = dayAssignments.days[dayIndex];
+  const places = useMemo(() => rawPlaces || [], [rawPlaces]);
   const [draggedIndex, setDraggedIndex] = useState(null);
   const [targetIndex, setTargetIndex] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
