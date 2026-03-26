@@ -187,6 +187,90 @@ export const getNearbyDestinations = async (destinationId) => {
 }
 
 /**
+ * Get destinations similar to a given destination based on shared tags and category.
+ * Finds places in the same city that share the most tags with the source place,
+ * ordered by tag overlap count (descending), then popularity.
+ * @param {number|string} destinationId - Source destination identifier
+ * @returns {Promise<Array>} Array of similar destination rows
+ * @throws {Error} - will throw if the source destination is not found
+ * @author - Shirley Ng (logic)
+ */
+export const getSimilarDestinations = async (destinationId) => {
+    const client = await pool.connect();
+    let res;
+    try {
+        // Get the source place's city, category, and tags
+        const srcRes = await client.query(
+            `SELECT poi.city_id, poi.category,
+                    COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags
+             FROM places_of_interest poi
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pt.tag_name) AS tags
+                 FROM poi_tags pt
+                 WHERE pt.place_id = poi.place_id
+             ) tags_agg ON TRUE
+             WHERE poi.place_id = $1`,
+            [destinationId]
+        );
+
+        if (srcRes.rows.length === 0) {
+            throw new Error("Destination not found");
+        }
+
+        const { city_id, category, tags: srcTags } = srcRes.rows[0];
+
+        // Find places in the same city that share tags or category,
+        // ordered by number of shared tags (descending), then popularity
+        res = await client.query(
+            `SELECT poi.place_id AS id, poi.place_name, poi.city_id, poi.description,
+                    poi.category, poi.image_urls, poi.lat, poi.lon,
+                    COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+                    poi.popularity_score,
+                    COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
+                    COALESCE(array_length(
+                        ARRAY(SELECT unnest(COALESCE(tags_agg.tags, ARRAY[]::text[]))
+                              INTERSECT
+                              SELECT unnest($3::text[])),
+                    1), 0) AS shared_tag_count
+             FROM places_of_interest poi
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                 FROM poi_tags pt
+                 WHERE pt.place_id = poi.place_id
+             ) tags_agg ON TRUE
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+                 FROM poi_cuisines pc
+                 WHERE pc.place_id = poi.place_id
+             ) cuisines_agg ON TRUE
+             WHERE poi.city_id = $1
+               AND poi.place_id != $2
+               AND (
+                   -- Match by shared tags
+                   EXISTS (
+                       SELECT 1 FROM poi_tags pt
+                       WHERE pt.place_id = poi.place_id
+                         AND pt.tag_name = ANY($3::text[])
+                   )
+                   -- Or match by same primary category
+                   OR split_part(poi.category, ';', 1) = split_part($4, ';', 1)
+               )
+             ORDER BY shared_tag_count DESC, poi.popularity_score DESC NULLS LAST
+             LIMIT 10`,
+            [city_id, destinationId, srcTags || [], category || '']
+        );
+    } finally {
+        client.release();
+    }
+
+    return (res.rows || []).map(row => ({
+        ...row,
+        tags: row.tags,
+        cuisine: row.cuisine,
+    }));
+};
+
+/**
  * Search for destinations by name.
  * @param {string} query - Search text
  * @returns {Promise<Array>} Array of matching destination rows (up to 20)
