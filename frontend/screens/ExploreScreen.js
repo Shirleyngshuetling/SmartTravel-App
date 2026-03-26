@@ -190,6 +190,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   // Weather state
   const [weatherData, setWeatherData] = useState(null);
   const [isWeatherDropdownVisible, setWeatherDropdownVisible] = useState(false);
+  const [weatherRefreshKey, setWeatherRefreshKey] = useState(0);
 
   // Analytics tracking
   const [showDebugPanel, setShowDebugPanel] = useState(false);
@@ -218,18 +219,23 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     analyticsService.setPlanId(activePlan?.backendId || null);
   }, [activePlan]);
 
+  // Derive stable string keys from Date objects so useEffect deps work reliably
+  const startDateStr = startDate ? new Date(startDate).toISOString().split('T')[0] : null;
+  const endDateStr = endDate ? new Date(endDate).toISOString().split('T')[0] : null;
+
   /**
-   * Fetch weather: uses plan start date if a plan is active, otherwise today.
+   * Fetch weather: uses selected date range if dates are set, otherwise today.
    */
   useEffect(() => {
     if (!currentCity) return;
 
-    if (activePlan && startDate && endDate) {
-      // Fetch weather for the full date range
-      const startStr = new Date(startDate).toISOString().split('T')[0];
-      const endStr = new Date(endDate).toISOString().split('T')[0];
-      apiFetch(`${API_BASE_URL}/api/weather/range?city=${encodeURIComponent(currentCity)}&start_date=${startStr}&end_date=${endStr}`)
+    let cancelled = false;
+
+    if (startDateStr && endDateStr) {
+      // Fetch weather for the selected date range
+      apiFetch(`${API_BASE_URL}/api/weather/range?city=${encodeURIComponent(currentCity)}&start_date=${startDateStr}&end_date=${endDateStr}`)
         .then((res) => {
+          if (cancelled) return;
           const data = res?.results || res;
           setWeatherData({
             days: data.days || [],
@@ -239,13 +245,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           });
         })
         .catch((err) => {
+          if (cancelled) return;
           console.warn('[Weather] range fetch failed:', err);
           setWeatherData(null);
         });
     } else {
-      // No plan — fetch today's weather only
+      // No dates selected — fetch today's weather only
       apiFetch(`${API_BASE_URL}/api/weather/current?city=${encodeURIComponent(currentCity)}`)
         .then((res) => {
+          if (cancelled) return;
           const data = res?.results || res;
           setWeatherData({
             days: [{
@@ -261,43 +269,78 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           });
         })
         .catch((err) => {
+          if (cancelled) return;
           console.warn('[Weather] fetch failed:', err);
           setWeatherData(null);
         });
     }
-  }, [currentCity, activePlan, startDate, endDate]);
+
+    return () => { cancelled = true; };
+  }, [currentCity, startDateStr, endDateStr, weatherRefreshKey]);
 
   /**
-   * Fetch weather-alert recommendations when a plan with dates is active.
+   * Fetch weather-alert recommendations when dates are selected.
    * Detects significant weather events and gets tailored recommendations.
    */
   useEffect(() => {
-    if (!currentCity || !activePlan || !startDate || !endDate) {
+    if (!currentCity || !startDateStr || !endDateStr) {
       setWeatherAlerts([]);
       return;
     }
 
-    const startStr = new Date(startDate).toISOString().split('T')[0];
-    const endStr = new Date(endDate).toISOString().split('T')[0];
+    let cancelled = false;
 
     apiFetch(`${API_BASE_URL}/api/feed/weather_alerts`, {
       method: 'POST',
       body: JSON.stringify({
         city: currentCity,
-        start_date: startStr,
-        end_date: endStr,
+        start_date: startDateStr,
+        end_date: endDateStr,
         plan_id: activePlan?.backendId || null,
       }),
     })
-      .then((res) => {
+      .then(async (res) => {
+        if (cancelled) return;
         const data = res?.results || res;
-        setWeatherAlerts(data.alerts || []);
+        const alerts = data.alerts || [];
+
+        // Enrich each alert's recommendations with place details
+        const enrichedAlerts = await Promise.all(
+          alerts.map(async (alert) => {
+            const enrichedRecs = await Promise.all(
+              (alert.recommendations || []).map(async (rec) => {
+                const baseItem = {
+                  id: rec.place_id,
+                  title: rec.name,
+                  category: rec.category,
+                  tag: formatCategoryType(rec.category),
+                  displayCategory: formatCategoryType(rec.category),
+                  prediction: rec.prediction,
+                  image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+                  rating: null,
+                  location: currentCity,
+                  city: currentCity,
+                  cuisine: [],
+                  openTime: null,
+                  price: null,
+                };
+                return enrichWithDetails(baseItem);
+              })
+            );
+            return { ...alert, recommendations: enrichedRecs };
+          })
+        );
+
+        if (!cancelled) setWeatherAlerts(enrichedAlerts);
       })
       .catch((err) => {
+        if (cancelled) return;
         console.warn('[WeatherAlerts] fetch failed:', err);
         setWeatherAlerts([]);
       });
-  }, [currentCity, activePlan, startDate, endDate]);
+
+    return () => { cancelled = true; };
+  }, [currentCity, activePlan?.backendId, startDateStr, endDateStr, weatherRefreshKey]);
 
   /**
    * Trigger visibility checks for all registered cards (throttled to 250ms)
@@ -431,6 +474,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       return {
         ...item,
+        title: item.title || details.place_name || details.name || item.title,
         // details.rating is already 0-5 (Google rating or popularity-derived) from backend
         rating: details.rating ?? item.rating,
         price: details.price && details.price !== 'None' ? details.price : item.price,
@@ -706,6 +750,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     if (start && end && updatePlanDates) {
       try {
         await updatePlanDates(start, end);
+        setWeatherRefreshKey(k => k + 1);
         setDatePickerVisible(false);
       } catch (error) {
         console.error('Failed to update dates:', error);
@@ -1366,32 +1411,19 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                     onScroll={handleHorizontalScroll}
                     scrollEventThrottle={250}
                   >
-                    {alert.recommendations.map((rec, recIndex) => {
-                      const cardData = {
-                        id: rec.place_id,
-                        title: rec.name,
-                        category: rec.category,
-                        tag: formatCategoryType(rec.category),
-                        displayCategory: formatCategoryType(rec.category),
-                        prediction: rec.prediction,
-                        image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
-                        rating: null,
-                        location: currentCity,
-                      };
-                      return (
-                        <View key={`walert-${alertIndex}-${rec.place_id}-${recIndex}`} style={styles.smartCardContainer}>
-                          <AnalyticsTrackedRecommendationCard
-                            cardData={cardData}
-                            surface="weather_alert"
-                            rank={recIndex}
-                            isFavorite={isFavorite(rec.place_id)}
-                            onToggleFavorite={() => handleToggleFavorite(rec.place_id, cardData)}
-                            onVisibilityCheck={registerVisibilityChecker}
-                            onPress={handleCardPress}
-                          />
-                        </View>
-                      );
-                    })}
+                    {alert.recommendations.map((rec, recIndex) => (
+                      <View key={`walert-${alertIndex}-${rec.id}-${recIndex}`} style={styles.smartCardContainer}>
+                        <AnalyticsTrackedRecommendationCard
+                          cardData={rec}
+                          surface="weather_alert"
+                          rank={recIndex}
+                          isFavorite={isFavorite(rec.id)}
+                          onToggleFavorite={() => handleToggleFavorite(rec.id, rec)}
+                          onVisibilityCheck={registerVisibilityChecker}
+                          onPress={handleCardPress}
+                        />
+                      </View>
+                    ))}
                   </ScrollView>
                 </View>
               ))
