@@ -13,7 +13,7 @@ export async function recommendedHandler(req, res) {
   try {
     // Support both GET (query params) and POST (body) — POST avoids URL-length limits for exclude_ids
     const source = req.method === 'POST' ? { ...req.query, ...req.body } : req.query;
-    const { city, plan_id, exclude_ids, page_size } = source;
+    const { city, plan_id, exclude_ids, page_size, travel_end_date } = source;
     const user_id = req.user.user_id;
     // travel_date is optional — defaults to today for general / in-destination browsing
     const travel_date = source.travel_date || new Date().toISOString().split('T')[0];
@@ -27,7 +27,7 @@ export async function recommendedHandler(req, res) {
       });
     }
 
-    const result = await getRecommendedFeed({ user_id, city, travel_date, plan_id, exclude_ids, page_size: page_size ? parseInt(page_size) : undefined });
+    const result = await getRecommendedFeed({ user_id, city, travel_date, travel_end_date, plan_id, exclude_ids, page_size: page_size ? parseInt(page_size) : undefined });
 
     const normalizePriceRange = (price_range) => {
       if (!price_range || !price_range.startPrice || !price_range.endPrice) return 'None';

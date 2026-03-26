@@ -502,11 +502,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     //   - General / in-destination browsing (no plan): use today so the model
     //     sees the destination's live current context
     let travelDate = new Date().toISOString().split('T')[0];
+    let travelEndDate = null;
     if (activePlan?.startDate) {
       const base = typeof activePlan.startDate === 'string'
         ? new Date(activePlan.startDate)
         : new Date(activePlan.startDate);
       travelDate = base.toISOString().split('T')[0];
+    }
+    if (endDate) {
+      travelEndDate = new Date(endDate).toISOString().split('T')[0];
     }
 
     setIsLoading(true);
@@ -520,19 +524,20 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     isLoadingMoreRef.current = false;
     seenPlaceIdsRef.current = new Set();
     setSeenPlaceIds(new Set());
-    
+
     try {
       let data;
-      
+
       if (TEST_MODE) {
         console.log('Test Mode: Using mock data for recommendations');
         await new Promise(resolve => setTimeout(resolve, 500));
         data = mockRecommendationsData;
       } else {
         const planParam = activePlan?.backendId ? `&plan_id=${activePlan.backendId}` : '';
+        const endDateParam = travelEndDate ? `&travel_end_date=${travelEndDate}` : '';
         // apiFetch returns parsed JSON directly (not a Response object)
         data = await apiFetch(
-          `${API_BASE_URL}/api/feed/recommended?city=${city}&travel_date=${travelDate}${planParam}`
+          `${API_BASE_URL}/api/feed/recommended?city=${city}&travel_date=${travelDate}${endDateParam}${planParam}`
         );
         
       }
@@ -590,11 +595,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     const cityAtFetchTime = currentCityRef.current;
 
     let travelDate = new Date().toISOString().split('T')[0];
+    let travelEndDate = null;
     if (activePlan?.startDate) {
       const base = typeof activePlan.startDate === 'string'
         ? new Date(activePlan.startDate)
         : new Date(activePlan.startDate);
       travelDate = base.toISOString().split('T')[0];
+    }
+    if (endDate) {
+      travelEndDate = new Date(endDate).toISOString().split('T')[0];
     }
 
     try {
@@ -606,6 +615,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         body: JSON.stringify({
           city: cityAtFetchTime,
           travel_date: travelDate,
+          travel_end_date: travelEndDate,
           plan_id: activePlan?.backendId || null,
           exclude_ids: excludeIds,
           page_size: INFINITE_SCROLL_PAGE_SIZE,
