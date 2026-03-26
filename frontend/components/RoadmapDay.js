@@ -1,47 +1,80 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, ActivityIndicator, Linking, Platform, Modal } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, ActivityIndicator, Linking, Platform, Modal, TextInput, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { useTripContext } from '../contexts/TripContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
 import analyticsService from '../utils/AnalyticsService';
-import { useTranslation } from 'react-i18next';
+import PlaceInsightsModal from './PlaceInsightsModal';
 
-/**
- * RoadmapDay component for displaying daily itinerary
- * @component
- * @param {Object} props - Component props
- * @param {number} props.dayIndex - Index of the day (0-based)
- * @returns {JSX.Element} Daily roadmap UI
- */
+const AUTO_SCROLL_EDGE = 100;
+const AUTO_SCROLL_SPEED = 10;
+const AUTO_SCROLL_INTERVAL = 16;
+const LONG_PRESS_MS = 300;
+const CLAMP_PADDING = 20;
+const BOTTOM_BAR_HEIGHT = 80;
 
-const AUTO_SCROLL_EDGE = 100;   // px from ScrollView edge to trigger auto-scroll
-const AUTO_SCROLL_SPEED = 10;   // px per tick
-const AUTO_SCROLL_INTERVAL = 16; // ~60fps
-const LONG_PRESS_MS = 300;      // hold duration before drag activates
-const CLAMP_PADDING = 20;       // px inset from ScrollView edges to clamp card
+const DWELL_OPTIONS = [
+  { label: '30 min', value: 30 },
+  { label: '1 h', value: 60 },
+  { label: '1.5 h', value: 90 },
+  { label: '2 h', value: 120 },
+  { label: '2.5 h', value: 150 },
+  { label: '3 h', value: 180 },
+  { label: '4 h', value: 240 },
+  { label: '5 h', value: 300 },
+  { label: 'Half day', value: 360 },
+  { label: 'Full day', value: 480 },
+];
 
-const BOTTOM_BAR_HEIGHT = 80; // approximate BottomBar height including safe area
+const formatDwell = (minutes) => {
+  if (!minutes) return null;
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+};
 
-const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
-  const { t } = useTranslation();
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, updatePlaceTime } = useTripContext();
+const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, calculateLegStats, updatePlaceNote, updatePlaceDwellTime, movePlace } = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
-  const [timePickerPlace, setTimePickerPlace] = useState(null);
-  const [timePickerIndex, setTimePickerIndex] = useState(null);
-  const [timePickerDate, setTimePickerDate] = useState(new Date());
   const places = dayAssignments.days[dayIndex] || [];
+
+  // Action sheet state
+  const [actionSheetPlace, setActionSheetPlace] = useState(null);
+  const [actionSheetIndex, setActionSheetIndex] = useState(null);
+  const actionSheetAnim = useRef(new Animated.Value(0)).current;
+
+  // Note modal state
+  const [noteModalPlace, setNoteModalPlace] = useState(null);
+  const [noteModalIndex, setNoteModalIndex] = useState(null);
+  const [noteText, setNoteText] = useState('');
+
+  // Move-to-day modal state
+  const [moveModalPlace, setMoveModalPlace] = useState(null);
+  const [moveModalIndex, setMoveModalIndex] = useState(null);
+
+  // Dwell time picker state
+  const [dwellPickerPlace, setDwellPickerPlace] = useState(null);
+  const [dwellPickerIndex, setDwellPickerIndex] = useState(null);
+
+  // Place Insights modal state
+  const [insightsPlace, setInsightsPlace] = useState(null);
+
+  // Expanded notes
+  const [expandedNoteId, setExpandedNoteId] = useState(null);
+
+  // Drag state
   const [draggedIndex, setDraggedIndex] = useState(null);
   const [targetIndex, setTargetIndex] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [legStats, setLegStats] = useState({});
   const [isLoadingStats, setIsLoadingStats] = useState(false);
   const draggedY = useRef(new Animated.Value(0)).current;
-  const CARD_HEIGHT = 88;   // placeCard visual height (12 + 64 + 12 padding)
-  const SLOT_HEIGHT = 136;  // full item slot: card 88 + paddingBottom 8 + transport row 40
+  const CARD_HEIGHT = 88;
+  const SLOT_HEIGHT = 136;
 
-  // Auto-scroll refs
   const scrollViewRef = useRef(null);
   const scrollOffsetRef = useRef(0);
   const scrollViewLayoutRef = useRef({ y: 0, height: 0 });
@@ -75,7 +108,6 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
     fetchLegStats();
   }, [places, calculateLegStats]);
 
-  // Clean up auto-scroll on unmount
   useEffect(() => {
     return () => { if (autoScrollTimerRef.current) clearInterval(autoScrollTimerRef.current); };
   }, []);
@@ -92,83 +124,133 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
       return;
     }
     analyticsService.trackAiSortUsed('optimize_day', dayIndex);
-    await aiOptimizeDay(dayIndex);
-    Alert.alert('Day Optimized', `Day ${dayIndex + 1} reordered for shortest route.`);
   };
 
   const formatTime = (minutes) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60 > 0 ? minutes % 60 + 'm' : ''}`;
 
-  const openTimePicker = (place, index) => {
-    const initial = new Date();
-    if (place.scheduled_time) {
-      const [h, m] = place.scheduled_time.split(':').map(Number);
-      initial.setHours(h, m, 0, 0);
-    } else {
-      initial.setHours(9, 0, 0, 0);
-    }
-    setTimePickerDate(initial);
-    setTimePickerPlace(place);
-    setTimePickerIndex(index);
+  // ── Action Sheet ──
+  const openActionSheet = (place, index) => {
+    setActionSheetPlace(place);
+    setActionSheetIndex(index);
+    actionSheetAnim.setValue(0);
+    Animated.spring(actionSheetAnim, { toValue: 1, useNativeDriver: true, tension: 65, friction: 11 }).start();
   };
 
-  const handleTimeChange = (event, selectedDate) => {
-    if (Platform.OS === 'android') {
-      setTimePickerPlace(null);
-      if (event.type === 'set' && selectedDate && timePickerPlace) {
-        const hh = String(selectedDate.getHours()).padStart(2, '0');
-        const mm = String(selectedDate.getMinutes()).padStart(2, '0');
-        updatePlaceTime(dayIndex, timePickerPlace.place_id || timePickerPlace.id, `${hh}:${mm}`, timePickerIndex);
-      }
-      return;
-    }
-    if (selectedDate) setTimePickerDate(selectedDate);
+  const closeActionSheet = (callback) => {
+    Animated.timing(actionSheetAnim, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => {
+      setActionSheetPlace(null);
+      setActionSheetIndex(null);
+      if (callback) callback();
+    });
   };
 
-  const confirmTime = () => {
-    if (timePickerPlace) {
-      const hh = String(timePickerDate.getHours()).padStart(2, '0');
-      const mm = String(timePickerDate.getMinutes()).padStart(2, '0');
-      updatePlaceTime(dayIndex, timePickerPlace.place_id || timePickerPlace.id, `${hh}:${mm}`, timePickerIndex);
-    }
-    setTimePickerPlace(null);
+  const handleActionSeeDetails = () => {
+    const place = actionSheetPlace;
+    closeActionSheet(() => setInsightsPlace(place));
   };
 
-  const clearTime = () => {
-    if (timePickerPlace) {
-      updatePlaceTime(dayIndex, timePickerPlace.place_id || timePickerPlace.id, null, timePickerIndex);
-    }
-    setTimePickerPlace(null);
+  const handleActionAddNote = () => {
+    const place = actionSheetPlace;
+    const index = actionSheetIndex;
+    closeActionSheet(() => {
+      setNoteModalPlace(place);
+      setNoteModalIndex(index);
+      setNoteText(place.notes || '');
+    });
   };
 
+  const handleActionMoveToDay = () => {
+    const place = actionSheetPlace;
+    const index = actionSheetIndex;
+    closeActionSheet(() => {
+      setMoveModalPlace(place);
+      setMoveModalIndex(index);
+    });
+  };
+
+  const handleActionEditDwell = () => {
+    const place = actionSheetPlace;
+    const index = actionSheetIndex;
+    closeActionSheet(() => {
+      setDwellPickerPlace(place);
+      setDwellPickerIndex(index);
+    });
+  };
+
+  const handleActionDelete = () => {
+    const place = actionSheetPlace;
+    const index = actionSheetIndex;
+    closeActionSheet(() => {
+      analyticsService.trackItineraryRemove(place, dayIndex);
+      removePlaceFromTrip(place.id, `day${dayIndex}`, index);
+    });
+  };
+
+  // ── Dwell time (also opens from card tap on dwell badge) ──
+  const openDwellPicker = (place, index) => {
+    setDwellPickerPlace(place);
+    setDwellPickerIndex(index);
+  };
+
+  const handleSelectDwell = (minutes) => {
+    if (dwellPickerPlace) {
+      updatePlaceDwellTime(dayIndex, dwellPickerPlace.place_id || dwellPickerPlace.id, minutes, dwellPickerIndex);
+    }
+    setDwellPickerPlace(null);
+  };
+
+  const handleClearDwell = () => {
+    if (dwellPickerPlace) {
+      updatePlaceDwellTime(dayIndex, dwellPickerPlace.place_id || dwellPickerPlace.id, null, dwellPickerIndex);
+    }
+    setDwellPickerPlace(null);
+  };
+
+  // ── Note Modal ──
+  const handleSaveNote = () => {
+    if (noteModalPlace) {
+      updatePlaceNote(dayIndex, noteModalPlace.place_id || noteModalPlace.id, noteText, noteModalIndex);
+    }
+    setNoteModalPlace(null);
+  };
+
+  // ── Move to Day ──
+  const handleMoveToDay = (targetDayIndex) => {
+    if (moveModalPlace && targetDayIndex !== dayIndex) {
+      movePlace(moveModalPlace.id, `day${dayIndex}`, `day${targetDayIndex}`);
+    }
+    setMoveModalPlace(null);
+  };
+
+  const handleMoveToUnscheduled = () => {
+    if (moveModalPlace) {
+      analyticsService.trackItineraryRemove(moveModalPlace, dayIndex);
+      removePlaceFromTrip(moveModalPlace.id, `day${dayIndex}`, moveModalIndex);
+    }
+    setMoveModalPlace(null);
+  };
+
+  // ── Drag-to-reorder ──
   const computeTarget = useCallback((dy) => {
     const currentIdx = dragIndexRef.current;
     if (currentIdx === null) return null;
     return Math.max(0, Math.min(places.length - 1, currentIdx + Math.round(dy / SLOT_HEIGHT)));
   }, [places.length]);
 
-  // Shared logic: recompute card translateY and drop target accounting for scroll
   const updateDragPosition = useCallback((gestureDy) => {
     const scrollDelta = scrollOffsetRef.current - scrollOffsetAtDragStartRef.current;
     const effectiveDy = gestureDy + scrollDelta;
-
     const { y: layoutY, height: layoutH } = scrollViewLayoutRef.current;
     const cardH = CARD_HEIGHT;
     let clampedTranslateY = effectiveDy;
-
     if (layoutH) {
-      // Card screen Y = cardStartScreenYRef + gestureDy (independent of scroll)
       const cardScreenY = cardStartScreenYRef.current + gestureDy;
       const minY = layoutY + CLAMP_PADDING;
       const maxY = layoutY + layoutH - CLAMP_PADDING - cardH - BOTTOM_BAR_HEIGHT;
-      if (cardScreenY < minY) {
-        clampedTranslateY = effectiveDy + (minY - cardScreenY);
-      } else if (cardScreenY > maxY) {
-        clampedTranslateY = effectiveDy + (maxY - cardScreenY);
-      }
+      if (cardScreenY < minY) clampedTranslateY = effectiveDy + (minY - cardScreenY);
+      else if (cardScreenY > maxY) clampedTranslateY = effectiveDy + (maxY - cardScreenY);
     }
-
     draggedY.setValue(clampedTranslateY);
-
     const newTarget = computeTarget(effectiveDy);
     setTargetIndex(prev => prev !== newTarget ? newTarget : prev);
   }, [computeTarget, draggedY]);
@@ -177,101 +259,62 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
 
   const startAutoScroll = useCallback((moveY) => {
     if (autoScrollTimerRef.current) clearInterval(autoScrollTimerRef.current);
-
     const { y: layoutY, height: layoutH } = scrollViewLayoutRef.current;
     if (!layoutH) return;
-
-    // Top edge = ScrollView's absolute Y on screen
-    // Bottom edge = layoutY + layoutH
     const topEdge = layoutY;
     const bottomEdge = layoutY + layoutH;
     let scrollDelta = 0;
-
     if (moveY < topEdge + AUTO_SCROLL_EDGE) {
-      // Finger is near or above the top of the ScrollView — scroll up
-      // intensity = 1 when at/above topEdge, fades to 0 at topEdge + EDGE
       const intensity = Math.min(1, (topEdge + AUTO_SCROLL_EDGE - moveY) / AUTO_SCROLL_EDGE);
       scrollDelta = -AUTO_SCROLL_SPEED * (0.3 + 0.7 * intensity);
     } else if (moveY > bottomEdge - AUTO_SCROLL_EDGE) {
-      // Finger is near or below the bottom of the ScrollView — scroll down
       const intensity = Math.min(1, (moveY - (bottomEdge - AUTO_SCROLL_EDGE)) / AUTO_SCROLL_EDGE);
       scrollDelta = AUTO_SCROLL_SPEED * (0.3 + 0.7 * intensity);
     }
-
-    if (scrollDelta === 0) {
-      autoScrollTimerRef.current = null;
-      return;
-    }
-
+    if (scrollDelta === 0) { autoScrollTimerRef.current = null; return; }
     autoScrollTimerRef.current = setInterval(() => {
-      // Only request the scroll — onScroll will update scrollOffsetRef with the
-      // real position and call updateDragPosition, so the card never overshoots.
       scrollViewRef.current?.scrollTo({ y: Math.max(0, scrollOffsetRef.current + scrollDelta), animated: false });
     }, AUTO_SCROLL_INTERVAL);
   }, []);
 
   const stopAutoScroll = useCallback(() => {
-    if (autoScrollTimerRef.current) {
-      clearInterval(autoScrollTimerRef.current);
-      autoScrollTimerRef.current = null;
-    }
+    if (autoScrollTimerRef.current) { clearInterval(autoScrollTimerRef.current); autoScrollTimerRef.current = null; }
   }, []);
 
-  // Stable PanResponder refs — one per place, keyed by place id
   const panRespondersRef = useRef({});
   const dragIndexRef = useRef(null);
   const longPressTimerRef = useRef(null);
   const longPressActiveRef = useRef(false);
-  const cardStartScreenYRef = useRef(0); // card's screen Y when drag starts
+  const cardStartScreenYRef = useRef(0);
   const cardRefs = useRef({});
 
   const panResponders = useMemo(() => {
     const responders = {};
     places.forEach((place, index) => {
       const key = `${place.id}-${index}`;
-      if (panRespondersRef.current[key]) {
-        responders[key] = panRespondersRef.current[key];
-        return;
-      }
+      if (panRespondersRef.current[key]) { responders[key] = panRespondersRef.current[key]; return; }
       const resetDrag = () => {
-        draggedY.stopAnimation();
-        draggedY.setValue(0);
-        dragIndexRef.current = null;
-        longPressActiveRef.current = false;
+        draggedY.stopAnimation(); draggedY.setValue(0);
+        dragIndexRef.current = null; longPressActiveRef.current = false;
         if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
-        setDraggedIndex(null);
-        setTargetIndex(null);
-        setIsDragging(false);
-        onDragStateChange?.(false);
-        stopAutoScroll();
+        setDraggedIndex(null); setTargetIndex(null); setIsDragging(false);
+        onDragStateChange?.(false); stopAutoScroll();
       };
       responders[key] = PanResponder.create({
-        // Claim touch on press so we can start the long-press timer
         onStartShouldSetPanResponder: () => true,
-        // Only claim movement after long press is active
         onMoveShouldSetPanResponder: () => longPressActiveRef.current,
         onPanResponderGrant: (_, gestureState) => {
-          // Start long-press timer — don't activate drag yet
           longPressActiveRef.current = false;
-          // Record finger start Y so we can compute card screen position later
           cardStartScreenYRef.current = gestureState.y0;
           longPressTimerRef.current = setTimeout(() => {
             longPressActiveRef.current = true;
             dragIndexRef.current = index;
             scrollOffsetAtDragStartRef.current = scrollOffsetRef.current;
             lastGestureDyRef.current = 0;
-            // Measure the card's actual screen position
             const cardView = cardRefs.current[`${place.id}-${index}`];
-            if (cardView) {
-              cardView.measureInWindow((_x, y) => {
-                cardStartScreenYRef.current = y;
-              });
-            }
-            setDraggedIndex(index);
-            setTargetIndex(index);
-            setIsDragging(true);
-            onDragStateChange?.(true);
-            draggedY.setValue(0);
+            if (cardView) cardView.measureInWindow((_x, y) => { cardStartScreenYRef.current = y; });
+            setDraggedIndex(index); setTargetIndex(index); setIsDragging(true);
+            onDragStateChange?.(true); draggedY.setValue(0);
           }, LONG_PRESS_MS);
         },
         onPanResponderMove: (_, gestureState) => {
@@ -279,7 +322,6 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
             if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
             return;
           }
-
           lastGestureDyRef.current = gestureState.dy;
           lastMoveYRef.current = gestureState.moveY;
           updateDragPositionRef.current?.(gestureState.dy);
@@ -287,8 +329,8 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
         },
         onPanResponderRelease: (_, gestureState) => {
           if (!longPressActiveRef.current) {
-            // Was never dragging — just clean up the timer
             if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
+            openActionSheet(place, index);
             return;
           }
           stopAutoScroll();
@@ -297,14 +339,12 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
           const newIndex = computeTarget(gestureState.dy + scrollDelta);
           if (newIndex !== null && newIndex !== currentIdx) {
             analyticsService.trackManualReorder(places[currentIdx], dayIndex, currentIdx, newIndex);
-            resetDrag();
-            reorderPlaces(dayIndex, currentIdx, newIndex);
+            resetDrag(); reorderPlaces(dayIndex, currentIdx, newIndex);
           } else {
             Animated.spring(draggedY, { toValue: 0, useNativeDriver: false }).start(resetDrag);
           }
         },
         onPanResponderTerminate: () => resetDrag(),
-        // Allow ScrollView to take over if long press hasn't fired yet
         onPanResponderTerminationRequest: () => !longPressActiveRef.current,
       });
     });
@@ -312,14 +352,11 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
     return responders;
   }, [places.map(p => p.id).join(','), dayIndex]);
 
-  // Determine if a drop indicator should show before a given index
   const getDropIndicator = (index) => {
     if (draggedIndex === null || targetIndex === null || targetIndex === draggedIndex) return false;
-    // Show indicator above the target position in both directions
     return index === targetIndex;
   };
 
-  // Should this card shift to make visual room?
   const shouldShiftDown = (index) => {
     if (draggedIndex === null || targetIndex === null || targetIndex === draggedIndex) return false;
     if (index === draggedIndex) return false;
@@ -329,7 +366,6 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
 
   const getTargetLabel = () => {
     if (targetIndex === null || draggedIndex === null || targetIndex === draggedIndex) return null;
-    // The position number the card will occupy after drop
     return targetIndex + 1;
   };
 
@@ -355,29 +391,58 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
     </View>
   );
 
+  // ── Render card content (shared for iOS/Android) ──
+  const renderCardInner = (place, index) => (
+    <>
+      <Image source={getPlaceImage(place)} style={styles.placeImage} />
+      <View style={styles.textContainer}>
+        <Text style={styles.placeTitle} numberOfLines={1}>{place.name || place.title || 'Place'}</Text>
+        <View style={styles.metaRow}>
+          {place.dwell_minutes ? (
+            <TouchableOpacity
+              style={styles.dwellBadge}
+              onPress={(e) => { e.stopPropagation?.(); openDwellPicker(place, index); }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="time-outline" size={12} color="#333" />
+              <Text style={styles.dwellText}>{formatDwell(place.dwell_minutes)}</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={styles.dwellBadgeEmpty}
+              onPress={(e) => { e.stopPropagation?.(); openDwellPicker(place, index); }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="time-outline" size={12} color="#CCC" />
+              <Text style={styles.dwellTextEmpty}>Set time</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color="#CCC" />
+    </>
+  );
+
   return (
-    <ScrollView
-      ref={scrollViewRef}
-      style={styles.container}
-      contentContainerStyle={{paddingBottom: 120, paddingTop: 20}}
-      showsVerticalScrollIndicator={false}
-      scrollEnabled={Platform.OS === 'android' ? true : !isDragging}
-      onScroll={(e) => {
-        scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
-        // During auto-scroll the finger isn't moving but scroll is — keep card tracking
-        if (longPressActiveRef.current) {
-          updateDragPositionRef.current?.(lastGestureDyRef.current);
-        }
-      }}
-      scrollEventThrottle={16}
-      onLayout={() => {
-        // Measure absolute position on screen so auto-scroll zones are correct
-        scrollViewRef.current?.measureInWindow((_x, y, _w, height) => {
-          scrollViewLayoutRef.current = { y, height };
-        });
-      }}
-    >
-      <View style={styles.headerRow}>
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        ref={scrollViewRef}
+        style={styles.container}
+        contentContainerStyle={{paddingBottom: 120, paddingTop: 20}}
+        showsVerticalScrollIndicator={false}
+        scrollEnabled={Platform.OS === 'android' ? true : !isDragging}
+        onScroll={(e) => {
+          scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+          if (longPressActiveRef.current) updateDragPositionRef.current?.(lastGestureDyRef.current);
+        }}
+        scrollEventThrottle={16}
+        onLayout={() => {
+          scrollViewRef.current?.measureInWindow((_x, y, _w, height) => {
+            scrollViewLayoutRef.current = { y, height };
+          });
+        }}
+      >
+        <View style={styles.headerRow}>
           <Text style={styles.headerTitle}>Day {dayIndex + 1}</Text>
           <View style={styles.headerActions}>
             <TouchableOpacity style={styles.headerBtn} onPress={handleOptimizeDay}>
@@ -385,18 +450,18 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
               <Text style={styles.headerBtnText}>Auto arrange</Text>
             </TouchableOpacity>
           </View>
-      </View>
+        </View>
 
-      <View style={styles.timelineWrapper}>
-        {places.map((place, index) => {
-           const panKey = `${place.id}-${index}`;
-           const responder = panResponders[panKey];
-           const isBeingDragged = draggedIndex === index;
-           const showIndicator = getDropIndicator(index);
-           const shifting = shouldShiftDown(index);
-           return (
-             <View key={`${place.id}-${index}`} style={styles.itemWrapper}>
-                {/* Drop indicator */}
+        <View style={styles.timelineWrapper}>
+          {places.map((place, index) => {
+            const panKey = `${place.id}-${index}`;
+            const responder = panResponders[panKey];
+            const isBeingDragged = draggedIndex === index;
+            const showIndicator = getDropIndicator(index);
+            const shifting = shouldShiftDown(index);
+            const isNoteExpanded = expandedNoteId === `${place.id}-${index}`;
+            return (
+              <View key={`${place.id}-${index}`} style={styles.itemWrapper}>
                 {showIndicator && renderDropIndicator()}
 
                 <Animated.View
@@ -410,142 +475,270 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                     !isBeingDragged && isDragging && !shifting && styles.placeCardDimmed,
                   ]}
                 >
-                    <Image source={getPlaceImage(place)} style={styles.placeImage} />
-
-                    <View style={styles.textContainer}>
-                        <Text style={styles.placeTitle} numberOfLines={1}>{place.name || place.title || 'Place'}</Text>
-                        <View style={styles.metaRow}>
-                            {place.scheduled_time && (
-                                <View style={styles.timeBadge}>
-                                    <Ionicons name="time-outline" size={12} color="#ae3cff" />
-                                    <Text style={styles.timeText}>{place.scheduled_time.substring(0, 5)}</Text>
-                                </View>
-                            )}
-                            <Text style={styles.metaText}>1-2h</Text>
-                            {/* should be replaced with dwell duration*/}
-                        </View>
-                    </View>
-
-                    <View style={styles.actionCol}>
-                        <TouchableOpacity onPress={() => { analyticsService.trackItineraryRemove(place, dayIndex); removePlaceFromTrip(place.id, `day${dayIndex}`, index); }} style={styles.delBtn}>
-                            <Ionicons name="close-circle" size={24} color="#E0E0E0" />
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => openTimePicker(place, index)} style={styles.timeBtn}>
-                            <Ionicons name="time-outline" size={18} color={place.scheduled_time ? "#ae3cff" : "#CCC"} />
-                        </TouchableOpacity>
-                        {Platform.OS === 'android' ? (
-                          <View style={styles.reorderArrows}>
-                            <TouchableOpacity
-                              onPress={() => { analyticsService.trackManualReorder(place, dayIndex, index, index - 1); reorderPlaces(dayIndex, index, index - 1); }}
-                              disabled={index === 0}
-                              style={styles.arrowBtn}
-                            >
-                              <Ionicons name="chevron-up" size={18} color={index === 0 ? "#E0E0E0" : "#999"} />
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              onPress={() => { analyticsService.trackManualReorder(place, dayIndex, index, index + 1); reorderPlaces(dayIndex, index, index + 1); }}
-                              disabled={index === places.length - 1}
-                              style={styles.arrowBtn}
-                            >
-                              <Ionicons name="chevron-down" size={18} color={index === places.length - 1 ? "#E0E0E0" : "#999"} />
-                            </TouchableOpacity>
-                          </View>
-                        ) : (
-                          <View style={styles.dragHandle}>
-                            <Ionicons name="menu" size={20} color={isBeingDragged ? "#333" : "#999"} />
-                          </View>
-                        )}
-                    </View>
+                  {Platform.OS === 'android' ? (
+                    <TouchableOpacity
+                      style={styles.cardTouchable}
+                      activeOpacity={0.7}
+                      onPress={() => openActionSheet(place, index)}
+                    >
+                      {renderCardInner(place, index)}
+                    </TouchableOpacity>
+                  ) : (
+                    renderCardInner(place, index)
+                  )}
                 </Animated.View>
+
+                {/* Note below card (collapsible) */}
+                {place.notes ? (
+                  <TouchableOpacity
+                    style={styles.noteContainer}
+                    onPress={() => setExpandedNoteId(isNoteExpanded ? null : `${place.id}-${index}`)}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="document-text-outline" size={13} color="#888" style={{ marginTop: 1 }} />
+                    <Text style={[styles.noteText, !isNoteExpanded && styles.noteTextCollapsed]} numberOfLines={isNoteExpanded ? undefined : 1}>
+                      {place.notes}
+                    </Text>
+                    <Ionicons name={isNoteExpanded ? "chevron-up" : "chevron-down"} size={14} color="#CCC" />
+                  </TouchableOpacity>
+                ) : null}
 
                 {/* Timeline Dots */}
                 <View style={styles.timelineDecor}>
-                    <View style={styles.dot}><Text style={styles.dotNum}>{index + 1}</Text></View>
+                  <View style={styles.dot}><Text style={styles.dotNum}>{index + 1}</Text></View>
                 </View>
 
-                {/* Transport Row */}
+                {/* Transport Row (compact, centered) */}
                 {index !== places.length - 1 && (
-                    <View style={styles.transportRow}>
-                        <View style={styles.transportLineConnector}><View style={styles.dashedLine} /></View>
-                        <View style={styles.transportContent}>
-                            {isLoadingStats ? (
-                                <View style={styles.transportLoading}>
-                                    <ActivityIndicator size="small" color="#ae3cff" />
-                                    <Text style={styles.transportLoadingText}>Calculating</Text>
-                                </View>
-                            ) : (() => {
-                                const nextPlace = places[index + 1];
-                                const stats = legStats[`${place.id}-${nextPlace.id}`];
-                                if (!stats) return null;
-                                const isWalkBest = stats.bestMode === 'walk';
-                                return (
-                                    <View style={styles.transportCard}>
-                                        <View style={[styles.transportModeInfo, isWalkBest && styles.transportModeBest]}>
-                                            <Ionicons name="walk" size={14} color={isWalkBest ? "#333" : "#bbb"} />
-                                            <Text style={[styles.transportModeText, isWalkBest && styles.transportModeTextBest]}>{formatTime(stats.walkTime)}</Text>
-                                        </View>
-                                        <View style={styles.transportDivider} />
-                                        <View style={[styles.transportModeInfo, !isWalkBest && styles.transportModeBest]}>
-                                            <Ionicons name="car" size={14} color={!isWalkBest ? "#333" : "#bbb"} />
-                                            <Text style={[styles.transportModeText, !isWalkBest && styles.transportModeTextBest]}>{formatTime(stats.driveTime)}</Text>
-                                        </View>
-                                        <Text style={styles.distanceText}>{stats.distance >= 1000 ? `${(stats.distance / 1000).toFixed(1)} km` : `${stats.distance} m`}</Text>
-                                        <TouchableOpacity style={styles.navigateBtn} onPress={() => { analyticsService.trackNavigateClick(place, nextPlace, dayIndex); openMapDirections(place.lat, place.lon, nextPlace.lat, nextPlace.lon); }}>
-                                            <Ionicons name="navigate-outline" size={14} color="#333" />
-                                        </TouchableOpacity>
-                                    </View>
-                                );
-                            })()}
-                        </View>
+                  <View style={styles.transportRow}>
+                    <View style={styles.transportLineConnector}><View style={styles.dashedLine} /></View>
+                    <View style={styles.transportContent}>
+                      {isLoadingStats ? (
+                        <ActivityIndicator size="small" color="#ae3cff" style={{ paddingVertical: 6 }} />
+                      ) : (() => {
+                        const nextPlace = places[index + 1];
+                        const stats = legStats[`${place.id}-${nextPlace.id}`];
+                        if (!stats) return null;
+                        const isWalkBest = stats.bestMode === 'walk';
+                        return (
+                          <View style={styles.transportCard}>
+                            <View style={[styles.transportModeInfo, isWalkBest && styles.transportModeBest]}>
+                              <Ionicons name="walk" size={12} color={isWalkBest ? "#333" : "#bbb"} />
+                              <Text style={[styles.transportModeText, isWalkBest && styles.transportModeTextBest]}>{formatTime(stats.walkTime)}</Text>
+                            </View>
+                            <View style={styles.transportDivider} />
+                            <View style={[styles.transportModeInfo, !isWalkBest && styles.transportModeBest]}>
+                              <Ionicons name="car" size={12} color={!isWalkBest ? "#333" : "#bbb"} />
+                              <Text style={[styles.transportModeText, !isWalkBest && styles.transportModeTextBest]}>{formatTime(stats.driveTime)}</Text>
+                            </View>
+                            <TouchableOpacity style={styles.navigateBtn} onPress={() => { analyticsService.trackNavigateClick(place, nextPlace, dayIndex); openMapDirections(place.lat, place.lon, nextPlace.lat, nextPlace.lon); }}>
+                              <Ionicons name="navigate-outline" size={12} color="#333" />
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })()}
                     </View>
+                  </View>
                 )}
-             </View>
-           );
-        })}
+              </View>
+            );
+          })}
 
-      </View>
+          {/* Add place button */}
+          {onSwitchToTripbag && (
+            <TouchableOpacity style={styles.addPlaceBtn} onPress={onSwitchToTripbag} activeOpacity={0.7}>
+              <Ionicons name="add-circle-outline" size={20} color="#999" />
+              <Text style={styles.addPlaceBtnText}>Add place from Tripbag</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </ScrollView>
 
-      {/* Time Picker Modal */}
-      {timePickerPlace && (
-        Platform.OS === 'ios' ? (
-          <Modal transparent animationType="fade" visible>
-            <View style={styles.timeModalOverlay}>
-              <View style={styles.timeModalContent}>
-                <Text style={styles.timeModalTitle}>Set time for {timePickerPlace.name || timePickerPlace.title}</Text>
-                <DateTimePicker
-                  value={timePickerDate}
-                  mode="time"
-                  display="spinner"
-                  onChange={handleTimeChange}
-                  minuteInterval={5}
-                  themeVariant="light"
-                  style={styles.timeModalText}
-                />
-                <View style={styles.timeModalActions}>
-                  <TouchableOpacity onPress={clearTime} style={styles.timeModalBtnClear}>
-                    <Text style={styles.timeModalBtnClearText}>Clear</Text>
+      {/* ── Apple-style Action Sheet ── */}
+      {actionSheetPlace && (
+        <Modal transparent animationType="none" visible onRequestClose={() => closeActionSheet()}>
+          <TouchableOpacity style={styles.actionSheetOverlay} activeOpacity={1} onPress={() => closeActionSheet()}>
+            <Animated.View
+              style={[
+                styles.actionSheetContainer,
+                { transform: [{ translateY: actionSheetAnim.interpolate({ inputRange: [0, 1], outputRange: [400, 0] }) }], opacity: actionSheetAnim }
+              ]}
+            >
+              <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+                <View style={styles.actionSheetCard}>
+                  <View style={styles.actionSheetHeader}>
+                    <Text style={styles.actionSheetTitle} numberOfLines={1}>{actionSheetPlace.name || actionSheetPlace.title || 'Place'}</Text>
+                  </View>
+
+                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionSeeDetails}>
+                    <Ionicons name="information-circle-outline" size={22} color="#333" />
+                    <Text style={styles.actionSheetItemText}>See Details</Text>
+                    <Ionicons name="chevron-forward" size={18} color="#CCC" />
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => setTimePickerPlace(null)} style={styles.timeModalBtnCancel}>
-                    <Text style={styles.timeModalBtnCancelText}>Cancel</Text>
+
+                  <View style={styles.actionSheetSeparator} />
+
+                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionAddNote}>
+                    <Ionicons name="create-outline" size={22} color="#333" />
+                    <Text style={styles.actionSheetItemText}>{actionSheetPlace.notes ? 'Edit Note' : 'Add Note'}</Text>
+                    <Ionicons name="chevron-forward" size={18} color="#CCC" />
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={confirmTime} style={styles.timeModalBtnConfirm}>
-                    <Text style={styles.timeModalBtnConfirmText}>Set</Text>
+
+                  <View style={styles.actionSheetSeparator} />
+
+                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionMoveToDay}>
+                    <Ionicons name="swap-horizontal-outline" size={22} color="#333" />
+                    <Text style={styles.actionSheetItemText}>Move to Another Day</Text>
+                    <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                  </TouchableOpacity>
+
+                  <View style={styles.actionSheetSeparator} />
+
+                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionEditDwell}>
+                    <Ionicons name="hourglass-outline" size={22} color="#333" />
+                    <Text style={styles.actionSheetItemText}>Edit Staying Time</Text>
+                    {actionSheetPlace.dwell_minutes && <Text style={styles.actionSheetItemSub}>{formatDwell(actionSheetPlace.dwell_minutes)}</Text>}
+                    <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                  </TouchableOpacity>
+
+                  <View style={styles.actionSheetSeparator} />
+
+                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionDelete}>
+                    <Ionicons name="trash-outline" size={22} color="#FF3B30" />
+                    <Text style={[styles.actionSheetItemText, { color: '#FF3B30' }]}>Remove from Schedule</Text>
                   </TouchableOpacity>
                 </View>
+
+                <TouchableOpacity style={styles.actionSheetCancelBtn} onPress={() => closeActionSheet()}>
+                  <Text style={styles.actionSheetCancelText}>Cancel</Text>
+                </TouchableOpacity>
+              </TouchableOpacity>
+            </Animated.View>
+          </TouchableOpacity>
+        </Modal>
+      )}
+
+      {/* ── Dwell Time Picker Modal ── */}
+      {dwellPickerPlace && (
+        <Modal transparent animationType="slide" visible onRequestClose={() => setDwellPickerPlace(null)}>
+          <TouchableOpacity style={styles.dwellModalOverlay} activeOpacity={1} onPress={() => setDwellPickerPlace(null)}>
+            <TouchableOpacity activeOpacity={1} style={styles.dwellModalContent} onPress={(e) => e.stopPropagation()}>
+              <View style={styles.noteModalHandle} />
+              <Text style={styles.dwellModalTitle}>Staying Time</Text>
+              <Text style={styles.dwellModalSub}>{dwellPickerPlace.name || dwellPickerPlace.title}</Text>
+              <View style={styles.dwellGrid}>
+                {DWELL_OPTIONS.map((opt) => {
+                  const isActive = dwellPickerPlace.dwell_minutes === opt.value;
+                  return (
+                    <TouchableOpacity
+                      key={opt.value}
+                      style={[styles.dwellOption, isActive && styles.dwellOptionActive]}
+                      onPress={() => handleSelectDwell(opt.value)}
+                    >
+                      <Text style={[styles.dwellOptionText, isActive && styles.dwellOptionTextActive]}>{opt.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <View style={styles.dwellModalActions}>
+                <TouchableOpacity onPress={handleClearDwell} style={styles.dwellClearBtn}>
+                  <Text style={styles.dwellClearText}>Clear</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setDwellPickerPlace(null)} style={styles.dwellDoneBtn}>
+                  <Text style={styles.dwellDoneText}>Done</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+      )}
+
+      {/* ── Note Modal ── */}
+      {noteModalPlace && (
+        <Modal transparent animationType="slide" visible onRequestClose={() => setNoteModalPlace(null)}>
+          <KeyboardAvoidingView style={styles.noteModalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => setNoteModalPlace(null)} />
+            <View style={styles.noteModalContent}>
+              <View style={styles.noteModalHandle} />
+              <Text style={styles.noteModalTitle}>{noteModalPlace.notes ? 'Edit Note' : 'Add Note'}</Text>
+              <Text style={styles.noteModalSub}>{noteModalPlace.name || noteModalPlace.title}</Text>
+              <TextInput
+                style={styles.noteInput}
+                value={noteText}
+                onChangeText={setNoteText}
+                placeholder="Write a note for this place..."
+                placeholderTextColor="#BBB"
+                multiline
+                autoFocus
+                maxLength={500}
+              />
+              <View style={styles.noteModalActions}>
+                {noteText.length > 0 && (
+                  <TouchableOpacity onPress={() => setNoteText('')} style={styles.noteModalClearBtn}>
+                    <Text style={styles.noteModalClearText}>Clear</Text>
+                  </TouchableOpacity>
+                )}
+                <View style={{ flex: 1 }} />
+                <TouchableOpacity onPress={() => setNoteModalPlace(null)} style={styles.noteModalCancelBtn}>
+                  <Text style={styles.noteModalCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={handleSaveNote} style={styles.noteModalSaveBtn}>
+                  <Text style={styles.noteModalSaveText}>Save</Text>
+                </TouchableOpacity>
               </View>
             </View>
-          </Modal>
-        ) : (
-          <DateTimePicker
-            value={timePickerDate}
-            mode="time"
-            display="default"
-            onChange={handleTimeChange}
-            minuteInterval={5}
-          />
-        )
+          </KeyboardAvoidingView>
+        </Modal>
       )}
-    </ScrollView>
+
+      {/* ── Move to Day Modal ── */}
+      {moveModalPlace && (
+        <Modal transparent animationType="slide" visible onRequestClose={() => setMoveModalPlace(null)}>
+          <TouchableOpacity style={styles.moveModalOverlay} activeOpacity={1} onPress={() => setMoveModalPlace(null)}>
+            <TouchableOpacity activeOpacity={1} style={styles.moveModalContent} onPress={(e) => e.stopPropagation()}>
+              <View style={styles.noteModalHandle} />
+              <Text style={styles.moveModalTitle}>Move to</Text>
+              <Text style={styles.moveModalSub}>{moveModalPlace.name || moveModalPlace.title}</Text>
+              <ScrollView style={styles.moveModalList} showsVerticalScrollIndicator={false}>
+                {dayAssignments.days.map((dayPlaces, idx) => {
+                  const isCurrent = idx === dayIndex;
+                  return (
+                    <TouchableOpacity
+                      key={idx}
+                      style={[styles.moveModalDayRow, isCurrent && styles.moveModalDayRowCurrent]}
+                      onPress={() => !isCurrent && handleMoveToDay(idx)}
+                      disabled={isCurrent}
+                    >
+                      <Text style={[styles.moveModalDayText, isCurrent && styles.moveModalDayTextCurrent]}>
+                        Day {idx + 1}
+                      </Text>
+                      <Text style={styles.moveModalDayCount}>
+                        {dayPlaces.length} place{dayPlaces.length !== 1 ? 's' : ''}
+                      </Text>
+                      {isCurrent && <Text style={styles.moveModalCurrentLabel}>Current</Text>}
+                    </TouchableOpacity>
+                  );
+                })}
+                <TouchableOpacity style={styles.moveModalUnscheduledRow} onPress={handleMoveToUnscheduled}>
+                  <Ionicons name="arrow-undo-outline" size={18} color="#888" />
+                  <Text style={styles.moveModalUnscheduledText}>Move to Unscheduled</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+      )}
+
+      {/* ── Place Insights Modal ── */}
+      <PlaceInsightsModal
+        visible={!!insightsPlace}
+        onClose={() => setInsightsPlace(null)}
+        placeId={insightsPlace?.place_id || insightsPlace?.id}
+        placeName={insightsPlace?.name || insightsPlace?.title || ''}
+        placeCategory={insightsPlace?.displayCategory || insightsPlace?.category || ''}
+        placeData={insightsPlace || {}}
+      />
+    </View>
   );
 };
 
@@ -561,10 +754,11 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   headerBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F5F5', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16 },
   headerBtnText: { fontSize: 12, fontWeight: '600', color: '#333' },
-  sortBtn: { padding: 6, backgroundColor: '#F5F5F5', borderRadius: 16 },
 
   timelineWrapper: { paddingLeft: 20 },
-  itemWrapper: { marginBottom: 0, position: 'relative', paddingBottom: 8 },
+  addPlaceBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, marginTop: 8, borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed', borderRadius: 14 },
+  addPlaceBtnText: { fontSize: 14, fontWeight: '500', color: '#999' },
+  itemWrapper: { marginBottom: 0, position: 'relative', paddingBottom: 4 },
 
   timelineDecor: { position: 'absolute', left: -20, top: 16, height: 88, alignItems: 'center', width: 24 },
   dot: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#333', alignItems: 'center', justifyContent: 'center', zIndex: 2, borderWidth: 2, borderColor: '#FFFFFF' },
@@ -574,20 +768,22 @@ const styles = StyleSheet.create({
   placeCardDragging: { borderColor: '#333', backgroundColor: '#F8F8F8', shadowColor: "#000", shadowOffset: {width: 0, height: 10}, shadowOpacity: 0.18, shadowRadius: 20, elevation: 14 },
   placeCardShifted: { opacity: 0.45, transform: [{ scale: 0.96 }] },
   placeCardDimmed: { opacity: 0.65 },
+  cardTouchable: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   placeImage: { width: 64, height: 64, borderRadius: 12, backgroundColor: '#F0F0F0' },
   textContainer: { flex: 1, marginLeft: 16, justifyContent: 'center' },
   placeTitle: { fontSize: 16, fontWeight: '600', color: '#333', marginBottom: 6 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  timeBadge: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  timeText: { fontSize: 12, fontWeight: '600', color: '#ae3cff' },
-  metaText: { fontSize: 12, color: '#888', fontWeight: '500' },
 
-  actionCol: { justifyContent: 'space-between', alignItems: 'flex-end', height: 64 },
-  delBtn: { padding: 0 },
-  timeBtn: { padding: 2 },
-  dragHandle: { padding: 4 },
-  reorderArrows: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  arrowBtn: { padding: 2 },
+  // Dwell time badges on card
+  dwellBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#F5F5F5', paddingVertical: 3, paddingHorizontal: 8, borderRadius: 10 },
+  dwellText: { fontSize: 12, fontWeight: '600', color: '#333' },
+  dwellBadgeEmpty: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  dwellTextEmpty: { fontSize: 12, fontWeight: '500', color: '#CCC' },
+
+  // Note below card
+  noteContainer: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 12, paddingVertical: 8, marginTop: 2, backgroundColor: '#FAFAFA', borderRadius: 12, borderWidth: 1, borderColor: '#F0F0F0' },
+  noteText: { flex: 1, fontSize: 13, color: '#666', lineHeight: 18 },
+  noteTextCollapsed: { },
 
   dropIndicatorWrapper: { flexDirection: 'row', alignItems: 'center', marginVertical: 6, marginLeft: -20, zIndex: 500 },
   dropIndicatorBadge: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#333', alignItems: 'center', justifyContent: 'center' },
@@ -595,32 +791,78 @@ const styles = StyleSheet.create({
   dropIndicatorLine: { flex: 1, height: 2.5, backgroundColor: '#333', borderRadius: 2 },
   dropIndicatorChevron: { marginLeft: -2 },
 
-  transportRow: { flexDirection: 'row', marginLeft: -20, marginTop: -8, marginBottom: 8, minHeight: 40 },
-  transportLineConnector: { width: 20, alignItems: 'center', paddingVertical: 4 },
+  // Transport row (compact)
+  transportRow: { flexDirection: 'row', marginLeft: -20, marginVertical: 4, minHeight: 28 },
+  transportLineConnector: { width: 20, alignItems: 'center', paddingVertical: 2 },
   dashedLine: { width: 1.5, flex: 1, backgroundColor: '#E0E0E0' },
-  transportContent: { flex: 1, paddingLeft: 16, justifyContent: 'center' },
-  transportLoading: { paddingVertical: 8 },
+  transportContent: { flex: 1, paddingLeft: 12, justifyContent: 'center' },
 
-  transportCard: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#FAFAFA', borderRadius: 16, paddingVertical: 6, paddingHorizontal: 12, gap: 12, borderWidth: 1, borderColor: '#F0F0F0' },
-  transportModeInfo: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2, paddingHorizontal: 6, borderRadius: 10 },
+  transportCard: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#FAFAFA', borderRadius: 12, paddingVertical: 4, paddingHorizontal: 8, gap: 6, borderWidth: 1, borderColor: '#F0F0F0' },
+  transportModeInfo: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingVertical: 1, paddingHorizontal: 4, borderRadius: 8 },
   transportModeBest: { backgroundColor: '#F0F0F0' },
-  transportModeText: { fontSize: 12, color: '#bbb', fontWeight: '500' },
+  transportModeText: { fontSize: 11, color: '#bbb', fontWeight: '500' },
   transportModeTextBest: { color: '#333', fontWeight: '700' },
-  transportDivider: { width: 1, height: 14, backgroundColor: '#E0E0E0' },
-  distanceText: { fontSize: 12, color: '#999' },
-  navigateBtn: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#F0F0F0', alignItems: 'center', justifyContent: 'center' },
+  transportDivider: { width: 1, height: 12, backgroundColor: '#E0E0E0' },
+  navigateBtn: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#F0F0F0', alignItems: 'center', justifyContent: 'center' },
 
-  timeModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center' },
-  timeModalContent: { color: '#333', backgroundColor: '#fff', borderRadius: 20, padding: 24, width: '85%', alignItems: 'center'},
-  timeModalTitle: { fontSize: 16, fontWeight: '700', color: '#333', marginBottom: 12 },
-  timeModalActions: { flexDirection: 'row', gap: 12, marginTop: 16},
-  timeModalBtnClear: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 12, backgroundColor: '#F5F5F5' },
-  timeModalBtnClearText: { fontSize: 14, fontWeight: '600', color: '#999' },
-  timeModalBtnCancel: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 12, backgroundColor: '#F5F5F5' },
-  timeModalBtnCancelText: { fontSize: 14, fontWeight: '600', color: '#333' },
-  timeModalBtnConfirm: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 12, backgroundColor: '#ae3cff' },
-  timeModalBtnConfirmText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+  // Action Sheet (Apple style)
+  actionSheetOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  actionSheetContainer: { paddingHorizontal: 8, paddingBottom: Platform.OS === 'ios' ? 34 : 16 },
+  actionSheetCard: { backgroundColor: '#F9F9F9', borderRadius: 14, overflow: 'hidden' },
+  actionSheetHeader: { paddingVertical: 14, paddingHorizontal: 20, alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E0E0E0' },
+  actionSheetTitle: { fontSize: 13, fontWeight: '600', color: '#888' },
+  actionSheetItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 20 },
+  actionSheetItemText: { fontSize: 17, color: '#333', marginLeft: 14, flex: 1 },
+  actionSheetItemSub: { fontSize: 13, color: '#888', marginRight: 4 },
+  actionSheetSeparator: { height: StyleSheet.hairlineWidth, backgroundColor: '#E0E0E0', marginLeft: 56 },
+  actionSheetCancelBtn: { backgroundColor: '#FFFFFF', borderRadius: 14, marginTop: 8, paddingVertical: 18, alignItems: 'center' },
+  actionSheetCancelText: { fontSize: 17, fontWeight: '600', color: '#333' },
 
+  // Dwell Time Picker Modal
+  dwellModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  dwellModalContent: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 24, paddingBottom: Platform.OS === 'ios' ? 40 : 24, paddingTop: 12 },
+  dwellModalTitle: { fontSize: 18, fontWeight: '700', color: '#333', marginBottom: 4 },
+  dwellModalSub: { fontSize: 14, color: '#888', marginBottom: 20 },
+  dwellGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  dwellOption: { paddingVertical: 12, paddingHorizontal: 18, borderRadius: 12, backgroundColor: '#F5F5F5', minWidth: 70, alignItems: 'center' },
+  dwellOptionActive: { backgroundColor: '#333' },
+  dwellOptionText: { fontSize: 15, fontWeight: '600', color: '#333' },
+  dwellOptionTextActive: { color: '#fff' },
+  dwellModalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12, marginTop: 24 },
+  dwellClearBtn: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 12, backgroundColor: '#F5F5F5' },
+  dwellClearText: { fontSize: 14, fontWeight: '600', color: '#999' },
+  dwellDoneBtn: { paddingVertical: 10, paddingHorizontal: 20, borderRadius: 12, backgroundColor: '#333' },
+  dwellDoneText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+
+  // Note Modal
+  noteModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  noteModalContent: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 24, paddingBottom: Platform.OS === 'ios' ? 40 : 24, paddingTop: 12 },
+  noteModalHandle: { width: 40, height: 4, backgroundColor: '#E0E0E0', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
+  noteModalTitle: { fontSize: 18, fontWeight: '700', color: '#333', marginBottom: 4 },
+  noteModalSub: { fontSize: 14, color: '#888', marginBottom: 16 },
+  noteInput: { backgroundColor: '#F5F5F5', borderRadius: 14, padding: 16, fontSize: 16, color: '#333', minHeight: 120, textAlignVertical: 'top' },
+  noteModalActions: { flexDirection: 'row', alignItems: 'center', marginTop: 16, gap: 12 },
+  noteModalClearBtn: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 12, backgroundColor: '#F5F5F5' },
+  noteModalClearText: { fontSize: 14, fontWeight: '600', color: '#999' },
+  noteModalCancelBtn: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 12, backgroundColor: '#F5F5F5' },
+  noteModalCancelText: { fontSize: 14, fontWeight: '600', color: '#333' },
+  noteModalSaveBtn: { paddingVertical: 10, paddingHorizontal: 20, borderRadius: 12, backgroundColor: '#333' },
+  noteModalSaveText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+
+  // Move to Day Modal
+  moveModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  moveModalContent: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 24, paddingBottom: Platform.OS === 'ios' ? 40 : 24, paddingTop: 12, maxHeight: '60%' },
+  moveModalTitle: { fontSize: 18, fontWeight: '700', color: '#333', marginBottom: 4 },
+  moveModalSub: { fontSize: 14, color: '#888', marginBottom: 16 },
+  moveModalList: { },
+  moveModalDayRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F0F0F0' },
+  moveModalDayRowCurrent: { opacity: 0.4 },
+  moveModalDayText: { fontSize: 16, fontWeight: '600', color: '#333', flex: 1 },
+  moveModalDayTextCurrent: { color: '#888' },
+  moveModalDayCount: { fontSize: 13, color: '#888', marginRight: 8 },
+  moveModalCurrentLabel: { fontSize: 12, fontWeight: '600', color: '#ae3cff', backgroundColor: '#ae3cff15', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
+  moveModalUnscheduledRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, gap: 10, marginTop: 8, borderTopWidth: 1, borderTopColor: '#F0F0F0' },
+  moveModalUnscheduledText: { fontSize: 15, fontWeight: '500', color: '#888' },
 });
 
 export default RoadmapDay;

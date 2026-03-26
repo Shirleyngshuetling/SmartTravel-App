@@ -936,19 +936,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         <View style={styles.upperBar}>
           {/* Outer container: location/date row + weather row */}
           <View style={styles.locationWeatherContainer}>
-            {/* Row 1: Location + Date selector */}
+            {/* Row 1: City name + Weather */}
             <View style={styles.locationDateRow}>
-              <TouchableOpacity 
-                style={styles.locationRow} 
+              <TouchableOpacity
+                style={styles.locationRow}
                 onPress={() => setCityModalVisible(true)}
               >
                 <Text style={styles.locationText}>{t(currentCity)}</Text>
                 <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
               </TouchableOpacity>
-            </View>
-
-            {/* Row 2: Weather + Date */}
-            <View style={styles.weatherDateRow}>
               <View style={styles.weatherInfo}>
                 <WeatherEveningHot1 width={12} height={12} />
                 <Text style={styles.weatherText}>
@@ -958,6 +954,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                   <Text style={styles.weatherLabel}>plan</Text>
                 )}
               </View>
+            </View>
+
+            {/* Row 2: Date */}
+            <View style={styles.weatherDateRow}>
               <TouchableOpacity
                 onPress={() => setDatePickerVisible(true)}
                 style={styles.dateRangeButtonTop}
@@ -1440,7 +1440,7 @@ const styles = StyleSheet.create({
   locationDateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 10,
     marginBottom: 6,
   },
   locationRow: {
