@@ -1098,7 +1098,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             <View style={styles.weatherDateRow}>
               <TouchableOpacity
                 onPress={() => {
-                  if (weatherData?.days?.length > 0 && !weatherData.days.every(d => d.isAverage)) {
+                  if (weatherData?.days?.length > 0) {
                     setWeatherDropdownVisible(true);
                   }
                 }}
@@ -1113,7 +1113,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                       : `${Math.round(weatherData.minTemp)}-${Math.round(weatherData.maxTemp)}°C`
                     : '—'}
                 </Text>
-                {weatherData?.isPlanDate && weatherData?.days?.some(d => !d.isAverage) && (
+                {weatherData?.isPlanDate && weatherData?.days?.length > 0 && (
                   <Ionicons name="chevron-down" size={10} color="rgba(255,255,255,0.7)" />
                 )}
               </TouchableOpacity>
