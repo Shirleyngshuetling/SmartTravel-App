@@ -41,6 +41,7 @@ import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
 import useCardTracker from '../hooks/useCardTracker';
 import { useTranslation } from 'react-i18next';
+import { deriveOpeningHoursState } from '../utils/openingHours';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
@@ -90,33 +91,13 @@ function parseOpeningHours(openingHours) {
   if (!openingHours || openingHours === 'None' || openingHours === 'NULL') {
     return { text: 'Whole day', isOpen: null };
   }
-  if (typeof openingHours === 'string') {
-    const isOpen = openingHours.toLowerCase().includes('open');
-    return { text: openingHours, isOpen };
+
+  const parsed = deriveOpeningHoursState(openingHours);
+  if (parsed.text) {
+    return parsed;
   }
-  if (typeof openingHours === 'object') {
-    const { openNow, weekdayDescriptions } = openingHours;
-    if (!weekdayDescriptions || weekdayDescriptions.length === 0) {
-      return { text: 'Whole day', isOpen: openNow };
-    }
-    const today = new Date().getDay();
-    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const todayHours = weekdayDescriptions.find((d) => d.startsWith(dayNames[today]));
-    if (todayHours) {
-      const timeMatch = todayHours.match(/:\s*(.+)$/);
-      if (timeMatch) {
-        const t = timeMatch[1].trim();
-        if (t.toLowerCase() === 'closed') return { text: 'Closed', isOpen: false };
-        if (t.toLowerCase().includes('open 24 hours')) return { text: 'Open 24 hours', isOpen: true };
-        const simplified = t
-          .replace(/\s*AM/g, 'AM').replace(/\s*PM/g, 'PM')
-          .replace(/\s*–\s*/g, '-').replace(/\s*-\s*/g, '-')
-          .replace(/:00/g, '');
-        return { text: simplified, isOpen: openNow };
-      }
-    }
-  }
-  return { text: 'Whole day', isOpen: null };
+
+  return { text: 'Whole day', isOpen: parsed.isOpen };
 }
 
 /* ─────────────── Map Navigation Helper ─────────────── */
