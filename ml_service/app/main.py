@@ -36,7 +36,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from model.deepfm_predict import DeepFMPredictor
 from model.ensemble_predict import EnsemblePredictor
-from data.data_fetch.runtime.fetch_weather_forecast import get_weather_for_date, get_openweather_forecast
+from data.data_fetch.runtime.fetch_weather_forecast import get_weather_for_date, get_openweather_forecast, get_openmeteo_average
 from data.data_fetch.runtime.fetch_events import fetch_events_with_fallback
 from app.feature_aggregator import (
     aggregate_single_user, aggregate_all_users,
@@ -878,6 +878,7 @@ class RecommendedRequest(BaseModel):
     user_id: str
     city: str
     travel_date: str | None = None
+    travel_end_date: str | None = None
     plan_id: str | None = None
     random_sample_count: int | None = None
     limit: int | None = 50
@@ -890,6 +891,7 @@ def post_recommended(body: RecommendedRequest):
         user_id=body.user_id,
         city=body.city,
         travel_date=body.travel_date,
+        travel_end_date=body.travel_end_date,
         plan_id=body.plan_id,
         random_sample_count=body.random_sample_count,
         limit=body.limit if body.limit is not None else 50,
@@ -901,6 +903,7 @@ def get_recommended(
     user_id: str,
     city: str,
     travel_date: str = Query(None, description="ISO date for destination context; defaults to today for general browsing"),
+    travel_end_date: str = Query(None, description="ISO end date; when set and different from travel_date, uses monthly average weather"),
     plan_id: str = Query(None, description="Active travel plan ID; null for general exploration"),
     random_sample_count: int = Query(None, description="Extra random POIs to append for exploration; defaults to DEFAULT_RANDOM_SAMPLE_COUNT"),
     limit: int = Query(50, description="Max number of ranked POIs to return"),
@@ -964,8 +967,22 @@ def get_recommended(
     time_of_day = determine_time_of_day(hour)
 
     # --- Weather ---
+    # For date ranges (multi-day trips), use the monthly average so the model
+    # gets a general climate signal rather than one arbitrary day's forecast.
+    # For single-day selections, use the specific day's weather.
+    is_date_range = (
+        travel_end_date
+        and travel_end_date != effective_travel_date
+    )
     try:
-        weather, temp = get_weather_for_date(city, effective_travel_date)
+        if is_date_range:
+            weather, temp = get_openmeteo_average(city, date_obj.month)
+            if weather is None:
+                weather, temp = "Clear", 16.0
+            print(f"[WEATHER] Date range detected ({effective_travel_date} → {travel_end_date}). "
+                  f"Using monthly average: {weather}, {temp:.1f}°C")
+        else:
+            weather, temp = get_weather_for_date(city, effective_travel_date)
     except Exception:
         weather, temp = "Clear", 16.0
 
