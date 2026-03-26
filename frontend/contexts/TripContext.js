@@ -134,6 +134,15 @@ export const TripProvider = ({ children }) => {
       });
 
       setSavedPlans(localPlans);
+
+      // Sync activePlan icon fields with fresh backend data
+      setActivePlan(prev => {
+        if (!prev) return prev;
+        const fresh = localPlans.find(p => p.id === prev.id);
+        if (!fresh) return prev;
+        return { ...prev, icon: fresh.icon, iconLib: fresh.iconLib, iconColor: fresh.iconColor };
+      });
+
       return localPlans;
     } catch (error) {
       console.error('[FAIL] Failed to fetch travel plans:', error);
@@ -1411,6 +1420,30 @@ export const TripProvider = ({ children }) => {
     performAutoSave();
   }, [performAutoSave]);
 
+  const resetTripContext = useCallback(() => {
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+    }
+    if (saveStatusTimeoutRef.current) {
+      clearTimeout(saveStatusTimeoutRef.current);
+      saveStatusTimeoutRef.current = null;
+    }
+
+    setCurrentCity('London');
+    setCurrentCityId(null);
+    setActivePlan(null);
+    setSavedPlans([]);
+    setIsLoadingPlans(false);
+    setStartDate(null);
+    setEndDate(null);
+    setSortMode('distance');
+    setRouteCache({});
+    setDayAssignments({ unscheduled: [], days: [] });
+    setSaveStatus('idle');
+    skipNextAutoSave.current = true;
+  }, []);
+
   // ============================================
   // CONTEXT VALUE
   // ============================================
@@ -1464,7 +1497,10 @@ export const TripProvider = ({ children }) => {
 
     // Auto-save
     saveStatus,
-    retrySave
+    retrySave,
+
+    // Context Reset
+    resetTripContext
   };
 
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;

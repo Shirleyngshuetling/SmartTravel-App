@@ -1,0 +1,360 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ImageBackground,
+  TouchableOpacity,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Alert,
+  ActivityIndicator
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
+
+const SignupScreen = ({ navigation }) => {
+  const [username, setUsername] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [age, setAge] = useState('');
+  const [budgetLimit, setBudgetLimit] = useState(''); // Optional
+  const [loading, setLoading] = useState(false);
+
+  const budgetRanges = ['£0-£250', '£250-£500', '£500-£1.5k', '£1.5k-£3k', '£3k+'];
+  const SIGNUP_API_URL = `${API_BASE_URL}/api/auth/register`;
+
+  const handleSignupSubmit = async () => {
+    // Validation: Budget is NOT in this list, making it optional
+    if (!username.trim() || !fullName.trim() || !email.trim() || !password.trim() || !age.trim()) {
+      Alert.alert('Error', 'Please fill in all required fields (Username, Name, Age, Email, Password)');
+      return;
+    }
+
+    setLoading(true);
+
+    // Convert budget range to integer (1-5) based on position
+    let budgetLimitValue = null;
+    if (budgetLimit) {
+      budgetLimitValue = budgetRanges.indexOf(budgetLimit) + 1;
+    }
+
+    try {
+      const response = await fetch(SIGNUP_API_URL, {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          username: username.trim(),
+          full_name: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          password: password,
+          age: parseInt(age),
+          budget_limit: budgetLimitValue || null, // Sends null if nothing is selected
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        Alert.alert('Success', 'Account created!', [
+          { text: 'Login Now', onPress: () => navigation.navigate('RealLogin') }
+        ]);
+      } else {
+        // Correctly handle error message from backend
+        Alert.alert('Signup Failed', data.message || 'Something went wrong');
+      }
+    } catch (error) {
+      Alert.alert('Network Error', 'Check your PC IP address and Firewall');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <ImageBackground
+      source={require('../appPhoto/V1_background.png')}
+      style={styles.background}
+      imageStyle={styles.backgroundImageStyle}
+    >
+      <SafeAreaView style={styles.container}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+          <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+
+            <View style={styles.topBar}>
+              <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+                <Ionicons name="chevron-back" size={28} color="#000" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.headerSection}>
+              <Text style={styles.title}>Create Account</Text>
+              <Text style={styles.subtitle}>Fill in your details to get started.</Text>
+            </View>
+
+            {/* Account Details Card */}
+            <View style={styles.formCard}>
+              <View style={styles.inputRow}>
+                <Ionicons name="person-outline" size={20} color="#666" style={styles.inputIcon} />
+                <TextInput style={styles.input} placeholder="Username" placeholderTextColor="#999" value={username} onChangeText={setUsername} autoCapitalize="none" />
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.inputRow}>
+                <Ionicons name="card-outline" size={20} color="#666" style={styles.inputIcon} />
+                <TextInput style={styles.input} placeholder="Full Name" placeholderTextColor="#999" value={fullName} onChangeText={setFullName} />
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.inputRow}>
+                <Ionicons name="calendar-outline" size={20} color="#666" style={styles.inputIcon} />
+                <TextInput style={styles.input} placeholder="Age" placeholderTextColor="#999" value={age} onChangeText={setAge} keyboardType="numeric" />
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.inputRow}>
+                <Ionicons name="mail-outline" size={20} color="#666" style={styles.inputIcon} />
+                <TextInput style={styles.input} placeholder="Email" placeholderTextColor="#999" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.inputRow}>
+                <Ionicons name="lock-closed-outline" size={20} color="#666" style={styles.inputIcon} />
+                <TextInput style={styles.input} placeholder="Password" placeholderTextColor="#999" value={password} onChangeText={setPassword} secureTextEntry />
+              </View>
+            </View>
+
+            {/* Budget Card */}
+            <View style={styles.budgetCard}>
+              <View style={styles.budgetHeader}>
+                <Ionicons name="wallet-outline" size={18} color="#666" />
+                <Text style={styles.budgetLabel}>Monthly Travel Budget</Text>
+                <Text style={styles.budgetOptional}>Optional</Text>
+              </View>
+              <View style={styles.budgetGrid}>
+                {budgetRanges.map((range) => (
+                  <TouchableOpacity
+                    key={range}
+                    style={[styles.budgetChip, budgetLimit === range && styles.budgetChipSelected]}
+                    onPress={() => setBudgetLimit(budgetLimit === range ? '' : range)}
+                  >
+                    <Text style={[styles.budgetChipText, budgetLimit === range && styles.budgetChipTextSelected]}>{range}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.actionSection}>
+              <TouchableOpacity style={[styles.signupButton, loading && { opacity: 0.7 }]} onPress={handleSignupSubmit} disabled={loading}>
+                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.signupButtonText}>Sign Up</Text>}
+              </TouchableOpacity>
+
+              <View style={styles.footerRow}>
+                <Text style={styles.footerText}>Already have an account? </Text>
+                <TouchableOpacity onPress={() => navigation.navigate('RealLogin')}>
+                  <Text style={styles.loginLink}>Log in</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </ImageBackground>
+  );
+};
+
+const styles = StyleSheet.create({
+  background: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+  },
+  backgroundImageStyle: {
+    resizeMode: 'cover',
+    transform: [
+      { scale: 1.2 },
+      { translateY: 15 },
+      { translateX: 6 }
+    ]
+  },
+  container: {
+    flex: 1,
+    paddingHorizontal: 24,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingBottom: 20,
+  },
+  topBar: {
+    height: 50,
+    justifyContent: 'center',
+    marginTop: 10,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.5)',
+    borderRadius: 20,
+  },
+  headerSection: {
+    marginTop: 20,
+    marginBottom: 24,
+  },
+  title: {
+    fontFamily: 'Poppins-Bold',
+    fontSize: 32,
+    color: '#000',
+  },
+  subtitle: {
+    fontFamily: 'Inter-Regular',
+    fontSize: 16,
+    color: '#444',
+    marginTop: 5,
+  },
+
+  // Form Card
+  formCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.95)',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 52,
+    paddingHorizontal: 18,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(0, 0, 0, 0.1)',
+  },
+  inputIcon: {
+    marginRight: 12,
+  },
+  input: {
+    flex: 1,
+    height: '100%',
+    fontFamily: 'Inter-Medium',
+    fontSize: 16,
+    color: '#000',
+  },
+
+  // Budget Card
+  budgetCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.95)',
+    padding: 18,
+    marginTop: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  budgetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 14,
+    gap: 8,
+  },
+  budgetLabel: {
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 14,
+    color: '#333',
+    flex: 1,
+  },
+  budgetOptional: {
+    fontFamily: 'Inter-Regular',
+    fontSize: 12,
+    color: '#999',
+  },
+  budgetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  budgetChip: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.6)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(0, 0, 0, 0.08)',
+  },
+  budgetChipSelected: {
+    backgroundColor: '#000',
+    borderColor: '#000',
+  },
+  budgetChipText: {
+    fontFamily: 'Inter-Medium',
+    fontSize: 13,
+    color: '#333',
+  },
+  budgetChipTextSelected: {
+    color: '#fff',
+    fontFamily: 'Inter-SemiBold',
+  },
+
+  // Action Section
+  actionSection: {
+    marginTop: 'auto',
+    alignItems: 'center',
+    gap: 20,
+    paddingTop: 30,
+    paddingBottom: 20,
+  },
+  signupButton: {
+    backgroundColor: '#000',
+    borderRadius: 12,
+    width: '100%',
+    height: 56,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 8,
+  },
+  signupButtonText: {
+    fontFamily: 'Poppins-Bold',
+    fontSize: 16,
+    color: '#fff',
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  footerText: {
+    fontFamily: 'Inter-Medium',
+    fontSize: 14,
+    color: '#333',
+    textShadowColor: 'rgba(255, 255, 255, 0.9)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+  loginLink: {
+    fontFamily: 'Poppins-SemiBold',
+    fontSize: 15,
+    color: '#000',
+    textDecorationLine: 'underline',
+    textShadowColor: 'rgba(255, 255, 255, 0.9)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+    letterSpacing: 0.5,
+  },
+});
+
+export default SignupScreen;

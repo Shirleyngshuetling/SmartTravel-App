@@ -1,0 +1,725 @@
+/**
+ * Schedule screen component for trip planning and scheduling
+ */
+
+import React, { useState, useMemo, useRef, useEffect, useCallback, act } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  SafeAreaView,
+  Modal,
+  Image,
+  Dimensions,
+  Alert,
+  StatusBar,
+  PanResponder,
+  ActivityIndicator,
+  Animated,
+  Platform
+} from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+import { renderPlanIcon } from '../utils/renderPlanIcon';
+import { useNavigation, useRoute } from '@react-navigation/native';
+
+import BottomNavigationBar from "../components/BottomNavigationBar";
+import ScheduleOverviewSection from "../components/ScheduleOverviewSection";
+import RoadmapDay from "../components/RoadmapDay";
+import MapSection from "../components/MapSection";
+import SaveStatusIndicator from "../components/SaveStatusIndicator";
+import { useTripContext } from "../contexts/TripContext";
+import { useFavorites } from "../contexts/FavoritesContext";
+import { usePlaces } from "../contexts/PlacesContext";
+import { FontFamily, Color } from "../GlobalStyles";
+import analyticsService from "../utils/AnalyticsService";
+import ItineraryCalendarExportModal from "../components/ItineraryCalendarExportModal";
+import { resolveImageUrl } from "../utils/imageUtils";
+import { useTranslation } from 'react-i18next';
+
+
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
+
+// ─── Embedded Tripbag Page ────────────────────
+const ScheduleTripbag = ({ onAddPlace }) => {
+  const { favoritePlaces, fetchTripbagByCity, isLoading } = useFavorites();
+  const { currentCity, currentCityId, activePlan } = useTripContext();
+  const { getPlace } = usePlaces();
+  const [confirmedId, setConfirmedId] = useState(null);
+  const confirmAnim = useRef(new Animated.Value(0)).current;
+
+  const handleAdd = (place) => {
+    onAddPlace(place);
+    setConfirmedId(place.id);
+    confirmAnim.setValue(1);
+    Animated.sequence([
+      Animated.delay(400),
+      Animated.timing(confirmAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
+    ]).start(() => setConfirmedId(null));
+  };
+
+  useEffect(() => {
+    const cityIdToUse = currentCityId || activePlan?.cityId || currentCity;
+    if (cityIdToUse) fetchTripbagByCity(cityIdToUse);
+  }, [currentCityId, activePlan?.cityId, currentCity]);
+
+  if (isLoading) {
+    return (
+      <View style={tb.centered}>
+        <ActivityIndicator size="large" color="#333" />
+      </View>
+    );
+  }
+
+  if (!favoritePlaces || favoritePlaces.length === 0) {
+    return (
+      <View style={tb.centered}>
+        <Ionicons name="bag-outline" size={48} color="#e0e0e0" />
+        <Text style={tb.emptyTitle}>Your Tripbag is empty</Text>
+        <Text style={tb.emptyText}>Save places from Explore first</Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView
+      style={tb.list}
+      contentContainerStyle={{ paddingBottom: 120 }}
+      showsVerticalScrollIndicator={false}
+    >
+      <Text style={tb.header}>
+        Tap to add places to your schedule
+      </Text>
+      {favoritePlaces.map((place) => {
+        const isConfirmed = confirmedId === place.id;
+        const details = getPlace(place.place_id || place.id);
+        const imageSource = details?.image
+          ? { uri: resolveImageUrl(details.image) }
+          : (typeof place.image === 'string' ? { uri: place.image } : place.image);
+        return (
+          <TouchableOpacity
+            key={place.id}
+            style={tb.card}
+            activeOpacity={0.7}
+            onPress={() => handleAdd(place)}
+          >
+            <Image
+              source={imageSource}
+              style={tb.cardImg}
+            />
+            <View style={tb.cardInfo}>
+              <Text style={tb.cardName} numberOfLines={1}>
+                {place.title || place.name || place.place_name || "Place"}
+              </Text>
+              <Text style={tb.cardSub} numberOfLines={1}>
+                {place.displayCategory || place.tag || place.category || ""}
+              </Text>
+            </View>
+            {isConfirmed ? (
+              <Animated.View style={{ opacity: confirmAnim }}>
+                <Ionicons name="checkmark-circle" size={24} color="#4CAF50" />
+              </Animated.View>
+            ) : (
+              <Ionicons name="add-circle-outline" size={24} color="#ccc" />
+            )}
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
+  );
+};
+
+const tb = StyleSheet.create({
+  centered: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 40 },
+  emptyTitle: { fontSize: 17, fontWeight: "600", color: "#333", marginTop: 12 },
+  emptyText: { fontSize: 14, color: "#888", marginTop: 4 },
+  list: { flex: 1, paddingHorizontal: 32, backgroundColor: '#FFFFFF' },
+  header: { fontSize: 13, color: "#888", fontWeight: "500", marginTop: 16, marginBottom: 16, textAlign: "center" },
+  card: { flexDirection: "row", alignItems: "center", backgroundColor: "white", borderRadius: 16, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: '#F0F0F0' },
+  cardImg: { width: 56, height: 56, borderRadius: 12, backgroundColor: "#f0f0f0", marginRight: 16 },
+  cardInfo: { flex: 1 },
+  cardName: { fontSize: 16, fontWeight: "600", color: "#333" },
+  cardSub: { fontSize: 13, color: "#888", marginTop: 4 },
+});
+
+// ─── Main Schedule Component ─────────────────────────────────────────────────
+const ScheduleScreen = () => {
+  const { t } = useTranslation();
+  const navigation = useNavigation();
+  const route = useRoute();
+  const {
+    startDate, endDate, updatePlanDates, addDay,
+    aiAutoArrange, dayAssignments,
+    loadPlanSchedule, getActivePlanName, currentCity,
+    activePlan, fetchPlanDetails, fetchUserPlans,
+    savedPlans, isLoadingPlans, switchToPlan,
+    saveStatus, retrySave, addPlaceToTrip
+  } = useTripContext();
+
+  const [activeTab, setActiveTab] = useState(t("overview"));
+  const [showPlanList, setShowPlanList] = useState(false);
+  const [showAllTrips, setShowAllTrips] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [showICSExport, setShowICSExport] = useState(false);
+
+  // ── Map State & Animations ──
+  const [showMap, setShowMap] = useState(false);
+  const mapHeightAnim = useRef(new Animated.Value(0)).current;
+  const currentMapHeight = useRef(350);
+  const lastMapHeight = useRef(350);
+
+  useEffect(() => {
+    mapHeightAnim.addListener(({ value }) => {
+      currentMapHeight.current = value;
+    });
+    return () => mapHeightAnim.removeAllListeners();
+  }, [mapHeightAnim]);
+
+  const openMap = useCallback(() => {
+    setShowMap(true);
+    mapHeightAnim.setValue(140);
+    Animated.spring(mapHeightAnim, { toValue: lastMapHeight.current, useNativeDriver: false }).start();
+  }, []);
+
+  const closeMap = useCallback(() => {
+    Animated.timing(mapHeightAnim, { toValue: 140, duration: 250, useNativeDriver: false }).start(() => {
+      setShowMap(false);
+    });
+  }, []);
+
+  const toggleMap = useCallback(() => {
+    if (showMap) closeMap();
+    else openMap();
+  }, [showMap, closeMap, openMap]);
+
+  const mapDragRef = useRef(lastMapHeight.current);
+  const mapPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        mapDragRef.current = currentMapHeight.current;
+      },
+      onPanResponderMove: (_, g) => {
+        const h = Math.max(140, Math.min(SCREEN_HEIGHT * 0.8, mapDragRef.current + g.dy));
+        mapHeightAnim.setValue(h);
+      },
+      onPanResponderRelease: (_, g) => {
+        const h = mapDragRef.current + g.dy;
+        if (h < 220) {
+          closeMap();
+        } else {
+          const snap = Math.max(300, Math.min(SCREEN_HEIGHT * 0.8, h));
+          lastMapHeight.current = snap;
+          Animated.spring(mapHeightAnim, { toValue: snap, useNativeDriver: false }).start();
+        }
+      },
+    })
+  ).current;
+
+  const headerPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, g) => !showMap && g.dy > 20 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 60 && !showMap) openMap();
+      }
+    })
+  ).current;
+
+  // Swipeable pages
+  const pagerRef = useRef(null);
+  const [currentPage, setCurrentPage] = useState(0);
+  const [pageHeight, setPageHeight] = useState(0);
+  const [isDayDragging, setIsDayDragging] = useState(false);
+
+  useEffect(() => { fetchUserPlans(); }, []);
+  useEffect(() => {
+    // If navigated from TripList with a specific planId, select that plan
+    if (route.params?.planId) {
+      setShowPlanList(false);
+    }
+  }, [route.params?.planId]);
+  useEffect(() => { analyticsService.trackRoadmapOpen(); return () => analyticsService.trackRoadmapClose(); }, []);
+  useEffect(() => {
+    if (activePlan?.backendId) {
+      (async () => {
+        try {
+          const data = await fetchPlanDetails(activePlan.backendId);
+          loadPlanSchedule(data);
+        } catch (e) {
+          if (activePlan.backendData) loadPlanSchedule(activePlan.backendData);
+        }
+      })();
+    }
+  }, [activePlan?.id]);
+
+  // ── Calendar Logic ──
+  const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [selectedStartDate, setSelectedStartDate] = useState(startDate || new Date());
+  const [selectedEndDate, setSelectedEndDate] = useState(
+    endDate || new Date(new Date().setDate(new Date().getDate() + 2))
+  );
+
+  useEffect(() => {
+    if (startDate) setSelectedStartDate(startDate);
+    if (endDate) setSelectedEndDate(endDate);
+  }, [startDate, endDate]);
+
+  const handleMonthChange = (offset) => {
+    const newDate = new Date(currentMonth);
+    newDate.setMonth(newDate.getMonth() + offset);
+    const today = new Date();
+    if (newDate.getFullYear() < today.getFullYear() ||
+        (newDate.getFullYear() === today.getFullYear() && newDate.getMonth() < today.getMonth())) {
+      return;
+    }
+    setCurrentMonth(newDate);
+  };
+  const generateCalendarGrid = () => {
+    const year = currentMonth.getFullYear(); const month = currentMonth.getMonth();
+    const daysInMonth = new Date(year, month + 1, 0).getDate(); const startDow = new Date(year, month, 1).getDay();
+    const grid = []; for (let i = 0; i < startDow; i++) grid.push(null);
+    for (let i = 1; i <= daysInMonth; i++) grid.push(new Date(year, month, i));
+    while (grid.length < 42) grid.push(null); return grid;
+  };
+  const handleDatePress = (date) => {
+    if (!date) return;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (date < today) return;
+    if (!selectedStartDate || (selectedStartDate && selectedEndDate)) {
+      setSelectedStartDate(date);
+      setSelectedEndDate(null);
+    } else if (selectedStartDate && !selectedEndDate) {
+      if (date < selectedStartDate) {
+        setSelectedStartDate(date);
+        setSelectedEndDate(null);
+      } else {
+        setSelectedEndDate(date);
+      }
+    }
+  };
+  const isSelected = (date) => {
+    if (!date) return null; const dTime = new Date(date).setHours(0, 0, 0, 0);
+    const sTime = selectedStartDate ? new Date(selectedStartDate).setHours(0, 0, 0, 0) : null;
+    const eTime = selectedEndDate ? new Date(selectedEndDate).setHours(0, 0, 0, 0) : null;
+    if (sTime !== null && eTime !== null && sTime === eTime && sTime === dTime) return "single";
+    if (sTime === dTime) return "start"; if (eTime === dTime) return "end"; if (sTime && eTime && dTime > sTime && dTime < eTime) return "middle";
+    return null;
+  };
+  const handleConfirmDate = async () => {
+    if (selectedStartDate && selectedEndDate) {
+      try { await updatePlanDates(selectedStartDate, selectedEndDate); setShowCalendar(false); }
+      catch { Alert.alert("Failed", "Try again."); }
+    } else { Alert.alert("Select Dates", "Please select both start and end dates."); }
+  };
+  const formatDate = (date) => date ? date.toLocaleDateString("en-US", { day: "numeric", month: "short" }) : "";
+
+  const tabs = ["Overview", ...dayAssignments.days.map((_, i) => `Day ${i + 1}`)];
+  const mapLocations = useMemo(() => {
+    let places = [];
+    if (activeTab === "Overview") dayAssignments.days.forEach((dp) => { places = [...places, ...dp]; });
+    else { const idx = parseInt(activeTab.split(" ")[1]) - 1; if (dayAssignments.days[idx]) places = dayAssignments.days[idx]; }
+    return places.filter((p) => p.lat && p.lon).map((p, i) => ({
+      id: p.id, name: p.title || p.name, coordinates: { latitude: Number(p.lat), longitude: Number(p.lon) },
+      type: "poi", category: p.displayCategory || p.category, rating: p.rating, order: i + 1,
+    }));
+  }, [activeTab, dayAssignments]);
+
+  const scrollToPage = (page) => { pagerRef.current?.scrollTo({ x: page * SCREEN_WIDTH, animated: true }); setCurrentPage(page); };
+  const switchToTripbag = () => scrollToPage(1);
+  const handleAddTripbagPlace = (place) => {
+    const duplicatedPlace = { ...place, id: `${place.id}_copy_${Date.now()}` };
+    addPlaceToTrip(duplicatedPlace);
+  };
+  const handleSelectPlan = (planId) => { switchToPlan(planId); setShowPlanList(false); };
+  const handleOverviewAutoArrange = async () => {
+    if (dayAssignments.unscheduled.length === 0) {
+      Alert.alert("Nothing to Schedule", "Add places from Tripbag first.");
+      return;
+    }
+    analyticsService.trackAiSortUsed("auto_arrange");
+    await aiAutoArrange();
+    Alert.alert("AI Complete", "Your places have been organized.");
+  };
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // PLAN LIST VIEW
+  // ═══════════════════════════════════════════════════════════════════════════
+  if (!activePlan || showPlanList) {
+    const otherPlans = savedPlans.filter((p) => p.id !== activePlan?.id);
+    const MAX_TRIPS = 3;
+    const displayedPlans = showAllTrips ? otherPlans : otherPlans.slice(0, MAX_TRIPS);
+
+    return (
+      <View style={s.container}>
+        <StatusBar barStyle="dark-content" />
+        <SafeAreaView style={{ backgroundColor: "white", borderBottomWidth: 1, borderBottomColor: '#F0F0F0' }}>
+            <View style={[s.headerRow, { paddingHorizontal: 32, paddingVertical: 16 }]}>
+                <TouchableOpacity onPress={() => setShowPlanList(false)} style={s.headerBtnDark}>
+                  <Ionicons name="close" size={22} color="#333" />
+                </TouchableOpacity>
+                <Text style={[s.headerTitle, { color: "#333", fontSize: 18 }]}>Your Trips</Text>
+                <View style={{ width: 36 }} />
+            </View>
+        </SafeAreaView>
+
+        <ScrollView style={s.planListScroll} contentContainerStyle={[s.planListContent, { paddingBottom: 160 }]} showsVerticalScrollIndicator={false}>
+
+          <Text style={s.sectionLabel}>Current Trip</Text>
+          {activePlan ? (
+            <TouchableOpacity
+              style={[s.planCard, s.planCardCurrent]}
+              onPress={() => setShowPlanList(false)}
+            >
+              <View style={[s.planIcon]}>
+                {renderPlanIcon(activePlan, 22)}
+              </View>
+              <View style={s.planInfo}>
+                <Text style={s.planName} numberOfLines={1}>{activePlan.name}</Text>
+                <Text style={s.planCity}>{activePlan.city}</Text>
+              </View>
+              <View style={s.currentBadge}>
+                <Text style={s.currentBadgeText}>Active</Text>
+              </View>
+            </TouchableOpacity>
+          ) : (
+            <View style={s.noPlanCard}>
+              <Ionicons name="airplane-outline" size={36} color="#ccc" />
+              <Text style={s.noPlanText}>No current plan</Text>
+            </View>
+          )}
+
+          {otherPlans.length > 0 && (
+            <>
+              <Text style={[s.sectionLabel, { marginTop: 32 }]}>Other Trips</Text>
+              {displayedPlans.map((plan) => (
+                <TouchableOpacity key={plan.id} style={s.planCard} onPress={() => handleSelectPlan(plan.id)}>
+                  <View style={[s.planIcon, { backgroundColor: (plan.iconColor || "#ae3cff") + "15" }]}>
+                    {renderPlanIcon(plan, 22)}
+                  </View>
+                  <View style={s.planInfo}>
+                    <Text style={s.planName} numberOfLines={1}>{plan.name}</Text>
+                    <Text style={s.planCity}>{plan.city}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color="#ccc" />
+                </TouchableOpacity>
+              ))}
+              {otherPlans.length > MAX_TRIPS && !showAllTrips && (
+                  <TouchableOpacity style={s.seeMoreBtn} onPress={() => setShowAllTrips(true)}>
+                      <Text style={s.seeMoreText}>See more ({otherPlans.length - MAX_TRIPS})</Text>
+                  </TouchableOpacity>
+              )}
+            </>
+          )}
+
+          <TouchableOpacity style={s.newPlanBtn} onPress={() => navigation.navigate("WherePage")}>
+            <Ionicons name="add" size={20} color="white" />
+            <Text style={s.newPlanBtnText}>Create New Plan</Text>
+          </TouchableOpacity>
+          {isLoadingPlans && <ActivityIndicator size="large" color="#333" style={{ marginTop: 30 }} />}
+        </ScrollView>
+        <View style={s.bottomBarContainer}><BottomNavigationBar activeTab="Schedule" /></View>
+      </View>
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // SCHEDULE VIEW (active plan selected)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  const isMapTheme = showMap;
+  const textColor = isMapTheme ? "#222" : "white";
+  const subTextColor = isMapTheme ? "#555" : "rgba(255,255,255,0.85)";
+  const iconColor = isMapTheme ? "#222" : "white";
+  const btnBgColor = isMapTheme ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.15)";
+  const dragHandleBg = isMapTheme ? "rgba(255,255,255,0.95)" : "white";
+
+  return (
+    <View style={s.container}>
+      <StatusBar barStyle={isMapTheme ? "dark-content" : "light-content"} />
+
+      {/* ── Unified Map & Header Container ── */}
+      <Animated.View
+        style={[s.unifiedHeaderContainer, { height: showMap ? mapHeightAnim : undefined }]}
+        {...(showMap ? {} : headerPanResponder.panHandlers)}
+      >
+        {showMap ? (
+            <View style={StyleSheet.absoluteFill}>
+                <MapSection
+                  key={activeTab}
+                  locations={mapLocations}
+                  cityName={currentCity || activePlan?.city}
+                  showRoute={activeTab !== "Overview" && mapLocations.length >= 2}
+                  itineraryMode
+                />
+                <LinearGradient
+                    colors={['rgba(255,255,255,0.95)', 'rgba(255,255,255,0.5)', 'transparent']}
+                    style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 180 }}
+                    pointerEvents="none"
+                />
+            </View>
+        ) : (
+            <LinearGradient colors={["#ae3cff", Color.colorPlum]} style={StyleSheet.absoluteFill} />
+        )}
+
+        <SafeAreaView pointerEvents="box-none" style={{ paddingBottom: showMap ? 32 : 16 }}>
+          <View style={s.headerSafe}>
+            {/* Row 1: Plan selector + Map button */}
+            <View style={s.headerRow}>
+              <TouchableOpacity onPress={() => setShowPlanList(true)} style={[s.planSelectorBtn, { backgroundColor: btnBgColor, shadowColor: isMapTheme ? '#000' : 'transparent', elevation: isMapTheme ? 4 : 0 }]}>
+                <Text style={[s.planSelectorText, { color: textColor }]} numberOfLines={1}>{getActivePlanName()}</Text>
+                <Ionicons name="chevron-down" size={14} color={textColor} />
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={toggleMap} style={[s.headerBtnMap, { backgroundColor: btnBgColor, shadowColor: isMapTheme ? '#000' : 'transparent', elevation: isMapTheme ? 4 : 0 }]}>
+                <Ionicons name={showMap ? "close" : "map-outline"} size={20} color={iconColor} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Row 2: City name + date selector inline */}
+            <View style={s.cityDateRow}>
+              <Text style={[s.cityText, { color: textColor }]} numberOfLines={1}>{currentCity}</Text>
+              <TouchableOpacity onPress={() => setShowCalendar(true)} style={s.dateBtn}>
+                <Ionicons name="calendar-outline" size={13} color={subTextColor} />
+                <Text style={[s.dateText, { color: subTextColor }]}>
+                  {startDate ? `${formatDate(startDate)} – ${formatDate(endDate)}` : "Set dates"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {!showMap && (
+                <View style={s.pullHintContainer}>
+                    <Ionicons name="chevron-down" size={16} color="rgba(255,255,255,0.4)" />
+                </View>
+            )}
+          </View>
+        </SafeAreaView>
+
+        {showMap && (
+          <View style={[s.mapDragHandle, { backgroundColor: dragHandleBg }]} {...mapPanResponder.panHandlers}>
+            <View style={s.dragBar} />
+          </View>
+        )}
+      </Animated.View>
+
+      {/* ── Main Filter: Segmented Control ── */}
+      <View style={[s.mainFilterContainer, { zIndex: 1 }]}>
+        <View style={s.segmentedControl}>
+          <TouchableOpacity style={[s.segmentBtn, currentPage === 0 && s.segmentBtnActive]} onPress={() => scrollToPage(0)}>
+            <Ionicons name={currentPage === 0 ? "calendar" : "calendar-outline"} size={16} color={currentPage === 0 ? "#333" : "#888"} style={{ marginRight: 6 }} />
+            <Text style={[s.segmentText, currentPage === 0 && s.segmentTextActive]}>Days</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[s.segmentBtn, currentPage === 1 && s.segmentBtnActive]} onPress={() => scrollToPage(1)}>
+            <Ionicons name={currentPage === 1 ? "bag" : "bag-outline"} size={16} color={currentPage === 1 ? "#333" : "#888"} style={{ marginRight: 6 }} />
+            <Text style={[s.segmentText, currentPage === 1 && s.segmentTextActive]}>Tripbag</Text>
+          </TouchableOpacity>
+        </View>
+        <View style={{position: 'absolute', right: 32}}>
+          <SaveStatusIndicator status={saveStatus} onRetry={retrySave} />
+        </View>
+      </View>
+
+      {/* ── Swipeable Content ── */}
+      <View style={{ flex: 1, backgroundColor: '#FFFFFF' }} onLayout={(e) => setPageHeight(e.nativeEvent.layout.height)}>
+        {pageHeight > 0 && (
+          <ScrollView
+            ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16} scrollEnabled={!isDayDragging}
+            onMomentumScrollEnd={(e) => { setCurrentPage(Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH)); }}
+          >
+            {/* ─── Page 1: Days ─── */}
+            <View style={{ width: SCREEN_WIDTH, height: pageHeight }}>
+              {/* Sub-tabs row: Day tabs */}
+              <View style={s.subTabsContainer}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.subTabsContent}>
+                  {tabs.map((tab) => (
+                    <TouchableOpacity key={tab} style={[s.subTab, activeTab === tab && s.subTabActive]} onPress={() => setActiveTab(tab)}>
+                      <Text style={[s.subTabText, activeTab === tab && s.subTabTextActive]}>{tab}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  <TouchableOpacity style={s.addDayBtn} onPress={async () => {
+                      const result = await addDay();
+                      if (result?.needsDateSelection) Alert.alert("Select Dates First", "Please select dates before adding days.", [{ text: "Select Dates", onPress: () => setShowCalendar(true) }, { text: "Cancel", style: "cancel" }]);
+                  }}>
+                    <Ionicons name="add" size={16} color="#888" />
+                  </TouchableOpacity>
+                </ScrollView>
+              </View>
+
+              <View style={{ flex: 1 }}>
+                {activeTab === "Overview" ? (
+                  <ScheduleOverviewSection onChangeTab={setActiveTab} onSwitchToTripbag={switchToTripbag} onExportPress={() => setShowICSExport(true)} onAutoArrangePress={handleOverviewAutoArrange} />
+                ) : (
+                  <RoadmapDay dayIndex={parseInt(activeTab.split(" ")[1]) - 1} onDragStateChange={setIsDayDragging} />
+                )}
+              </View>
+            </View>
+
+            {/* ─── Page 2: Tripbag ─── */}
+            <View style={{ width: SCREEN_WIDTH, height: pageHeight }}>
+              <ScheduleTripbag onAddPlace={handleAddTripbagPlace} />
+            </View>
+          </ScrollView>
+        )}
+      </View>
+
+      <ItineraryCalendarExportModal visible={showICSExport} onClose={() => setShowICSExport(false)} dayAssignments={dayAssignments} startDate={startDate} tripName={getActivePlanName()} />
+
+      <View style={s.bottomBarContainer}><BottomNavigationBar activeTab="Schedule" /></View>
+
+      {/* ── Calendar Modal ── */}
+      <Modal visible={showCalendar} transparent animationType="slide">
+        <TouchableOpacity style={s.modalOverlay} activeOpacity={1} onPress={() => setShowCalendar(false)}>
+          <TouchableOpacity activeOpacity={1} style={s.calendarCard} onPress={(e) => e.stopPropagation()}>
+            <View style={s.modalDragHandle} />
+            <View style={s.monthNav}>
+              <TouchableOpacity onPress={() => handleMonthChange(-1)} style={s.navArrow}><Ionicons name="chevron-back" size={24} color="#333" /></TouchableOpacity>
+              <Text style={s.monthTitle}>{currentMonth.toLocaleString("en-US", { month: "long", year: "numeric" })}</Text>
+              <TouchableOpacity onPress={() => handleMonthChange(1)} style={s.navArrow}><Ionicons name="chevron-forward" size={24} color="#333" /></TouchableOpacity>
+            </View>
+            <View style={s.weekHeaderRow}>
+              {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d, i) => (<Text key={i} style={s.weekHeader}>{d}</Text>))}
+            </View>
+            <View style={s.calendarGrid}>
+              {(() => {
+                const grid = generateCalendarGrid(); const rows = [];
+                for (let r = 0; r < 6; r++) rows.push(grid.slice(r * 7, r * 7 + 7));
+                return rows.map((row, ri) => (
+                  <View key={ri} style={s.calendarRow}>
+                    {row.map((date, ci) => {
+                      const status = isSelected(date);
+                      if (!date) return <View key={ci} style={s.dayCell} />;
+                      const today = new Date(); today.setHours(0, 0, 0, 0);
+                      const isPast = date < today;
+                      return (
+                        <TouchableOpacity
+                          key={ci}
+                          style={[
+                            s.dayCell,
+                            status === "start" && s.startDay,
+                            status === "end"   && s.endDay,
+                            status === "middle" && s.middleDay,
+                            status === "single" && s.singleDay,
+                          ]}
+                          onPress={() => handleDatePress(date)}
+                          disabled={isPast}
+                        >
+                          <Text style={[
+                            s.dayText,
+                            (status === "start" || status === "end" || status === "single") && s.selectedDayText,
+                            status === "middle" && s.middleDayText,
+                            isPast && s.pastDayText,
+                          ]}>{date.getDate()}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                ));
+              })()}
+            </View>
+            <View style={s.modalFooter}>
+              <TouchableOpacity onPress={handleConfirmDate} style={s.confirmBtn}><Text style={s.confirmBtnText}>Confirm Dates</Text></TouchableOpacity>
+            </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+    </View>
+  );
+};
+
+// ─── Styles ──────────────────────────────────────────────────────────────────
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#FFFFFF" },
+  bottomBarContainer: { position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 9999, elevation: 20 },
+
+  // Unified Header
+  unifiedHeaderContainer: { width: '100%', zIndex: 10, overflow: 'hidden' },
+  headerSafe: { paddingHorizontal: 32, paddingTop: Platform.OS === 'ios' ? 8 : 16 },
+  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
+
+  planSelectorBtn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20, maxWidth: '75%', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 6 },
+  planSelectorText: { fontSize: 15, fontWeight: '700', marginRight: 4 },
+
+  headerBtnMap: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 6 },
+  headerBtnDark: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#F0F0F0", alignItems: "center", justifyContent: "center" },
+  headerTitle: { flex: 1, textAlign: "center", marginHorizontal: 12, fontWeight: '700' },
+
+  // City + date inline row
+  cityDateRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12, marginBottom: 4 },
+  cityText: { fontSize: 26, fontWeight: "700", letterSpacing: -0.5 },
+  dateBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
+  dateText: { fontSize: 13, fontWeight: "600" },
+
+  pullHintContainer: { alignItems: 'center', marginTop: 4 },
+
+  // Map
+  mapDragHandle: { position: "absolute", bottom: 0, left: 0, right: 0, height: 24, alignItems: "center", justifyContent: "center", borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  dragBar: { width: 40, height: 4, backgroundColor: "#ccc", borderRadius: 2 },
+
+  // Main Filter
+  mainFilterContainer: { flexDirection: "row", alignItems: "center", justifyContent: "center", backgroundColor: "white", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F0F0F0" },
+  segmentedControl: { flexDirection: "row", backgroundColor: "#F5F5F5", borderRadius: 20, padding: 3 },
+  segmentBtn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, paddingHorizontal: 24, borderRadius: 17 },
+  segmentBtnActive: { backgroundColor: "white", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
+  segmentText: { fontSize: 14, fontWeight: "600", color: "#888" },
+  segmentTextActive: { color: "#333" },
+
+  // Sub Tabs
+  subTabsContainer: { backgroundColor: "white", paddingTop: 12, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
+  subTabsContent: { paddingHorizontal: 32, gap: 20, paddingBottom: 10, alignItems: 'center' },
+  subTab: { paddingBottom: 4 },
+  subTabActive: { borderBottomWidth: 2, borderBottomColor: "#333" },
+  subTabText: { color: "#999", fontSize: 13, fontWeight: "600" },
+  subTabTextActive: { color: "#333", fontWeight: "700" },
+  addDayBtn: { width: 24, height: 24, borderRadius: 12, backgroundColor: "transparent", alignItems: "center", justifyContent: "center" },
+
+  // Plan List
+  planListScroll: { flex: 1, backgroundColor: "#FFFFFF" },
+  planListContent: { paddingHorizontal: 32, paddingTop: 24 },
+  sectionLabel: { fontSize: 20, fontFamily: FontFamily.interSemiBold, fontWeight: "700", color: "#333", marginBottom: 14 },
+  planCard: { flexDirection: "row", alignItems: "center", backgroundColor: "white", borderRadius: 16, paddingVertical: 16, paddingHorizontal: 16, marginBottom: 12, borderWidth: 1, borderColor: '#F0F0F0' },
+  planCardCurrent: { borderWidth: 2, borderColor: "#333" },
+  planIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", marginRight: 14 },
+  planInfo: { flex: 1 },
+  planName: { fontSize: 16, fontWeight: "600", color: "#333" },
+  planCity: { fontSize: 13, color: "#888", marginTop: 4 },
+  currentBadge: { backgroundColor: "#F5F5F5", paddingVertical: 4, paddingHorizontal: 10, borderRadius: 12 },
+  currentBadgeText: { fontSize: 11, fontWeight: "700", color: "#333" },
+  noPlanCard: { backgroundColor: "white", borderRadius: 16, padding: 28, alignItems: "center", borderWidth: 1, borderColor: "#E0E0E0", borderStyle: "dashed" },
+  noPlanText: { fontSize: 15, color: "#999", marginTop: 10, marginBottom: 16 },
+
+  seeMoreBtn: { paddingVertical: 12, alignItems: 'center' },
+  seeMoreText: { fontSize: 14, color: '#666', fontWeight: '600' },
+
+  newPlanBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 16, marginTop: 24, gap: 8, backgroundColor: "#333", borderRadius: 16 },
+  newPlanBtnText: { fontSize: 15, color: "white", fontWeight: "700" },
+
+  // Calendar Modal
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" },
+  calendarCard: { backgroundColor: "white", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 40, paddingTop: 12 },
+  modalDragHandle: { width: 40, height: 4, backgroundColor: "#e0e0e0", borderRadius: 2, alignSelf: "center", marginBottom: 20 },
+  monthNav: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, marginBottom: 20 },
+  monthTitle: { fontSize: 18, fontWeight: "700", color: "#333" },
+  navArrow: { padding: 8 },
+  weekHeaderRow: { flexDirection: "row", paddingHorizontal: 10, marginBottom: 10 },
+  weekHeader: { flex: 1, textAlign: "center", color: "#999", fontSize: 12, fontWeight: "600" },
+  calendarGrid: { paddingHorizontal: 10 },
+  calendarRow: { flexDirection: "row" },
+  dayCell: { flex: 1, height: 44, alignItems: "center", justifyContent: "center", marginVertical: 2 },
+  startDay: { backgroundColor: "#333", borderTopLeftRadius: 22, borderBottomLeftRadius: 22 },
+  endDay: { backgroundColor: "#333", borderTopRightRadius: 22, borderBottomRightRadius: 22 },
+  singleDay: { backgroundColor: "#333", borderRadius: 22 },
+  middleDay: { backgroundColor: "#F0F0F0" },
+  calDayText: { fontSize: 15, color: "#333", fontWeight: "500" },
+  pastDayText: { color: '#ccc' },
+  selectedDayText: { color: "white", fontWeight: "bold" },
+  middleDayText: { color: "#333" },
+  modalFooter: { marginTop: 20, paddingHorizontal: 20 },
+  confirmBtn: { backgroundColor: "#333", paddingVertical: 16, borderRadius: 30, alignItems: "center" },
+  confirmBtnText: { color: "white", fontWeight: "bold", fontSize: 16 },
+});
+
+export default ScheduleScreen;

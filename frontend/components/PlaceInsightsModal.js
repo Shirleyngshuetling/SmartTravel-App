@@ -35,7 +35,7 @@ import {
   buildSearchQuery,
 } from '../utils/ExternalSearchService';
 import MapSection from './MapSection';
-import NearbyPlaceCard from './NearbyPlaceCard';
+import PlaceInsightsNearbyCard from './PlaceInsightsNearbyCard';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import analyticsService from '../utils/AnalyticsService';
@@ -131,7 +131,7 @@ function openMapsNavigation(lat, lon, label) {
   Linking.openURL(url).catch((err) => console.error('Failed to open maps:', err));
 }
 
-/* ─────────────── Tracked wrapper for NearbyPlaceCard ─────────────── */
+/* ─────────────── Tracked wrapper for PlaceInsightsNearbyCard ─────────────── */
 function TrackedNearbyPlaceCard({ place, onPress, rank, onRegisterChecker }) {
   const { cardRef, onLayout, checkVisibility } = useCardTracker(
     {
@@ -149,7 +149,7 @@ function TrackedNearbyPlaceCard({ place, onPress, rank, onRegisterChecker }) {
     return () => { if (onRegisterChecker) onRegisterChecker(key, null); };
   }, [onRegisterChecker, place.id, rank, checkVisibility]);
 
-  return <NearbyPlaceCard place={place} onPress={onPress} cardRef={cardRef} onLayout={onLayout} />;
+  return <PlaceInsightsNearbyCard place={place} onPress={onPress} cardRef={cardRef} onLayout={onLayout} />;
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -196,6 +196,7 @@ const PlaceInsightsModal = ({
   const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const nearbyFetched = useRef(false);
   const scrollRef = useRef(null);
+  const carouselRef = useRef(null);
   const searchSectionY = useRef(0);
   const nearbySectionY = useRef(0);
   const infoCardY = useRef(0);
@@ -236,14 +237,18 @@ const PlaceInsightsModal = ({
 
   // Derived data — build array of up to 3 images for carousel
   const [activeImageIndex, setActiveImageIndex] = useState(0);
-  const rawImage = activeData.image || activeData.image_urls || details?.image_urls || null;
+  const rawImage = details?.images || activeData.images || activeData.image || activeData.image_urls || details?.image_urls || null;
   const placeImages = React.useMemo(() => {
-    if (!rawImage) return [];
-    if (Array.isArray(rawImage)) return rawImage.slice(0, 3);
-    if (typeof rawImage === 'string' && rawImage.includes(',')) {
-      return rawImage.split(',').map((u) => u.trim()).filter(Boolean).slice(0, 3);
+    let imgs = [];
+    if (!rawImage) imgs = [];
+    else if (Array.isArray(rawImage)) imgs = rawImage.slice(0, 3);
+    else if (typeof rawImage === 'string' && rawImage.includes(',')) {
+      imgs = rawImage.split(',').map((u) => u.trim()).filter(Boolean).slice(0, 3);
+    } else {
+      imgs = [rawImage];
     }
-    return [rawImage];
+    console.log('[Carousel] rawImage type:', Array.isArray(rawImage) ? 'array' : typeof rawImage, '| placeImages count:', imgs.length, '| urls:', imgs);
+    return imgs;
   }, [rawImage]);
   const cachedActivePlace = getPlace(activePlaceId);
   const placeRating = activeData.rating || details?.rating || null;
@@ -494,6 +499,7 @@ const PlaceInsightsModal = ({
           ? details.opening_hours
           : place.opening_hours,
         image_urls: details.images?.[0] || details.image_urls || details.image || place.image_urls || place.image,
+        images: details.images?.length > 0 ? details.images : undefined,
         address: details.address || details.location || place.address || place.location,
       };
     } catch {
@@ -821,6 +827,7 @@ const PlaceInsightsModal = ({
                 {placeImages.length > 0 ? (
                   <>
                     <FlatList
+                      ref={carouselRef}
                       data={placeImages}
                       horizontal
                       pagingEnabled
@@ -838,16 +845,34 @@ const PlaceInsightsModal = ({
                         />
                       )}
                     />
-                    {/* Dot indicators */}
+                    {/* Arrow navigation */}
                     {placeImages.length > 1 && (
-                      <View style={s.dotRow}>
-                        {placeImages.map((_, i) => (
-                          <View
-                            key={i}
-                            style={[s.dot, i === activeImageIndex && s.dotActive]}
-                          />
-                        ))}
-                      </View>
+                      <>
+                        {activeImageIndex > 0 && (
+                          <TouchableOpacity
+                            style={[s.carouselArrow, s.carouselArrowLeft]}
+                            onPress={() => {
+                              const next = activeImageIndex - 1;
+                              carouselRef.current?.scrollToIndex({ index: next, animated: true });
+                              setActiveImageIndex(next);
+                            }}
+                          >
+                            <Ionicons name="chevron-back" size={22} color="#fff" />
+                          </TouchableOpacity>
+                        )}
+                        {activeImageIndex < placeImages.length - 1 && (
+                          <TouchableOpacity
+                            style={[s.carouselArrow, s.carouselArrowRight]}
+                            onPress={() => {
+                              const next = activeImageIndex + 1;
+                              carouselRef.current?.scrollToIndex({ index: next, animated: true });
+                              setActiveImageIndex(next);
+                            }}
+                          >
+                            <Ionicons name="chevron-forward" size={22} color="#fff" />
+                          </TouchableOpacity>
+                        )}
+                      </>
                     )}
                   </>
                 ) : (
@@ -1318,28 +1343,24 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#e8e8e8',
   },
-  /* Carousel dot indicators */
-  dotRow: {
+  /* Carousel arrow navigation */
+  carouselArrow: {
     position: 'absolute',
-    bottom: 30,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
+    top: '50%',
+    marginTop: -17,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
     zIndex: 4,
   },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: 'rgba(255,255,255,0.45)',
+  carouselArrowLeft: {
+    left: 12,
   },
-  dotActive: {
-    backgroundColor: '#fff',
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
+  carouselArrowRight: {
+    right: 12,
   },
   heroBottomGradient: {
     position: 'absolute',

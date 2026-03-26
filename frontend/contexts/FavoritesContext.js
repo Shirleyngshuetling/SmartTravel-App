@@ -81,8 +81,8 @@ export const FavoritesProvider = ({ children }) => {
 
       const data = await apiFetch(url, { method: 'GET' });
 
-      // Build base items from tripbag response, then enrich via PlacesContext
-      // Merge prediction from PlacesContext cache (set when Explore feed was fetched)
+      // Build base items from tripbag response
+      // Carry over prediction from PlacesContext cache if already fetched via Explore feed
       const baseItems = (data.items || []).map(item => {
         const cached = getPlace(item.place_id);
         return {
@@ -113,29 +113,14 @@ export const FavoritesProvider = ({ children }) => {
       // Show items immediately with basic data
       setFavorites(baseItems);
 
-      // Enrich each item with Google details via PlacesContext (cached)
-      const enriched = await Promise.all(baseItems.map(async (item) => {
-        try {
-          const details = await fetchPlaceDetails(item.place_id);
-          return {
-            ...item,
-            rating: details.rating ?? item.rating,
-            image: details.images?.[0] ? { uri: resolveImageUrl(details.images[0]) } : item.image,
-            cuisine: normalizeCuisineArray(details.cuisine).length > 0
-              ? normalizeCuisineArray(details.cuisine)
-              : item.cuisine,
-            tags: details.tags || item.tags,
-          };
-        } catch {
-          return item;
-        }
-      }));
-
-      setFavorites(enriched);
+      // Populate PlacesContext cache for each tripbag place (consumers read details via getPlace)
+      await Promise.all(baseItems.map(item => fetchPlaceDetails(item.place_id).catch(() => null)));
+      // Trigger re-render so consumers can read the now-populated PlacesContext cache
+      setFavorites(prev => [...prev]);
 
       // Fetch DeepFM prediction for items that don't have one from the PlacesContext cache.
       // These are places the user saved but ML never recommended (excluded from feed).
-      const needsPrediction = enriched.filter(item => item.prediction == null);
+      const needsPrediction = baseItems.filter(item => item.prediction == null);
       if (needsPrediction.length > 0) {
         Promise.all(needsPrediction.map(async (item) => {
           try {
@@ -166,7 +151,7 @@ export const FavoritesProvider = ({ children }) => {
         });
       }
 
-      return enriched;
+      return baseItems;
     } catch (error) {
       console.error('[FAIL] Failed to fetch tripbag:', error);
       return [];

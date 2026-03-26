@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Ani
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useTripContext } from '../contexts/TripContext';
+import { usePlaces } from '../contexts/PlacesContext';
+import { resolveImageUrl } from '../utils/imageUtils';
 import analyticsService from '../utils/AnalyticsService';
 import { useTranslation } from 'react-i18next';
 
@@ -25,6 +27,7 @@ const BOTTOM_BAR_HEIGHT = 80; // approximate BottomBar height including safe are
 const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
   const { t } = useTranslation();
   const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, updatePlaceTime } = useTripContext();
+  const { getPlace, fetchPlaceDetails } = usePlaces();
   const [timePickerPlace, setTimePickerPlace] = useState(null);
   const [timePickerIndex, setTimePickerIndex] = useState(null);
   const [timePickerDate, setTimePickerDate] = useState(new Date());
@@ -47,6 +50,19 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
   const scrollOffsetAtDragStartRef = useRef(0);
   const lastGestureDyRef = useRef(0);
   const updateDragPositionRef = useRef(null);
+
+  useEffect(() => {
+    places.forEach(place => {
+      const id = place.place_id || place.id;
+      if (id && !getPlace(id)) fetchPlaceDetails(id).catch(() => null);
+    });
+  }, [places]);
+
+  const getPlaceImage = (place) => {
+    const details = getPlace(place.place_id || place.id);
+    if (details?.image) return { uri: resolveImageUrl(details.image) };
+    return typeof place.image === 'string' ? { uri: place.image } : place.image;
+  };
 
   useEffect(() => {
     const fetchLegStats = async () => {
@@ -345,7 +361,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
       style={styles.container}
       contentContainerStyle={{paddingBottom: 120, paddingTop: 20}}
       showsVerticalScrollIndicator={false}
-      scrollEnabled={!isDragging}
+      scrollEnabled={Platform.OS === 'android' ? true : !isDragging}
       onScroll={(e) => {
         scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
         // During auto-scroll the finger isn't moving but scroll is — keep card tracking
@@ -385,7 +401,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
 
                 <Animated.View
                   ref={(ref) => { cardRefs.current[panKey] = ref; }}
-                  {...(responder ? responder.panHandlers : {})}
+                  {...(Platform.OS !== 'android' && responder ? responder.panHandlers : {})}
                   style={[
                     styles.placeCard,
                     isBeingDragged && styles.placeCardDragging,
@@ -394,7 +410,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                     !isBeingDragged && isDragging && !shifting && styles.placeCardDimmed,
                   ]}
                 >
-                    <Image source={place.image} style={styles.placeImage} />
+                    <Image source={getPlaceImage(place)} style={styles.placeImage} />
 
                     <View style={styles.textContainer}>
                         <Text style={styles.placeTitle} numberOfLines={1}>{place.name || place.title || 'Place'}</Text>
@@ -405,7 +421,8 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                                     <Text style={styles.timeText}>{place.scheduled_time.substring(0, 5)}</Text>
                                 </View>
                             )}
-                            <Text style={styles.metaText}>{place.duration || '1-2h'} · {place.priceLeveltransportModeText || '$$'}</Text>
+                            <Text style={styles.metaText}>1-2h</Text>
+                            {/* should be replaced with dwell duration*/}
                         </View>
                     </View>
 
@@ -416,9 +433,28 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                         <TouchableOpacity onPress={() => openTimePicker(place, index)} style={styles.timeBtn}>
                             <Ionicons name="time-outline" size={18} color={place.scheduled_time ? "#ae3cff" : "#CCC"} />
                         </TouchableOpacity>
-                        <View style={styles.dragHandle}>
+                        {Platform.OS === 'android' ? (
+                          <View style={styles.reorderArrows}>
+                            <TouchableOpacity
+                              onPress={() => { analyticsService.trackManualReorder(place, dayIndex, index, index - 1); reorderPlaces(dayIndex, index, index - 1); }}
+                              disabled={index === 0}
+                              style={styles.arrowBtn}
+                            >
+                              <Ionicons name="chevron-up" size={18} color={index === 0 ? "#E0E0E0" : "#999"} />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => { analyticsService.trackManualReorder(place, dayIndex, index, index + 1); reorderPlaces(dayIndex, index, index + 1); }}
+                              disabled={index === places.length - 1}
+                              style={styles.arrowBtn}
+                            >
+                              <Ionicons name="chevron-down" size={18} color={index === places.length - 1 ? "#E0E0E0" : "#999"} />
+                            </TouchableOpacity>
+                          </View>
+                        ) : (
+                          <View style={styles.dragHandle}>
                             <Ionicons name="menu" size={20} color={isBeingDragged ? "#333" : "#999"} />
-                        </View>
+                          </View>
+                        )}
                     </View>
                 </Animated.View>
 
@@ -550,6 +586,8 @@ const styles = StyleSheet.create({
   delBtn: { padding: 0 },
   timeBtn: { padding: 2 },
   dragHandle: { padding: 4 },
+  reorderArrows: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  arrowBtn: { padding: 2 },
 
   dropIndicatorWrapper: { flexDirection: 'row', alignItems: 'center', marginVertical: 6, marginLeft: -20, zIndex: 500 },
   dropIndicatorBadge: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#333', alignItems: 'center', justifyContent: 'center' },
