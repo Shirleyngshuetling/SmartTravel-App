@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, StyleSheet, Dimensions, Text, ActivityIndicator, Platform } from 'react-native';
-import MapView, { Marker, Polyline, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
+import MapView, { Marker, Callout, Polyline, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import Constants from 'expo-constants';
 import { useTripContext } from '../contexts/TripContext';
 
@@ -18,7 +18,7 @@ const APP_VERSION = Constants.expoConfig?.version || '1.0.0';
  * Custom marker that enables tracksViewChanges briefly on Android
  * so the custom view is rasterized, then disables it for performance.
  */
-function CustomMarkerView({ location, index, markerColor, itineraryMode, onPress }) {
+function CustomMarkerView({ location, index, markerColor, itineraryMode, onPress, onCalloutPress }) {
   const [tracked, setTracked] = useState(Platform.OS === 'android');
 
   useEffect(() => {
@@ -31,12 +31,6 @@ function CustomMarkerView({ location, index, markerColor, itineraryMode, onPress
   return (
     <Marker
       coordinate={location.coordinates}
-      title={location.name}
-      description={
-        location.category
-          ? `${location.category}${location.rating ? ` • ⭐ ${location.rating}` : ''}`
-          : undefined
-      }
       tracksViewChanges={tracked}
       anchor={{ x: 0.5, y: 1 }}
       onPress={() => onPress && onPress(location)}
@@ -51,6 +45,20 @@ function CustomMarkerView({ location, index, markerColor, itineraryMode, onPress
         </View>
         <View style={[styles.markerArrow, { borderTopColor: markerColor }]} />
       </View>
+      <Callout
+        tooltip
+        onPress={() => onCalloutPress && onCalloutPress(location)}
+      >
+        <View style={styles.calloutContainer}>
+          <Text style={styles.calloutTitle} numberOfLines={1}>{location.name}</Text>
+          {location.category && (
+            <Text style={styles.calloutCategory} numberOfLines={1}>
+              {location.category}{location.rating ? ` · ★ ${location.rating}` : ''}
+            </Text>
+          )}
+          <Text style={styles.calloutHint}>Tap to view details →</Text>
+        </View>
+      </Callout>
     </Marker>
   );
 }
@@ -78,6 +86,7 @@ export default function MapSection({
   itineraryMode = false,
   height = '100%',
   onMarkerPress = null,
+  onCalloutPress = null,
 }) {
   const { routeCache, setRouteCache } = useTripContext();
   
@@ -348,7 +357,7 @@ export default function MapSection({
 
           {/* Location Markers */}
           {demoLocations.map((location, index) => {
-            const markerColor = location.type === 'poi' ? '#ae3cff' : location.type === 'start' ? '#ef4444' : '#3b82f6';
+            const markerColor = '#d2a7f1';
             return (
               <CustomMarkerView
                 key={`marker-${location.id}-${index}`}
@@ -357,6 +366,7 @@ export default function MapSection({
                 markerColor={markerColor}
                 itineraryMode={itineraryMode}
                 onPress={onMarkerPress}
+                onCalloutPress={onCalloutPress}
               />
             );
           })}
@@ -478,6 +488,35 @@ const styles = StyleSheet.create({
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
     marginTop: -2,
+  },
+  calloutContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minWidth: 150,
+    maxWidth: 220,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  calloutTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#222',
+    marginBottom: 2,
+  },
+  calloutCategory: {
+    fontSize: 11,
+    color: '#777',
+    marginBottom: 4,
+  },
+  calloutHint: {
+    fontSize: 10,
+    color: '#d79fff',
+    fontWeight: '500',
   },
   infoNotice: {
     position: 'absolute',
