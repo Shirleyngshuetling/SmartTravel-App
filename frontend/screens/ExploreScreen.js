@@ -1725,14 +1725,13 @@ const styles = StyleSheet.create({
   upperBar: {
     width: '100%',
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingBottom: 12,
+    gap: 10,
   },
   locationWeatherContainer: {
-    flex: 1,
-    marginRight: 12,
+    flexShrink: 1,
   },
   locationRow: {
     flexDirection: 'row',
@@ -1748,16 +1747,20 @@ const styles = StyleSheet.create({
   weatherDateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    flexWrap: 'wrap',
+    gap: 6,
   },
   weatherText: {
     fontSize: 11,
     fontFamily: FontFamily.interRegular,
     color: Color.colorLemonchiffon,
+    flexShrink: 1,
   },
   dateRangeButtonTop: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
+    maxWidth: '100%',
     paddingHorizontal: 7,
     paddingVertical: 3,
     gap: 4,
@@ -1773,6 +1776,7 @@ const styles = StyleSheet.create({
   },
   searchContainer: {
     flex: 1,
+    minWidth: 100,
     backgroundColor: Color.colorWhite,
     borderRadius: 8,
     paddingHorizontal: 12,
@@ -2095,6 +2099,7 @@ const styles = StyleSheet.create({
   weatherButtonTop: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
     paddingHorizontal: 5,
     paddingVertical: 3,
     gap: 4,
