@@ -1825,6 +1825,44 @@ def trigger_aggregation(data: dict = Body({})):
 SIGNIFICANT_WEATHER = {"Rain", "Drizzle", "Thunderstorm", "Snow"}
 EXTREME_HEAT_THRESHOLD = 35  # °C
 
+# Weather-specific labels for alerts
+WEATHER_LABELS = {
+    "Rain": [
+        "Avoid the rain on {day}",
+        "Stay dry on {day}",
+        "Indoor plans for rainy {day}",
+        "Shelter from the rain on {day}",
+    ],
+    "Drizzle": [
+        "Light rain coming {day}",
+        "Drizzly {day} ahead",
+        "Keep it covered on {day}",
+    ],
+    "Thunderstorm": [
+        "Thunderstorm warning for {day}",
+        "Take cover on {day}",
+        "Hunker down on stormy {day}",
+        "Storm-proof your {day} plans",
+    ],
+    "Snow": [
+        "Snow day on {day}",
+        "Cozy up on snowy {day}",
+        "Winter wonderland on {day}",
+        "Brave the snow on {day}",
+    ],
+}
+
+def get_weather_alert_label(weather: str, day_name: str, temp: float = None) -> str:
+    """Generate a contextual label for weather alerts."""
+    if weather in WEATHER_LABELS:
+        import random
+        label_template = random.choice(WEATHER_LABELS[weather])
+        return label_template.format(day=day_name)
+    elif temp is not None and temp >= EXTREME_HEAT_THRESHOLD:
+        heat_level = "extreme heat" if temp >= 40 else "scorching heat"
+        return f"Beat the {heat_level} on {day_name}"
+    return f"Weather alert for {day_name}"
+
 class WeatherAlertRequest(BaseModel):
     user_id: str
     city: str
@@ -1904,10 +1942,7 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
             }
 
             day_name = current.strftime("%A")
-            if weather in SIGNIFICANT_WEATHER:
-                label = f"Avoid the {weather.lower()} on {day_name}"
-            else:
-                label = f"Beat the heat on {day_name}"
+            label = get_weather_alert_label(weather, day_name, temp)
 
             # Run model with this weather context
             try:
