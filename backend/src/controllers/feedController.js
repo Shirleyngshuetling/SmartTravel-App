@@ -151,11 +151,15 @@ export async function weatherAlertsHandler(req, res) {
     const { city, start_date, end_date, plan_id } = req.body;
     const user_id = req.user.user_id;
 
+    logger.info('/api/feed/weather_alerts request', { user_id, city, start_date, end_date, plan_id });
+
     if (!user_id || !city || !start_date || !end_date) {
+      logger.warn('/api/feed/weather_alerts missing params', { user_id, city, start_date, end_date });
       return res.status(400).json({ error: "Missing required params: city, start_date, end_date" });
     }
 
     const result = await mlGetWeatherAlerts({ user_id, city, start_date, end_date, plan_id });
+    logger.info('/api/feed/weather_alerts success', { alert_count: result?.alerts?.length ?? 0 });
     return res.json(result);
   } catch (err) {
     logger.error('/api/feed/weather_alerts error', { error: err?.message, stack: err?.stack });
