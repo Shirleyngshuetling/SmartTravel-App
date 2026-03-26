@@ -1291,64 +1291,68 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         animationType="fade"
         onRequestClose={() => setWeatherDropdownVisible(false)}
       >
-        <TouchableWithoutFeedback onPress={() => setWeatherDropdownVisible(false)}>
-          <View style={styles.weatherModalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={styles.weatherModalContent}>
-                <Text style={styles.modalTitle}>Trip Weather</Text>
-                <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 300 }}>
-                  {weatherData?.days?.filter(d => !d.isAverage).map((day) => {
-                    const dayDate = new Date(day.date + 'T00:00:00');
-                    const dayLabel = dayDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-                    const weatherIcon = day.weather === 'Rain' || day.weather === 'Drizzle'
-                      ? 'rainy-outline'
-                      : day.weather === 'Clouds'
-                        ? 'cloudy-outline'
-                        : day.weather === 'Thunderstorm'
-                          ? 'thunderstorm-outline'
-                          : day.weather === 'Snow'
-                            ? 'snow-outline'
-                            : 'sunny-outline';
-                    return (
-                      <View key={day.date} style={styles.weatherDayRow}>
-                        <View style={styles.weatherDayLeft}>
-                          <Ionicons name={weatherIcon} size={18} color="#555" />
-                          <Text style={styles.weatherDayLabel}>{dayLabel}</Text>
-                        </View>
-                        <View style={styles.weatherDayRight}>
-                          <Text style={styles.weatherDayDesc}>{day.description}</Text>
-                          {day.temperature != null && (
-                            <Text style={styles.weatherDayTemp}>{Math.round(day.temperature)}°C</Text>
-                          )}
-                        </View>
+        <View style={styles.weatherModalOverlay}>
+          <TouchableWithoutFeedback onPress={() => setWeatherDropdownVisible(false)}>
+            <View style={StyleSheet.absoluteFill} />
+          </TouchableWithoutFeedback>
+          <View style={styles.weatherModalContent}>
+            <Text style={styles.modalTitle}>Trip Weather</Text>
+            <ScrollView showsVerticalScrollIndicator={true} nestedScrollEnabled={true} style={{ maxHeight: SCREEN_HEIGHT * 0.5 }}>
+              {(() => {
+                const forecastDays = weatherData?.days?.filter(d => !d.isAverage) || [];
+                const hasAverages = weatherData?.days?.some(d => d.isAverage);
+                return forecastDays.map((day, index) => {
+                  const dayDate = new Date(day.date + 'T00:00:00');
+                  const dayLabel = dayDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                  const weatherIcon = day.weather === 'Rain' || day.weather === 'Drizzle'
+                    ? 'rainy-outline'
+                    : day.weather === 'Clouds'
+                      ? 'cloudy-outline'
+                      : day.weather === 'Thunderstorm'
+                        ? 'thunderstorm-outline'
+                        : day.weather === 'Snow'
+                          ? 'snow-outline'
+                          : 'sunny-outline';
+                  const isLast = index === forecastDays.length - 1 && hasAverages;
+                  return (
+                    <View key={day.date} style={[styles.weatherDayRow, isLast && { borderBottomWidth: 0 }]}>
+                      <View style={styles.weatherDayLeft}>
+                        <Ionicons name={weatherIcon} size={18} color="#555" />
+                        <Text style={styles.weatherDayLabel}>{dayLabel}</Text>
                       </View>
-                    );
-                  })}
-                  {weatherData?.days?.some(d => d.isAverage) && (
-                    <View style={styles.weatherAverageSection}>
-                      <Text style={styles.weatherAverageLabel}>Monthly Average</Text>
-                      {weatherData.days.filter(d => d.isAverage).slice(0, 1).map((day) => (
-                        <View key={day.date} style={styles.weatherDayRow}>
-                          <View style={styles.weatherDayLeft}>
-                            <Ionicons name="thermometer-outline" size={18} color="#999" />
-                            <Text style={styles.weatherDayLabelMuted}>
-                              {new Date(day.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short' })} avg
-                            </Text>
-                          </View>
-                          <View style={styles.weatherDayRight}>
-                            {day.temperature != null && (
-                              <Text style={styles.weatherDayTemp}>{Math.round(day.temperature)}°C</Text>
-                            )}
-                          </View>
-                        </View>
-                      ))}
+                      <View style={styles.weatherDayRight}>
+                        <Text style={styles.weatherDayDesc}>{day.description}</Text>
+                        {day.temperature != null && (
+                          <Text style={styles.weatherDayTemp}>{Math.round(day.temperature)}°C</Text>
+                        )}
+                      </View>
                     </View>
-                  )}
-                </ScrollView>
-              </View>
-            </TouchableWithoutFeedback>
+                  );
+                });
+              })()}
+              {weatherData?.days?.some(d => d.isAverage) && (
+                <View style={styles.weatherAverageSection}>
+                  <Text style={styles.weatherAverageLabel}>Monthly Average</Text>
+                  {weatherData.days.filter(d => d.isAverage).slice(0, 1).map((day) => (
+                    <View key={day.date} style={[styles.weatherDayRow, { borderBottomWidth: 0 }]}>
+                      <View style={styles.weatherDayLeft}>
+                        <Ionicons name="thermometer-outline" size={18} color="#999" />
+                        <Text style={styles.weatherDayLabelMuted}>
+                          {new Date(day.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short' })} avg
+                        </Text>
+                      </View>
+                      <View style={styles.weatherDayRight}>
+                        {day.temperature != null && (
+                          <Text style={styles.weatherDayTemp}>{Math.round(day.temperature)}°C</Text>
+                        )}
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </ScrollView>
           </View>
-        </TouchableWithoutFeedback>
+        </View>
       </Modal>
 
       {/* Animated Map Section */}
