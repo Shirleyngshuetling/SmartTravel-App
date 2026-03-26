@@ -203,6 +203,12 @@ i18n.use(initReactI18next).init({
         Where_do_you_want_to_visit_this_time: "Where do you want to visit this time?",
         Search_destinations: "Search destinations",
         tap_to_plan_this_day: "Tap to plan this day",
+        error: "Error",
+        permission_denied_msg: "Permission to access the gallery has been denied. Please enable it in your settings.",
+        picker_error: "An error occurred while selecting the image. Please try again.",
+        success: "Success",
+        profile_picture_synced: "Profile picture synced successfully",
+        server_unreachable: "Server is currently unreachable. Please try again later.",
 
       }
     },
@@ -402,6 +408,12 @@ i18n.use(initReactI18next).init({
         Where_do_you_want_to_visit_this_time: "¿Dónde quieres visitar esta vez?",
         Search_destinations: "Buscar destinos",
         tap_to_plan_this_day: "Toque para planificar este día",
+        error: "Error",
+        permission_denied_msg: "El permiso para acceder a la galería ha sido denegado. Por favor, habilítalo en tu configuración.",
+        picker_error: "Ocurrió un error al seleccionar la imagen. Por favor, inténtalo de nuevo.",
+        success: "Éxito",
+        profile_picture_synced: "Foto de perfil sincronizada correctamente",
+        server_unreachable: "El servidor no está disponible actualmente. Por favor, inténtalo más tarde.",
       }
     },
     fr: {
@@ -600,7 +612,13 @@ i18n.use(initReactI18next).init({
         Where_do_you_want_to_visit_this_time: "Où voulez-vous visiter cette fois ?",
         Search_destinations: "Rechercher des destinations",
         tap_to_plan_this_day: "Appuyez pour planifier ce jour",
-        
+        error: "Erreur",
+        permission_denied_msg: "La permission d'accéder à la galerie a été refusée. Veuillez l'activer dans vos paramètres.",
+        picker_error: "Une erreur s'est produite lors de la sélection de l'image. Veuillez réessayer.",
+        success: "Succès",
+        profile_picture_synced: "Photo de profil synchronisée avec succès",
+        server_unreachable: "Le serveur est actuellement inaccessible. Veuillez réessayer plus tard.",
+
       }
     },
     de: {
@@ -799,7 +817,12 @@ i18n.use(initReactI18next).init({
         Where_do_you_want_to_visit_this_time: "Wo möchten Sie dieses Mal besuchen?",
         Search_destinations: "Reiseziele suchen",
         tap_to_plan_this_day: "Tippen Sie, um diesen Tag zu planen",
-
+        error: "Fehler",
+        permission_denied_msg: "Die Berechtigung für den Zugriff auf die Galerie wurde verweigert. Bitte aktivieren Sie diese in Ihren Einstellungen.",
+        picker_error: "Beim Auswählen des Bildes ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.",
+        success: "Erfolg",
+        profile_picture_synced: "Profilbild erfolgreich synchronisiert",
+        server_unreachable: "Der Server ist derzeit nicht erreichbar. Bitte versuchen Sie es später erneut.",
 
       }
     },
@@ -999,6 +1022,12 @@ i18n.use(initReactI18next).init({
         Where_do_you_want_to_visit_this_time: "Dove vuoi visitare questa volta?",
         Search_destinations: "Cerca destinazioni",
         tap_to_plan_this_day: "Tocca per pianificare questo giorno",
+        error: "Errore",
+        permission_denied_msg: "L'autorizzazione per accedere alla galleria è stata negata. Si prega di abilitarla nelle impostazioni.",
+        picker_error: "Si è verificato un errore durante la selezione dell'immagine. Si prega di riprovare.",
+        success: "Successo",
+        profile_picture_synced: "Foto del profilo sincronizzata con successo",
+        server_unreachable: "Il server è attualmente non raggiungibile. Si prega di riprovare più tardi.",
 
       }
     },
@@ -1198,6 +1227,12 @@ i18n.use(initReactI18next).init({
         Where_do_you_want_to_visit_this_time: "أين تريد أن تزور هذه المرة؟",
         Search_destinations: "ابحث عن وجهات",
         tap_to_plan_this_day: "اضغط لتخطيط هذا اليوم",
+        error: "خطأ",
+        permission_denied_msg: "تم رفض الإذن للوصول إلى المعرض. يرجى تفعيله في الإعدادات.",
+        picker_error: "حدث خطأ أثناء تحديد الصورة. يرجى المحاولة مرة أخرى.",
+        success: "نجح",
+        profile_picture_synced: "تم مزامنة صورة الملف الشخصي بنجاح",
+        server_unreachable: "الخادم غير متاح حالياً. يرجى المحاولة لاحقاً.",
       }
     },
     zh: {
@@ -1396,6 +1431,12 @@ i18n.use(initReactI18next).init({
         Where_do_you_want_to_visit_this_time: "这次你想去哪里？",
         Search_destinations: "搜索目的地",
         tap_to_plan_this_day: "点击计划这一天",
+        error: "错误",
+        permission_denied_msg: "访问相库的权限被拒绝。请在设置中启用它。",
+        picker_error: "选择图像时出错。请重试。",
+        success: "成功",
+        profile_picture_synced: "个人资料图片已成功同步",
+        server_unreachable: "服务器暂时无法访问。请稍后重试。",
 
       }
     }
