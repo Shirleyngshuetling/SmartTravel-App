@@ -49,7 +49,7 @@ function buildCtxHash({ city, travel_date, plan_id }) {
  * @throws {Error} If ML service returns no recommendations
  * @author Shirley Ng Shuet Ling
  */
-export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, exclude_ids, page_size }) {
+export async function getRecommendedFeed({ user_id, city, travel_date, travel_end_date, plan_id, exclude_ids, page_size }) {
   const algo = "deepfm";
   const ctx_hash = buildCtxHash({ city, travel_date, plan_id });
 
@@ -64,7 +64,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date, plan_id, 
   // 2. Call ML — treat any ML error as exhausted (404 = city pool empty, etc.)
   let mlResponse;
   try {
-    mlResponse = await mlGetRecommended({ user_id, city, travel_date, plan_id, exclude_ids, limit: page_size });
+    mlResponse = await mlGetRecommended({ user_id, city, travel_date, travel_end_date, plan_id, exclude_ids, limit: page_size });
   } catch (mlErr) {
     const status = mlErr?.response?.status;
     logger.warn('ML service error, returning empty recommendations', { status, error: mlErr.message });

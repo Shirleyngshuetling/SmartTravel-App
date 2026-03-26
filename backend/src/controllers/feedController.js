@@ -1,4 +1,5 @@
 import { getRecommendedFeed } from "../services/feedService.js";
+import { mlGetWeatherAlerts } from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
 
 /**
@@ -12,7 +13,7 @@ export async function recommendedHandler(req, res) {
   try {
     // Support both GET (query params) and POST (body) — POST avoids URL-length limits for exclude_ids
     const source = req.method === 'POST' ? { ...req.query, ...req.body } : req.query;
-    const { city, plan_id, exclude_ids, page_size } = source;
+    const { city, plan_id, exclude_ids, page_size, travel_end_date } = source;
     const user_id = req.user.user_id;
     // travel_date is optional — defaults to today for general / in-destination browsing
     const travel_date = source.travel_date || new Date().toISOString().split('T')[0];
@@ -26,7 +27,7 @@ export async function recommendedHandler(req, res) {
       });
     }
 
-    const result = await getRecommendedFeed({ user_id, city, travel_date, plan_id, exclude_ids, page_size: page_size ? parseInt(page_size) : undefined });
+    const result = await getRecommendedFeed({ user_id, city, travel_date, travel_end_date, plan_id, exclude_ids, page_size: page_size ? parseInt(page_size) : undefined });
 
     const normalizePriceRange = (price_range) => {
       if (!price_range || !price_range.startPrice || !price_range.endPrice) return 'None';
@@ -137,5 +138,31 @@ export async function recommendedHandler(req, res) {
   } catch (err) {
     logger.error('/api/feed/recommended error', { error: err && err.message, stack: err && err.stack });
     return res.status(500).json({ error: "Internal server error" });
+  }
+}
+
+/**
+ * Get weather-alert-based recommendations for a trip date range.
+ * Proxies to the ML service which detects significant weather events
+ * and returns tailored recommendations for those days.
+ */
+export async function weatherAlertsHandler(req, res) {
+  try {
+    const { city, start_date, end_date, plan_id } = req.body;
+    const user_id = req.user.user_id;
+
+    logger.info('/api/feed/weather_alerts request', { user_id, city, start_date, end_date, plan_id });
+
+    if (!user_id || !city || !start_date || !end_date) {
+      logger.warn('/api/feed/weather_alerts missing params', { user_id, city, start_date, end_date });
+      return res.status(400).json({ error: "Missing required params: city, start_date, end_date" });
+    }
+
+    const result = await mlGetWeatherAlerts({ user_id, city, start_date, end_date, plan_id });
+    logger.info('/api/feed/weather_alerts success', { alert_count: result?.alerts?.length ?? 0 });
+    return res.json(result);
+  } catch (err) {
+    logger.error('/api/feed/weather_alerts error', { error: err?.message, stack: err?.stack });
+    return res.status(500).json({ error: "Internal server error", alerts: [] });
   }
 }
