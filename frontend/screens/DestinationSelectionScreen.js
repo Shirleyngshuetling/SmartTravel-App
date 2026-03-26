@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
 import { useTranslation } from 'react-i18next';
+import CITIES from '../utils/cities';
 
 const { width } = Dimensions.get('window');
 
@@ -16,16 +17,32 @@ const DestinationSelectionScreen = ({ navigation }) => {
   // Get existing plans from context
   const { savedPlans, switchToPlan, selectCity } = useTripContext();
 
-  // Mock Data for cities
-  const recentSearches = [t('London'), t('Nottingham'), t('York')];
-  const popularDestinations = [
-    { name: t('Manchester'), icon: 'business' },
-    { name: t('Oxford'), icon: 'school' },
-    { name: t('Cambridge'), icon: 'book' },
-    { name: t('Liverpool'), icon: 'musical-notes' },
-    { name: t('Edinburgh'), icon: 'image' },
-    { name: t('Birmingham'), icon: 'people' },
-  ];
+  // City icon mapping
+  const cityIcons = {
+    Nottingham: 'leaf-outline',
+    London: 'business',
+    Manchester: 'football',
+    Birmingham: 'people',
+    Edinburgh: 'color-palette-outline',
+    Bristol: 'boat',
+    Glasgow: 'pint',
+    Liverpool: 'musical-notes',
+    Leeds: 'trail-sign',
+    Cardiff: 'flag',
+  };
+
+  const popularDestinations = CITIES.map((city) => ({
+    name: t(city.key),
+    canonicalName: city.name,
+    icon: cityIcons[city.name] || 'location',
+  }));
+
+  const filteredDestinations = searchText.trim()
+    ? popularDestinations.filter((dest) =>
+        dest.name.toLowerCase().includes(searchText.trim().toLowerCase()) ||
+        dest.canonicalName.toLowerCase().includes(searchText.trim().toLowerCase())
+      )
+    : popularDestinations;
 
   const handleSelectCity = (city) => {
     setSelectedCity(city);
@@ -100,35 +117,11 @@ const DestinationSelectionScreen = ({ navigation }) => {
             contentContainerStyle={styles.scrollContent}
           >
             
-            {/* Section 1: Recent Searches */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>{t('Recent Searches')}</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll}>
-                {recentSearches.map((city) => (
-                  <TouchableOpacity 
-                    key={city} 
-                    style={[
-                      styles.recentPill, 
-                      selectedCity === city && !selectedPlanId && styles.selectedItem
-                    ]}
-                    onPress={() => handleSelectCity(city)}
-                  >
-                    <View style={styles.recentIconBg}>
-                      <Ionicons name="time-outline" size={16} color="#000" />
-                    </View>
-                    <Text style={[styles.recentText, selectedCity === city && !selectedPlanId && styles.selectedText]}>
-                      {city}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-
-            {/* Section 2: Popular Destinations */}
+            {/* Popular Destinations (filtered by search) */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t('Popular_Destinations')}</Text>
               <View style={styles.gridContainer}>
-                {popularDestinations.map((dest) => (
+                {filteredDestinations.map((dest) => (
                   <TouchableOpacity 
                     key={dest.name} 
                     style={[
@@ -282,31 +275,6 @@ const styles = StyleSheet.create({
   },
   section: { marginBottom: 24 },
   sectionTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 18, color: '#000', marginBottom: 12 },
-
-  // Recent Searches
-  horizontalScroll: { flexDirection: 'row', overflow: 'visible' },
-  recentPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f7f7f7',
-    paddingVertical: 8,
-    paddingRight: 16,
-    paddingLeft: 8,
-    borderRadius: 50,
-    marginRight: 10,
-    borderWidth: 1,
-    borderColor: '#eee'
-  },
-  recentIconBg: {
-    backgroundColor: '#fff',
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 8,
-  },
-  recentText: { fontFamily: 'Inter-Medium', fontSize: 14, color: '#333' },
 
   // Popular Destinations Grid
   gridContainer: {
