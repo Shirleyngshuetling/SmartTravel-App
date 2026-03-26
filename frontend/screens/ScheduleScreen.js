@@ -321,8 +321,9 @@ const ScheduleScreen = () => {
   const tabs = ["Overview", ...dayAssignments.days.map((_, i) => `Day ${i + 1}`)];
   const mapLocations = useMemo(() => {
     let places = [];
-    if (activeTab === "Overview") dayAssignments.days.forEach((dp) => { places = [...places, ...dp]; });
-    else { const idx = parseInt(activeTab.split(" ")[1]) - 1; if (dayAssignments.days[idx]) places = dayAssignments.days[idx]; }
+    const dayIdx = parseInt(activeTab.split(" ")[1]) - 1;
+    if (activeTab === "Overview" || isNaN(dayIdx)) dayAssignments.days.forEach((dp) => { places = [...places, ...dp]; });
+    else { if (dayAssignments.days[dayIdx]) places = dayAssignments.days[dayIdx]; }
     return places.filter((p) => p.lat && p.lon).map((p, i) => ({
       id: p.id, name: p.title || p.name, coordinates: { latitude: Number(p.lat), longitude: Number(p.lon) },
       type: "poi", category: p.displayCategory || p.category, rating: p.rating, order: i + 1,
@@ -453,7 +454,7 @@ const ScheduleScreen = () => {
                   key={activeTab}
                   locations={mapLocations}
                   cityName={currentCity || activePlan?.city}
-                  showRoute={activeTab !== "Overview" && mapLocations.length >= 2}
+                  showRoute={activeTab !== "Overview" && !isNaN(parseInt(activeTab.split(" ")[1]) - 1) && mapLocations.length >= 2}
                   itineraryMode
                 />
                 <LinearGradient
@@ -550,11 +551,13 @@ const ScheduleScreen = () => {
               </View>
 
               <View style={{ flex: 1 }}>
-                {activeTab === "Overview" ? (
-                  <ScheduleOverviewSection onChangeTab={setActiveTab} onSwitchToTripbag={switchToTripbag} onExportPress={() => setShowICSExport(true)} onAutoArrangePress={handleOverviewAutoArrange} />
-                ) : (
-                  <RoadmapDay dayIndex={parseInt(activeTab.split(" ")[1]) - 1} onDragStateChange={setIsDayDragging} />
-                )}
+                {(() => {
+                  const dayIndex = parseInt(activeTab.split(" ")[1]) - 1;
+                  if (activeTab === "Overview" || isNaN(dayIndex)) {
+                    return <ScheduleOverviewSection onChangeTab={setActiveTab} onSwitchToTripbag={switchToTripbag} onExportPress={() => setShowICSExport(true)} onAutoArrangePress={handleOverviewAutoArrange} />;
+                  }
+                  return <RoadmapDay dayIndex={dayIndex} onDragStateChange={setIsDayDragging} />;
+                })()}
               </View>
             </View>
 
