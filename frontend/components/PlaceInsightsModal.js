@@ -282,21 +282,21 @@ const PlaceInsightsModal = ({
 
   const swipeAnim = useRef(new Animated.Value(0)).current;
 
-  const handleSwipeToNextSimilar = () => {
+  const getNextSimilarPlace = () => {
     const similar = similarPlacesRef.current;
-    if (!similar || similar.length === 0) return;
-    // Build set of visited place IDs (current + all in nav stack) to avoid loops
-    // Use refs to get current values even from stale closures
+    if (!similar || similar.length === 0) return null;
     const visitedIds = new Set([
       activePlaceIdRef.current,
-      placeId, // the original root place
+      placeId,
       ...navStackRef.current.map(entry => entry.placeId),
     ]);
-    // Pick the first similar place not already visited
-    const next = similar.find(p => !visitedIds.has(p.id));
+    return similar.find(p => !visitedIds.has(p.id)) || null;
+  };
+
+  const handleSwipeToNextSimilar = () => {
+    const next = getNextSimilarPlace();
     if (next) {
       handleNearbyPress(next);
-      // Dismiss hint after first use
       setShowSwipeHint(false);
     }
   };
@@ -316,17 +316,16 @@ const PlaceInsightsModal = ({
     const dy = e.nativeEvent.pageY - touchStartRef.current.y;
 
     if (!swipingRef.current) {
-      // Only commit to horizontal swipe if clearly horizontal and past 15px
-      if (Math.abs(dx) < 15 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-      const canSwipeRight = dx > 0 && navStackRef.current.length > 0;
-      const canSwipeLeft = dx < 0 && similarPlacesRef.current.length > 0;
-      if (!canSwipeRight && !canSwipeLeft) return;
+      // Only commit to left swipe if clearly horizontal and past 15px
+      if (dx >= 0 || Math.abs(dx) < 15 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      if (similarPlacesRef.current.length === 0) return;
       swipingRef.current = true;
       setScrollEnabled(false);
     }
 
     if (swipingRef.current) {
-      swipeAnim.setValue(dx);
+      // Only allow leftward drag (negative dx), clamp to 0
+      swipeAnim.setValue(Math.min(0, dx));
     }
   }, [swipeAnim]);
 
@@ -337,25 +336,13 @@ const PlaceInsightsModal = ({
 
     const dx = e.nativeEvent.pageX - touchStartRef.current.x;
 
-    if (dx > SWIPE_THRESHOLD && navStackRef.current.length > 0) {
-      Animated.timing(swipeAnim, {
-        toValue: SCREEN_WIDTH, duration: 200, useNativeDriver: true,
-      }).start(() => {
-        handleGoBack();
-        swipeAnim.setValue(-SCREEN_WIDTH);
-        Animated.timing(swipeAnim, {
-          toValue: 0, duration: 250, useNativeDriver: true,
-        }).start();
-      });
-    } else if (dx < -SWIPE_THRESHOLD && similarPlacesRef.current.length > 0) {
+    if (dx < -SWIPE_THRESHOLD && getNextSimilarPlace()) {
+      // Slide current card off to the left, then swap content and reset
       Animated.timing(swipeAnim, {
         toValue: -SCREEN_WIDTH, duration: 200, useNativeDriver: true,
       }).start(() => {
         handleSwipeToNextSimilar();
-        swipeAnim.setValue(SCREEN_WIDTH);
-        Animated.timing(swipeAnim, {
-          toValue: 0, duration: 250, useNativeDriver: true,
-        }).start();
+        swipeAnim.setValue(0);
       });
     } else {
       Animated.spring(swipeAnim, {
@@ -577,7 +564,7 @@ const PlaceInsightsModal = ({
   };
 
   const fetchSimilarPlaces = async () => {
-    const pid = internalPlaceId || placeId;
+    const pid = activePlaceIdRef.current;
     try {
       const data = await apiFetch(
         `${API_BASE_URL}/api/destination/similar?id=${pid}`
@@ -585,7 +572,10 @@ const PlaceInsightsModal = ({
       const raw = Array.isArray(data) ? data : data.similar || [];
       // Enrich with cached place details (rating, hours, image)
       Promise.all(raw.map(enrichNearbyPlace)).then(enriched => {
-        setSimilarPlaces(enriched);
+        // Only update if we're still viewing the same place (prevents stale responses)
+        if (activePlaceIdRef.current === pid) {
+          setSimilarPlaces(enriched);
+        }
       });
     } catch (err) {
       console.error('Error fetching similar places:', err);
