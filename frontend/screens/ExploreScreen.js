@@ -25,7 +25,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
-import WeatherEveningHot1 from '../assets/Weather-Evening-Hot-1.svg';
+// WeatherEveningHot1 SVG replaced by dynamic Ionicons via getWeatherIcon()
 import MapSection from '../components/MapSection';
 import AnalyticsTrackedRecommendationCard from '../components/AnalyticsTrackedRecommendationCard';
 import AnalyticsEventDebugPanel from '../components/AnalyticsEventDebugPanel';
@@ -95,6 +95,23 @@ const formatCategoryType = (categoryType) => {
     .split('_')
     .map(word => word.charAt(0).toUpperCase() + word.slice(1))
     .join(' ');
+};
+
+/**
+ * Returns an Ionicons icon name based on weather condition string.
+ */
+const getWeatherIcon = (weather) => {
+  if (!weather) return 'partly-sunny-outline';
+  const w = weather.toLowerCase();
+  if (w.includes('thunder') || w.includes('storm')) return 'thunderstorm-outline';
+  if (w.includes('rain') || w.includes('drizzle') || w.includes('shower')) return 'rainy-outline';
+  if (w.includes('snow') || w.includes('sleet') || w.includes('blizzard')) return 'snow-outline';
+  if (w.includes('cloud') || w.includes('overcast')) return 'cloudy-outline';
+  if (w.includes('fog') || w.includes('mist') || w.includes('haze')) return 'cloud-outline';
+  if (w.includes('clear') || w.includes('sunny')) return 'sunny-outline';
+  if (w.includes('partly') || w.includes('scattered')) return 'partly-sunny-outline';
+  if (w.includes('wind')) return 'flag-outline';
+  return 'partly-sunny-outline';
 };
 
 /**
@@ -970,6 +987,24 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
   };
 
+  // Swipe up/down gesture to show/hide map
+  const mapSwipeResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gestureState) => {
+      return Math.abs(gestureState.dy) > 10 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx);
+    },
+    onPanResponderRelease: (_, gestureState) => {
+      if (gestureState.dy < -30 && isMapVisible) {
+        // Swipe up → hide map
+        setIsMapVisible(false);
+        Animated.timing(mapHeight, { toValue: 0, duration: 300, useNativeDriver: false }).start();
+      } else if (gestureState.dy > 30 && !isMapVisible) {
+        // Swipe down → show map
+        setIsMapVisible(true);
+        Animated.timing(mapHeight, { toValue: 280, duration: 300, useNativeDriver: false }).start();
+      }
+    },
+  }), [isMapVisible]);
+
   // Calculate grid card width for responsive layout
   const gridCardWidth = (SCREEN_WIDTH - (SIDE_PADDING * 2) - GAP) / 2;
 
@@ -1046,20 +1081,18 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           <Text style={styles.smarttravel}>SmartTravel</Text>
         </SafeAreaView>
 
-        {/* Location, Weather, and Search Bar */}
+        {/* Location, Weather, Search Bar */}
         <View style={styles.upperBar}>
-          {/* Outer container: location/date row + weather row */}
+          {/* Left: Location + Weather + Date */}
           <View style={styles.locationWeatherContainer}>
-            {/* Row 1: Location + Date selector */}
-            <View style={styles.locationDateRow}>
-              <TouchableOpacity 
-                style={styles.locationRow} 
-                onPress={() => setCityModalVisible(true)}
-              >
-                <Text style={styles.locationText}>{t(currentCity)}</Text>
-                <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
-              </TouchableOpacity>
-            </View>
+            {/* Row 1: City name */}
+            <TouchableOpacity
+              style={styles.locationRow}
+              onPress={() => setCityModalVisible(true)}
+            >
+              <Text style={styles.locationText}>{t(currentCity)}</Text>
+              <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
+            </TouchableOpacity>
 
             {/* Row 2: Weather + Date */}
             <View style={styles.weatherDateRow}>
@@ -1072,7 +1105,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 style={styles.weatherButtonTop}
                 activeOpacity={0.7}
               >
-                <WeatherEveningHot1 width={12} height={12} />
+                <Ionicons name={getWeatherIcon(weatherData?.weather)} size={14} color={Color.colorLemonchiffon} />
                 <Text style={styles.weatherText}>
                   {weatherData && weatherData.minTemp != null && weatherData.maxTemp != null
                     ? weatherData.minTemp === weatherData.maxTemp
@@ -1091,7 +1124,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 onPress={() => setDatePickerVisible(true)}
                 style={styles.dateRangeButtonTop}
               >
-                <Ionicons name="calendar-outline" size={14} color="#fbfbfb" />
+                <Ionicons name="calendar-outline" size={13} color="#fbfbfb" />
                 <Text style={styles.dateRangeTextTop} numberOfLines={1}>
                   {startDate && endDate
                     ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
@@ -1102,8 +1135,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             </View>
           </View>
 
-          {/* Clickable Search Container */}
-          <TouchableOpacity 
+          {/* Right: Search Bar */}
+          <TouchableOpacity
             style={styles.searchContainer}
             onPress={() => setSearchModalVisible(true)}
             activeOpacity={0.7}
@@ -1113,7 +1146,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           </TouchableOpacity>
         </View>
 
-        {/* Filter Scroll Bar + Category Dropdown */}
+        {/* Filter Scroll Bar with All as category dropdown trigger */}
         <View style={styles.filterControlsRow}>
           <ScrollView
             horizontal
@@ -1121,7 +1154,32 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             style={styles.filterScrollView}
             contentContainerStyle={styles.filterScrollContent}
           >
-            {categoryFilters.map((filter) => (
+            {/* "All" button that also opens category dropdown */}
+            <TouchableOpacity
+              onPress={() => {
+                if (selectedFilter !== 'All') {
+                  handleFilterChange('All');
+                }
+                setCategoryDropdownVisible(true);
+              }}
+              style={[
+                styles.filterButton,
+                styles.allFilterButton,
+                selectedFilter === 'All' && styles.filterButtonActive,
+              ]}
+            >
+              <Ionicons name="grid-outline" size={13} color={selectedFilter === 'All' ? '#333' : Color.colorWhite} style={{ marginRight: 4 }} />
+              <Text
+                style={[
+                  styles.filterButtonText,
+                  selectedFilter === 'All' && styles.filterButtonTextActive,
+                ]}
+              >
+                All
+              </Text>
+              <Ionicons name="chevron-down" size={11} color={selectedFilter === 'All' ? '#333' : Color.colorWhite} style={{ marginLeft: 3 }} />
+            </TouchableOpacity>
+            {categoryFilters.filter(f => f !== 'All').map((filter) => (
               <TouchableOpacity
                 key={filter}
                 onPress={() => handleFilterChange(filter)}
@@ -1140,17 +1198,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 </Text>
               </TouchableOpacity>
             ))}
-            <TouchableOpacity
-            style={styles.categoryDropdownButton}
-            onPress={() => setCategoryDropdownVisible(true)}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="list-outline" size={14} color={Color.colorLemonchiffon} />
-            <Text style={styles.categoryDropdownButtonText}>Categories</Text>
-            <Ionicons name="chevron-down" size={12} color={Color.colorLemonchiffon} />
-          </TouchableOpacity>
           </ScrollView>
-          
         </View>
       </LinearGradient>
 
@@ -1312,6 +1360,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           cityName={currentCity}
           recommendations={recommendedPlaces}
           onMarkerPress={(location) => analyticsService.trackMarkerClick(location)}
+          onCalloutPress={(location) => {
+            // Find the full place data to open Place Insight
+            const placeData = recommendedPlaces.find(p => p.id === location.id);
+            if (placeData) {
+              handleCardPress(placeData);
+            }
+          }}
         />
       </Animated.View>
 
@@ -1321,7 +1376,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           onPress={toggleMapVisibility}
           style={styles.swipeHandleTouchable}
         >
-          <View style={styles.swipeIndicator} />
+          <Ionicons
+            name={isMapVisible ? 'chevron-up' : 'chevron-down'}
+            size={18}
+            color="#bbb"
+          />
         </TouchableOpacity>
       </View>
 
@@ -1675,18 +1734,13 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 12,
   },
-  locationDateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginBottom: 6,
-  },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginBottom: 6,
   },
   locationText: {
-    fontSize: 16, 
+    fontSize: 16,
     fontFamily: FontFamily.interSemiBold,
     fontWeight: '700',
     color: Color.colorLemonchiffon,
@@ -1694,26 +1748,19 @@ const styles = StyleSheet.create({
   weatherDateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   weatherText: {
-    fontSize: 10,
+    fontSize: 11,
     fontFamily: FontFamily.interRegular,
     color: Color.colorLemonchiffon,
-  },
-  weatherLabel: {
-    fontSize: 9,
-    fontFamily: FontFamily.interRegular,
-    color: 'rgba(255,255,255,0.6)',
   },
   dateRangeButtonTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 5,
+    paddingHorizontal: 7,
     paddingVertical: 3,
-    gap: 5,
-    minWidth: 85,
-    maxWidth: 120,
+    gap: 4,
     backgroundColor: 'rgba(255, 255, 255, 0.15)',
     borderRadius: 14,
   },
@@ -1727,11 +1774,11 @@ const styles = StyleSheet.create({
   searchContainer: {
     flex: 1,
     backgroundColor: Color.colorWhite,
-    borderRadius: 6,
+    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
     flexDirection: 'row',
-    alignItems: 'center'
+    alignItems: 'center',
   },
   searchPlaceholder: {
     fontSize: 13,
@@ -1752,21 +1799,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingRight: 16,
-  },
-  categoryDropdownButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  categoryDropdownButtonText: {
-    fontSize: 11,
-    color: Color.colorLemonchiffon,
-    fontFamily: FontFamily.interSemiBold,
-    fontWeight: '600',
   },
   dateRangeButton: {
     flexDirection: 'row',
@@ -1789,6 +1821,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 20,
   },
+  allFilterButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
   filterButtonActive: {
     backgroundColor: '#fef08a',
   },
@@ -1802,16 +1839,18 @@ const styles = StyleSheet.create({
     color: '#333',
   },
   mapWrapper: {
-    width: '100%',
+    marginHorizontal: 15,
+    marginTop: 6,
     backgroundColor: '#fff',
     overflow: 'hidden',
+    borderRadius: 16,
   },
   swipeHandleContainer: {
     backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-    paddingVertical: 6,
     alignItems: 'center',
+    paddingVertical: 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e0e0e0',
   },
   swipeHandleTouchable: {
     alignItems: 'center',
@@ -1819,17 +1858,11 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 40,
   },
-  swipeIndicator: {
-    width: 40,
-    height: 5,
-    backgroundColor: '#ccc',
-    borderRadius: 3,
-  },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingTop: 20,
+    paddingTop: 10,
   },
   section: {
     marginBottom: 24,

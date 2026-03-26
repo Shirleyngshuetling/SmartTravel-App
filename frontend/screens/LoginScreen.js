@@ -54,14 +54,33 @@ const LoginScreen = ({ navigation }) => {
         // SUCCESS: The server returned a JWT token and user info
         // Store user data in AuthContext
         await login(data.user, data.token);
-        
+
+        // Check if user has existing travel plans using the fresh token
+        let destination = 'StartPage';
+        try {
+          const plansRes = await fetch(`${API_BASE_URL}/api/travelplan`, {
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${data.token}`,
+            },
+          });
+          if (plansRes.ok) {
+            const plans = await plansRes.json();
+            if (plans.length > 0) {
+              destination = 'Explore';
+            }
+          }
+        } catch (e) {
+          console.warn('Could not check travel plans, defaulting to StartPage');
+        }
+
         Alert.alert('Success', `Welcome back, ${data.user?.username || 'User'}!`, [
           {
             text: 'OK',
             onPress: () => {
               navigation.reset({
                 index: 0,
-                routes: [{ name: 'StartPage' }],
+                routes: [{ name: destination }],
               });
             }
           }

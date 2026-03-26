@@ -309,8 +309,8 @@ export default function ExploreRecommendationCard({
  */
 const styles = StyleSheet.create({
   cardContainer: {
-    width: 180, 
-    marginRight: 15, 
+    width: 180,
+    marginRight: 15,
     marginBottom: 4,
   },
   imageWrapper: {
