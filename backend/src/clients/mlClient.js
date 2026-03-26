@@ -118,6 +118,22 @@ export async function mlGetSmartRecommendations({ user_id, saved_places, travel_
 }
 
 /**
+ * Get weather-based recommendations for days with significant weather events.
+ * @param {string} user_id - User's unique id
+ * @param {string} city - Destination city
+ * @param {string} start_date - Trip start date (YYYY-MM-DD)
+ * @param {string} end_date - Trip end date (YYYY-MM-DD)
+ * @param {string} [plan_id] - Optional travel plan ID
+ * @returns {Promise<Object>} Weather alert recommendations
+ */
+export async function mlGetWeatherAlerts({ user_id, city, start_date, end_date, plan_id }) {
+  const res = await mlClient.post("/api/feed/weather_alerts", {
+    user_id, city, start_date, end_date, plan_id: plan_id || null,
+  });
+  return res.data;
+}
+
+/**
  * Trigger feature aggregation for a specific user in the ML service.
  * Called after hard-intent events (tripbag_add, navigate_click, itinerary_add,
  * feedback_submitted) to keep the feature_store up to date.

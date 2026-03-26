@@ -11,7 +11,7 @@ Provides AI-driven recommendations and place info to the main backend.
 import sys
 import re
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query, Body
 from pydantic import BaseModel
@@ -1801,6 +1801,147 @@ def trigger_aggregation(data: dict = Body({})):
 
 
 # ==========================================================
+#  WEATHER-ALERT RECOMMENDATIONS
+# ==========================================================
+
+# Weather conditions considered significant enough to trigger special recs
+SIGNIFICANT_WEATHER = {"Rain", "Drizzle", "Thunderstorm", "Snow"}
+EXTREME_HEAT_THRESHOLD = 35  # °C
+
+class WeatherAlertRequest(BaseModel):
+    user_id: str
+    city: str
+    start_date: str
+    end_date: str
+    plan_id: str = None
+
+@app.post("/api/feed/weather_alerts")
+def get_weather_alert_recommendations(body: WeatherAlertRequest):
+    """Return recommendations for days with significant weather events.
+
+    Detects rain, thunderstorms, snow, or extreme heat during the trip dates,
+    then runs the model specifically with that weather context and returns
+    indoor / weather-appropriate POIs for those days.
+    """
+    user_info = load_user_for_recommendation(body.user_id, plan_id=body.plan_id)
+    if user_info is None:
+        raise HTTPException(status_code=404, detail=f"User '{body.user_id}' not found")
+
+    user_info = expand_swipe_preferences(user_info)
+    user_info = apply_learned_features(user_info, body.user_id, plan_id=body.plan_id)
+    user_info = build_travel_plan_onboarding_wants_varlen(user_info)
+
+    places = load_places()
+    candidates = places[places["city"].str.lower() == body.city.lower()].copy()
+    if candidates.empty:
+        return {"alerts": []}
+
+    required_place_columns = [
+        "osm_id", "name", "category", "city",
+        "latitude", "longitude",
+        "popularity_score", "poi_tags", "poi_cuisines"
+    ]
+    candidates = candidates[required_place_columns].drop_duplicates(subset=["osm_id"], keep="first")
+    candidates["name"] = candidates["name"].fillna("Unknown Place")
+    candidates["category"] = candidates["category"].fillna("unknown")
+    candidates["city"] = candidates["city"].fillna("unknown")
+    candidates["poi_tags"] = candidates["poi_tags"].fillna("")
+    candidates["poi_cuisines"] = candidates["poi_cuisines"].fillna("")
+
+    try:
+        start = datetime.fromisoformat(body.start_date)
+        end = datetime.fromisoformat(body.end_date)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid date format")
+
+    now = datetime.now()
+    alerts = []
+
+    # Scan each day for significant weather
+    current = start
+    while current <= end:
+        date_str = current.date().isoformat()
+        days_ahead = (current - now).days
+
+        weather, temp = None, None
+        try:
+            weather, temp = get_weather_for_date(body.city, date_str)
+        except Exception:
+            pass
+
+        is_significant = (
+            (weather in SIGNIFICANT_WEATHER) or
+            (temp is not None and temp >= EXTREME_HEAT_THRESHOLD)
+        )
+
+        if is_significant and days_ahead <= 5:
+            # Build context with this specific weather
+            season = determine_season(current)
+            hour = datetime.now().hour
+            context = {
+                "season": season,
+                "hour": hour,
+                "time_of_day": determine_time_of_day(hour),
+                "weather_condition": weather,
+                "temperature": temp,
+            }
+
+            day_name = current.strftime("%A")
+            if weather in SIGNIFICANT_WEATHER:
+                label = f"Avoid the {weather.lower()} on {day_name}"
+            else:
+                label = f"Beat the heat on {day_name}"
+
+            # Run model with this weather context
+            try:
+                if predictor is not None:
+                    results = predictor.rank_candidates(
+                        user_info=user_info,
+                        candidates_df=candidates,
+                        behavioral={},
+                        context=context,
+                        poi_ctr_lookup={},
+                        top_k=6,
+                        compute_tag_matching=False,
+                    )
+                elif deepfm_only is not None:
+                    results = deepfm_only.rank_candidates(
+                        user_info=user_info,
+                        candidates_df=candidates,
+                        context=context,
+                        top_k=6,
+                        compute_tag_matching=False,
+                    )
+                else:
+                    results = []
+            except Exception as e:
+                print(f"[WARN] Weather alert ranking failed for {date_str}: {e}")
+                results = []
+
+            if results:
+                alerts.append({
+                    "date": date_str,
+                    "day_name": day_name,
+                    "weather": weather,
+                    "temperature": temp,
+                    "label": label,
+                    "recommendations": [
+                        {
+                            "place_id": r["place_id"],
+                            "name": r.get("name", ""),
+                            "category": r.get("category", ""),
+                            "prediction": r["prediction"],
+                        }
+                        for r in results[:6]
+                    ],
+                })
+
+        current = current + timedelta(days=1)
+
+    return {"alerts": alerts}
+
+
+# ==========================================================
 #  ROOT
 # ==========================================================
 @app.get("/")
@@ -1810,6 +1951,7 @@ def root():
         "endpoints": [
             "/api/feed/recommended",
             "/api/feed/nearby",
+            "/api/feed/weather_alerts",
             "/api/destination/details",
             "/api/destination/recommendation_score",
             "/api/destination/search",
