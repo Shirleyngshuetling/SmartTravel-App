@@ -173,6 +173,7 @@ const PlaceInsightsModal = ({
   const [, setFunctionTab] = useState('search'); // 'search' | 'nearby'
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
   const [loadingNearby, setLoadingNearby] = useState(false);
+  const [similarPlaces, setSimilarPlaces] = useState([]);
   const [selectedEngine, setSelectedEngine] = useState('google');
   const [selectedCategory, setSelectedCategory] = useState('Reviews');
 
@@ -257,10 +258,21 @@ const PlaceInsightsModal = ({
   const placeLon = activeData.lon || details?.lon || null;
 
   // ── Swipe gesture: right = go back, left = next similar place ──
+  // Refs to avoid stale closures in handleTouchEnd
   const navStackRef = useRef(navStack);
   navStackRef.current = navStack;
   const nearbyPlacesRef = useRef(nearbyPlaces);
   nearbyPlacesRef.current = nearbyPlaces;
+  const similarPlacesRef = useRef(similarPlaces);
+  similarPlacesRef.current = similarPlaces;
+  const activePlaceIdRef = useRef(activePlaceId);
+  activePlaceIdRef.current = activePlaceId;
+  const activePlaceNameRef = useRef(activePlaceName);
+  activePlaceNameRef.current = activePlaceName;
+  const activePlaceCategoryRef = useRef(activePlaceCategory);
+  activePlaceCategoryRef.current = activePlaceCategory;
+  const activeDataRef = useRef(activeData);
+  activeDataRef.current = activeData;
 
   // App Store style swipe hint — slides in from right, auto-dismiss
   const [showSwipeHint, setShowSwipeHint] = useState(false);
@@ -271,10 +283,17 @@ const PlaceInsightsModal = ({
   const swipeAnim = useRef(new Animated.Value(0)).current;
 
   const handleSwipeToNextSimilar = () => {
-    const nearby = nearbyPlacesRef.current;
-    if (!nearby || nearby.length === 0) return;
-    // Pick the first nearby place that isn't the current one
-    const next = nearby.find(p => p.id !== (internalPlaceId || placeId)) || nearby[0];
+    const similar = similarPlacesRef.current;
+    if (!similar || similar.length === 0) return;
+    // Build set of visited place IDs (current + all in nav stack) to avoid loops
+    // Use refs to get current values even from stale closures
+    const visitedIds = new Set([
+      activePlaceIdRef.current,
+      placeId, // the original root place
+      ...navStackRef.current.map(entry => entry.placeId),
+    ]);
+    // Pick the first similar place not already visited
+    const next = similar.find(p => !visitedIds.has(p.id));
     if (next) {
       handleNearbyPress(next);
       // Dismiss hint after first use
@@ -300,7 +319,7 @@ const PlaceInsightsModal = ({
       // Only commit to horizontal swipe if clearly horizontal and past 15px
       if (Math.abs(dx) < 15 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
       const canSwipeRight = dx > 0 && navStackRef.current.length > 0;
-      const canSwipeLeft = dx < 0 && nearbyPlacesRef.current.length > 0;
+      const canSwipeLeft = dx < 0 && similarPlacesRef.current.length > 0;
       if (!canSwipeRight && !canSwipeLeft) return;
       swipingRef.current = true;
       setScrollEnabled(false);
@@ -328,7 +347,7 @@ const PlaceInsightsModal = ({
           toValue: 0, duration: 250, useNativeDriver: true,
         }).start();
       });
-    } else if (dx < -SWIPE_THRESHOLD && nearbyPlacesRef.current.length > 0) {
+    } else if (dx < -SWIPE_THRESHOLD && similarPlacesRef.current.length > 0) {
       Animated.timing(swipeAnim, {
         toValue: -SCREEN_WIDTH, duration: 200, useNativeDriver: true,
       }).start(() => {
@@ -381,6 +400,7 @@ const PlaceInsightsModal = ({
       setInsights(null);
       nearbyFetched.current = false;
       setNearbyPlaces([]);
+      setSimilarPlaces([]);
       setDetails(null);
       setSelectedEngine('google');
       setSelectedCategory('Reviews');
@@ -394,6 +414,7 @@ const PlaceInsightsModal = ({
       postVisitDirty.current = false;
       fetchInsights();
       fetchNearbyPlaces();
+      fetchSimilarPlaces();
       fetchUserFeedback();
       fetchPlaceDetails();
       scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -412,9 +433,9 @@ const PlaceInsightsModal = ({
     }
   }, [visible]);
 
-  // Show swipe hint once when nearby places first load — slide in, nudge left, then dismiss
+  // Show swipe hint once when similar places first load — slide in, nudge left, then dismiss
   useEffect(() => {
-    if (nearbyPlaces.length > 0 && visible && !swipeHintShownRef.current) {
+    if (similarPlaces.length > 0 && visible && !swipeHintShownRef.current) {
       swipeHintShownRef.current = true;
       setShowSwipeHint(true);
       swipeHintOpacity.setValue(0);
@@ -443,7 +464,7 @@ const PlaceInsightsModal = ({
         ]).start(() => setShowSwipeHint(false));
       });
     }
-  }, [nearbyPlaces.length, visible]);
+  }, [similarPlaces.length, visible]);
 
   // Reset hint flag when modal reopens with a new place
   useEffect(() => {
@@ -552,6 +573,22 @@ const PlaceInsightsModal = ({
       console.error('Error fetching nearby places:', err);
     } finally {
       setLoadingNearby(false);
+    }
+  };
+
+  const fetchSimilarPlaces = async () => {
+    const pid = internalPlaceId || placeId;
+    try {
+      const data = await apiFetch(
+        `${API_BASE_URL}/api/destination/similar?id=${pid}`
+      );
+      const raw = Array.isArray(data) ? data : data.similar || [];
+      // Enrich with cached place details (rating, hours, image)
+      Promise.all(raw.map(enrichNearbyPlace)).then(enriched => {
+        setSimilarPlaces(enriched);
+      });
+    } catch (err) {
+      console.error('Error fetching similar places:', err);
     }
   };
 
@@ -672,10 +709,10 @@ const PlaceInsightsModal = ({
     setNavStack((prev) => [
       ...prev,
       {
-        placeId: activePlaceId,
-        placeName: activePlaceName,
-        placeCategory: activePlaceCategory,
-        placeData: activeData,
+        placeId: activePlaceIdRef.current,
+        placeName: activePlaceNameRef.current,
+        placeCategory: activePlaceCategoryRef.current,
+        placeData: activeDataRef.current,
       },
     ]);
     setInternalPlaceId(place.id);
