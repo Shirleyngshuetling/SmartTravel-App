@@ -140,6 +140,25 @@ export async function mlGetWeatherAlerts({ user_id, city, start_date, end_date, 
 }
 
 /**
+ * Get co-occurrence recommendations — places other users commonly save alongside
+ * the given saved places ("users who have this also have these").
+ * @param {string} params.user_id - The user ID
+ * @param {string[]} params.saved_places - Array of OSM IDs currently in the tripbag
+ * @param {string} [params.travel_date] - Optional travel date (YYYY-MM-DD)
+ * @param {string} [params.plan_id] - Optional travel plan ID for per-plan learned preferences
+ * @returns {Promise<Object>} Co-occurrence recommendations from the ML service
+ */
+export async function mlGetAlsoAdded({ user_id, saved_places, travel_date, plan_id }) {
+  const res = await mlClient.post("/api/tripbag/also_added", {
+    user_id,
+    saved_places,
+    travel_date: travel_date || null,
+    plan_id: plan_id || null,
+  });
+  return res.data;
+}
+
+/**
  * Trigger feature aggregation for a specific user in the ML service.
  * Called after hard-intent events (tripbag_add, navigate_click, itinerary_add,
  * feedback_submitted) to keep the feature_store up to date.
