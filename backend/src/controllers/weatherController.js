@@ -5,7 +5,7 @@ const OPENWEATHER_KEY = process.env.OPENWEATHER_API_KEY;
 
 /**
  * Fetch short-term forecast from OpenWeather 5-day/3-hour API.
- * Returns { weather, temperature } or null on failure.
+ * Returns { weather, temperature, description } or null on failure.
  */
 async function getOpenWeatherForecast(city, targetDate) {
   try {
@@ -22,6 +22,7 @@ async function getOpenWeatherForecast(city, targetDate) {
 
     return {
       weather: forecast.weather[0]?.main || 'Clear',
+      description: forecast.weather[0]?.description || 'clear sky',
       temperature: forecast.main?.temp ?? null,
     };
   } catch (err) {
@@ -116,6 +117,78 @@ export async function weatherHandler(req, res) {
   } catch (err) {
     const log = (req && req.log) ? req.log : logger;
     log.error('/api/weather/current error', { error: err?.message, stack: err?.stack });
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+/**
+ * Get weather for a city over a date range.
+ * Returns per-day weather with descriptions for ≤5 days,
+ * monthly averages for days further out, plus overall min/max temps.
+ * @param {Object} req - Express request (query: city, start_date, end_date)
+ * @param {Object} res - Express response
+ */
+export async function weatherRangeHandler(req, res) {
+  try {
+    const { city, start_date, end_date } = req.query;
+    if (!city || !start_date || !end_date) {
+      return res.status(400).json({ error: 'Missing city, start_date, or end_date' });
+    }
+
+    const start = new Date(start_date);
+    const end = new Date(end_date);
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+
+    const days = [];
+    const temperatures = [];
+
+    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      const current = new Date(d);
+      const dateStr = current.toISOString().split('T')[0];
+      const daysAhead = Math.floor((current - now) / (1000 * 60 * 60 * 24));
+
+      let dayData;
+      if (daysAhead <= 5) {
+        const result = await getOpenWeatherForecast(city, current);
+        dayData = {
+          date: dateStr,
+          weather: result?.weather || 'Clear',
+          description: result?.description || 'clear sky',
+          temperature: result?.temperature != null ? Math.round(result.temperature * 10) / 10 : null,
+          isAverage: false,
+        };
+      } else {
+        const result = await getOpenMeteoAverage(city, current.getMonth() + 1);
+        dayData = {
+          date: dateStr,
+          weather: result?.weather || 'Clear',
+          description: 'monthly average',
+          temperature: result?.temperature != null ? Math.round(result.temperature * 10) / 10 : null,
+          isAverage: true,
+        };
+      }
+
+      days.push(dayData);
+      if (dayData.temperature != null) {
+        temperatures.push(dayData.temperature);
+      }
+    }
+
+    const minTemp = temperatures.length > 0 ? Math.min(...temperatures) : null;
+    const maxTemp = temperatures.length > 0 ? Math.max(...temperatures) : null;
+
+    return res.json({
+      city,
+      start_date,
+      end_date,
+      days,
+      min_temperature: minTemp,
+      max_temperature: maxTemp,
+    });
+  } catch (err) {
+    const log = (req && req.log) ? req.log : logger;
+    log.error('/api/weather/range error', { error: err?.message, stack: err?.stack });
     return res.status(500).json({ error: 'Internal server error' });
   }
 }

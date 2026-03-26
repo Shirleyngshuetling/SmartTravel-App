@@ -5,57 +5,47 @@ import {
   Modal,
   TouchableOpacity,
   StyleSheet,
-  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
 
 const TripDateRangeModal = ({ visible, onClose, onSelect, initialStartDate, initialEndDate }) => {
-  const { width: screenWidth } = useWindowDimensions();
-  const modalWidth = Math.min(screenWidth - 40, 400); // overlay padding 20 each side
-  const calendarWidth = modalWidth - 40; // modal padding 20 each side
-  const cellSize = Math.floor(calendarWidth / 7);
 
   const [selectedStart, setSelectedStart] = useState(initialStartDate);
   const [selectedEnd, setSelectedEnd] = useState(initialEndDate);
   const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [selectingStart, setSelectingStart] = useState(true);
 
   useEffect(() => {
     if (initialStartDate) setSelectedStart(initialStartDate);
     if (initialEndDate) setSelectedEnd(initialEndDate);
   }, [initialStartDate, initialEndDate]);
 
-  const getDaysInMonth = (date) => {
-    const year = date.getFullYear();
-    const month = date.getMonth();
+  const generateCalendarGrid = () => {
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const firstDayOfMonth = new Date(year, month, 1).getDay();
-    
-    return { daysInMonth, firstDayOfMonth };
+    const startDow = new Date(year, month, 1).getDay();
+    const grid = [];
+    for (let i = 0; i < startDow; i++) grid.push(null);
+    for (let i = 1; i <= daysInMonth; i++) grid.push(new Date(year, month, i));
+    while (grid.length < 42) grid.push(null);
+    return grid;
   };
 
-  const handleDateSelect = (day) => {
-    const selectedDate = new Date(
-      currentMonth.getFullYear(),
-      currentMonth.getMonth(),
-      day
-    );
-
-    if (selectingStart) {
-      setSelectedStart(selectedDate);
-      setSelectingStart(false);
-      // If end date is before start date, reset it
-      if (selectedEnd && selectedDate > selectedEnd) {
+  const handleDateSelect = (date) => {
+    if (!date) return;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (date < today) return;
+    if (!selectedStart || (selectedStart && selectedEnd)) {
+      setSelectedStart(date);
+      setSelectedEnd(null);
+    } else if (selectedStart && !selectedEnd) {
+      if (date < selectedStart) {
+        setSelectedStart(date);
         setSelectedEnd(null);
-      }
-    } else {
-      if (selectedStart && selectedDate < selectedStart) {
-        // If selecting end date before start, swap them
-        setSelectedEnd(selectedStart);
-        setSelectedStart(selectedDate);
       } else {
-        setSelectedEnd(selectedDate);
+        setSelectedEnd(date);
       }
     }
   };
@@ -83,31 +73,19 @@ const TripDateRangeModal = ({ visible, onClose, onSelect, initialStartDate, init
     setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1));
   };
 
-  const formatDate = (date) => {
-    if (!date) return 'Select date';
-    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+  const isSelected = (date) => {
+    if (!date) return null;
+    const dTime = new Date(date).setHours(0, 0, 0, 0);
+    const sTime = selectedStart ? new Date(selectedStart).setHours(0, 0, 0, 0) : null;
+    const eTime = selectedEnd ? new Date(selectedEnd).setHours(0, 0, 0, 0) : null;
+    if (sTime !== null && eTime !== null && sTime === eTime && sTime === dTime) return 'single';
+    if (sTime === dTime) return 'start';
+    if (eTime === dTime) return 'end';
+    if (sTime && eTime && dTime > sTime && dTime < eTime) return 'middle';
+    return null;
   };
 
-  const isDateInRange = (day) => {
-    if (!selectedStart || !selectedEnd) return false;
-    const date = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day);
-    return date >= selectedStart && date <= selectedEnd;
-  };
-
-  const isDateSelected = (day) => {
-    const date = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day);
-    return (selectedStart && date.toDateString() === selectedStart.toDateString()) ||
-           (selectedEnd && date.toDateString() === selectedEnd.toDateString());
-  };
-
-  const isDatePast = (day) => {
-    const date = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return date < today;
-  };
-
-  const { daysInMonth, firstDayOfMonth } = getDaysInMonth(currentMonth);
   const monthName = currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
   return (
@@ -132,37 +110,6 @@ const TripDateRangeModal = ({ visible, onClose, onSelect, initialStartDate, init
             </TouchableOpacity>
           </View>
 
-          {/* Date Range Display */}
-          <View style={styles.dateRangeContainer}>
-            <TouchableOpacity
-              style={[styles.dateBox, selectingStart && styles.dateBoxActive]}
-              onPress={() => setSelectingStart(true)}
-            >
-              <Text style={styles.dateLabel}>Start Date</Text>
-              <Text style={[
-                styles.dateValue,
-                selectingStart && styles.dateValueActive
-              ]}>
-                {formatDate(selectedStart)}
-              </Text>
-            </TouchableOpacity>
-
-            <Ionicons name="arrow-forward" size={20} color="#999" />
-
-            <TouchableOpacity
-              style={[styles.dateBox, !selectingStart && styles.dateBoxActive]}
-              onPress={() => setSelectingStart(false)}
-            >
-              <Text style={styles.dateLabel}>End Date</Text>
-              <Text style={[
-                styles.dateValue,
-                !selectingStart && styles.dateValueActive
-              ]}>
-                {formatDate(selectedEnd)}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
           {/* Month Navigation */}
           <View style={styles.monthHeader}>
             <TouchableOpacity onPress={handlePrevMonth} style={styles.monthButton}>
@@ -179,46 +126,50 @@ const TripDateRangeModal = ({ visible, onClose, onSelect, initialStartDate, init
             {/* Weekday Headers */}
             <View style={styles.weekdayRow}>
               {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => (
-                <Text key={day} style={[styles.weekdayText, { width: cellSize }]}>{day}</Text>
+                <Text key={day} style={styles.weekdayText}>{day}</Text>
               ))}
             </View>
 
             {/* Calendar Days */}
-            <View style={styles.daysContainer}>
-              {Array.from({ length: firstDayOfMonth }).map((_, index) => (
-                <View key={`empty-${index}`} style={{ width: cellSize, height: cellSize }} />
-              ))}
-
-              {Array.from({ length: daysInMonth }).map((_, index) => {
-                const day = index + 1;
-                const inRange = isDateInRange(day);
-                const selected = isDateSelected(day);
-                const past = isDatePast(day);
-
-                return (
-                  <TouchableOpacity
-                    key={day}
-                    style={[
-                      styles.dayCell,
-                      { width: cellSize, height: cellSize },
-                      inRange && styles.dayCellInRange,
-                      selected && styles.dayCellSelected,
-                    ]}
-                    onPress={() => handleDateSelect(day)}
-                    disabled={past}
-                  >
-                    <Text style={[
-                      styles.dayText,
-                      selected && styles.dayTextSelected,
-                      inRange && !selected && styles.dayTextInRange,
-                      past && styles.dayTextPast,
-                    ]}>
-                      {day}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            {(() => {
+              const grid = generateCalendarGrid();
+              const rows = [];
+              for (let r = 0; r < 6; r++) rows.push(grid.slice(r * 7, r * 7 + 7));
+              const today = new Date();
+              today.setHours(0, 0, 0, 0);
+              return rows.map((row, ri) => (
+                <View key={ri} style={styles.calendarRow}>
+                  {row.map((date, ci) => {
+                    if (!date) return <View key={ci} style={styles.dayCell} />;
+                    const status = isSelected(date);
+                    const isPast = date < today;
+                    return (
+                      <TouchableOpacity
+                        key={ci}
+                        style={[
+                          styles.dayCell,
+                          status === 'start' && styles.dayCellStart,
+                          status === 'end' && styles.dayCellEnd,
+                          status === 'middle' && styles.dayCellMiddle,
+                          status === 'single' && styles.dayCellSingle,
+                        ]}
+                        onPress={() => handleDateSelect(date)}
+                        disabled={isPast}
+                      >
+                        <Text style={[
+                          styles.dayText,
+                          (status === 'start' || status === 'end' || status === 'single') && styles.dayTextSelected,
+                          status === 'middle' && styles.dayTextInRange,
+                          isPast && styles.dayTextPast,
+                        ]}>
+                          {date.getDate()}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              ));
+            })()}
           </View>
 
           {/* Confirm Button */}
@@ -350,25 +301,38 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   weekdayText: {
+    flex: 1,
     textAlign: 'center',
     fontSize: 12,
     fontFamily: FontFamily.interMedium,
     color: '#999',
   },
-  daysContainer: {
+  calendarRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
   },
   dayCell: {
+    flex: 1,
+    height: 44,
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 8,
+    marginVertical: 2,
   },
-  dayCellInRange: {
-    backgroundColor: '#F0F0F0',
-  },
-  dayCellSelected: {
+  dayCellStart: {
     backgroundColor: '#333',
+    borderTopLeftRadius: 22,
+    borderBottomLeftRadius: 22,
+  },
+  dayCellEnd: {
+    backgroundColor: '#333',
+    borderTopRightRadius: 22,
+    borderBottomRightRadius: 22,
+  },
+  dayCellSingle: {
+    backgroundColor: '#333',
+    borderRadius: 22,
+  },
+  dayCellMiddle: {
+    backgroundColor: '#F0F0F0',
   },
   dayText: {
     fontSize: 14,

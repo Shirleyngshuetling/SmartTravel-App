@@ -142,6 +142,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [recommendationContext, setRecommendationContext] = useState(null);
   const [isLoadingSmartRecs, setIsLoadingSmartRecs] = useState(false);
 
+  // Weather alert recommendations
+  const [weatherAlerts, setWeatherAlerts] = useState([]);
+
   // Infinite scroll state
   const [infiniteScrollPlaces, setInfiniteScrollPlaces] = useState([]);
   const [seenPlaceIds, setSeenPlaceIds] = useState(new Set());
@@ -203,6 +206,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   // Weather state
   const [weatherData, setWeatherData] = useState(null);
+  const [isWeatherDropdownVisible, setWeatherDropdownVisible] = useState(false);
+  const [weatherRefreshKey, setWeatherRefreshKey] = useState(0);
 
   // Analytics tracking
   const [showDebugPanel, setShowDebugPanel] = useState(false);
@@ -231,35 +236,128 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     analyticsService.setPlanId(activePlan?.backendId || null);
   }, [activePlan]);
 
+  // Derive stable string keys from Date objects so useEffect deps work reliably
+  const startDateStr = startDate ? new Date(startDate).toISOString().split('T')[0] : null;
+  const endDateStr = endDate ? new Date(endDate).toISOString().split('T')[0] : null;
+
   /**
-   * Fetch weather: uses plan start date if a plan is active, otherwise today.
+   * Fetch weather: uses selected date range if dates are set, otherwise today.
    */
   useEffect(() => {
     if (!currentCity) return;
 
-    const planDate = activePlan && startDate
-      ? startDate.toISOString().split('T')[0]
-      : null;
+    let cancelled = false;
 
-    const queryParams = planDate
-      ? `city=${encodeURIComponent(currentCity)}&date=${planDate}`
-      : `city=${encodeURIComponent(currentCity)}`;
-
-    apiFetch(`${API_BASE_URL}/api/weather/current?${queryParams}`)
-      .then((res) => {
-        const data = res?.results || res;
-        setWeatherData({
-          weather: data.weather || 'Clear',
-          temperature: data.temperature ?? null,
-          date: data.date || null,
-          isPlanDate: !!planDate,
+    if (startDateStr && endDateStr) {
+      // Fetch weather for the selected date range
+      apiFetch(`${API_BASE_URL}/api/weather/range?city=${encodeURIComponent(currentCity)}&start_date=${startDateStr}&end_date=${endDateStr}`)
+        .then((res) => {
+          if (cancelled) return;
+          const data = res?.results || res;
+          setWeatherData({
+            days: data.days || [],
+            minTemp: data.min_temperature,
+            maxTemp: data.max_temperature,
+            isPlanDate: true,
+          });
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.warn('[Weather] range fetch failed:', err);
+          setWeatherData(null);
         });
+    } else {
+      // No dates selected — fetch today's weather only
+      apiFetch(`${API_BASE_URL}/api/weather/current?city=${encodeURIComponent(currentCity)}`)
+        .then((res) => {
+          if (cancelled) return;
+          const data = res?.results || res;
+          setWeatherData({
+            days: [{
+              date: data.date,
+              weather: data.weather || 'Clear',
+              temperature: data.temperature ?? null,
+              description: data.weather || 'Clear',
+              isAverage: false,
+            }],
+            minTemp: data.temperature,
+            maxTemp: data.temperature,
+            isPlanDate: false,
+          });
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.warn('[Weather] fetch failed:', err);
+          setWeatherData(null);
+        });
+    }
+
+    return () => { cancelled = true; };
+  }, [currentCity, startDateStr, endDateStr, weatherRefreshKey]);
+
+  /**
+   * Fetch weather-alert recommendations when dates are selected.
+   * Detects significant weather events and gets tailored recommendations.
+   */
+  useEffect(() => {
+    if (!currentCity || !startDateStr || !endDateStr) {
+      setWeatherAlerts([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    apiFetch(`${API_BASE_URL}/api/feed/weather_alerts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        city: currentCity,
+        start_date: startDateStr,
+        end_date: endDateStr,
+        plan_id: activePlan?.backendId || null,
+      }),
+    })
+      .then(async (res) => {
+        if (cancelled) return;
+        const data = res?.results || res;
+        const alerts = data.alerts || [];
+
+        // Enrich each alert's recommendations with place details
+        const enrichedAlerts = await Promise.all(
+          alerts.map(async (alert) => {
+            const enrichedRecs = await Promise.all(
+              (alert.recommendations || []).map(async (rec) => {
+                const baseItem = {
+                  id: rec.place_id,
+                  title: rec.name,
+                  category: rec.category,
+                  tag: formatCategoryType(rec.category),
+                  displayCategory: formatCategoryType(rec.category),
+                  prediction: rec.prediction,
+                  image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+                  rating: null,
+                  location: currentCity,
+                  city: currentCity,
+                  cuisine: [],
+                  openTime: null,
+                  price: null,
+                };
+                return enrichWithDetails(baseItem);
+              })
+            );
+            return { ...alert, recommendations: enrichedRecs };
+          })
+        );
+
+        if (!cancelled) setWeatherAlerts(enrichedAlerts);
       })
       .catch((err) => {
-        console.warn('[Weather] fetch failed:', err);
-        setWeatherData(null);
+        if (cancelled) return;
+        console.warn('[WeatherAlerts] fetch failed:', err);
+        setWeatherAlerts([]);
       });
-  }, [currentCity, activePlan, startDate]);
+
+    return () => { cancelled = true; };
+  }, [currentCity, activePlan?.backendId, startDateStr, endDateStr, weatherRefreshKey]);
 
   /**
    * Trigger visibility checks for all registered cards (throttled to 250ms)
@@ -393,6 +491,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       return {
         ...item,
+        title: item.title || details.place_name || details.name || item.title,
         // details.rating is already 0-5 (Google rating or popularity-derived) from backend
         rating: details.rating ?? item.rating,
         price: details.price && details.price !== 'None' ? details.price : item.price,
@@ -419,12 +518,18 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     //     date so the model sees the destination city on the planned trip date.
     //   - General / in-destination browsing (no plan): use today so the model
     //     sees the destination's live current context
-    const travelDate = activePlan?.startDate
-      ? (typeof activePlan.startDate === 'string'
-          ? activePlan.startDate.split('T')[0]
-          : activePlan.startDate.toISOString().split('T')[0])
-      : new Date().toISOString().split('T')[0];
-      
+    let travelDate = new Date().toISOString().split('T')[0];
+    let travelEndDate = null;
+    if (activePlan?.startDate) {
+      const base = typeof activePlan.startDate === 'string'
+        ? new Date(activePlan.startDate)
+        : new Date(activePlan.startDate);
+      travelDate = base.toISOString().split('T')[0];
+    }
+    if (endDate) {
+      travelEndDate = new Date(endDate).toISOString().split('T')[0];
+    }
+
     setIsLoading(true);
     isLoadingRef.current = true;
     setError(null);
@@ -436,19 +541,20 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     isLoadingMoreRef.current = false;
     seenPlaceIdsRef.current = new Set();
     setSeenPlaceIds(new Set());
-    
+
     try {
       let data;
-      
+
       if (TEST_MODE) {
         console.log('Test Mode: Using mock data for recommendations');
         await new Promise(resolve => setTimeout(resolve, 500));
         data = mockRecommendationsData;
       } else {
         const planParam = activePlan?.backendId ? `&plan_id=${activePlan.backendId}` : '';
+        const endDateParam = travelEndDate ? `&travel_end_date=${travelEndDate}` : '';
         // apiFetch returns parsed JSON directly (not a Response object)
         data = await apiFetch(
-          `${API_BASE_URL}/api/feed/recommended?city=${city}&travel_date=${travelDate}${planParam}`
+          `${API_BASE_URL}/api/feed/recommended?city=${city}&travel_date=${travelDate}${endDateParam}${planParam}`
         );
         
       }
@@ -505,11 +611,17 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     // Snapshot city from ref (always current) — closure value may be stale
     const cityAtFetchTime = currentCityRef.current;
 
-    const travelDate = activePlan?.startDate
-      ? (typeof activePlan.startDate === 'string'
-          ? activePlan.startDate.split('T')[0]
-          : activePlan.startDate.toISOString().split('T')[0])
-      : new Date().toISOString().split('T')[0];
+    let travelDate = new Date().toISOString().split('T')[0];
+    let travelEndDate = null;
+    if (activePlan?.startDate) {
+      const base = typeof activePlan.startDate === 'string'
+        ? new Date(activePlan.startDate)
+        : new Date(activePlan.startDate);
+      travelDate = base.toISOString().split('T')[0];
+    }
+    if (endDate) {
+      travelEndDate = new Date(endDate).toISOString().split('T')[0];
+    }
 
     try {
       const excludeIds = Array.from(seenPlaceIdsRef.current).join(',');
@@ -520,6 +632,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         body: JSON.stringify({
           city: cityAtFetchTime,
           travel_date: travelDate,
+          travel_end_date: travelEndDate,
           plan_id: activePlan?.backendId || null,
           exclude_ids: excludeIds,
           page_size: INFINITE_SCROLL_PAGE_SIZE,
@@ -664,6 +777,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     if (start && end && updatePlanDates) {
       try {
         await updatePlanDates(start, end);
+        setWeatherRefreshKey(k => k + 1);
         setDatePickerVisible(false);
       } catch (error) {
         console.error('Failed to update dates:', error);
@@ -982,12 +1096,27 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
             {/* Row 2: Weather + Date */}
             <View style={styles.weatherDateRow}>
-              <View style={styles.weatherInfo}>
+              <TouchableOpacity
+                onPress={() => {
+                  if (weatherData?.days?.length > 0) {
+                    setWeatherDropdownVisible(true);
+                  }
+                }}
+                style={styles.weatherButtonTop}
+                activeOpacity={0.7}
+              >
                 <Ionicons name={getWeatherIcon(weatherData?.weather)} size={14} color={Color.colorLemonchiffon} />
                 <Text style={styles.weatherText}>
-                  {weatherData ? `${Math.round(weatherData.temperature)}°C` : '—'}
+                  {weatherData && weatherData.minTemp != null && weatherData.maxTemp != null
+                    ? weatherData.minTemp === weatherData.maxTemp
+                      ? `${Math.round(weatherData.minTemp)}°C`
+                      : `${Math.round(weatherData.minTemp)}-${Math.round(weatherData.maxTemp)}°C`
+                    : '—'}
                 </Text>
-              </View>
+                {weatherData?.isPlanDate && weatherData?.days?.length > 0 && (
+                  <Ionicons name="chevron-down" size={10} color="rgba(255,255,255,0.7)" />
+                )}
+              </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => setDatePickerVisible(true)}
                 style={styles.dateRangeButtonTop}
@@ -1155,6 +1284,77 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         </TouchableWithoutFeedback>
       </Modal>
 
+      {/* Weather Dropdown Modal */}
+      <Modal
+        visible={isWeatherDropdownVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setWeatherDropdownVisible(false)}
+      >
+        <View style={styles.weatherModalOverlay}>
+          <TouchableWithoutFeedback onPress={() => setWeatherDropdownVisible(false)}>
+            <View style={StyleSheet.absoluteFill} />
+          </TouchableWithoutFeedback>
+          <View style={styles.weatherModalContent}>
+            <Text style={styles.modalTitle}>Trip Weather</Text>
+            <ScrollView showsVerticalScrollIndicator={true} nestedScrollEnabled={true} style={{ maxHeight: SCREEN_HEIGHT * 0.5 }}>
+              {(() => {
+                const forecastDays = weatherData?.days?.filter(d => !d.isAverage) || [];
+                const hasAverages = weatherData?.days?.some(d => d.isAverage);
+                return forecastDays.map((day, index) => {
+                  const dayDate = new Date(day.date + 'T00:00:00');
+                  const dayLabel = dayDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                  const weatherIcon = day.weather === 'Rain' || day.weather === 'Drizzle'
+                    ? 'rainy-outline'
+                    : day.weather === 'Clouds'
+                      ? 'cloudy-outline'
+                      : day.weather === 'Thunderstorm'
+                        ? 'thunderstorm-outline'
+                        : day.weather === 'Snow'
+                          ? 'snow-outline'
+                          : 'sunny-outline';
+                  const isLast = index === forecastDays.length - 1 && hasAverages;
+                  return (
+                    <View key={day.date} style={[styles.weatherDayRow, isLast && { borderBottomWidth: 0 }]}>
+                      <View style={styles.weatherDayLeft}>
+                        <Ionicons name={weatherIcon} size={18} color="#555" />
+                        <Text style={styles.weatherDayLabel}>{dayLabel}</Text>
+                      </View>
+                      <View style={styles.weatherDayRight}>
+                        <Text style={styles.weatherDayDesc}>{day.description}</Text>
+                        {day.temperature != null && (
+                          <Text style={styles.weatherDayTemp}>{Math.round(day.temperature)}°C</Text>
+                        )}
+                      </View>
+                    </View>
+                  );
+                });
+              })()}
+              {weatherData?.days?.some(d => d.isAverage) && (
+                <View style={styles.weatherAverageSection}>
+                  <Text style={styles.weatherAverageLabel}>Monthly Average</Text>
+                  {weatherData.days.filter(d => d.isAverage).slice(0, 1).map((day) => (
+                    <View key={day.date} style={[styles.weatherDayRow, { borderBottomWidth: 0 }]}>
+                      <View style={styles.weatherDayLeft}>
+                        <Ionicons name="thermometer-outline" size={18} color="#999" />
+                        <Text style={styles.weatherDayLabelMuted}>
+                          {new Date(day.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short' })} avg
+                        </Text>
+                      </View>
+                      <View style={styles.weatherDayRight}>
+                        {day.temperature != null && (
+                          <Text style={styles.weatherDayTemp}>{Math.round(day.temperature)}°C</Text>
+                        )}
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       {/* Animated Map Section */}
       <Animated.View style={[styles.mapWrapper, { height: mapHeight }]}>
         <MapSection
@@ -1255,6 +1455,48 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                   ))}
                 </ScrollView>
               </View>
+            )}
+
+            {/* Weather Alert Recommendations */}
+            {weatherAlerts.length > 0 && selectedFilter === 'All' && (
+              weatherAlerts.map((alert, alertIndex) => (
+                <View key={`weather-alert-${alertIndex}`} style={styles.section}>
+                  <View style={styles.weatherAlertHeader}>
+                    <Ionicons
+                      name={
+                        alert.weather === 'Rain' || alert.weather === 'Drizzle' ? 'rainy' :
+                        alert.weather === 'Thunderstorm' ? 'thunderstorm' :
+                        alert.weather === 'Snow' ? 'snow' : 'sunny'
+                      }
+                      size={20}
+                      color="#e67e22"
+                      style={{ marginRight: 8 }}
+                    />
+                    <Text style={styles.weatherAlertTitle}>{alert.label}</Text>
+                  </View>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.cardsContainerHorizontal}
+                    onScroll={handleHorizontalScroll}
+                    scrollEventThrottle={250}
+                  >
+                    {alert.recommendations.map((rec, recIndex) => (
+                      <View key={`walert-${alertIndex}-${rec.id}-${recIndex}`} style={styles.smartCardContainer}>
+                        <AnalyticsTrackedRecommendationCard
+                          cardData={rec}
+                          surface="weather_alert"
+                          rank={recIndex}
+                          isFavorite={isFavorite(rec.id)}
+                          onToggleFavorite={() => handleToggleFavorite(rec.id, rec)}
+                          onVisibilityCheck={registerVisibilityChecker}
+                          onPress={handleCardPress}
+                        />
+                      </View>
+                    ))}
+                  </ScrollView>
+                </View>
+              ))
             )}
 
             {/* Regular Filtered Sections */}
@@ -1484,14 +1726,13 @@ const styles = StyleSheet.create({
   upperBar: {
     width: '100%',
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingBottom: 12,
+    gap: 10,
   },
   locationWeatherContainer: {
-    flex: 1,
-    marginRight: 12,
+    flexShrink: 1,
   },
   locationRow: {
     flexDirection: 'row',
@@ -1507,21 +1748,20 @@ const styles = StyleSheet.create({
   weatherDateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-  },
-  weatherInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+    flexWrap: 'wrap',
+    gap: 6,
   },
   weatherText: {
     fontSize: 11,
     fontFamily: FontFamily.interRegular,
     color: Color.colorLemonchiffon,
+    flexShrink: 1,
   },
   dateRangeButtonTop: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
+    maxWidth: '100%',
     paddingHorizontal: 7,
     paddingVertical: 3,
     gap: 4,
@@ -1537,6 +1777,7 @@ const styles = StyleSheet.create({
   },
   searchContainer: {
     flex: 1,
+    minWidth: 100,
     backgroundColor: Color.colorWhite,
     borderRadius: 8,
     paddingHorizontal: 12,
@@ -1842,6 +2083,99 @@ const styles = StyleSheet.create({
   cityOptionTextSelected: {
     color: Color.colorPlum,
     fontWeight: '600',
+  },
+  weatherAlertHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SIDE_PADDING,
+    marginBottom: 16,
+  },
+  weatherAlertTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    fontFamily: FontFamily.interSemiBold,
+    flex: 1,
+  },
+  weatherButtonTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 1,
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    gap: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 14,
+  },
+  weatherModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-start',
+    paddingTop: 100,
+    paddingLeft: 20,
+  },
+  weatherModalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    width: 280,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  weatherDayRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  weatherDayLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  weatherDayRight: {
+    alignItems: 'flex-end',
+  },
+  weatherDayLabel: {
+    fontSize: 13,
+    fontFamily: FontFamily.interMedium,
+    color: '#333',
+  },
+  weatherDayLabelMuted: {
+    fontSize: 13,
+    fontFamily: FontFamily.interMedium,
+    color: '#999',
+  },
+  weatherDayDesc: {
+    fontSize: 12,
+    fontFamily: FontFamily.interRegular,
+    color: '#666',
+    textTransform: 'capitalize',
+  },
+  weatherDayTemp: {
+    fontSize: 14,
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '600',
+    color: '#333',
+  },
+  weatherAverageSection: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  weatherAverageLabel: {
+    fontSize: 11,
+    fontFamily: FontFamily.interMedium,
+    color: '#999',
+    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
 });
 
