@@ -1116,9 +1116,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 {weatherData?.isPlanDate && weatherData?.days?.some(d => !d.isAverage) && (
                   <Ionicons name="chevron-down" size={10} color="rgba(255,255,255,0.7)" />
                 )}
-                {weatherData?.isPlanDate && weatherData?.days?.every(d => d.isAverage) && (
-                  <Text style={styles.weatherLabel}>avg</Text>
-                )}
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => setDatePickerVisible(true)}
