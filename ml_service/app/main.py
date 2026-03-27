@@ -1919,6 +1919,14 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
 
     now = datetime.now()
     alerts = []
+    # Track place IDs already recommended so each alert shows different places
+    used_place_ids = set()
+
+    # Build lookup for place details from candidates (shared across alerts)
+    place_lookup = {
+        str(row["osm_id"]): row
+        for _, row in candidates.iterrows()
+    }
 
     # Scan each day for significant weather
     current = start
@@ -1952,12 +1960,18 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
             day_name = current.strftime("%A")
             label = get_weather_alert_label(weather, day_name, temp)
 
+            # Exclude places already used by previous alerts
+            day_candidates = candidates[~candidates["osm_id"].astype(str).isin(used_place_ids)]
+            if day_candidates.empty:
+                # All places used up — fall back to full candidates
+                day_candidates = candidates
+
             # Run model with this weather context
             try:
                 if predictor is not None:
                     results = predictor.rank_candidates(
                         user_info=user_info,
-                        candidates_df=candidates,
+                        candidates_df=day_candidates,
                         behavioral={},
                         context=context,
                         poi_ctr_lookup={},
@@ -1967,7 +1981,7 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
                 elif deepfm_only is not None:
                     results = deepfm_only.rank_candidates(
                         user_info=user_info,
-                        candidates_df=candidates,
+                        candidates_df=day_candidates,
                         context=context,
                         top_k=6,
                         compute_tag_matching=False,
@@ -1979,11 +1993,9 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
                 results = []
 
             if results:
-                # Build lookup for place details from candidates
-                place_lookup = {
-                    str(row["osm_id"]): row
-                    for _, row in candidates.iterrows()
-                }
+                chosen = results[:6]
+                for r in chosen:
+                    used_place_ids.add(str(r["place_id"]))
                 alerts.append({
                     "date": date_str,
                     "day_name": day_name,
@@ -1997,7 +2009,7 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
                             "category": place_lookup.get(str(r["place_id"]), {}).get("category", r.get("category", "")),
                             "prediction": r["prediction"],
                         }
-                        for r in results[:6]
+                        for r in chosen
                     ],
                 })
 
