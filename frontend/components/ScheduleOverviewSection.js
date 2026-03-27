@@ -15,11 +15,28 @@ import { useTranslation } from 'react-i18next';
  * @param {Function} props.onChangeTab - Tab change handler
  * @returns {JSX.Element} Roadmap overview UI
  */
-const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAutoArrangePress }) => {
+const ScheduleOverviewSection = ({
+  mode = 'planning',
+  completedPlaceIds = {},
+  onChangeTab,
+  onSwitchToTripbag,
+  onExportPress,
+  onAutoArrangePress,
+}) => {
   const { t } = useTranslation();
   const { dayAssignments, movePlace, removePlaceFromTrip, addPlaceToTrip } = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
+  const isActiveMode = mode === 'active';
+
+  const getPlaceCompletionKey = (place) => String(place?.id ?? place?.place_id ?? '');
+  const getCompletedCount = (places = []) => places.reduce((sum, place) => {
+    const key = getPlaceCompletionKey(place);
+    return sum + (completedPlaceIds[key] ? 1 : 0);
+  }, 0);
+
+  const totalPlacesCount = dayAssignments.days.reduce((sum, dayPlaces) => sum + dayPlaces.length, 0);
+  const completedPlacesCount = dayAssignments.days.reduce((sum, dayPlaces) => sum + getCompletedCount(dayPlaces), 0);
 
   const getPlaceImage = (place) => {
     const details = getPlace(place.place_id || place.id);
@@ -39,6 +56,7 @@ const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress
   }, [dayAssignments]);
 
   const handleSelectPlace = (id) => {
+    if (isActiveMode) return;
     setSelectedPlaceId(selectedPlaceId === id ? null : id);
   };
 
@@ -59,6 +77,11 @@ const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress
   };
 
   const handleDayPress = (dayIndex, dayLabel) => {
+    if (isActiveMode) {
+      onChangeTab(dayLabel);
+      return;
+    }
+
     if (selectedPlaceId) {
       const place = dayAssignments.unscheduled.find(p => p.id === selectedPlaceId);
       if (place) analyticsService.trackItineraryAdd(place, dayIndex);
@@ -69,6 +92,64 @@ const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress
     }
   };
 
+  if (isActiveMode) {
+    const completionPercent = totalPlacesCount > 0 ? Math.round((completedPlacesCount / totalPlacesCount) * 100) : 0;
+
+    return (
+      <View style={styles.container}>
+        <View style={styles.activeHeaderContainer}>
+          <Text style={styles.activeHeaderTitle}>Travel Mode</Text>
+          <Text style={styles.activeHeaderSub}>
+            {completedPlacesCount}/{totalPlacesCount} places visited
+          </Text>
+          <View style={styles.activeProgressTrack}>
+            <View style={[styles.activeProgressFill, { width: `${completionPercent}%` }]} />
+          </View>
+        </View>
+
+        <ScrollView style={styles.mainScroll} contentContainerStyle={{ paddingBottom: 120, paddingTop: 8 }} showsVerticalScrollIndicator={false}>
+          {dayAssignments.days.map((places, index) => {
+            const placeCount = places.length;
+            const completed = getCompletedCount(places);
+            const progressPercent = placeCount > 0 ? Math.round((completed / placeCount) * 100) : 0;
+            const isCompleted = placeCount > 0 && completed === placeCount;
+
+            return (
+              <TouchableOpacity
+                key={`active-day${index}`}
+                style={styles.activeDayRow}
+                onPress={() => handleDayPress(index, `Day ${index + 1}`)}
+                activeOpacity={0.85}
+              >
+                <View style={styles.activeDayHeaderRow}>
+                  <Text style={styles.activeDayLabel}>Day {index + 1}</Text>
+                  <Text style={styles.activeDayCount}>{completed}/{placeCount || 0}</Text>
+                </View>
+                <View style={styles.activeDayProgressTrack}>
+                  <View style={[styles.activeDayProgressFill, { width: `${progressPercent}%` }]} />
+                </View>
+                <View style={styles.activeDayFooterRow}>
+                  <Text style={styles.activeDayStatus}>
+                    {placeCount === 0 ? 'No places planned yet' : isCompleted ? 'Completed' : 'In progress'}
+                  </Text>
+                  <View style={styles.activeDayActionBadge}>
+                    <Ionicons name={isCompleted ? 'checkmark-circle' : 'navigate-outline'} size={14} color="#1E5E37" />
+                    <Text style={styles.activeDayActionText}>{isCompleted ? 'Review' : 'Open day'}</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+
+          <TouchableOpacity style={styles.exportBtn} onPress={onExportPress}>
+            <Ionicons name="download-outline" size={16} color="#333" />
+            <Text style={styles.exportBtnText}>Export</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       
@@ -78,10 +159,12 @@ const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress
             <View style={styles.reelTitleRow}>
               <Text style={styles.reelTitle}>Unscheduled Places</Text>
               <View style={styles.badge}><Text style={styles.badgeText}>{dayAssignments.unscheduled.length}</Text></View>
-              <TouchableOpacity style={styles.autoArrangeBtn} onPress={onAutoArrangePress}>
-                <Ionicons name="sparkles" size={12} color="#333" />
-                <Text style={styles.autoArrangeBtnText}>Auto Arrange</Text>
-              </TouchableOpacity>
+              {onAutoArrangePress && (
+                <TouchableOpacity style={styles.autoArrangeBtn} onPress={onAutoArrangePress}>
+                  <Ionicons name="sparkles" size={12} color="#333" />
+                  <Text style={styles.autoArrangeBtnText}>Auto Arrange</Text>
+                </TouchableOpacity>
+              )}
             </View>
             {onSwitchToTripbag && (
               <TouchableOpacity onPress={onSwitchToTripbag} style={styles.addBtn}>
@@ -233,6 +316,23 @@ const styles = StyleSheet.create({
   rightSection: { flexDirection: 'row', alignItems: 'center' },
   assignBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0F0F0', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 24, gap: 4 },
   assignText: { color: '#333', fontSize: 13, fontWeight: '700' },
+
+  activeHeaderContainer: { marginHorizontal: 32, marginTop: 20, backgroundColor: '#F2F7F3', borderRadius: 16, paddingVertical: 16, paddingHorizontal: 16, borderWidth: 1, borderColor: '#D6E8DA' },
+  activeHeaderTitle: { fontSize: 12, fontWeight: '800', letterSpacing: 1, color: '#1E5E37' },
+  activeHeaderSub: { fontSize: 14, fontWeight: '700', color: '#274132', marginTop: 6, marginBottom: 10 },
+  activeProgressTrack: { height: 8, borderRadius: 8, backgroundColor: '#E0E9E3', overflow: 'hidden' },
+  activeProgressFill: { height: '100%', borderRadius: 8, backgroundColor: '#0A7F3F' },
+
+  activeDayRow: { marginHorizontal: 32, marginBottom: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F0F0F0', borderRadius: 14, paddingVertical: 14, paddingHorizontal: 14 },
+  activeDayHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  activeDayLabel: { fontSize: 17, fontWeight: '700', color: '#333' },
+  activeDayCount: { fontSize: 13, fontWeight: '700', color: '#666' },
+  activeDayProgressTrack: { height: 7, borderRadius: 7, backgroundColor: '#EFEFEF', marginTop: 10, overflow: 'hidden' },
+  activeDayProgressFill: { height: '100%', borderRadius: 7, backgroundColor: '#0A7F3F' },
+  activeDayFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 },
+  activeDayStatus: { fontSize: 13, color: '#666', fontWeight: '600' },
+  activeDayActionBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#E9F4EC', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 12 },
+  activeDayActionText: { fontSize: 12, fontWeight: '700', color: '#1E5E37' },
   
   previewStack: { flexDirection: 'row', alignItems: 'center' },
   miniThumb: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: 'white' },
