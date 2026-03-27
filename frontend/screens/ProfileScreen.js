@@ -11,7 +11,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import BottomBar from '../components/BottomBar';
+import BottomNavigationBar from '../components/BottomNavigationBar';
 import { FontFamily, Color } from '../GlobalStyles';
 import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
@@ -20,14 +20,14 @@ import { useApiClient } from '../utils/apiClient';
 import { useTripContext } from '../contexts/TripContext';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { usePlaces } from '../contexts/PlacesContext';
-import { categorizePlans } from './TripList';
+import { categorizePlans } from './TripListScreen';
 import { useTranslation } from 'react-i18next';
 import analyticsService from '../utils/AnalyticsService';
 import { getThemeColors } from '../utils/theme';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
-const Profile = ({ navigation }) => {
+const ProfileScreen = ({ navigation }) => {
   const { t } = useTranslation();
   const { user, isLoading, logout } = useAuth();
   const { apiFetch } = useApiClient();
@@ -294,7 +294,7 @@ const Profile = ({ navigation }) => {
         <View style={styles.bottomSpacer} />
       </ScrollView>
 
-      <BottomBar activeTab="Profile" />
+      <BottomNavigationBar activeTab="Profile" />
     </View>
   );
 };
@@ -355,4 +355,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default Profile;
+export default ProfileScreen;

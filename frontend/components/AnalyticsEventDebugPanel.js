@@ -31,7 +31,7 @@ const EVENT_META = {
   scroll_depth:    { icon: 'swap-vertical-outline',  color: '#14b8a6', label: 'Scroll' },
 };
 
-const AnalyticsDebugPanel = ({ visible = true }) => {
+const AnalyticsEventDebugPanel = ({ visible = true }) => {
   const { user, token } = useAuth();
   const [stats, setStats] = useState(analyticsService.getStats());
   const [isExpanded, setIsExpanded] = useState(false);
@@ -347,4 +347,4 @@ const styles = StyleSheet.create({
   actionText: { color: '#fff', fontSize: 12, fontWeight: '600', fontFamily: FontFamily.interSemiBold },
 });
 
-export default AnalyticsDebugPanel;
+export default AnalyticsEventDebugPanel;

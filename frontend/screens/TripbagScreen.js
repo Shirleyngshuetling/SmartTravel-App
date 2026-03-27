@@ -20,16 +20,17 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts } from 'expo-font';
 import { SafeAreaView } from "react-native-safe-area-context";
-import BottomBar from "../components/BottomBar";
-import PlaceCard from "../components/PlaceCard";
+import BottomNavigationBar from "../components/BottomNavigationBar";
+import TripbagPlaceCard from "../components/TripbagPlaceCard";
 import PlaceInsightsModal from "../components/PlaceInsightsModal";
-import FeedbackModal from "../components/FeedbackModal";
+import PlaceFeedbackModal from "../components/PlaceFeedbackModal";
 import { useFavorites } from '../contexts/FavoritesContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import { useTripContext } from '../contexts/TripContext';
 import analyticsService from '../utils/AnalyticsService';
 import { normalizeCuisineArray } from '../utils/placeDataNormalization';
 import { resolveImageUrl } from '../utils/imageUtils';
+import { deriveOpeningHoursState, getClosingTimeFromDisplayText } from '../utils/openingHours';
 import {
   FontFamily,
   Color,
@@ -37,7 +38,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { getThemeColors } from '../utils/theme';
 
-const Tripbag = () => {
+const TripbagScreen = () => {
   const { t } = useTranslation();
 
   useFonts({ 'OceanTrace': require('../assets/fonts/OceanTrace.ttf') });
@@ -70,53 +71,26 @@ const Tripbag = () => {
   }, [currentCityId, activePlan?.cityId, currentCity, fetchTripbagByCity]);
 
   const parseOpeningHours = (openingHours) => {
-    if (!openingHours || openingHours === 'None' || openingHours === 'NULL') {
+    const parsed = deriveOpeningHoursState(openingHours);
+
+    if (!parsed.text && parsed.isOpen == null) {
       return { status: null, closeTime: null, isOpen: null };
     }
-    if (typeof openingHours === 'string') {
-      if (openingHours.includes('Closes')) {
-        return { status: "Open", closeTime: openingHours.split('Closes')[1]?.trim(), isOpen: true };
-      } else if (openingHours.includes('24 Hours')) {
-        return { status: "24H", closeTime: "Always", isOpen: true };
-      }
-      return { status: "Open", closeTime: null, isOpen: true };
+
+    if (parsed.text === 'Open 24 hours') {
+      return { status: '24H', closeTime: 'Always', isOpen: true };
     }
-    if (typeof openingHours === 'object') {
-      const { openNow, weekdayDescriptions } = openingHours;
-      if (!weekdayDescriptions || weekdayDescriptions.length === 0) {
-        return { status: openNow ? "Open" : "Closed", closeTime: null, isOpen: openNow };
-      }
-      const today = new Date().getDay();
-      const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const todayHours = weekdayDescriptions.find(desc => desc.startsWith(dayNames[today]));
-      if (todayHours) {
-        const timeMatch = todayHours.match(/:\s*(.+)$/);
-        if (timeMatch) {
-          const timeStr = timeMatch[1].trim();
-          if (timeStr.toLowerCase() === 'closed') return { status: "Closed", closeTime: null, isOpen: false };
-          if (timeStr.toLowerCase().includes('open 24 hours')) return { status: "24H", closeTime: "Always", isOpen: true };
-          const timeRange = timeStr.split('–').map(t => t.trim());
-          if (timeRange.length === 2) {
-            // Extract end time and clean it up
-            const endTime = timeRange[1]
-              .replace(/\s*(AM|PM)/g, '$1')
-              .replace(/:00/g, '');
-            return {
-              status: openNow ? "Open" : "Closed",
-              closeTime: endTime,
-              isOpen: openNow
-            };
-          }
-          // Handle single time value (fallback)
-          return {
-            status: openNow ? "Open" : "Closed",
-            closeTime: timeStr.replace(/\s*(AM|PM)/g, '$1').replace(/:00/g, ''),
-            isOpen: openNow
-          };
-        }
-      }
+
+    if (parsed.text === 'Closed' || parsed.isOpen === false) {
+      return { status: 'Closed', closeTime: null, isOpen: false };
     }
-    return { status: null, closeTime: null, isOpen: null };
+
+    const closeTime = getClosingTimeFromDisplayText(parsed.text);
+    return {
+      status: parsed.isOpen === true ? 'Open' : null,
+      closeTime,
+      isOpen: parsed.isOpen,
+    };
   };
 
   const tripbagPlaces = (favoritePlaces || []).map(place => {
@@ -291,7 +265,7 @@ const Tripbag = () => {
               showsVerticalScrollIndicator={false}
             >
               {filteredPlaces.map((place) => (
-                <PlaceCard
+                <TripbagPlaceCard
                   key={place.id}
                   {...place}
                   onDelete={() => handleDelete(place.id)}
@@ -304,7 +278,7 @@ const Tripbag = () => {
           </>
         )}
 
-        <BottomBar activeTab="Tripbag" />
+        <BottomNavigationBar activeTab="Tripbag" />
 
         <PlaceInsightsModal
           visible={insightsModalVisible}
@@ -354,7 +328,7 @@ const Tripbag = () => {
           }}
         />
 
-        <FeedbackModal
+        <PlaceFeedbackModal
           visible={showFeedbackModal}
           onClose={() => {
             setShowFeedbackModal(false);
@@ -394,4 +368,4 @@ const styles = StyleSheet.create({
   bottomSpacer: { height: 20 },
 });
 
-export default Tripbag;
+export default TripbagScreen;

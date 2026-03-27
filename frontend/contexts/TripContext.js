@@ -596,6 +596,7 @@ export const TripProvider = ({ children }) => {
           schedule_id: entry.schedule_id,
           notes: entry.notes,
           scheduled_time: entry.scheduled_time || null,
+          dwell_minutes: entry.dwell_minutes || null,
         };
 
         newDays[dayIndex].push(place);
@@ -1292,6 +1293,62 @@ export const TripProvider = ({ children }) => {
     }
   }, [apiFetch]);
 
+  const updatePlaceNote = useCallback(async (dayIndex, placeId, notes, placeIndex) => {
+    let scheduleId = null;
+
+    setDayAssignments(prev => {
+      const newDays = [...prev.days];
+      const dayPlaces = [...(newDays[dayIndex] || [])];
+      const placeIdx = placeIndex !== undefined ? placeIndex : dayPlaces.findIndex(p => (p.place_id || p.id) === placeId);
+      if (placeIdx === -1 || placeIdx >= dayPlaces.length) return prev;
+
+      scheduleId = dayPlaces[placeIdx].schedule_id;
+      dayPlaces[placeIdx] = { ...dayPlaces[placeIdx], notes };
+      newDays[dayIndex] = dayPlaces;
+      return { ...prev, days: newDays };
+    });
+
+    if (scheduleId) {
+      try {
+        await apiFetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ notes }),
+        });
+      } catch (error) {
+        console.error('[FAIL] Failed to update notes:', error);
+      }
+    }
+  }, [apiFetch]);
+
+  const updatePlaceDwellTime = useCallback(async (dayIndex, placeId, dwellMinutes, placeIndex) => {
+    let scheduleId = null;
+
+    setDayAssignments(prev => {
+      const newDays = [...prev.days];
+      const dayPlaces = [...(newDays[dayIndex] || [])];
+      const placeIdx = placeIndex !== undefined ? placeIndex : dayPlaces.findIndex(p => (p.place_id || p.id) === placeId);
+      if (placeIdx === -1 || placeIdx >= dayPlaces.length) return prev;
+
+      scheduleId = dayPlaces[placeIdx].schedule_id;
+      dayPlaces[placeIdx] = { ...dayPlaces[placeIdx], dwell_minutes: dwellMinutes };
+      newDays[dayIndex] = dayPlaces;
+      return { ...prev, days: newDays };
+    });
+
+    if (scheduleId) {
+      try {
+        await apiFetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dwell_minutes: dwellMinutes }),
+        });
+      } catch (error) {
+        console.error('[FAIL] Failed to update dwell_minutes:', error);
+      }
+    }
+  }, [apiFetch]);
+
   /**
    * Save trip schedule to backend
    * Converts dayAssignments into the format expected by the backend API
@@ -1310,7 +1367,8 @@ export const TripProvider = ({ children }) => {
           place_id: place.place_id || place.id,
           sequence_order: sequenceIndex + 1,
           notes: place.notes || null,
-          scheduled_time: place.scheduled_time || null
+          scheduled_time: place.scheduled_time || null,
+          dwell_minutes: place.dwell_minutes || null
         });
       });
     });
@@ -1565,6 +1623,8 @@ export const TripProvider = ({ children }) => {
     saveTripToBackend,
     loadPlanSchedule,
     updatePlaceTime,
+    updatePlaceNote,
+    updatePlaceDwellTime,
 
     // Auto-save
     saveStatus,

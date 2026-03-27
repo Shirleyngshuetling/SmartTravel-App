@@ -11,7 +11,7 @@ Provides AI-driven recommendations and place info to the main backend.
 import sys
 import re
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query, Body
 from pydantic import BaseModel
@@ -36,7 +36,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from model.deepfm_predict import DeepFMPredictor
 from model.ensemble_predict import EnsemblePredictor
-from data.data_fetch.runtime.fetch_weather_forecast import get_weather_for_date, get_openweather_forecast
+from data.data_fetch.runtime.fetch_weather_forecast import get_weather_for_date, get_openweather_forecast, get_openmeteo_average
 from data.data_fetch.runtime.fetch_events import fetch_events_with_fallback
 from app.feature_aggregator import (
     aggregate_single_user, aggregate_all_users,
@@ -878,6 +878,7 @@ class RecommendedRequest(BaseModel):
     user_id: str
     city: str
     travel_date: str | None = None
+    travel_end_date: str | None = None
     plan_id: str | None = None
     random_sample_count: int | None = None
     limit: int | None = 50
@@ -890,6 +891,7 @@ def post_recommended(body: RecommendedRequest):
         user_id=body.user_id,
         city=body.city,
         travel_date=body.travel_date,
+        travel_end_date=body.travel_end_date,
         plan_id=body.plan_id,
         random_sample_count=body.random_sample_count,
         limit=body.limit if body.limit is not None else 50,
@@ -901,6 +903,7 @@ def get_recommended(
     user_id: str,
     city: str,
     travel_date: str = Query(None, description="ISO date for destination context; defaults to today for general browsing"),
+    travel_end_date: str = Query(None, description="ISO end date; when set and different from travel_date, uses monthly average weather"),
     plan_id: str = Query(None, description="Active travel plan ID; null for general exploration"),
     random_sample_count: int = Query(None, description="Extra random POIs to append for exploration; defaults to DEFAULT_RANDOM_SAMPLE_COUNT"),
     limit: int = Query(50, description="Max number of ranked POIs to return"),
@@ -964,8 +967,22 @@ def get_recommended(
     time_of_day = determine_time_of_day(hour)
 
     # --- Weather ---
+    # For date ranges (multi-day trips), use the monthly average so the model
+    # gets a general climate signal rather than one arbitrary day's forecast.
+    # For single-day selections, use the specific day's weather.
+    is_date_range = (
+        travel_end_date
+        and travel_end_date != effective_travel_date
+    )
     try:
-        weather, temp = get_weather_for_date(city, effective_travel_date)
+        if is_date_range:
+            weather, temp = get_openmeteo_average(city, date_obj.month)
+            if weather is None:
+                weather, temp = "Clear", 16.0
+            print(f"[WEATHER] Date range detected ({effective_travel_date} → {travel_end_date}). "
+                  f"Using monthly average: {weather}, {temp:.1f}°C")
+        else:
+            weather, temp = get_weather_for_date(city, effective_travel_date)
     except Exception:
         weather, temp = "Clear", 16.0
 
@@ -1801,6 +1818,187 @@ def trigger_aggregation(data: dict = Body({})):
 
 
 # ==========================================================
+#  WEATHER-ALERT RECOMMENDATIONS
+# ==========================================================
+
+# Weather conditions considered significant enough to trigger special recs
+SIGNIFICANT_WEATHER = {"Rain", "Drizzle", "Thunderstorm", "Snow"}
+EXTREME_HEAT_THRESHOLD = 35  # °C
+
+# Weather-specific labels for alerts
+WEATHER_LABELS = {
+    "Rain": [
+        "Avoid the rain on {day}",
+        "Stay dry on {day}",
+        "Indoor plans for rainy {day}",
+        "Shelter from the rain on {day}",
+    ],
+    "Drizzle": [
+        "Light rain coming {day}",
+        "Drizzly {day} ahead",
+        "Keep it covered on {day}",
+    ],
+    "Thunderstorm": [
+        "Thunderstorm warning for {day}",
+        "Take cover on {day}",
+        "Hunker down on stormy {day}",
+        "Storm-proof your {day} plans",
+    ],
+    "Snow": [
+        "Snow day on {day}",
+        "Cozy up on snowy {day}",
+        "Winter wonderland on {day}",
+        "Brave the snow on {day}",
+    ],
+}
+
+def get_weather_alert_label(weather: str, day_name: str, temp: float = None) -> str:
+    """Generate a contextual label for weather alerts."""
+    if weather in WEATHER_LABELS:
+        import random
+        label_template = random.choice(WEATHER_LABELS[weather])
+        return label_template.format(day=day_name)
+    elif temp is not None and temp >= EXTREME_HEAT_THRESHOLD:
+        heat_level = "extreme heat" if temp >= 40 else "scorching heat"
+        return f"Beat the {heat_level} on {day_name}"
+    return f"Weather alert for {day_name}"
+
+class WeatherAlertRequest(BaseModel):
+    user_id: str
+    city: str
+    start_date: str
+    end_date: str
+    plan_id: str | None = None
+
+@app.post("/api/feed/weather_alerts")
+def get_weather_alert_recommendations(body: WeatherAlertRequest):
+    """Return recommendations for days with significant weather events.
+
+    Detects rain, thunderstorms, snow, or extreme heat during the trip dates,
+    then runs the model specifically with that weather context and returns
+    indoor / weather-appropriate POIs for those days.
+    """
+    user_info = load_user_for_recommendation(body.user_id, plan_id=body.plan_id)
+    if user_info is None:
+        raise HTTPException(status_code=404, detail=f"User '{body.user_id}' not found")
+
+    user_info = expand_swipe_preferences(user_info)
+    user_info = apply_learned_features(user_info, body.user_id, plan_id=body.plan_id)
+    user_info = build_travel_plan_onboarding_wants_varlen(user_info)
+
+    places = load_places()
+    candidates = places[places["city"].str.lower() == body.city.lower()].copy()
+    if candidates.empty:
+        return {"alerts": []}
+
+    required_place_columns = [
+        "osm_id", "name", "category", "city",
+        "latitude", "longitude",
+        "popularity_score", "poi_tags", "poi_cuisines"
+    ]
+    candidates = candidates[required_place_columns].drop_duplicates(subset=["osm_id"], keep="first")
+    candidates["name"] = candidates["name"].fillna("Unknown Place")
+    candidates["category"] = candidates["category"].fillna("unknown")
+    candidates["city"] = candidates["city"].fillna("unknown")
+    candidates["poi_tags"] = candidates["poi_tags"].fillna("")
+    candidates["poi_cuisines"] = candidates["poi_cuisines"].fillna("")
+
+    try:
+        start = datetime.fromisoformat(body.start_date)
+        end = datetime.fromisoformat(body.end_date)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid date format")
+
+    now = datetime.now()
+    alerts = []
+
+    # Scan each day for significant weather
+    current = start
+    while current <= end:
+        date_str = current.date().isoformat()
+        days_ahead = (current - now).days
+
+        weather, temp = None, None
+        try:
+            weather, temp = get_weather_for_date(body.city, date_str)
+        except Exception:
+            pass
+
+        is_significant = (
+            (weather in SIGNIFICANT_WEATHER) or
+            (temp is not None and temp >= EXTREME_HEAT_THRESHOLD)
+        )
+
+        if is_significant and days_ahead <= 5:
+            # Build context with this specific weather
+            season = determine_season(current)
+            hour = datetime.now().hour
+            context = {
+                "season": season,
+                "hour": hour,
+                "time_of_day": determine_time_of_day(hour),
+                "weather_condition": weather,
+                "temperature": temp,
+            }
+
+            day_name = current.strftime("%A")
+            label = get_weather_alert_label(weather, day_name, temp)
+
+            # Run model with this weather context
+            try:
+                if predictor is not None:
+                    results = predictor.rank_candidates(
+                        user_info=user_info,
+                        candidates_df=candidates,
+                        behavioral={},
+                        context=context,
+                        poi_ctr_lookup={},
+                        top_k=6,
+                        compute_tag_matching=False,
+                    )
+                elif deepfm_only is not None:
+                    results = deepfm_only.rank_candidates(
+                        user_info=user_info,
+                        candidates_df=candidates,
+                        context=context,
+                        top_k=6,
+                        compute_tag_matching=False,
+                    )
+                else:
+                    results = []
+            except Exception as e:
+                print(f"[WARN] Weather alert ranking failed for {date_str}: {e}")
+                results = []
+
+            if results:
+                # Build lookup for place details from candidates
+                place_lookup = {
+                    str(row["osm_id"]): row
+                    for _, row in candidates.iterrows()
+                }
+                alerts.append({
+                    "date": date_str,
+                    "day_name": day_name,
+                    "weather": weather,
+                    "temperature": temp,
+                    "label": label,
+                    "recommendations": [
+                        {
+                            "place_id": r["place_id"],
+                            "name": place_lookup.get(str(r["place_id"]), {}).get("name", r.get("name", "")),
+                            "category": place_lookup.get(str(r["place_id"]), {}).get("category", r.get("category", "")),
+                            "prediction": r["prediction"],
+                        }
+                        for r in results[:6]
+                    ],
+                })
+
+        current = current + timedelta(days=1)
+
+    return {"alerts": alerts}
+
+
+# ==========================================================
 #  ROOT
 # ==========================================================
 @app.get("/")
@@ -1810,6 +2008,7 @@ def root():
         "endpoints": [
             "/api/feed/recommended",
             "/api/feed/nearby",
+            "/api/feed/weather_alerts",
             "/api/destination/details",
             "/api/destination/recommendation_score",
             "/api/destination/search",

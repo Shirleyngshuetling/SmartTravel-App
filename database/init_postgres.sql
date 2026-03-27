@@ -129,6 +129,7 @@ CREATE TABLE schedule_entries (
 
     notes TEXT,
     is_completed BOOLEAN DEFAULT FALSE,
+    dwell_minutes INTEGER,
 
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
@@ -143,23 +144,19 @@ CREATE TABLE search_history (
     searched_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- AI Insights Cache Table - stores LLM-generated content to avoid regeneration
+-- AI Insights Cache Table - permanently stores LLM-generated content per preference tag
 CREATE TABLE ai_insights_cache (
     cache_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     place_id TEXT NOT NULL REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
-    -- Context keys for cache invalidation
-    context_hash TEXT NOT NULL,  -- Hash of: user_prefs + weather + nearby_pois + plan_context
+    preference_tag VARCHAR(50) NOT NULL,  -- chill_cafe | culture | entertainment | nature | nightlife | shopping | attractions
     -- LLM-generated content
     dynamic_tags TEXT[],          -- ["Family Favorite", "Rainy Day Escape", "Hidden Gem"]
-    short_description TEXT,       -- Why this place fits the user's plan
+    short_description TEXT,       -- Why this place fits the specific interest
     pro_tips TEXT[],              -- Array of insider tips
     crowd_vibe_guess TEXT,        -- Atmosphere prediction
-    -- Personalisation
-    match_percentage INTEGER,     -- 0-100 vibe match score
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    expires_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP + INTERVAL '24 hours',
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(place_id, context_hash)
+    UNIQUE(place_id, preference_tag)
 );
 
 -- User Place Interactions - Pre-visit interest and Post-visit feedback
@@ -195,7 +192,7 @@ CREATE INDEX idx_tripbag_plan ON tripbag_items(user_id);
 CREATE INDEX idx_days_plan ON trip_days(plan_id);
 CREATE INDEX idx_schedule_day ON schedule_entries(day_id);
 CREATE INDEX idx_ai_cache_place ON ai_insights_cache(place_id);
-CREATE INDEX idx_ai_cache_expires ON ai_insights_cache(expires_at);
+CREATE INDEX idx_ai_cache_preference_tag ON ai_insights_cache(preference_tag);
 CREATE INDEX idx_user_interactions ON user_place_interactions(user_id, place_id);
 CREATE INDEX idx_poi_location ON places_of_interest USING GIST(geom);
 

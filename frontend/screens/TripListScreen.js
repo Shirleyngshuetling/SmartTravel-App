@@ -52,7 +52,22 @@ export const categorizePlans = (plans) => {
   return { past, current, future };
 };
 
-const TripList = ({ navigation, route }) => {
+const CATEGORY_CONFIG = {
+  current: {
+    icon: 'navigate-outline',
+    emptyText: 'No trips in progress',
+  },
+  future: {
+    icon: 'calendar-outline',
+    emptyText: 'No upcoming trips',
+  },
+  past: {
+    icon: 'checkmark-done-outline',
+    emptyText: 'No past trips',
+  },
+};
+
+const TripListScreen = ({ navigation, route }) => {
   const { t } = useTranslation();
   const { category } = route.params;
   const { savedPlans, fetchUserPlans, isLoadingPlans, switchToPlan, theme } = useTripContext();
@@ -106,7 +121,7 @@ const TripList = ({ navigation, route }) => {
 
   const handleSelectPlan = async (plan) => {
     await switchToPlan(plan.id);
-    navigation.navigate('Roadmap', { planId: plan.id });
+    navigation.navigate('Schedule', { planId: plan.id });
   };
 
   return (
@@ -269,4 +284,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default TripList;
+export default TripListScreen;

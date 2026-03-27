@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, TextInput, K
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-const OTPVerificationPage = ({ navigation, route }) => {
+const OtpVerificationScreen = ({ navigation, route }) => {
   // Make sure these names match exactly what was sent from ForgotPassword
   const { email, otp, userName } = route.params; 
   
@@ -65,4 +65,4 @@ const styles = StyleSheet.create({
     verifyButton: { backgroundColor: 'black', height: 56, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
     verifyButtonText: { color: 'white', fontFamily: 'Poppins-Bold', fontSize: 16 }
 });
-export default OTPVerificationPage;
+export default OtpVerificationScreen;

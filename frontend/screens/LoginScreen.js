@@ -19,7 +19,7 @@ import { useAuth } from '../contexts/AuthContext';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.132.193.150:5000';
 
-const RealLoginPage = ({ navigation }) => {
+const LoginScreen = ({ navigation }) => {
   const { login } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -54,14 +54,33 @@ const RealLoginPage = ({ navigation }) => {
         // SUCCESS: The server returned a JWT token and user info
         // Store user data in AuthContext
         await login(data.user, data.token);
-        
+
+        // Check if user has existing travel plans using the fresh token
+        let destination = 'StartPage';
+        try {
+          const plansRes = await fetch(`${API_BASE_URL}/api/travelplan`, {
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${data.token}`,
+            },
+          });
+          if (plansRes.ok) {
+            const plans = await plansRes.json();
+            if (plans.length > 0) {
+              destination = 'Explore';
+            }
+          }
+        } catch (e) {
+          console.warn('Could not check travel plans, defaulting to StartPage');
+        }
+
         Alert.alert('Success', `Welcome back, ${data.user?.username || 'User'}!`, [
           {
             text: 'OK',
             onPress: () => {
               navigation.reset({
                 index: 0,
-                routes: [{ name: 'StartPage' }],
+                routes: [{ name: destination }],
               });
             }
           }
@@ -307,4 +326,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default RealLoginPage;
+export default LoginScreen;

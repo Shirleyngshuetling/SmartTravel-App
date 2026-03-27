@@ -18,10 +18,10 @@ const mlClient = axios.create({
  * @returns {Promise<any>} - the ML service's response data.
  * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
  */
-export async function mlGetRecommended({ user_id, city, travel_date, plan_id, exclude_ids, limit }) {
+export async function mlGetRecommended({ user_id, city, travel_date, travel_end_date, plan_id, exclude_ids, limit }) {
     // Use POST to avoid URL-length limits when exclude_ids list is large
     const body = {
-      user_id, city, travel_date, plan_id: plan_id || null, exclude_ids: exclude_ids || null, limit: limit || null,
+      user_id, city, travel_date, travel_end_date: travel_end_date || null, plan_id: plan_id || null, exclude_ids: exclude_ids || null, limit: limit || null,
     };
     const res = await mlClient.post("/api/feed/recommended", body);
   return res.data;
@@ -115,6 +115,28 @@ export async function mlGetSmartRecommendations({ user_id, saved_places, travel_
     travel_date,
   });
   return res.data;
+}
+
+/**
+ * Get weather-based recommendations for days with significant weather events.
+ * @param {string} user_id - User's unique id
+ * @param {string} city - Destination city
+ * @param {string} start_date - Trip start date (YYYY-MM-DD)
+ * @param {string} end_date - Trip end date (YYYY-MM-DD)
+ * @param {string} [plan_id] - Optional travel plan ID
+ * @returns {Promise<Object>} Weather alert recommendations
+ */
+export async function mlGetWeatherAlerts({ user_id, city, start_date, end_date, plan_id }) {
+  const payload = { user_id, city, start_date, end_date, plan_id: plan_id || null };
+  try {
+    const res = await mlClient.post("/api/feed/weather_alerts", payload);
+    return res.data;
+  } catch (err) {
+    logger.error('[mlClient] weather_alerts error status:', err?.response?.status);
+    logger.error('[mlClient] weather_alerts error data:', JSON.stringify(err?.response?.data));
+    logger.error('[mlClient] weather_alerts error message:', err?.message);
+    throw err;
+  }
 }
 
 /**

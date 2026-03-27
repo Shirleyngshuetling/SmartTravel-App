@@ -1,4 +1,5 @@
 import pool from "../clients/pgClient.js";
+import getMongo from "../clients/mongoClient.js";
 import { getPlaceDetails, getPhotoUrl } from "../clients/googleClient.js";
 import { normalizeImageUrl, parseImageUrls, normalizePriceRange} from "../utils/placeHelpers.js";
 import logger from "../utils/logger.js";
@@ -187,11 +188,153 @@ export const getNearbyDestinations = async (destinationId) => {
 }
 
 /**
+ * Get destinations similar to a given destination based on shared tags and category.
+ * Finds places in the same city that share the most tags with the source place,
+ * ordered by tag overlap count (descending), then popularity.
+ * @param {number|string} destinationId - Source destination identifier
+ * @returns {Promise<Array>} Array of similar destination rows
+ * @throws {Error} - will throw if the source destination is not found
+ * @author - Shirley Ng (logic)
+ */
+export const getSimilarDestinations = async (destinationId) => {
+    const client = await pool.connect();
+    let res;
+    try {
+        // Get the source place's city, category, and tags
+        const srcRes = await client.query(
+            `SELECT poi.city_id, poi.category,
+                    COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags
+             FROM places_of_interest poi
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pt.tag_name) AS tags
+                 FROM poi_tags pt
+                 WHERE pt.place_id = poi.place_id
+             ) tags_agg ON TRUE
+             WHERE poi.place_id = $1`,
+            [destinationId]
+        );
+
+        if (srcRes.rows.length === 0) {
+            throw new Error("Destination not found");
+        }
+
+        const { city_id, category, tags: srcTags } = srcRes.rows[0];
+
+        // Find places in the same city that share tags or category,
+        // ordered by number of shared tags (descending), then popularity
+        res = await client.query(
+            `SELECT poi.place_id AS id, poi.place_name, poi.city_id, poi.description,
+                    poi.category, poi.image_urls, poi.lat, poi.lon,
+                    COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+                    poi.popularity_score,
+                    COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
+                    COALESCE(array_length(
+                        ARRAY(SELECT unnest(COALESCE(tags_agg.tags, ARRAY[]::text[]))
+                              INTERSECT
+                              SELECT unnest($3::text[])),
+                    1), 0) AS shared_tag_count
+             FROM places_of_interest poi
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                 FROM poi_tags pt
+                 WHERE pt.place_id = poi.place_id
+             ) tags_agg ON TRUE
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+                 FROM poi_cuisines pc
+                 WHERE pc.place_id = poi.place_id
+             ) cuisines_agg ON TRUE
+             WHERE poi.city_id = $1
+               AND poi.place_id != $2
+               AND (
+                   -- Match by shared tags
+                   EXISTS (
+                       SELECT 1 FROM poi_tags pt
+                       WHERE pt.place_id = poi.place_id
+                         AND pt.tag_name = ANY($3::text[])
+                   )
+                   -- Or match by same primary category
+                   OR split_part(poi.category, ';', 1) = split_part($4, ';', 1)
+               )
+             ORDER BY shared_tag_count DESC, poi.popularity_score DESC NULLS LAST
+             LIMIT 10`,
+            [city_id, destinationId, srcTags || [], category || '']
+        );
+    } finally {
+        client.release();
+    }
+
+    return (res.rows || []).map(row => ({
+        ...row,
+        tags: row.tags,
+        cuisine: row.cuisine,
+    }));
+};
+
+/**
  * Search for destinations by name.
  * @param {string} query - Search text
  * @returns {Promise<Array>} Array of matching destination rows (up to 20)
  * @author - Ethan Williamson (logic) and Elizabeth Hickmott (docs)
  */
+/**
+ * Get places that other users commonly saved alongside a given destination,
+ * based on cross-user tripbag co-occurrence data from MongoDB.
+ * Returns an empty array if no co-occurrence data exists for this place.
+ *
+ * @param {string} destinationId - The place_id (PostgreSQL primary key)
+ * @returns {Promise<Array>} Array of co-occurring place rows, sorted by co-occurrence count
+ */
+export const getAlsoSavedDestinations = async (destinationId) => {
+    const db = await getMongo();
+    const coocDoc = await db.collection("place_cooccurrence").findOne({ type: "place_cooccurrence" });
+    if (!coocDoc) return [];
+
+    const coocMap = (coocDoc.cooccurrence || {})[destinationId];
+    if (!coocMap || Object.keys(coocMap).length === 0) return [];
+
+    // Sort co-occurring places by count descending, take top 10
+    const ranked = Object.entries(coocMap)
+        .sort(([, a], [, b]) => b - a)
+        .slice(0, 7)
+        .map(([placeId]) => placeId);
+
+    if (ranked.length === 0) return [];
+
+    const client = await pool.connect();
+    try {
+        const placeholders = ranked.map((_, i) => `$${i + 1}`).join(", ");
+        const res = await client.query(
+            `SELECT poi.place_id AS id, poi.place_name, poi.city_id, poi.description,
+                    poi.category, poi.image_urls, poi.lat, poi.lon,
+                    poi.popularity_score,
+                    COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+                    COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine
+             FROM places_of_interest poi
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                 FROM poi_tags pt
+                 WHERE pt.place_id = poi.place_id
+             ) tags_agg ON TRUE
+             LEFT JOIN LATERAL (
+                 SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+                 FROM poi_cuisines pc
+                 WHERE pc.place_id = poi.place_id
+             ) cuisines_agg ON TRUE
+             WHERE poi.place_id IN (${placeholders})`,
+            ranked
+        );
+
+        // Restore the co-occurrence sort order and attach count
+        const byId = Object.fromEntries(res.rows.map(r => [r.id, r]));
+        return ranked
+            .filter(id => byId[id])
+            .map(id => ({ ...byId[id], cooc_count: coocMap[id] }));
+    } finally {
+        client.release();
+    }
+};
+
 export const searchDestinations = async (query) => {
     // Implementation to search destinations in database
     

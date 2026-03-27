@@ -16,11 +16,11 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 // Context & I18n Imports
 import { useTripContext } from '../contexts/TripContext';
 import { useTranslation } from 'react-i18next';
-import { getThemeColors } from '../utils/theme'; // Ensure this utility exists
+import CITIES from '../utils/cities';
 
 const { width } = Dimensions.get('window');
 
-const WherePage = ({ navigation }) => {
+const DestinationSelectionScreen = ({ navigation }) => {
   const { t } = useTranslation();
   
   // State Management
@@ -31,20 +31,32 @@ const WherePage = ({ navigation }) => {
   // 1. Get theme and plan actions from Context
   const { savedPlans, switchToPlan, selectCity, theme } = useTripContext();
 
-  // 2. Define Theme Colors (Fixes the ReferenceError)
-  const themeColors = getThemeColors(theme);
-  const isDark = theme === 'dark';
+  // City icon mapping
+  const cityIcons = {
+    Nottingham: 'leaf-outline',
+    London: 'business',
+    Manchester: 'football',
+    Birmingham: 'people',
+    Edinburgh: 'color-palette-outline',
+    Bristol: 'boat',
+    Glasgow: 'pint',
+    Liverpool: 'musical-notes',
+    Leeds: 'trail-sign',
+    Cardiff: 'flag',
+  };
 
-  // Mock Data for cities (Translated)
-  const recentSearches = [t('London'), t('Nottingham'), t('York')];
-  const popularDestinations = [
-    { name: t('Manchester'), icon: 'business' },
-    { name: t('Oxford'), icon: 'school' },
-    { name: t('Cambridge'), icon: 'book' },
-    { name: t('Liverpool'), icon: 'musical-notes' },
-    { name: t('Edinburgh'), icon: 'image' },
-    { name: t('Birmingham'), icon: 'people' },
-  ];
+  const popularDestinations = CITIES.map((city) => ({
+    name: t(city.key),
+    canonicalName: city.name,
+    icon: cityIcons[city.name] || 'location',
+  }));
+
+  const filteredDestinations = searchText.trim()
+    ? popularDestinations.filter((dest) =>
+        dest.name.toLowerCase().includes(searchText.trim().toLowerCase()) ||
+        dest.canonicalName.toLowerCase().includes(searchText.trim().toLowerCase())
+      )
+    : popularDestinations;
 
   const handleSelectCity = (city) => {
     setSelectedCity(city);
@@ -121,47 +133,13 @@ const WherePage = ({ navigation }) => {
             contentContainerStyle={styles.scrollContent}
           >
             
-            {/* Section 1: Recent Searches */}
-            <View style={styles.section}>
-              <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>
-                {t('Recent Searches')}
-              </Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll}>
-                {recentSearches.map((city) => (
-                  <TouchableOpacity 
-                    key={city} 
-                    style={[
-                      styles.recentPill, 
-                      { 
-                        backgroundColor: isDark ? '#2a2a2a' : '#f7f7f7', 
-                        borderColor: isDark ? '#444' : '#eee' 
-                      },
-                      selectedCity === city && !selectedPlanId && styles.selectedItem
-                    ]}
-                    onPress={() => handleSelectCity(city)}
-                  >
-                    <View style={[styles.recentIconBg, isDark && { backgroundColor: '#444' }]}>
-                      <Ionicons name="time-outline" size={16} color={themeColors.text.primary} />
-                    </View>
-                    <Text style={[
-                      styles.recentText, 
-                      { color: themeColors.text.secondary },
-                      selectedCity === city && !selectedPlanId && styles.selectedText
-                    ]}>
-                      {city}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-
-            {/* Section 2: Popular Destinations */}
+            {/* Popular Destinations (filtered by search) */}
             <View style={styles.section}>
               <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>
                 {t('Popular_Destinations')}
               </Text>
               <View style={styles.gridContainer}>
-                {popularDestinations.map((dest) => (
+                {filteredDestinations.map((dest) => (
                   <TouchableOpacity 
                     key={dest.name} 
                     style={[
@@ -298,27 +276,7 @@ const styles = StyleSheet.create({
   section: { marginBottom: 24 },
   sectionTitle: { fontSize: 18, fontWeight: '600', marginBottom: 12 },
 
-  horizontalScroll: { flexDirection: 'row' },
-  recentPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
-    paddingRight: 16,
-    paddingLeft: 8,
-    borderRadius: 50,
-    marginRight: 10,
-    borderWidth: 1,
-  },
-  recentIconBg: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 8,
-  },
-  recentText: { fontSize: 14, fontWeight: '500' },
-
+  // Popular Destinations Grid
   gridContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -381,4 +339,4 @@ const styles = StyleSheet.create({
   continueText: { fontSize: 16, fontWeight: '700', color: '#fff' },
 });
 
-export default WherePage;
+export default DestinationSelectionScreen;

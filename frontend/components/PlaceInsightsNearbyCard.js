@@ -1,5 +1,5 @@
 /**
- * @fileoverview NearbyPlaceCard - Card for nearby places list in PlaceInsightsModal
+ * @fileoverview PlaceInsightsNearbyCard - Card for nearby places list in PlaceInsightsModal
  * Matches Figma: tick icon | image | stacked info (Name, Type, Hours, Location) | star rating
  */
 
@@ -7,19 +7,21 @@ import React from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
+import { deriveOpeningHoursState } from '../utils/openingHours';
 
 const PLACEHOLDER_IMAGE = 'https://images.unsplash.com/photo-1518391846015-55a9cc003b25?w=300&q=60';
 
 function parseHoursSimple(hours) {
   if (!hours || hours === 'None' || hours === 'NULL') return null;
-  if (typeof hours === 'string') return hours;
-  if (typeof hours === 'object' && hours.openNow != null) {
-    return hours.openNow ? 'Open now' : 'Closed';
-  }
+
+  const { text, isOpen } = deriveOpeningHoursState(hours);
+  if (text) return text;
+  if (isOpen === true) return 'Open now';
+  if (isOpen === false) return 'Closed';
   return null;
 }
 
-export default function NearbyPlaceCard({ place, onPress, cardRef, onLayout }) {
+export default function PlaceInsightsNearbyCard({ place, onPress, cardRef, onLayout }) {
   const imageUrl = place.image_urls || place.image || PLACEHOLDER_IMAGE;
   const firstImage =
     typeof imageUrl === 'string' && imageUrl.includes(',')

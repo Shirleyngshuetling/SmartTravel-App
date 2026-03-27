@@ -19,20 +19,21 @@ import {
   TouchableWithoutFeedback,
   ActivityIndicator,
   Alert,
+  PanResponder,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
-import WeatherEveningHot1 from '../assets/Weather-Evening-Hot-1.svg';
+// WeatherEveningHot1 SVG replaced by dynamic Ionicons via getWeatherIcon()
 import MapSection from '../components/MapSection';
-import TrackableCard from '../components/TrackableCard';
-import AnalyticsDebugPanel from '../components/AnalyticsDebugPanel';
-import BottomBar from '../components/BottomBar';
-import SearchModal from '../components/SearchModal';
-import DatePickerModal from '../components/DatePickerModal';
+import AnalyticsTrackedRecommendationCard from '../components/AnalyticsTrackedRecommendationCard';
+import AnalyticsEventDebugPanel from '../components/AnalyticsEventDebugPanel';
+import BottomNavigationBar from '../components/BottomNavigationBar';
+import PlaceSearchModal from '../components/PlaceSearchModal';
+import TripDateRangeModal from '../components/TripDateRangeModal';
 import PlaceInsightsModal from '../components/PlaceInsightsModal';
-import FeedbackModal from '../components/FeedbackModal';
+import PlaceFeedbackModal from '../components/PlaceFeedbackModal';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { useTripContext } from '../contexts/TripContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -47,9 +48,10 @@ import { usePlaces } from '../contexts/PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
 import { useTranslation } from 'react-i18next';
 import { normalizeCuisineArray } from '../utils/placeDataNormalization';
+import CITIES from '../utils/cities';
 
 // Screen dimensions for responsive layout
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const SIDE_PADDING = 20;
 const GAP = 15;
 
@@ -96,6 +98,23 @@ const formatCategoryType = (categoryType) => {
 };
 
 /**
+ * Returns an Ionicons icon name based on weather condition string.
+ */
+const getWeatherIcon = (weather) => {
+  if (!weather) return 'partly-sunny-outline';
+  const w = weather.toLowerCase();
+  if (w.includes('thunder') || w.includes('storm')) return 'thunderstorm-outline';
+  if (w.includes('rain') || w.includes('drizzle') || w.includes('shower')) return 'rainy-outline';
+  if (w.includes('snow') || w.includes('sleet') || w.includes('blizzard')) return 'snow-outline';
+  if (w.includes('cloud') || w.includes('overcast')) return 'cloudy-outline';
+  if (w.includes('fog') || w.includes('mist') || w.includes('haze')) return 'cloud-outline';
+  if (w.includes('clear') || w.includes('sunny')) return 'sunny-outline';
+  if (w.includes('partly') || w.includes('scattered')) return 'partly-sunny-outline';
+  if (w.includes('wind')) return 'flag-outline';
+  return 'partly-sunny-outline';
+};
+
+/**
  * ExploreScreen component - Main exploration interface
  */
 const ExploreScreen = ({ navigation, route = {} }) => {
@@ -118,12 +137,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [categoryFilters, setCategoryFilters] = useState(['All']);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
-  const { weatherData, temperatureUnit, convertTemp, setTemperatureUnit } = useTripContext();
+  const { temperatureUnit, convertTemp, setTemperatureUnit } = useTripContext();
 
   // Smart recommendations from tripbag
   const [smartRecommendations, setSmartRecommendations] = useState([]);
   const [recommendationContext, setRecommendationContext] = useState(null);
   const [isLoadingSmartRecs, setIsLoadingSmartRecs] = useState(false);
+
+  // Weather alert recommendations
+  const [weatherAlerts, setWeatherAlerts] = useState([]);
 
   // Infinite scroll state
   const [infiniteScrollPlaces, setInfiniteScrollPlaces] = useState([]);
@@ -138,10 +160,46 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const hasMorePagesRef = useRef(true);
   const currentCityRef = useRef(currentCity);
   
-  // Map visibility and animation
+  // Map visibility and animation (drag-to-resize)
   const [isMapVisible, setIsMapVisible] = useState(true);
   const mapHeight = useRef(new Animated.Value(280)).current;
+  const currentMapHeight = useRef(280);
+  const lastMapHeight = useRef(280);
+  const mapDragRef = useRef(280);
   const scrollViewRef = useRef(null);
+
+  useEffect(() => {
+    mapHeight.addListener(({ value }) => {
+      currentMapHeight.current = value;
+    });
+    return () => mapHeight.removeAllListeners();
+  }, [mapHeight]);
+
+  const mapPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        mapDragRef.current = currentMapHeight.current;
+      },
+      onPanResponderMove: (_, g) => {
+        const h = Math.max(100, Math.min(SCREEN_HEIGHT * 0.5, mapDragRef.current + g.dy));
+        mapHeight.setValue(h);
+      },
+      onPanResponderRelease: (_, g) => {
+        const h = mapDragRef.current + g.dy;
+        if (h < 140) {
+          // Snap closed
+          setIsMapVisible(false);
+          Animated.timing(mapHeight, { toValue: 0, duration: 200, useNativeDriver: false }).start();
+        } else {
+          const snap = Math.max(200, Math.min(SCREEN_HEIGHT * 0.5, h));
+          lastMapHeight.current = snap;
+          Animated.spring(mapHeight, { toValue: snap, useNativeDriver: false }).start();
+        }
+      },
+    })
+  ).current;
 
   // AI Insights modal state
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
@@ -149,10 +207,12 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   // Weather state
-  const [setWeatherData] = useState(null);
+  const [weatherData, setWeatherData] = useState(null);
+  const [isWeatherDropdownVisible, setWeatherDropdownVisible] = useState(false);
+  const [weatherRefreshKey, setWeatherRefreshKey] = useState(0);
 
   // Analytics tracking
-  const [showDebugPanel, setShowDebugPanel] = useState(true); // Set to true for testing
+  const [showDebugPanel, setShowDebugPanel] = useState(false);
   const visibilityCheckers = useRef(new Map());
   const lastVisibilityCheck = useRef(0);
 
@@ -178,35 +238,128 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     analyticsService.setPlanId(activePlan?.backendId || null);
   }, [activePlan]);
 
+  // Derive stable string keys from Date objects so useEffect deps work reliably
+  const startDateStr = startDate ? new Date(startDate).toISOString().split('T')[0] : null;
+  const endDateStr = endDate ? new Date(endDate).toISOString().split('T')[0] : null;
+
   /**
-   * Fetch weather: uses plan start date if a plan is active, otherwise today.
+   * Fetch weather: uses selected date range if dates are set, otherwise today.
    */
   useEffect(() => {
     if (!currentCity) return;
 
-    const planDate = activePlan && startDate
-      ? startDate.toISOString().split('T')[0]
-      : null;
+    let cancelled = false;
 
-    const queryParams = planDate
-      ? `city=${encodeURIComponent(currentCity)}&date=${planDate}`
-      : `city=${encodeURIComponent(currentCity)}`;
-
-    apiFetch(`${API_BASE_URL}/api/weather/current?${queryParams}`)
-      .then((res) => {
-        const data = res?.results || res;
-        setWeatherData({
-          weather: data.weather || 'Clear',
-          temperature: data.temperature ?? null,
-          date: data.date || null,
-          isPlanDate: !!planDate,
+    if (startDateStr && endDateStr) {
+      // Fetch weather for the selected date range
+      apiFetch(`${API_BASE_URL}/api/weather/range?city=${encodeURIComponent(currentCity)}&start_date=${startDateStr}&end_date=${endDateStr}`)
+        .then((res) => {
+          if (cancelled) return;
+          const data = res?.results || res;
+          setWeatherData({
+            days: data.days || [],
+            minTemp: data.min_temperature,
+            maxTemp: data.max_temperature,
+            isPlanDate: true,
+          });
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.warn('[Weather] range fetch failed:', err);
+          setWeatherData(null);
         });
+    } else {
+      // No dates selected — fetch today's weather only
+      apiFetch(`${API_BASE_URL}/api/weather/current?city=${encodeURIComponent(currentCity)}`)
+        .then((res) => {
+          if (cancelled) return;
+          const data = res?.results || res;
+          setWeatherData({
+            days: [{
+              date: data.date,
+              weather: data.weather || 'Clear',
+              temperature: data.temperature ?? null,
+              description: data.weather || 'Clear',
+              isAverage: false,
+            }],
+            minTemp: data.temperature,
+            maxTemp: data.temperature,
+            isPlanDate: false,
+          });
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.warn('[Weather] fetch failed:', err);
+          setWeatherData(null);
+        });
+    }
+
+    return () => { cancelled = true; };
+  }, [currentCity, startDateStr, endDateStr, weatherRefreshKey]);
+
+  /**
+   * Fetch weather-alert recommendations when dates are selected.
+   * Detects significant weather events and gets tailored recommendations.
+   */
+  useEffect(() => {
+    if (!currentCity || !startDateStr || !endDateStr) {
+      setWeatherAlerts([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    apiFetch(`${API_BASE_URL}/api/feed/weather_alerts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        city: currentCity,
+        start_date: startDateStr,
+        end_date: endDateStr,
+        plan_id: activePlan?.backendId || null,
+      }),
+    })
+      .then(async (res) => {
+        if (cancelled) return;
+        const data = res?.results || res;
+        const alerts = data.alerts || [];
+
+        // Enrich each alert's recommendations with place details
+        const enrichedAlerts = await Promise.all(
+          alerts.map(async (alert) => {
+            const enrichedRecs = await Promise.all(
+              (alert.recommendations || []).map(async (rec) => {
+                const baseItem = {
+                  id: rec.place_id,
+                  title: rec.name,
+                  category: rec.category,
+                  tag: formatCategoryType(rec.category),
+                  displayCategory: formatCategoryType(rec.category),
+                  prediction: rec.prediction,
+                  image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+                  rating: null,
+                  location: currentCity,
+                  city: currentCity,
+                  cuisine: [],
+                  openTime: null,
+                  price: null,
+                };
+                return enrichWithDetails(baseItem);
+              })
+            );
+            return { ...alert, recommendations: enrichedRecs };
+          })
+        );
+
+        if (!cancelled) setWeatherAlerts(enrichedAlerts);
       })
       .catch((err) => {
-        console.warn('[Weather] fetch failed:', err);
-        setWeatherData(null);
+        if (cancelled) return;
+        console.warn('[WeatherAlerts] fetch failed:', err);
+        setWeatherAlerts([]);
       });
-  }, [currentCity, activePlan, startDate]);
+
+    return () => { cancelled = true; };
+  }, [currentCity, activePlan?.backendId, startDateStr, endDateStr, weatherRefreshKey]);
 
   /**
    * Trigger visibility checks for all registered cards (throttled to 250ms)
@@ -340,6 +493,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       return {
         ...item,
+        title: item.title || details.place_name || details.name || item.title,
         // details.rating is already 0-5 (Google rating or popularity-derived) from backend
         rating: details.rating ?? item.rating,
         price: details.price && details.price !== 'None' ? details.price : item.price,
@@ -366,12 +520,18 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     //     date so the model sees the destination city on the planned trip date.
     //   - General / in-destination browsing (no plan): use today so the model
     //     sees the destination's live current context
-    const travelDate = activePlan?.startDate
-      ? (typeof activePlan.startDate === 'string'
-          ? activePlan.startDate.split('T')[0]
-          : activePlan.startDate.toISOString().split('T')[0])
-      : new Date().toISOString().split('T')[0];
-      
+    let travelDate = new Date().toISOString().split('T')[0];
+    let travelEndDate = null;
+    if (activePlan?.startDate) {
+      const base = typeof activePlan.startDate === 'string'
+        ? new Date(activePlan.startDate)
+        : new Date(activePlan.startDate);
+      travelDate = base.toISOString().split('T')[0];
+    }
+    if (endDate) {
+      travelEndDate = new Date(endDate).toISOString().split('T')[0];
+    }
+
     setIsLoading(true);
     isLoadingRef.current = true;
     setError(null);
@@ -383,19 +543,20 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     isLoadingMoreRef.current = false;
     seenPlaceIdsRef.current = new Set();
     setSeenPlaceIds(new Set());
-    
+
     try {
       let data;
-      
+
       if (TEST_MODE) {
         console.log('Test Mode: Using mock data for recommendations');
         await new Promise(resolve => setTimeout(resolve, 500));
         data = mockRecommendationsData;
       } else {
         const planParam = activePlan?.backendId ? `&plan_id=${activePlan.backendId}` : '';
+        const endDateParam = travelEndDate ? `&travel_end_date=${travelEndDate}` : '';
         // apiFetch returns parsed JSON directly (not a Response object)
         data = await apiFetch(
-          `${API_BASE_URL}/api/feed/recommended?city=${city}&travel_date=${travelDate}${planParam}`
+          `${API_BASE_URL}/api/feed/recommended?city=${city}&travel_date=${travelDate}${endDateParam}${planParam}`
         );
         
       }
@@ -452,11 +613,17 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     // Snapshot city from ref (always current) — closure value may be stale
     const cityAtFetchTime = currentCityRef.current;
 
-    const travelDate = activePlan?.startDate
-      ? (typeof activePlan.startDate === 'string'
-          ? activePlan.startDate.split('T')[0]
-          : activePlan.startDate.toISOString().split('T')[0])
-      : new Date().toISOString().split('T')[0];
+    let travelDate = new Date().toISOString().split('T')[0];
+    let travelEndDate = null;
+    if (activePlan?.startDate) {
+      const base = typeof activePlan.startDate === 'string'
+        ? new Date(activePlan.startDate)
+        : new Date(activePlan.startDate);
+      travelDate = base.toISOString().split('T')[0];
+    }
+    if (endDate) {
+      travelEndDate = new Date(endDate).toISOString().split('T')[0];
+    }
 
     try {
       const excludeIds = Array.from(seenPlaceIdsRef.current).join(',');
@@ -467,6 +634,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         body: JSON.stringify({
           city: cityAtFetchTime,
           travel_date: travelDate,
+          travel_end_date: travelEndDate,
           plan_id: activePlan?.backendId || null,
           exclude_ids: excludeIds,
           page_size: INFINITE_SCROLL_PAGE_SIZE,
@@ -611,6 +779,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     if (start && end && updatePlanDates) {
       try {
         await updatePlanDates(start, end);
+        setWeatherRefreshKey(k => k + 1);
         setDatePickerVisible(false);
       } catch (error) {
         console.error('Failed to update dates:', error);
@@ -810,14 +979,33 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Toggles map visibility with animation
    */
   const toggleMapVisibility = () => {
-    const toValue = isMapVisible ? 0 : 280;
-    setIsMapVisible(!isMapVisible);
-    Animated.timing(mapHeight, {
-      toValue,
-      duration: 300,
-      useNativeDriver: false,
-    }).start();
+    if (isMapVisible) {
+      setIsMapVisible(false);
+      Animated.timing(mapHeight, { toValue: 0, duration: 250, useNativeDriver: false }).start();
+    } else {
+      setIsMapVisible(true);
+      mapHeight.setValue(100);
+      Animated.spring(mapHeight, { toValue: lastMapHeight.current, useNativeDriver: false }).start();
+    }
   };
+
+  // Swipe up/down gesture to show/hide map
+  const mapSwipeResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gestureState) => {
+      return Math.abs(gestureState.dy) > 10 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx);
+    },
+    onPanResponderRelease: (_, gestureState) => {
+      if (gestureState.dy < -30 && isMapVisible) {
+        // Swipe up → hide map
+        setIsMapVisible(false);
+        Animated.timing(mapHeight, { toValue: 0, duration: 300, useNativeDriver: false }).start();
+      } else if (gestureState.dy > 30 && !isMapVisible) {
+        // Swipe down → show map
+        setIsMapVisible(true);
+        Animated.timing(mapHeight, { toValue: 280, duration: 300, useNativeDriver: false }).start();
+      }
+    },
+  }), [isMapVisible]);
 
   // Calculate grid card width for responsive layout
   const gridCardWidth = (SCREEN_WIDTH - (SIDE_PADDING * 2) - GAP) / 2;
@@ -879,7 +1067,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   return (
     <View style={styles.container}>
       {/* Search Modal */}
-      <SearchModal
+      <PlaceSearchModal
         visible={isSearchModalVisible}
         onClose={() => setSearchModalVisible(false)}
         onSearch={handleSearch}
@@ -895,56 +1083,62 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           <Text style={styles.smarttravel}>SmartTravel</Text>
         </SafeAreaView>
 
-        {/* Location, Weather, and Search Bar */}
+        {/* Location, Weather, Search Bar */}
         <View style={styles.upperBar}>
-          {/* Outer container: location/date row + weather row */}
+          {/* Left: Location + Weather + Date */}
           <View style={styles.locationWeatherContainer}>
-            {/* Row 1: Location + Date selector */}
-            <View style={styles.locationDateRow}>
-              <TouchableOpacity 
-                style={styles.locationRow} 
+            {/* Row 1: City name + Weather */}
+            <View style={styles.cityWeatherRow}>
+              <TouchableOpacity
+                style={styles.locationRow}
                 onPress={() => setCityModalVisible(true)}
               >
-                <Text style={styles.locationText}>{t("currentCity")}</Text>
+                <Text style={styles.locationText} numberOfLines={1}>{t(currentCity)}</Text>
                 <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
               </TouchableOpacity>
-            </View>
-
-            {/* Row 2: Weather + Date */}
-            <View style={styles.weatherDateRow}>
-              <View style={styles.weatherInfo}>
-                <TouchableOpacity 
-                  style={styles.weatherInfo} 
-                  onPress={() => setTemperatureUnit(prev => prev === 'C' ? 'F' : 'C')}
-                >
-                  <WeatherEveningHot1 width={12} height={12} />
-                  <Text style={styles.weatherText}>
-                    {weatherData 
-                      ? `${convertTemp(weatherData.temperature, temperatureUnit)}°${temperatureUnit}` 
-                      : '—'}
-                  </Text>
-                  {weatherData?.isPlanDate && (
-                    <Text style={styles.weatherLabel}>plan</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
               <TouchableOpacity
-                onPress={() => setDatePickerVisible(true)}
-                style={styles.dateRangeButtonTop}
-              >
-                <Ionicons name="calendar-outline" size={14} color="#fbfbfb" />
-                <Text style={styles.dateRangeTextTop} numberOfLines={1}>
-                  {startDate && endDate
-                    ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
-                    : t("Dates")
+                onPress={() => {
+                  if (weatherData?.days?.length > 0) {
+                    setWeatherDropdownVisible(true);
+                  } else {
+                    setTemperatureUnit(prev => prev === 'C' ? 'F' : 'C');
                   }
+                }}
+                onLongPress={() => setTemperatureUnit(prev => prev === 'C' ? 'F' : 'C')}
+                style={styles.weatherButtonTop}
+                activeOpacity={0.7}
+              >
+                <Ionicons name={getWeatherIcon(weatherData?.weather)} size={14} color={Color.colorLemonchiffon} />
+                <Text style={styles.weatherText}>
+                  {weatherData && weatherData.minTemp != null && weatherData.maxTemp != null
+                    ? weatherData.minTemp === weatherData.maxTemp
+                      ? `${convertTemp(weatherData.minTemp, temperatureUnit)}°${temperatureUnit}`
+                      : `${convertTemp(weatherData.minTemp, temperatureUnit)}-${convertTemp(weatherData.maxTemp, temperatureUnit)}°${temperatureUnit}`
+                    : '—'}
                 </Text>
+                {weatherData?.isPlanDate && weatherData?.days?.length > 0 && (
+                  <Ionicons name="chevron-down" size={10} color="rgba(255,255,255,0.7)" />
+                )}
               </TouchableOpacity>
             </View>
+
+            {/* Row 2: Date selector (left-aligned) */}
+            <TouchableOpacity
+              onPress={() => setDatePickerVisible(true)}
+              style={styles.dateRangeButtonTop}
+            >
+              <Ionicons name="calendar-outline" size={13} color="#fbfbfb" />
+              <Text style={styles.dateRangeTextTop} numberOfLines={1}>
+                {startDate && endDate
+                  ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                  : t('Dates')
+                }
+              </Text>
+            </TouchableOpacity>
           </View>
 
-          {/* Clickable Search Container */}
-          <TouchableOpacity 
+          {/* Right: Search Bar */}
+          <TouchableOpacity
             style={styles.searchContainer}
             onPress={() => setSearchModalVisible(true)}
             activeOpacity={0.7}
@@ -954,7 +1148,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           </TouchableOpacity>
         </View>
 
-        {/* Filter Scroll Bar + Category Dropdown */}
+        {/* Filter Scroll Bar with All as category dropdown trigger */}
         <View style={styles.filterControlsRow}>
           <ScrollView
             horizontal
@@ -962,7 +1156,32 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             style={styles.filterScrollView}
             contentContainerStyle={styles.filterScrollContent}
           >
-            {categoryFilters.map((filter) => (
+            {/* "All" button that also opens category dropdown */}
+            <TouchableOpacity
+              onPress={() => {
+                if (selectedFilter !== 'All') {
+                  handleFilterChange('All');
+                }
+                setCategoryDropdownVisible(true);
+              }}
+              style={[
+                styles.filterButton,
+                styles.allFilterButton,
+                selectedFilter === 'All' && styles.filterButtonActive,
+              ]}
+            >
+              <Ionicons name="grid-outline" size={13} color={selectedFilter === 'All' ? '#333' : Color.colorWhite} style={{ marginRight: 4 }} />
+              <Text
+                style={[
+                  styles.filterButtonText,
+                  selectedFilter === 'All' && styles.filterButtonTextActive,
+                ]}
+              >
+                All
+              </Text>
+              <Ionicons name="chevron-down" size={11} color={selectedFilter === 'All' ? '#333' : Color.colorWhite} style={{ marginLeft: 3 }} />
+            </TouchableOpacity>
+            {categoryFilters.filter(f => f !== 'All').map((filter) => (
               <TouchableOpacity
                 key={filter}
                 onPress={() => handleFilterChange(filter)}
@@ -981,17 +1200,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 </Text>
               </TouchableOpacity>
             ))}
-            <TouchableOpacity
-            style={styles.categoryDropdownButton}
-            onPress={() => setCategoryDropdownVisible(true)}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="list-outline" size={14} color={Color.colorLemonchiffon} />
-            <Text style={styles.categoryDropdownButtonText}>Categories</Text>
-            <Ionicons name="chevron-down" size={12} color={Color.colorLemonchiffon} />
-          </TouchableOpacity>
           </ScrollView>
-          
         </View>
       </LinearGradient>
 
@@ -1007,26 +1216,28 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             <TouchableWithoutFeedback>
               <View style={styles.modalContent}>
                 <Text style={styles.modalTitle}>{t("Select_City")}</Text>
-                {[t('Nottingham'), t('London')].map((city) => (
-                  <TouchableOpacity
-                    key={city}
-                    style={[
-                      styles.cityOption,
-                      currentCity === city && styles.cityOptionSelected
-                    ]}
-                    onPress={() => handleCityChange(city)}
-                  >
-                    <Text style={[
-                      styles.cityOptionText,
-                      currentCity === city && styles.cityOptionTextSelected
-                    ]}>
-                      {city}
-                    </Text>
-                    {currentCity === city && (
-                      <Ionicons name="checkmark" size={18} color={Color.colorPlum} />
-                    )}
-                  </TouchableOpacity>
-                ))}
+                <ScrollView style={{ maxHeight: 400 }} showsVerticalScrollIndicator={false}>
+                  {CITIES.map((city) => (
+                    <TouchableOpacity
+                      key={city.name}
+                      style={[
+                        styles.cityOption,
+                        currentCity === city.name && styles.cityOptionSelected
+                      ]}
+                      onPress={() => handleCityChange(city.name)}
+                    >
+                      <Text style={[
+                        styles.cityOptionText,
+                        currentCity === city.name && styles.cityOptionTextSelected
+                      ]}>
+                        {t(city.key)}
+                      </Text>
+                      {currentCity === city.name && (
+                        <Ionicons name="checkmark" size={18} color={Color.colorPlum} />
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
               </View>
             </TouchableWithoutFeedback>
           </View>
@@ -1078,22 +1289,104 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         </TouchableWithoutFeedback>
       </Modal>
 
+      {/* Weather Dropdown Modal */}
+      <Modal
+        visible={isWeatherDropdownVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setWeatherDropdownVisible(false)}
+      >
+        <View style={styles.weatherModalOverlay}>
+          <TouchableWithoutFeedback onPress={() => setWeatherDropdownVisible(false)}>
+            <View style={StyleSheet.absoluteFill} />
+          </TouchableWithoutFeedback>
+          <View style={styles.weatherModalContent}>
+            <Text style={styles.modalTitle}>Trip Weather</Text>
+            <ScrollView showsVerticalScrollIndicator={true} nestedScrollEnabled={true} style={{ maxHeight: SCREEN_HEIGHT * 0.5 }}>
+              {(() => {
+                const forecastDays = weatherData?.days?.filter(d => !d.isAverage) || [];
+                const hasAverages = weatherData?.days?.some(d => d.isAverage);
+                return forecastDays.map((day, index) => {
+                  const dayDate = new Date(day.date + 'T00:00:00');
+                  const dayLabel = dayDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                  const weatherIcon = day.weather === 'Rain' || day.weather === 'Drizzle'
+                    ? 'rainy-outline'
+                    : day.weather === 'Clouds'
+                      ? 'cloudy-outline'
+                      : day.weather === 'Thunderstorm'
+                        ? 'thunderstorm-outline'
+                        : day.weather === 'Snow'
+                          ? 'snow-outline'
+                          : 'sunny-outline';
+                  const isLast = index === forecastDays.length - 1 && hasAverages;
+                  return (
+                    <View key={day.date} style={[styles.weatherDayRow, isLast && { borderBottomWidth: 0 }]}>
+                      <View style={styles.weatherDayLeft}>
+                        <Ionicons name={weatherIcon} size={18} color="#555" />
+                        <Text style={styles.weatherDayLabel}>{dayLabel}</Text>
+                      </View>
+                      <View style={styles.weatherDayRight}>
+                        <Text style={styles.weatherDayDesc}>{day.description}</Text>
+                        {day.temperature != null && (
+                          <Text style={styles.weatherDayTemp}>{Math.round(day.temperature)}°C</Text>
+                        )}
+                      </View>
+                    </View>
+                  );
+                });
+              })()}
+              {weatherData?.days?.some(d => d.isAverage) && (
+                <View style={styles.weatherAverageSection}>
+                  <Text style={styles.weatherAverageLabel}>Monthly Average</Text>
+                  {weatherData.days.filter(d => d.isAverage).slice(0, 1).map((day) => (
+                    <View key={day.date} style={[styles.weatherDayRow, { borderBottomWidth: 0 }]}>
+                      <View style={styles.weatherDayLeft}>
+                        <Ionicons name="thermometer-outline" size={18} color="#999" />
+                        <Text style={styles.weatherDayLabelMuted}>
+                          {new Date(day.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short' })} avg
+                        </Text>
+                      </View>
+                      <View style={styles.weatherDayRight}>
+                        {day.temperature != null && (
+                          <Text style={styles.weatherDayTemp}>{Math.round(day.temperature)}°C</Text>
+                        )}
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       {/* Animated Map Section */}
       <Animated.View style={[styles.mapWrapper, { height: mapHeight }]}>
         <MapSection
-          city={currentCity}
+          cityName={currentCity}
           recommendations={recommendedPlaces}
           onMarkerPress={(location) => analyticsService.trackMarkerClick(location)}
+          onCalloutPress={(location) => {
+            // Find the full place data to open Place Insight
+            const placeData = recommendedPlaces.find(p => p.id === location.id);
+            if (placeData) {
+              handleCardPress(placeData);
+            }
+          }}
         />
       </Animated.View>
 
-      {/* Map Toggle Handle */}
-      <View style={styles.swipeHandleContainer}>
-        <TouchableOpacity 
+      {/* Map Drag Handle */}
+      <View style={styles.swipeHandleContainer} {...mapPanResponder.panHandlers}>
+        <TouchableOpacity
           onPress={toggleMapVisibility}
           style={styles.swipeHandleTouchable}
         >
-          <View style={styles.swipeIndicator} />
+          <Ionicons
+            name={isMapVisible ? 'chevron-up' : 'chevron-down'}
+            size={18}
+            color="#bbb"
+          />
         </TouchableOpacity>
       </View>
 
@@ -1149,7 +1442,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                   {smartRecommendations.map((item, itemIndex) => (
                     <View key={`smart-${item.id}-${itemIndex}`} style={styles.smartCardContainer}>
                       <View style={styles.smartCardWrapper}>
-                        <TrackableCard
+                        <AnalyticsTrackedRecommendationCard
                           cardData={item}
                           surface="smart_recommendations"
                           rank={itemIndex}
@@ -1167,6 +1460,48 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                   ))}
                 </ScrollView>
               </View>
+            )}
+
+            {/* Weather Alert Recommendations */}
+            {weatherAlerts.length > 0 && selectedFilter === 'All' && (
+              weatherAlerts.map((alert, alertIndex) => (
+                <View key={`weather-alert-${alertIndex}`} style={styles.section}>
+                  <View style={styles.weatherAlertHeader}>
+                    <Ionicons
+                      name={
+                        alert.weather === 'Rain' || alert.weather === 'Drizzle' ? 'rainy' :
+                        alert.weather === 'Thunderstorm' ? 'thunderstorm' :
+                        alert.weather === 'Snow' ? 'snow' : 'sunny'
+                      }
+                      size={20}
+                      color="#e67e22"
+                      style={{ marginRight: 8 }}
+                    />
+                    <Text style={styles.weatherAlertTitle}>{alert.label}</Text>
+                  </View>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.cardsContainerHorizontal}
+                    onScroll={handleHorizontalScroll}
+                    scrollEventThrottle={250}
+                  >
+                    {alert.recommendations.map((rec, recIndex) => (
+                      <View key={`walert-${alertIndex}-${rec.id}-${recIndex}`} style={styles.smartCardContainer}>
+                        <AnalyticsTrackedRecommendationCard
+                          cardData={rec}
+                          surface="weather_alert"
+                          rank={recIndex}
+                          isFavorite={isFavorite(rec.id)}
+                          onToggleFavorite={() => handleToggleFavorite(rec.id, rec)}
+                          onVisibilityCheck={registerVisibilityChecker}
+                          onPress={handleCardPress}
+                        />
+                      </View>
+                    ))}
+                  </ScrollView>
+                </View>
+              ))
             )}
 
             {/* Regular Filtered Sections */}
@@ -1200,7 +1535,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                   scrollEventThrottle={250}
                 >
                   {section.data.map((item, itemIndex) => (
-                    <TrackableCard
+                    <AnalyticsTrackedRecommendationCard
                       key={`${sectionIndex}-${item.id}-${itemIndex}`}
                       cardData={item}
                       surface={section.targetFilter || 'explore'}
@@ -1215,7 +1550,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               ) : (
                 <View style={styles.gridContainer}>
                   {section.data.map((item, itemIndex) => (
-                    <TrackableCard
+                    <AnalyticsTrackedRecommendationCard
                       key={`${sectionIndex}-${item.id}-${itemIndex}`}
                       cardData={item}
                       surface={selectedFilter}
@@ -1245,7 +1580,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 </View>
                 <View style={styles.gridContainer}>
                   {infiniteScrollPlaces.map((item, itemIndex) => (
-                    <TrackableCard
+                    <AnalyticsTrackedRecommendationCard
                       key={`inf-${item.id}-${itemIndex}`}
                       cardData={item}
                       surface="infinite_scroll"
@@ -1276,7 +1611,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             {/* End-of-feed indicator */}
             {selectedFilter === 'All' && !hasMorePages && infiniteScrollPlaces.length > 0 && (
               <View style={styles.endOfFeedContainer}>
-                <Text style={styles.endOfFeedText}>{t("Youve_seen_all_the_places!")}</Text>
+                <Text style={styles.endOfFeedText}>{t("Youve_seen_all_the_places")}</Text>
               </View>
             )}
           </>
@@ -1286,13 +1621,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       </ScrollView>
 
       {/* Bottom Navigation Bar */}
-      <BottomBar activeTab="Explore" />
+      <BottomNavigationBar activeTab="Explore" />
 
       {/* Analytics Debug Panel */}
-      <AnalyticsDebugPanel visible={showDebugPanel} />
+      <AnalyticsEventDebugPanel visible={showDebugPanel} />
 
       {/* Date Picker Modal */}
-      <DatePickerModal
+      <TripDateRangeModal
         visible={isDatePickerVisible}
         onClose={() => setDatePickerVisible(false)}
         onSelect={handleDateChange}
@@ -1355,7 +1690,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       />
 
       {/* Feedback Modal - auto-shows after insights modal closes */}
-      <FeedbackModal
+      <PlaceFeedbackModal
         visible={showFeedbackModal}
         onClose={() => {
           setShowFeedbackModal(false);
@@ -1396,27 +1731,28 @@ const styles = StyleSheet.create({
   upperBar: {
     width: '100%',
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingBottom: 12,
+    gap: 10,
   },
   locationWeatherContainer: {
-    flex: 1,
-    marginRight: 12,
+    flexShrink: 1,
   },
-  locationDateRow: {
+  cityWeatherRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    flexWrap: 'wrap',
+    gap: 8,
     marginBottom: 6,
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
   },
   locationText: {
-    fontSize: 16, 
+    fontSize: 16,
     fontFamily: FontFamily.interSemiBold,
     fontWeight: '700',
     color: Color.colorLemonchiffon,
@@ -1424,31 +1760,23 @@ const styles = StyleSheet.create({
   weatherDateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  weatherInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+    flexWrap: 'wrap',
+    gap: 6,
   },
   weatherText: {
     fontSize: 10,
-    fontFamily: FontFamily.interRegular,
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '700',
     color: Color.colorLemonchiffon,
-  },
-  weatherLabel: {
-    fontSize: 9,
-    fontFamily: FontFamily.interRegular,
-    color: 'rgba(255,255,255,0.6)',
+    flexShrink: 1,
   },
   dateRangeButtonTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 5,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 7,
     paddingVertical: 3,
-    gap: 5,
-    minWidth: 85,
-    maxWidth: 120,
+    gap: 4,
     backgroundColor: 'rgba(255, 255, 255, 0.15)',
     borderRadius: 14,
   },
@@ -1457,16 +1785,16 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.interSemiBold,
     fontWeight: '700',
     color: Color.colorLemonchiffon,
-    flexShrink: 1,
   },
   searchContainer: {
     flex: 1,
+    minWidth: 100,
     backgroundColor: Color.colorWhite,
-    borderRadius: 6,
+    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
     flexDirection: 'row',
-    alignItems: 'center'
+    alignItems: 'center',
   },
   searchPlaceholder: {
     fontSize: 13,
@@ -1487,21 +1815,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingRight: 16,
-  },
-  categoryDropdownButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  categoryDropdownButtonText: {
-    fontSize: 11,
-    color: Color.colorLemonchiffon,
-    fontFamily: FontFamily.interSemiBold,
-    fontWeight: '600',
   },
   dateRangeButton: {
     flexDirection: 'row',
@@ -1524,6 +1837,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 20,
   },
+  allFilterButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
   filterButtonActive: {
     backgroundColor: '#fef08a',
   },
@@ -1537,33 +1855,30 @@ const styles = StyleSheet.create({
     color: '#333',
   },
   mapWrapper: {
-    width: '100%',
+    marginHorizontal: 15,
+    marginTop: 6,
     backgroundColor: '#fff',
     overflow: 'hidden',
+    borderRadius: 16,
   },
   swipeHandleContainer: {
     backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-    paddingVertical: 8,
     alignItems: 'center',
+    paddingVertical: 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e0e0e0',
   },
   swipeHandleTouchable: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
-  },
-  swipeIndicator: {
-    width: 40,
-    height: 4,
-    backgroundColor: '#ddd',
-    borderRadius: 2,
+    paddingVertical: 6,
+    paddingHorizontal: 40,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingTop: 20,
+    paddingTop: 10,
   },
   section: {
     marginBottom: 24,
@@ -1779,6 +2094,99 @@ const styles = StyleSheet.create({
   cityOptionTextSelected: {
     color: Color.colorPlum,
     fontWeight: '600',
+  },
+  weatherAlertHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SIDE_PADDING,
+    marginBottom: 16,
+  },
+  weatherAlertTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    fontFamily: FontFamily.interSemiBold,
+    flex: 1,
+  },
+  weatherButtonTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 1,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    gap: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 14,
+  },
+  weatherModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-start',
+    paddingTop: 100,
+    paddingLeft: 20,
+  },
+  weatherModalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    width: 280,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  weatherDayRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  weatherDayLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  weatherDayRight: {
+    alignItems: 'flex-end',
+  },
+  weatherDayLabel: {
+    fontSize: 13,
+    fontFamily: FontFamily.interMedium,
+    color: '#333',
+  },
+  weatherDayLabelMuted: {
+    fontSize: 13,
+    fontFamily: FontFamily.interMedium,
+    color: '#999',
+  },
+  weatherDayDesc: {
+    fontSize: 12,
+    fontFamily: FontFamily.interRegular,
+    color: '#666',
+    textTransform: 'capitalize',
+  },
+  weatherDayTemp: {
+    fontSize: 14,
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '600',
+    color: '#333',
+  },
+  weatherAverageSection: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  weatherAverageLabel: {
+    fontSize: 11,
+    fontFamily: FontFamily.interMedium,
+    color: '#999',
+    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
 });
 
