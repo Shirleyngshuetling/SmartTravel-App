@@ -987,9 +987,17 @@ def get_recommended(
         weather, temp = "Clear", 16.0
 
     # --- Events ---
+    # For date ranges, fetch events across all days with proportional limits.
+    # e.g., 50 events / 10 days = 5 events per day, then combine top results.
     try:
-        events = fetch_events_with_fallback(city, effective_travel_date)
-    except Exception:
+        events = fetch_events_with_fallback(
+            city=city,
+            travel_date=effective_travel_date,
+            travel_end_date=travel_end_date if is_date_range else None,
+            event_limit=50  # Total events across all days
+        )
+    except Exception as e:
+        print(f"[WARN] Event fetching failed: {e}")
         events = pd.DataFrame()
 
     # --- Build FULL CONTEXT (DeepFM Compatible) ---
