@@ -130,13 +130,13 @@ class TrainingRunner:
         try:
             # Step 1 — Build training data from production databases
             self._current_step = "build_training_data"
-            print("[TRAINING] Step 1/3 — Building DeepFM training data.")
+            print("[TRAINING] Step 1/5 — Building DeepFM training data.")
             from data.build_deepfm_data import main as build_deepfm_data
             build_deepfm_data(args=[])
 
             # Step 2 — Fine-tune DeepFM (frozen embeddings, real user data)
             self._current_step = "finetune_deepfm"
-            print("[TRAINING] Step 2/3 — Fine-tuning DeepFM.")
+            print("[TRAINING] Step 2/5 — Fine-tuning DeepFM.")
             from model.deepfm_finetune import finetune
             finetune_args = argparse.Namespace(
                 data_path=None,
@@ -153,13 +153,19 @@ class TrainingRunner:
 
             # Step 3 — Retrain XGBoost behavioral tower
             self._current_step = "retrain_xgboost"
-            print("[TRAINING] Step 3/3 — Retraining XGBoost.")
+            print("[TRAINING] Step 3/5 — Retraining XGBoost.")
             from model.xgboost_train import main as xgboost_train
             xgboost_train(args=[])
 
-            # Step 4 — Reload in-memory predictor with new weights
+            # Step 4 — Tune optimal ensemble alpha using NDCG
+            self._current_step = "tune_alpha"
+            print("[TRAINING] Step 4/5 — Tuning ensemble alpha.")
+            from model.tune_alpha import main as tune_alpha
+            tune_alpha(args=[])
+
+            # Step 5 — Reload in-memory predictor with new weights and optimal alpha
             if self._reload_callback is not None:
-                print("[TRAINING] Reloading predictor with updated models.")
+                print("[TRAINING] Reloading predictor with updated models and alpha.")
                 self._reload_callback()
 
             self._last_run = datetime.now(timezone.utc)
