@@ -582,7 +582,7 @@ export async function updateScheduleEntry(scheduleId, updates) {
     const client = await pool.connect();
 
     try {
-        const allowedFields = ["place_id", "sequence_order", "notes", "is_completed", "scheduled_time", "dwell_minutes"];
+        const allowedFields = ["place_id", "sequence_order", "notes", "is_completed", "completed_at", "scheduled_time", "dwell_minutes"];
         const setClauses = [];
         const values = [];
         let idx = 1;
