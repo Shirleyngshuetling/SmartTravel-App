@@ -155,6 +155,9 @@ const PlaceInsightsModal = ({
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
   const [loadingNearby, setLoadingNearby] = useState(false);
   const [similarPlaces, setSimilarPlaces] = useState([]);
+  const [alsoSavedPlaces, setAlsoSavedPlaces] = useState([]);
+  const [loadingAlsoSaved, setLoadingAlsoSaved] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
   const [selectedEngine, setSelectedEngine] = useState('google');
   const [selectedCategory, setSelectedCategory] = useState('Reviews');
 
@@ -180,6 +183,7 @@ const PlaceInsightsModal = ({
   const carouselRef = useRef(null);
   const searchSectionY = useRef(0);
   const nearbySectionY = useRef(0);
+  const alsoSavedSectionY = useRef(0);
   const infoCardY = useRef(0);
   // Tracks whether modal was already visible on the previous render of this effect,
   // so we know when activePlaceId changes within an open modal vs the initial open.
@@ -369,6 +373,7 @@ const PlaceInsightsModal = ({
       nearbyFetched.current = false;
       setNearbyPlaces([]);
       setSimilarPlaces([]);
+      setAlsoSavedPlaces([]);
       setDetails(null);
       setSelectedEngine('google');
       setSelectedCategory('Reviews');
@@ -383,6 +388,7 @@ const PlaceInsightsModal = ({
       fetchInsights();
       fetchNearbyPlaces();
       fetchSimilarPlaces();
+      fetchAlsoSavedPlaces();
       fetchUserFeedback();
       fetchPlaceDetails();
       scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -560,6 +566,22 @@ const PlaceInsightsModal = ({
       });
     } catch (err) {
       console.error('Error fetching similar places:', err);
+    }
+  };
+
+  const fetchAlsoSavedPlaces = async () => {
+    const pid = internalPlaceId || placeId;
+    setLoadingAlsoSaved(true);
+    try {
+      const data = await apiFetch(`${API_BASE_URL}/api/destination/also_saved?id=${pid}`);
+      const raw = data.also_saved || [];
+      Promise.all(raw.map(enrichNearbyPlace)).then(enriched => {
+        setAlsoSavedPlaces(enriched);
+      });
+    } catch (err) {
+      console.error('Error fetching also-saved places:', err);
+    } finally {
+      setLoadingAlsoSaved(false);
     }
   };
 
@@ -830,7 +852,10 @@ const PlaceInsightsModal = ({
               showsVerticalScrollIndicator={false}
               bounces={false}
               scrollEnabled={scrollEnabled}
-              onScroll={triggerNearbyChecks}
+              onScroll={(e) => {
+                triggerNearbyChecks(e);
+                setShowScrollTop(e.nativeEvent.contentOffset.y > 200);
+              }}
               scrollEventThrottle={150}
             >
               {/* ════ HERO IMAGE CAROUSEL ════ */}
@@ -1115,17 +1140,6 @@ const PlaceInsightsModal = ({
                       <TouchableOpacity
                         style={s.tabItem}
                         onPress={() => {
-                          setFunctionTab('search');
-                          scrollRef.current?.scrollTo({ y: Math.max(0, searchSectionY.current - 60), animated: true });
-                        }}
-                      >
-                        <Text style={s.tabLabel}>
-                          Online Search
-                        </Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={s.tabItem}
-                        onPress={() => {
                           setFunctionTab('nearby');
                           scrollRef.current?.scrollTo({ y: Math.max(0, nearbySectionY.current - 60), animated: true });
                         }}
@@ -1134,6 +1148,18 @@ const PlaceInsightsModal = ({
                           Nearby
                         </Text>
                       </TouchableOpacity>
+                      {alsoSavedPlaces.length > 0 && (
+                        <TouchableOpacity
+                          style={s.tabItem}
+                          onPress={() => {
+                            scrollRef.current?.scrollTo({ y: Math.max(0, alsoSavedSectionY.current - 60), animated: true });
+                          }}
+                        >
+                          <Text style={s.tabLabel}>
+                            Also Saved
+                          </Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
 
                     <View style={s.divider} />
@@ -1279,12 +1305,47 @@ const PlaceInsightsModal = ({
                         )}
                       </View>
                     </View>
+
+                    {/* ════ ALSO SAVED SECTION ════ */}
+                    {(loadingAlsoSaved || alsoSavedPlaces.length > 0) && (
+                      <>
+                        <View style={s.divider} />
+                        <View onLayout={(e) => { alsoSavedSectionY.current = infoCardY.current + e.nativeEvent.layout.y; }}>
+                          <Text style={s.sectionHeader}>Travellers also saved</Text>
+                          <View style={s.nearbySection}>
+                            {loadingAlsoSaved ? (
+                              <View style={s.nearbyLoadingWrap}>
+                                <ActivityIndicator size="small" color="#ae3cff" />
+                                <Text style={s.loadingLabel}>Finding related places...</Text>
+                              </View>
+                            ) : (
+                              alsoSavedPlaces.map((place) => (
+                                <PlaceInsightsNearbyCard
+                                  key={place.id}
+                                  place={place}
+                                  onPress={handleNearbyPress}
+                                />
+                              ))
+                            )}
+                          </View>
+                        </View>
+                      </>
+                    )}
                   </>
                 )}
               </View>
 
               <View style={{ height: 50 }} />
             </ScrollView>
+
+            {/* ── Floating scroll-to-top button ── */}
+            {showScrollTop && <TouchableOpacity
+              style={s.scrollTopBtn}
+              onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="chevron-up" size={20} color="#fff" />
+            </TouchableOpacity>}
           </Animated.View>
         </Animated.View>
       </View>
@@ -1339,6 +1400,23 @@ const s = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.4)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  scrollTopBtn: {
+    position: 'absolute',
+    bottom: 28,
+    right: 18,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#e1c7fd',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 30,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 6,
   },
   scrollView: { flex: 1 },
 
