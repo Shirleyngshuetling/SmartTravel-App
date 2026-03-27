@@ -6,7 +6,7 @@
  * Supports native swipe-right gesture to go back through the navigation stack.
  */
 
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -22,7 +22,6 @@ import {
   Platform,
   Linking,
   Alert,
-  PanResponder,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -42,6 +41,7 @@ import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
 import useCardTracker from '../hooks/useCardTracker';
 import { useTranslation } from 'react-i18next';
+import { deriveOpeningHoursState } from '../utils/openingHours';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
@@ -91,33 +91,13 @@ function parseOpeningHours(openingHours) {
   if (!openingHours || openingHours === 'None' || openingHours === 'NULL') {
     return { text: 'Whole day', isOpen: null };
   }
-  if (typeof openingHours === 'string') {
-    const isOpen = openingHours.toLowerCase().includes('open');
-    return { text: openingHours, isOpen };
+
+  const parsed = deriveOpeningHoursState(openingHours);
+  if (parsed.text) {
+    return parsed;
   }
-  if (typeof openingHours === 'object') {
-    const { openNow, weekdayDescriptions } = openingHours;
-    if (!weekdayDescriptions || weekdayDescriptions.length === 0) {
-      return { text: 'Whole day', isOpen: openNow };
-    }
-    const today = new Date().getDay();
-    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const todayHours = weekdayDescriptions.find((d) => d.startsWith(dayNames[today]));
-    if (todayHours) {
-      const timeMatch = todayHours.match(/:\s*(.+)$/);
-      if (timeMatch) {
-        const t = timeMatch[1].trim();
-        if (t.toLowerCase() === 'closed') return { text: 'Closed', isOpen: false };
-        if (t.toLowerCase().includes('open 24 hours')) return { text: 'Open 24 hours', isOpen: true };
-        const simplified = t
-          .replace(/\s*AM/g, 'AM').replace(/\s*PM/g, 'PM')
-          .replace(/\s*–\s*/g, '-').replace(/\s*-\s*/g, '-')
-          .replace(/:00/g, '');
-        return { text: simplified, isOpen: openNow };
-      }
-    }
-  }
-  return { text: 'Whole day', isOpen: null };
+
+  return { text: 'Whole day', isOpen: parsed.isOpen };
 }
 
 /* ─────────────── Map Navigation Helper ─────────────── */
@@ -174,6 +154,7 @@ const PlaceInsightsModal = ({
   const [, setFunctionTab] = useState('search'); // 'search' | 'nearby'
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
   const [loadingNearby, setLoadingNearby] = useState(false);
+  const [similarPlaces, setSimilarPlaces] = useState([]);
   const [selectedEngine, setSelectedEngine] = useState('google');
   const [selectedCategory, setSelectedCategory] = useState('Reviews');
 
@@ -252,64 +233,104 @@ const PlaceInsightsModal = ({
   }, [rawImage]);
   const cachedActivePlace = getPlace(activePlaceId);
   const placeRating = activeData.rating || details?.rating || null;
-  const placeAddress = cachedActivePlace?.address || activeData.location || null;
+  const placeAddress = details?.address || cachedActivePlace?.address || activeData.address || activeData.location || null;
   const placeOpenTime = activeData.openTime || activeData.opening_hours || details?.opening_hours || null;
   const placeLat = activeData.lat || details?.lat || null;
   const placeLon = activeData.lon || details?.lon || null;
 
-  // ── Swipe-right gesture to navigate back through nav stack ──
+  // ── Swipe gesture: right = go back, left = next similar place ──
+  // Refs to avoid stale closures in handleTouchEnd
   const navStackRef = useRef(navStack);
   navStackRef.current = navStack;
+  const nearbyPlacesRef = useRef(nearbyPlaces);
+  nearbyPlacesRef.current = nearbyPlaces;
+  const similarPlacesRef = useRef(similarPlaces);
+  similarPlacesRef.current = similarPlaces;
+  const activePlaceIdRef = useRef(activePlaceId);
+  activePlaceIdRef.current = activePlaceId;
+  const activePlaceNameRef = useRef(activePlaceName);
+  activePlaceNameRef.current = activePlaceName;
+  const activePlaceCategoryRef = useRef(activePlaceCategory);
+  activePlaceCategoryRef.current = activePlaceCategory;
+  const activeDataRef = useRef(activeData);
+  activeDataRef.current = activeData;
+
+  // App Store style swipe hint — slides in from right, auto-dismiss
+  const [showSwipeHint, setShowSwipeHint] = useState(false);
+  const swipeHintOpacity = useRef(new Animated.Value(0)).current;
+  const swipeHintSlide = useRef(new Animated.Value(60)).current;
+  const swipeHintShownRef = useRef(false);
 
   const swipeAnim = useRef(new Animated.Value(0)).current;
 
-  const panResponder = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gestureState) => {
-      // Only respond to horizontal right swipes when we can go back
-      return (
-        navStackRef.current.length > 0 &&
-        gestureState.dx > 10 &&
-        Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.5
-      );
-    },
-    onPanResponderMove: (_, gestureState) => {
-      if (gestureState.dx > 0) {
-        swipeAnim.setValue(gestureState.dx);
-      }
-    },
-    onPanResponderRelease: (_, gestureState) => {
-      if (gestureState.dx > SWIPE_THRESHOLD && navStackRef.current.length > 0) {
-        // Animate out then go back
-        Animated.timing(swipeAnim, {
-          toValue: SCREEN_WIDTH,
-          duration: 200,
-          useNativeDriver: true,
-        }).start(() => {
-          handleGoBack();
-          swipeAnim.setValue(-SCREEN_WIDTH);
-          Animated.timing(swipeAnim, {
-            toValue: 0,
-            duration: 250,
-            useNativeDriver: true,
-          }).start();
-        });
-      } else {
-        // Snap back
-        Animated.spring(swipeAnim, {
-          toValue: 0,
-          useNativeDriver: true,
-          tension: 100,
-          friction: 10,
-        }).start();
-      }
-    },
-    onPanResponderTerminate: () => {
+  const getNextSimilarPlace = () => {
+    const similar = similarPlacesRef.current;
+    if (!similar || similar.length === 0) return null;
+    const visitedIds = new Set([
+      activePlaceIdRef.current,
+      placeId,
+      ...navStackRef.current.map(entry => entry.placeId),
+    ]);
+    return similar.find(p => !visitedIds.has(p.id)) || null;
+  };
+
+  const handleSwipeToNextSimilar = () => {
+    const next = getNextSimilarPlace();
+    if (next) {
+      handleNearbyPress(next);
+      setShowSwipeHint(false);
+    }
+  };
+
+  // ── Raw touch handlers for horizontal swipe (bypasses ScrollView's gesture system) ──
+  const touchStartRef = useRef({ x: 0, y: 0 });
+  const swipingRef = useRef(false);
+  const [scrollEnabled, setScrollEnabled] = useState(true);
+
+  const handleTouchStart = useCallback((e) => {
+    touchStartRef.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+    swipingRef.current = false;
+  }, []);
+
+  const handleTouchMove = useCallback((e) => {
+    const dx = e.nativeEvent.pageX - touchStartRef.current.x;
+    const dy = e.nativeEvent.pageY - touchStartRef.current.y;
+
+    if (!swipingRef.current) {
+      // Only commit to left swipe if clearly horizontal and past 15px
+      if (dx >= 0 || Math.abs(dx) < 15 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      if (similarPlacesRef.current.length === 0) return;
+      swipingRef.current = true;
+      setScrollEnabled(false);
+    }
+
+    if (swipingRef.current) {
+      // Only allow leftward drag (negative dx), clamp to 0
+      swipeAnim.setValue(Math.min(0, dx));
+    }
+  }, [swipeAnim]);
+
+  const handleTouchEnd = useCallback((e) => {
+    setScrollEnabled(true);
+    if (!swipingRef.current) return;
+    swipingRef.current = false;
+
+    const dx = e.nativeEvent.pageX - touchStartRef.current.x;
+
+    if (dx < -SWIPE_THRESHOLD && getNextSimilarPlace()) {
+      // Slide current card off to the left, then swap content and reset
+      Animated.timing(swipeAnim, {
+        toValue: -SCREEN_WIDTH, duration: 200, useNativeDriver: true,
+      }).start(() => {
+        handleSwipeToNextSimilar();
+        swipeAnim.setValue(0);
+      });
+    } else {
       Animated.spring(swipeAnim, {
-        toValue: 0,
-        useNativeDriver: true,
+        toValue: 0, useNativeDriver: true, tension: 100, friction: 10,
       }).start();
-    },
-  }), []);
+    }
+  }, [swipeAnim]);
 
   // Reset internal nav state when modal opens/closes or placeId prop changes
   useEffect(() => {
@@ -347,6 +368,7 @@ const PlaceInsightsModal = ({
       setInsights(null);
       nearbyFetched.current = false;
       setNearbyPlaces([]);
+      setSimilarPlaces([]);
       setDetails(null);
       setSelectedEngine('google');
       setSelectedCategory('Reviews');
@@ -360,6 +382,7 @@ const PlaceInsightsModal = ({
       postVisitDirty.current = false;
       fetchInsights();
       fetchNearbyPlaces();
+      fetchSimilarPlaces();
       fetchUserFeedback();
       fetchPlaceDetails();
       scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -377,6 +400,46 @@ const PlaceInsightsModal = ({
       Animated.timing(slideAnim, { toValue: SCREEN_HEIGHT, duration: 200, useNativeDriver: true }).start();
     }
   }, [visible]);
+
+  // Show swipe hint once when similar places first load — slide in, nudge left, then dismiss
+  useEffect(() => {
+    if (similarPlaces.length > 0 && visible && !swipeHintShownRef.current) {
+      swipeHintShownRef.current = true;
+      setShowSwipeHint(true);
+      swipeHintOpacity.setValue(0);
+      swipeHintSlide.setValue(60);
+      // Slide in
+      Animated.parallel([
+        Animated.timing(swipeHintOpacity, { toValue: 1, duration: 300, useNativeDriver: true }),
+        Animated.spring(swipeHintSlide, { toValue: 0, tension: 60, friction: 9, useNativeDriver: true }),
+      ]).start(() => {
+        // Nudge left twice to hint "swipe left"
+        const nudge = Animated.sequence([
+          Animated.timing(swipeHintSlide, { toValue: -12, duration: 200, useNativeDriver: true }),
+          Animated.timing(swipeHintSlide, { toValue: 0, duration: 200, useNativeDriver: true }),
+        ]);
+        Animated.sequence([
+          Animated.delay(400),
+          nudge,
+          Animated.delay(200),
+          nudge,
+          Animated.delay(1500),
+          // Fade out
+          Animated.parallel([
+            Animated.timing(swipeHintOpacity, { toValue: 0, duration: 500, useNativeDriver: true }),
+            Animated.timing(swipeHintSlide, { toValue: 60, duration: 500, useNativeDriver: true }),
+          ]),
+        ]).start(() => setShowSwipeHint(false));
+      });
+    }
+  }, [similarPlaces.length, visible]);
+
+  // Reset hint flag when modal reopens with a new place
+  useEffect(() => {
+    if (visible && placeId) {
+      swipeHintShownRef.current = false;
+    }
+  }, [visible, placeId]);
 
   // ── Fetchers (using apiFetch for JWT auth) ──
   const fetchInsights = async () => {
@@ -478,6 +541,25 @@ const PlaceInsightsModal = ({
       console.error('Error fetching nearby places:', err);
     } finally {
       setLoadingNearby(false);
+    }
+  };
+
+  const fetchSimilarPlaces = async () => {
+    const pid = activePlaceIdRef.current;
+    try {
+      const data = await apiFetch(
+        `${API_BASE_URL}/api/destination/similar?id=${pid}`
+      );
+      const raw = Array.isArray(data) ? data : data.similar || [];
+      // Enrich with cached place details (rating, hours, image)
+      Promise.all(raw.map(enrichNearbyPlace)).then(enriched => {
+        // Only update if we're still viewing the same place (prevents stale responses)
+        if (activePlaceIdRef.current === pid) {
+          setSimilarPlaces(enriched);
+        }
+      });
+    } catch (err) {
+      console.error('Error fetching similar places:', err);
     }
   };
 
@@ -598,10 +680,10 @@ const PlaceInsightsModal = ({
     setNavStack((prev) => [
       ...prev,
       {
-        placeId: activePlaceId,
-        placeName: activePlaceName,
-        placeCategory: activePlaceCategory,
-        placeData: activeData,
+        placeId: activePlaceIdRef.current,
+        placeName: activePlaceNameRef.current,
+        placeCategory: activePlaceCategoryRef.current,
+        placeData: activeDataRef.current,
       },
     ]);
     setInternalPlaceId(place.id);
@@ -738,13 +820,16 @@ const PlaceInsightsModal = ({
           {/* Swipe-enabled scroll container */}
           <Animated.View
             style={{ flex: 1, transform: [{ translateX: swipeAnim }] }}
-            {...panResponder.panHandlers}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
           >
             <ScrollView
               ref={scrollRef}
               style={s.scrollView}
               showsVerticalScrollIndicator={false}
               bounces={false}
+              scrollEnabled={scrollEnabled}
               onScroll={triggerNearbyChecks}
               scrollEventThrottle={150}
             >
@@ -860,6 +945,19 @@ const PlaceInsightsModal = ({
                     {/* Place Name */}
                     <Text style={s.placeName}>{activePlaceName || 'Place'}</Text>
 
+                    {/* App Store style left-swipe hint on right edge */}
+                    {showSwipeHint && (
+                      <Animated.View
+                        style={[s.swipeHintPeek, { opacity: swipeHintOpacity, transform: [{ translateX: swipeHintSlide }] }]}
+                        pointerEvents="none"
+                      >
+                        <View style={s.swipeHintPeekInner}>
+                          <Ionicons name="chevron-back" size={16} color="#fff" />
+                          <Text style={s.swipeHintPeekText}>Places you{'\n'}may like</Text>
+                        </View>
+                      </Animated.View>
+                    )}
+
                     {/* Pro Tips (plain centered text, matching Figma) */}
                     {insights?.pro_tips && insights.pro_tips.length > 0 && (
                       <View style={s.tipsWrap}>
@@ -895,11 +993,12 @@ const PlaceInsightsModal = ({
                     {/* ──── Divider ──── */}
                     <View style={s.divider} />
 
-                    {/* Opening hours */}
+                    {/* Opening hours — single line */}
                     <View style={s.detailRow}>
                       <Text style={s.detailLabel}>Opening hours:</Text>
                       <View style={s.detailContent}>
                         <Text
+                          numberOfLines={1}
                           style={[
                             s.detailValue,
                             hours.isOpen === true && { color: '#419600' },
@@ -911,23 +1010,36 @@ const PlaceInsightsModal = ({
                       </View>
                     </View>
 
-                    {/* Address + Map link */}
+                    {/* Address + inline Map & Navigate buttons */}
                     {placeAddress && (
                       <View style={s.detailRow}>
                         <Text style={s.detailLabel}>Address:</Text>
-                        <View style={s.detailContentWithLink}>
-                          <Text style={s.detailValue} numberOfLines={3}>
+                        <View style={s.addressRow}>
+                          <Text style={[s.detailValue, { flex: 1 }]} numberOfLines={2}>
                             {placeAddress}
                           </Text>
                           {placeLat && placeLon && (
-                            <TouchableOpacity
-                              style={s.mapLink}
-                              onPress={() => openMapsNavigation(placeLat, placeLon, activePlaceName)}
-                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                            >
-                              <Ionicons name="map-outline" size={14} color="#ae3cff" />
-                              <Text style={s.mapLinkText}>Map</Text>
-                            </TouchableOpacity>
+                            <View style={s.addressActions}>
+                              <TouchableOpacity
+                                style={s.mapLinkBtn}
+                                onPress={() => {
+                                  const url = Platform.select({
+                                    ios: `maps:0,0?q=${encodeURIComponent(activePlaceName)}&ll=${placeLat},${placeLon}`,
+                                    android: `geo:${placeLat},${placeLon}?q=${placeLat},${placeLon}(${encodeURIComponent(activePlaceName)})`,
+                                    default: `https://www.google.com/maps/search/?api=1&query=${placeLat},${placeLon}`,
+                                  });
+                                  Linking.openURL(url).catch(() => {});
+                                }}
+                              >
+                                <Ionicons name="map-outline" size={13} color="#555" />
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                style={s.mapLinkBtn}
+                                onPress={() => openMapsNavigation(placeLat, placeLon, activePlaceName)}
+                              >
+                                <Ionicons name="navigate-outline" size={13} color="#555" />
+                              </TouchableOpacity>
+                            </View>
                           )}
                         </View>
                       </View>
@@ -1134,6 +1246,9 @@ const PlaceInsightsModal = ({
                               showRoute={false}
                               height="100%"
                               onMarkerPress={(loc) => {
+                                // Just track the click; callout will handle navigation
+                              }}
+                              onCalloutPress={(loc) => {
                                 if (loc.id !== activePlaceId) {
                                   const np = nearbyPlaces.find(p => p.id === loc.id);
                                   if (np) handleNearbyPress(np);
@@ -1330,6 +1445,37 @@ const s = StyleSheet.create({
     marginBottom: 10,
   },
 
+  /* App Store style peek hint on right edge */
+  swipeHintPeek: {
+    position: 'absolute',
+    right: -6,
+    top: 56,
+    zIndex: 10,
+  },
+  swipeHintPeekInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#d79fff',
+    paddingVertical: 8,
+    paddingLeft: 6,
+    paddingRight: 14,
+    borderTopLeftRadius: 18,
+    borderBottomLeftRadius: 18,
+    gap: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: -2, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  swipeHintPeekText: {
+    fontSize: 9,
+    color: '#fff',
+    fontWeight: '600',
+    fontFamily: FontFamily.interSemiBold,
+    lineHeight: 12,
+  },
+
   /* Tips (plain centered gray text) */
   tipsWrap: { marginBottom: 10 },
   tipLine: {
@@ -1415,6 +1561,21 @@ const s = StyleSheet.create({
     fontSize: 11,
     color: '#ae3cff',
     fontFamily: FontFamily.interMedium,
+  },
+  addressRow: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  addressActions: {
+    flexDirection: 'row',
+    gap: 8,
+    flexShrink: 0,
+  },
+  mapLinkBtn: {
+    padding: 4,
   },
 
   /* ── Inline Feedback Section ── */

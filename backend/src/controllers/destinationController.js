@@ -1,6 +1,7 @@
 import {
   getDestinationDetails,
   getNearbyDestinations,
+  getSimilarDestinations,
   searchDestinations,
 } from "../services/destinationService.js";
 import { mlGetRecommendationScore } from "../clients/mlClient.js";
@@ -40,6 +41,29 @@ export const nearbyDestinationsHandler = async (req, res) => {
 
   const nearbyDestinations = await getNearbyDestinations(id);
   res.json(nearbyDestinations);
+};
+
+/**
+ * Retrieves similar destinations based on shared tags and category.
+ * @param {Object} req - Express request (expects query.id)
+ * @param {Object} res - Express response
+ * @returns {Promise<void>} JSON response with similar destinations
+ * @author Shirley Ng
+ */
+export const similarDestinationsHandler = async (req, res) => {
+  const { id } = req.query;
+
+  if (!id) {
+    return res.status(400).json({ message: "Destination ID is required" });
+  }
+
+  try {
+    const similarDestinations = await getSimilarDestinations(id);
+    res.json(similarDestinations);
+  } catch (error) {
+    logger.error('Similar destinations error', { error: error.message });
+    res.status(500).json({ message: "Failed to get similar destinations" });
+  }
 };
 
 /**
