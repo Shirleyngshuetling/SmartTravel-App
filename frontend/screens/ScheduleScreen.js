@@ -58,20 +58,27 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
   const { favoritePlaces, fetchTripbagByCity, isLoading } = useFavorites();
   const { currentCity, currentCityId, activePlan } = useTripContext();
   const { getPlace } = usePlaces();
-  const [confirmedId, setConfirmedId] = useState(null);
-  const confirmAnim = useRef(new Animated.Value(0)).current;
-  const addingRef = useRef(false);
+  const [confirmedIds, setConfirmedIds] = useState(new Set());
+  const animRefs = useRef({});
 
   const handleAdd = (place) => {
-    if (addingRef.current) return;
-    addingRef.current = true;
     onAddPlace(place);
-    setConfirmedId(place.id);
-    confirmAnim.setValue(1);
+    setConfirmedIds((prev) => new Set(prev).add(place.id));
+    if (!animRefs.current[place.id]) {
+      animRefs.current[place.id] = new Animated.Value(0);
+    }
+    const anim = animRefs.current[place.id];
+    anim.setValue(1);
     Animated.sequence([
       Animated.delay(400),
-      Animated.timing(confirmAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
-    ]).start(() => { setConfirmedId(null); addingRef.current = false; });
+      Animated.timing(anim, { toValue: 0, duration: 400, useNativeDriver: true }),
+    ]).start(() => {
+      setConfirmedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(place.id);
+        return next;
+      });
+    });
   };
 
   useEffect(() => {
@@ -107,7 +114,7 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
         {targetLabel ? `Tap to add places to ${targetLabel}` : 'Tap to add places to your schedule'}
       </Text>
       {favoritePlaces.map((place) => {
-        const isConfirmed = confirmedId === place.id;
+        const isConfirmed = confirmedIds.has(place.id);
         const details = getPlace(place.place_id || place.id);
         const imageSource = details?.image
           ? { uri: resolveImageUrl(details.image) }
@@ -132,7 +139,7 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
               </Text>
             </View>
             {isConfirmed ? (
-              <Animated.View style={{ opacity: confirmAnim }}>
+              <Animated.View style={{ opacity: animRefs.current[place.id] || 0 }}>
                 <Ionicons name="checkmark-circle" size={24} color="#4CAF50" />
               </Animated.View>
             ) : (
