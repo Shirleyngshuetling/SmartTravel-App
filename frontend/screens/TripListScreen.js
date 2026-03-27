@@ -6,20 +6,25 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { renderPlanIcon } from '../utils/renderPlanIcon';
 import { useTripContext } from '../contexts/TripContext';
+import { useVisit } from '../contexts/VisitContext';
 import { FontFamily, Color } from '../GlobalStyles';
 import { useTranslation } from 'react-i18next';
 
 /**
  * Categorize plans into past, current, and future based on dates.
  * Plans without dates are placed in "future".
+ * Plans marked as completed via Visit are always placed in "past".
+ * @param {Array} plans - Array of plan objects
+ * @param {Object} completedPlanIds - Map of planId -> true for user-completed plans
  */
-export const categorizePlans = (plans) => {
+export const categorizePlans = (plans, completedPlanIds = {}) => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -28,6 +33,12 @@ export const categorizePlans = (plans) => {
   const future = [];
 
   plans.forEach((plan) => {
+    // If user completed all days in Visit, this plan is past
+    if (completedPlanIds[String(plan.id)]) {
+      past.push(plan);
+      return;
+    }
+
     const start = plan.startDate ? new Date(plan.startDate) : null;
     const end = plan.endDate ? new Date(plan.endDate) : null;
 
@@ -35,14 +46,12 @@ export const categorizePlans = (plans) => {
     if (end) end.setHours(0, 0, 0, 0);
 
     if (!start && !end) {
-      // No dates set — show in future
       future.push(plan);
     } else if (end && end < today) {
       past.push(plan);
     } else if (start && start > today) {
       future.push(plan);
     } else {
-      // start <= today <= end (or start exists but no end, meaning ongoing)
       current.push(plan);
     }
   });
@@ -69,6 +78,7 @@ const TripListScreen = ({ navigation, route }) => {
   const { t } = useTranslation();
   const { category } = route.params;
   const { savedPlans, fetchUserPlans, isLoadingPlans, switchToPlan } = useTripContext();
+  const { completedPlanIds, getMediaPins, shareMediaPins } = useVisit();
   const [plans, setPlans] = useState([]);
 
   useEffect(() => {
@@ -76,9 +86,9 @@ const TripListScreen = ({ navigation, route }) => {
   }, []);
 
   useEffect(() => {
-    const categorized = categorizePlans(savedPlans);
+    const categorized = categorizePlans(savedPlans, completedPlanIds);
     setPlans(categorized[category] || []);
-  }, [savedPlans, category]);
+  }, [savedPlans, category, completedPlanIds]);
 
   const config = CATEGORY_CONFIG[category];
 
@@ -151,31 +161,67 @@ const TripListScreen = ({ navigation, route }) => {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {plans.map((plan) => (
-            <TouchableOpacity
-              key={plan.id}
-              style={styles.planCard}
-              activeOpacity={0.7}
-              onPress={() => handleSelectPlan(plan)}
-            >
-              <View
-                style={[
-                  styles.planIcon,
-                  { backgroundColor: (plan.iconColor || '#ae3cff') + '15' },
-                ]}
-              >
-                {renderPlanIcon(plan, 22)}
+          {plans.map((plan) => {
+            const pins = getMediaPins(plan.id);
+            const hasFootprints = pins.length > 0;
+            return (
+              <View key={plan.id}>
+                <TouchableOpacity
+                  style={styles.planCard}
+                  activeOpacity={0.7}
+                  onPress={() => handleSelectPlan(plan)}
+                >
+                  <View
+                    style={[
+                      styles.planIcon,
+                      { backgroundColor: (plan.iconColor || '#ae3cff') + '15' },
+                    ]}
+                  >
+                    {renderPlanIcon(plan, 22)}
+                  </View>
+                  <View style={styles.planInfo}>
+                    <Text style={styles.planName} numberOfLines={1}>
+                      {plan.name}
+                    </Text>
+                    <Text style={styles.planCity}>{plan.city}</Text>
+                    <Text style={styles.planDate}>{formatDateRange(plan)}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color="#ccc" />
+                </TouchableOpacity>
+
+                {/* Media footprint card for trips with pins */}
+                {hasFootprints && (
+                  <View style={styles.footprintCard}>
+                    <View style={styles.footprintHeader}>
+                      <Ionicons name="images-outline" size={16} color="#ae3cff" />
+                      <Text style={styles.footprintTitle}>Travel Footprints</Text>
+                      <Text style={styles.footprintCount}>{pins.length} pin{pins.length > 1 ? 's' : ''}</Text>
+                    </View>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.footprintScroll}>
+                      {pins.slice(0, 6).map((pin) => (
+                        <View key={pin.id} style={styles.footprintItem}>
+                          {pin.photo ? (
+                            <Image source={{ uri: pin.photo }} style={styles.footprintPhoto} />
+                          ) : (
+                            <View style={styles.footprintNoteBg}>
+                              {pin.mood ? <Text style={styles.footprintMood}>{pin.mood}</Text> : <Ionicons name="chatbubble-outline" size={16} color="#ae3cff" />}
+                            </View>
+                          )}
+                        </View>
+                      ))}
+                    </ScrollView>
+                    <TouchableOpacity
+                      style={styles.shareBtn}
+                      onPress={() => shareMediaPins(plan.name, pins)}
+                    >
+                      <Ionicons name="share-outline" size={16} color="#fff" />
+                      <Text style={styles.shareBtnText}>Share Footprints</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
-              <View style={styles.planInfo}>
-                <Text style={styles.planName} numberOfLines={1}>
-                  {plan.name}
-                </Text>
-                <Text style={styles.planCity}>{plan.city}</Text>
-                <Text style={styles.planDate}>{formatDateRange(plan)}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color="#ccc" />
-            </TouchableOpacity>
-          ))}
+            );
+          })}
         </ScrollView>
       )}
     </View>
@@ -270,6 +316,73 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#999',
     marginTop: 2,
+  },
+
+  // Media footprint card
+  footprintCard: {
+    backgroundColor: '#F8F0FF',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+    marginTop: -4,
+    borderWidth: 1,
+    borderColor: '#EDE4F7',
+  },
+  footprintHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 10,
+  },
+  footprintTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#333',
+    flex: 1,
+  },
+  footprintCount: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#888',
+  },
+  footprintScroll: {
+    gap: 8,
+    paddingBottom: 10,
+  },
+  footprintItem: {
+    width: 56,
+    height: 56,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  footprintPhoto: {
+    width: '100%',
+    height: '100%',
+  },
+  footprintNoteBg: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#EDE4F7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+  },
+  footprintMood: {
+    fontSize: 22,
+  },
+  shareBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#ae3cff',
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  shareBtnText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });
 
