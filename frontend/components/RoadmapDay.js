@@ -40,7 +40,6 @@ const RoadmapDay = ({
   dayIndex,
   mode = 'planning',
   completedPlaceIds = {},
-  onTogglePlaceCompleted,
   onDragStateChange,
   onSwitchToTripbag,
 }) => {
@@ -150,7 +149,6 @@ const RoadmapDay = ({
   };
 
   const handleOptimizeDay = async () => {
-    if (isActiveMode) return;
     if (places.length < 2) {
       Alert.alert('Need More Places', 'Need at least 2 places to optimize route.');
       return;
@@ -162,7 +160,6 @@ const RoadmapDay = ({
 
   // ── Action Sheet ──
   const openActionSheet = (place, index) => {
-    if (isActiveMode) return;
     setActionSheetPlace(place);
     setActionSheetIndex(index);
     actionSheetAnim.setValue(0);
@@ -322,10 +319,6 @@ const RoadmapDay = ({
   const cardRefs = useRef({});
 
   const panResponders = useMemo(() => {
-    if (isActiveMode) {
-      panRespondersRef.current = {};
-      return {};
-    }
     const responders = {};
     places.forEach((place, index) => {
       const key = `${place.id}-${index}`;
@@ -441,7 +434,7 @@ const RoadmapDay = ({
             <View style={[styles.visitStatusBadge, isCompleted && styles.visitStatusBadgeDone]}>
               <Ionicons name={isCompleted ? 'checkmark-circle' : 'location-outline'} size={12} color={isCompleted ? '#0A7F3F' : '#555'} />
               <Text style={[styles.visitStatusText, isCompleted && styles.visitStatusTextDone]}>
-                {isCompleted ? 'Visited' : 'Tap to mark done'}
+                {isCompleted ? 'Visited' : 'In progress'}
               </Text>
             </View>
           ) : (
@@ -550,15 +543,7 @@ const RoadmapDay = ({
                     !isBeingDragged && isDragging && !shifting && styles.placeCardDimmed,
                   ]}
                 >
-                  {isActiveMode ? (
-                    <TouchableOpacity
-                      style={styles.cardTouchable}
-                      activeOpacity={0.75}
-                      onPress={() => onTogglePlaceCompleted?.(place)}
-                    >
-                      {renderCardInner(place, index, isCompleted)}
-                    </TouchableOpacity>
-                  ) : Platform.OS === 'android' ? (
+                  {Platform.OS === 'android' ? (
                     <TouchableOpacity
                       style={styles.cardTouchable}
                       activeOpacity={0.7}
