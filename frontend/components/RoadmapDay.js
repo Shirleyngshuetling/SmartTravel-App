@@ -39,7 +39,8 @@ const formatDwell = (minutes) => {
 const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
   const { dayAssignments, reorderPlaces, removePlaceFromTrip, calculateLegStats, updatePlaceNote, updatePlaceDwellTime, movePlace } = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
-  const places = dayAssignments.days[dayIndex] || [];
+  const rawPlaces = dayAssignments.days[dayIndex];
+  const places = useMemo(() => rawPlaces || [], [rawPlaces]);
 
   // Action sheet state
   const [actionSheetPlace, setActionSheetPlace] = useState(null);

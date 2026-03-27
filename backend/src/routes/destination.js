@@ -3,6 +3,7 @@ import {
   destinationDetailsHandler,
   nearbyDestinationsHandler,
   similarDestinationsHandler,
+  alsoSavedDestinationsHandler,
   destinationSearchHandler,
   recommendationScoreHandler,
 } from "../controllers/destinationController.js";
@@ -23,6 +24,9 @@ router.get("/nearby", nearbyDestinationsHandler);
 
 // GET /api/destination/similar - Retrieves destinations similar by tags/category
 router.get("/similar", similarDestinationsHandler);
+
+// GET /api/destination/also_saved - Places other users commonly saved alongside this POI
+router.get("/also_saved", alsoSavedDestinationsHandler);
 
 // GET /api/destination/search - Searches for destinations by query
 router.get("/search", destinationSearchHandler);
