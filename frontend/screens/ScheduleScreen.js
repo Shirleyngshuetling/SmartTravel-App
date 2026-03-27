@@ -38,6 +38,7 @@ import analyticsService from "../utils/AnalyticsService";
 import ItineraryCalendarExportModal from "../components/ItineraryCalendarExportModal";
 import { resolveImageUrl } from "../utils/imageUtils";
 import { useTranslation } from 'react-i18next';
+import { useVisit } from "../contexts/VisitContext";
 
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
@@ -172,9 +173,11 @@ const ScheduleScreen = () => {
     saveStatus, retrySave, addPlaceToTrip, movePlace
   } = useTripContext();
 
+  const { isVisitActive, visitedPlaceIds } = useVisit();
   const [activeTab, setActiveTab] = useState(t("overview"));
-  const [scheduleMode, setScheduleMode] = useState("planning");
-  const [completedPlaceIds, setCompletedPlaceIds] = useState({});
+  const scheduleMode = isVisitActive ? "active" : "planning";
+  const [localCompletedIds, setLocalCompletedIds] = useState({});
+  const completedPlaceIds = isVisitActive ? { ...localCompletedIds, ...visitedPlaceIds } : localCompletedIds;
   const [showPlanList, setShowPlanList] = useState(false);
   const [showAllTrips, setShowAllTrips] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
@@ -195,7 +198,7 @@ const ScheduleScreen = () => {
   const handleTogglePlaceCompleted = useCallback((place) => {
     const key = getPlaceCompletionKey(place);
     if (!key) return;
-    setCompletedPlaceIds((prev) => ({
+    setLocalCompletedIds((prev) => ({
       ...prev,
       [key]: !prev[key],
     }));
