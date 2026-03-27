@@ -68,6 +68,7 @@ const VisitScreen = () => {
     markPlaceVisited, setActiveDayIndex,
     addMediaPin, getMediaPins, dayEndSummary, tripEndSummary,
     dismissDayEnd, dismissTripEnd, shareMediaPins, isDayCompleted,
+    loadVisitData,
   } = useVisit();
 
   const [selectedDayIndex, setSelectedDayIndex] = useState(0);
@@ -142,6 +143,8 @@ const VisitScreen = () => {
         } catch {
           if (activePlan.backendData) loadPlanSchedule(activePlan.backendData);
         }
+        // Load visit completion + media pins from DB
+        loadVisitData(activePlan.backendId);
       })();
     }
   }, [activePlan?.id]);
@@ -306,10 +309,10 @@ const VisitScreen = () => {
         style: 'destructive',
         onPress: () => {
           // Save media pins to context before ending
-          if (mediaPins.length > 0 && activePlan?.id) {
-            mediaPins.forEach(pin => addMediaPin(activePlan.id, { ...pin, dayIndex: activeDayIndex }));
+          if (mediaPins.length > 0 && activePlan?.backendId) {
+            mediaPins.forEach(pin => addMediaPin(activePlan.backendId, { ...pin, dayIndex: activeDayIndex }));
           }
-          endVisit(activePlan?.id, dayAssignments.days.length);
+          endVisit(activePlan?.backendId, dayAssignments.days.length);
           setMediaPins([]);
         },
       },
@@ -456,7 +459,7 @@ const VisitScreen = () => {
   // TRIP-END SHARE SCREEN (all days completed)
   // ═══════════════════════════════════════════════════════════════
   if (tripEndSummary) {
-    const allPins = getMediaPins(activePlan?.id);
+    const allPins = getMediaPins(activePlan?.backendId);
     return (
       <View style={vs.container}>
         <StatusBar barStyle="dark-content" />
@@ -495,7 +498,7 @@ const VisitScreen = () => {
   // DAY-END SUMMARY SCREEN
   // ═══════════════════════════════════════════════════════════════
   if (dayEndSummary) {
-    const dayPins = getMediaPins(activePlan?.id).filter(p => p.dayIndex === dayEndSummary.dayIndex);
+    const dayPins = getMediaPins(activePlan?.backendId).filter(p => p.dayIndex === dayEndSummary.dayIndex);
     const dayVisited = Object.keys(dayEndSummary.visitedPlaceIds || {}).length;
     const dayTotal = dayAssignments.days[dayEndSummary.dayIndex]?.length || 0;
     return (
@@ -777,7 +780,7 @@ const VisitScreen = () => {
                             `Mark "${place.name || place.title || 'this place'}" as visited?`,
                             [
                               { text: 'Cancel', style: 'cancel' },
-                              { text: 'Complete', onPress: () => markPlaceVisited(placeKey) },
+                              { text: 'Complete', onPress: () => markPlaceVisited(placeKey, place.schedule_id) },
                             ]
                           );
                         }}
