@@ -173,7 +173,7 @@ const ScheduleScreen = () => {
     saveStatus, retrySave, addPlaceToTrip, movePlace
   } = useTripContext();
 
-  const { isVisitActive, visitedPlaceIds, loadVisitData } = useVisit();
+  const { isVisitActive, visitedPlaceIds, loadVisitData, loadPlanCompletion, isPlanCompleted, reopenPlan } = useVisit();
   const [activeTab, setActiveTab] = useState(t("overview"));
   const scheduleMode = isVisitActive ? "active" : "planning";
   // Show completion from both DB-loaded state and places' is_completed flag
@@ -181,8 +181,8 @@ const ScheduleScreen = () => {
     const ids = { ...visitedPlaceIds };
     // Also pick up is_completed from loaded schedule entries
     dayAssignments.days.flat().forEach(place => {
-      if (place.is_completed) {
-        ids[String(place.id ?? place.place_id ?? '')] = true;
+      if (place.is_completed && place.schedule_id) {
+        ids[String(place.schedule_id)] = true;
       }
     });
     return ids;
@@ -198,6 +198,25 @@ const ScheduleScreen = () => {
   const currentMapHeight = useRef(350);
   const lastMapHeight = useRef(350);
   const isActiveMode = scheduleMode === "active";
+  const tripCompleted = !isVisitActive && isPlanCompleted(activePlan?.backendId);
+
+  const handleReopenTrip = async () => {
+    if (!activePlan?.backendId) return;
+    Alert.alert('Reopen Trip', 'This will reset all completion progress. You can then edit and revisit your trip.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Reopen',
+        onPress: async () => {
+          await reopenPlan(activePlan.backendId);
+          // Reload schedule to clear is_completed flags on places
+          try {
+            const data = await fetchPlanDetails(activePlan.backendId);
+            loadPlanSchedule(data);
+          } catch {}
+        },
+      },
+    ]);
+  };
 
   useEffect(() => {
     mapHeightAnim.addListener(({ value }) => {
@@ -285,6 +304,13 @@ const ScheduleScreen = () => {
       })();
     }
   }, [activePlan?.id]);
+
+  // Reload completion data after auto-save (schedule_ids change on re-insert)
+  useEffect(() => {
+    if (saveStatus === 'saved' && activePlan?.backendId) {
+      loadPlanCompletion(activePlan.backendId);
+    }
+  }, [saveStatus]);
 
   // ── Calendar Logic ──
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -574,6 +600,20 @@ const ScheduleScreen = () => {
               <Ionicons name="open-outline" size={14} color="#ae3cff" />
             </TouchableOpacity>
           </View>
+        ) : tripCompleted ? (
+          <View style={s.visitWarningBanner}>
+            <View style={s.visitWarningLeft}>
+              <Ionicons name="checkmark-circle" size={18} color="#388E3C" />
+              <View style={{ marginLeft: 10, flex: 1 }}>
+                <Text style={s.visitWarningTitle}>Trip completed</Text>
+                <Text style={s.visitWarningSubtext}>Reopen to edit or add more places</Text>
+              </View>
+            </View>
+            <TouchableOpacity onPress={handleReopenTrip} style={[s.visitWarningBtn, { backgroundColor: '#E8F5E9', paddingHorizontal: 12, borderRadius: 16 }]}>
+              <Ionicons name="refresh-outline" size={14} color="#388E3C" />
+              <Text style={{ fontSize: 12, fontWeight: '600', color: '#388E3C', marginLeft: 4 }}>Reopen</Text>
+            </TouchableOpacity>
+          </View>
         ) : (
           <View style={s.segmentedControl}>
             <TouchableOpacity style={[s.segmentBtn, currentPage === 0 && s.segmentBtnActive]} onPress={() => scrollToPage(0)}>
@@ -609,7 +649,7 @@ const ScheduleScreen = () => {
                       <Text style={[s.subTabText, activeTab === tab && s.subTabTextActive]}>{tab}</Text>
                     </TouchableOpacity>
                   ))}
-                  {scheduleMode === "planning" && (
+                  {scheduleMode === "planning" && !tripCompleted && (
                     <TouchableOpacity style={s.addDayBtn} onPress={async () => {
                         const result = await addDay();
                         if (result?.needsDateSelection) Alert.alert("Select Dates First", "Please select dates before adding days.", [{ text: "Select Dates", onPress: () => setShowCalendar(true) }, { text: "Cancel", style: "cancel" }]);
@@ -629,9 +669,9 @@ const ScheduleScreen = () => {
                         mode={scheduleMode}
                         completedPlaceIds={completedPlaceIds}
                         onChangeTab={setActiveTab}
-                        onSwitchToTripbag={scheduleMode === "planning" ? switchToTripbag : undefined}
+                        onSwitchToTripbag={scheduleMode === "planning" && !tripCompleted ? switchToTripbag : undefined}
                         onExportPress={() => setShowICSExport(true)}
-                        onAutoArrangePress={scheduleMode === "planning" ? handleOverviewAutoArrange : undefined}
+                        onAutoArrangePress={scheduleMode === "planning" && !tripCompleted ? handleOverviewAutoArrange : undefined}
                       />
                     );
                   }
@@ -641,7 +681,7 @@ const ScheduleScreen = () => {
                       mode={scheduleMode}
                       completedPlaceIds={completedPlaceIds}
                       onDragStateChange={setIsDayDragging}
-                      onSwitchToTripbag={scheduleMode === "planning" ? switchToTripbag : undefined}
+                      onSwitchToTripbag={scheduleMode === "planning" && !tripCompleted ? switchToTripbag : undefined}
                     />
                   );
                 })()}
@@ -649,7 +689,7 @@ const ScheduleScreen = () => {
             </View>
 
             {/* ─── Page 2: Tripbag ─── */}
-            {scheduleMode === "planning" && (
+            {scheduleMode === "planning" && !tripCompleted && (
               <View style={{ width: SCREEN_WIDTH, height: pageHeight }}>
                 <ScheduleTripbag onAddPlace={handleAddTripbagPlace} targetLabel={tripbagTargetLabel} />
               </View>
