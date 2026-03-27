@@ -67,8 +67,8 @@ const VisitScreen = () => {
     visitedPlaceIds, startVisit, pauseVisit, resumeVisit, endVisit,
     markPlaceVisited, setActiveDayIndex,
     addMediaPin, getMediaPins, dayEndSummary, tripEndSummary,
-    dismissDayEnd, dismissTripEnd, shareMediaPins, isDayCompleted,
-    loadVisitData,
+    dismissDayEnd, dismissTripEnd, shareMediaPins, isDayCompleted, isPlanCompleted,
+    loadVisitData, reopenPlan,
   } = useVisit();
 
   const [selectedDayIndex, setSelectedDayIndex] = useState(0);
@@ -88,6 +88,8 @@ const VisitScreen = () => {
   const mapRef = useRef(null);
   const sheetAnim = useRef(new Animated.Value(BOTTOM_SHEET_MIN)).current;
   const sheetHeight = useRef(BOTTOM_SHEET_MIN);
+  const dwellAlertShownRef = useRef(null); // schedule_id of place we already alerted for
+  const placeStartTimeRef = useRef(Date.now());
 
   // Elapsed timer
   useEffect(() => {
@@ -106,6 +108,36 @@ const VisitScreen = () => {
       ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
       : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
+
+  // Reset per-place timer when current place changes
+  useEffect(() => {
+    placeStartTimeRef.current = Date.now();
+    dwellAlertShownRef.current = null;
+  }, [currentPlaceIndex]);
+
+  // Dwell time exceeded alert
+  useEffect(() => {
+    if (!isVisitActive || isPaused) return;
+    const place = dayPlaces[currentPlaceIndex];
+    if (!place?.dwell_minutes || !place.schedule_id) return;
+    if (place.schedule_id && visitedPlaceIds[String(place.schedule_id)]) return; // already visited
+
+    const interval = setInterval(() => {
+      const elapsed = (Date.now() - placeStartTimeRef.current) / 60000; // minutes
+      if (elapsed >= place.dwell_minutes && dwellAlertShownRef.current !== place.schedule_id) {
+        dwellAlertShownRef.current = place.schedule_id;
+        Alert.alert(
+          'Time Check',
+          `You've been at "${place.name || place.title || 'this place'}" for over ${formatDwell(place.dwell_minutes)}. Ready to move on?`,
+          [
+            { text: 'Stay longer', style: 'cancel' },
+            { text: 'Mark visited', onPress: () => markPlaceVisited(place.schedule_id) },
+          ]
+        );
+      }
+    }, 15000); // check every 15 seconds
+    return () => clearInterval(interval);
+  }, [isVisitActive, isPaused, currentPlaceIndex, dayPlaces, visitedPlaceIds]);
 
   // Request location
   useEffect(() => {
@@ -174,7 +206,7 @@ const VisitScreen = () => {
 
   // Current place (first unvisited)
   const currentPlaceIndex = useMemo(() => {
-    const idx = dayPlaces.findIndex(p => !visitedPlaceIds[String(p.id ?? p.place_id ?? '')]);
+    const idx = dayPlaces.findIndex(p => !p.schedule_id || !visitedPlaceIds[String(p.schedule_id)]);
     return idx >= 0 ? idx : dayPlaces.length - 1;
   }, [dayPlaces, visitedPlaceIds]);
 
@@ -294,6 +326,26 @@ const VisitScreen = () => {
   const handleGo = () => {
     if (dayPlaces.length === 0) {
       Alert.alert('No Places', 'Add places to this day in Schedule first.');
+      return;
+    }
+    if (isPlanCompleted(activePlan?.backendId)) {
+      Alert.alert(
+        'Trip Complete',
+        'This trip has already been completed. Reopen it to visit again.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Reopen Trip',
+            onPress: async () => {
+              await reopenPlan(activePlan.backendId);
+              try {
+                const data = await fetchPlanDetails(activePlan.backendId);
+                loadPlanSchedule(data);
+              } catch {}
+            },
+          },
+        ]
+      );
       return;
     }
     startVisit(selectedDayIndex);
@@ -499,8 +551,9 @@ const VisitScreen = () => {
   // ═══════════════════════════════════════════════════════════════
   if (dayEndSummary) {
     const dayPins = getMediaPins(activePlan?.backendId).filter(p => p.dayIndex === dayEndSummary.dayIndex);
-    const dayVisited = Object.keys(dayEndSummary.visitedPlaceIds || {}).length;
-    const dayTotal = dayAssignments.days[dayEndSummary.dayIndex]?.length || 0;
+    const summaryDayPlaces = dayAssignments.days[dayEndSummary.dayIndex] || [];
+    const dayTotal = summaryDayPlaces.length;
+    const dayVisited = summaryDayPlaces.filter(p => p.schedule_id && (dayEndSummary.visitedPlaceIds || {})[String(p.schedule_id)]).length;
     return (
       <View style={vs.container}>
         <StatusBar barStyle="dark-content" />
@@ -638,7 +691,8 @@ const VisitScreen = () => {
   // ═══════════════════════════════════════════════════════════════
   // POST-GO (ACTIVE) STATE
   // ═══════════════════════════════════════════════════════════════
-  const visitedCount = dayPlaces.filter(p => visitedPlaceIds[String(p.id ?? p.place_id ?? '')]).length;
+  const visitedCount = dayPlaces.filter(p => p.schedule_id && visitedPlaceIds[String(p.schedule_id)]).length;
+  const allVisited = dayPlaces.length > 0 && visitedCount === dayPlaces.length;
 
   return (
     <View style={vs.container}>
@@ -660,7 +714,7 @@ const VisitScreen = () => {
           </Marker>
         )}
         {mapLocations.map((loc, i) => {
-          const isVisited = visitedPlaceIds[String(dayPlaces[i]?.id ?? dayPlaces[i]?.place_id ?? '')];
+          const isVisited = dayPlaces[i]?.schedule_id && visitedPlaceIds[String(dayPlaces[i].schedule_id)];
           return (
             <Marker key={loc.id} coordinate={{ latitude: loc.latitude, longitude: loc.longitude }} anchor={{ x: 0.5, y: 1 }}>
               <View style={vs.pinContainer}>
@@ -740,12 +794,26 @@ const VisitScreen = () => {
             <View>
               {/* All places in order */}
               {dayPlaces.map((place, i) => {
-                const placeKey = String(place.id ?? place.place_id ?? '');
-                const isVisited = !!visitedPlaceIds[placeKey];
+                const isVisited = place.schedule_id && !!visitedPlaceIds[String(place.schedule_id)];
                 const dwellText = formatDwell(place.dwell_minutes);
                 const isNext = i === currentPlaceIndex;
                 return (
-                  <View key={`${place.id}-${i}`}>
+                  <TouchableOpacity
+                    key={`${place.id}-${i}`}
+                    activeOpacity={isNext && !isVisited ? 0.7 : 1}
+                    onPress={() => {
+                      if (isNext && !isVisited) {
+                        Alert.alert(
+                          'Complete Visit',
+                          `Mark "${place.name || place.title || 'this place'}" as visited?`,
+                          [
+                            { text: 'Cancel', style: 'cancel' },
+                            { text: 'Complete', onPress: () => markPlaceVisited(place.schedule_id) },
+                          ]
+                        );
+                      }
+                    }}
+                  >
                     <View style={[vs.placeRow, isVisited && vs.placeRowVisited, isNext && vs.placeRowNext]}>
                       <View style={[vs.placeIndex, isVisited ? vs.placeIndexVisited : isNext ? vs.placeIndexNext : null]}>
                         {isVisited ? <Ionicons name="checkmark" size={14} color="white" /> : <Text style={[vs.placeIndexText, isNext && { color: 'white' }]}>{i + 1}</Text>}
@@ -755,7 +823,7 @@ const VisitScreen = () => {
                           {place.name || place.title || 'Place'}
                         </Text>
                         <Text style={vs.placeSub} numberOfLines={1}>
-                          {place.category || place.displayCategory || 'Point of Interest'}
+                          {isNext && !isVisited ? 'Tap to mark as visited' : (place.category || place.displayCategory || 'Point of Interest')}
                         </Text>
                       </View>
                       {dwellText && (
@@ -764,32 +832,17 @@ const VisitScreen = () => {
                           <Text style={vs.dwellText}>{dwellText}</Text>
                         </View>
                       )}
-                      {place.lat && place.lon && (
+                      {isNext && !isVisited ? (
+                        <View style={vs.tapCompleteBadge}>
+                          <Ionicons name="checkmark-circle-outline" size={18} color="white" />
+                        </View>
+                      ) : place.lat && place.lon && !isVisited ? (
                         <TouchableOpacity style={vs.miniNavBtn} onPress={() => openNavigation(place.lat, place.lon)}>
                           <Ionicons name="navigate-outline" size={16} color={PURPLE} />
                         </TouchableOpacity>
-                      )}
+                      ) : null}
                     </View>
-                    {/* Explicit "Complete" button for the current place */}
-                    {isNext && !isVisited && (
-                      <TouchableOpacity
-                        style={vs.completePlaceBtn}
-                        onPress={() => {
-                          Alert.alert(
-                            'Complete Visit',
-                            `Mark "${place.name || place.title || 'this place'}" as visited?`,
-                            [
-                              { text: 'Cancel', style: 'cancel' },
-                              { text: 'Complete', onPress: () => markPlaceVisited(placeKey, place.schedule_id) },
-                            ]
-                          );
-                        }}
-                      >
-                        <Ionicons name="checkmark-circle" size={18} color="white" />
-                        <Text style={vs.completePlaceBtnText}>Complete this stop</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
+                  </TouchableOpacity>
                 );
               })}
 
@@ -821,15 +874,20 @@ const VisitScreen = () => {
 
               {/* Controls */}
               <View style={vs.controlsContainer}>
-                {isPaused ? (
+                {allVisited ? (
+                  <TouchableOpacity style={vs.endDayBtn} onPress={handleEnd}>
+                    <Ionicons name="flag" size={20} color="white" />
+                    <Text style={vs.endDayBtnText}>End Day {activeDayIndex + 1}</Text>
+                  </TouchableOpacity>
+                ) : isPaused ? (
                   <>
                     <TouchableOpacity style={vs.resumeBtn} onPress={resumeVisit}>
                       <Ionicons name="play" size={20} color="white" />
                       <Text style={vs.resumeBtnText}>Continue</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={vs.endBtn} onPress={handleEnd} onLongPress={handleEnd} delayLongPress={800}>
+                    <TouchableOpacity style={vs.endBtn} onLongPress={handleEnd} delayLongPress={800} activeOpacity={0.6}>
                       <Ionicons name="stop-circle-outline" size={20} color="#C45" />
-                      <Text style={vs.endBtnText}>Long press to end</Text>
+                      <Text style={vs.endBtnText}>Long press to end early</Text>
                     </TouchableOpacity>
                   </>
                 ) : (
@@ -943,15 +1001,20 @@ const VisitScreen = () => {
 
               {/* Controls */}
               <View style={vs.controlsContainer}>
-                {isPaused ? (
+                {allVisited ? (
+                  <TouchableOpacity style={vs.endDayBtn} onPress={handleEnd}>
+                    <Ionicons name="flag" size={20} color="white" />
+                    <Text style={vs.endDayBtnText}>End Day {activeDayIndex + 1}</Text>
+                  </TouchableOpacity>
+                ) : isPaused ? (
                   <>
                     <TouchableOpacity style={vs.resumeBtn} onPress={resumeVisit}>
                       <Ionicons name="play" size={20} color="white" />
                       <Text style={vs.resumeBtnText}>Continue</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={vs.endBtn} onPress={handleEnd} onLongPress={handleEnd} delayLongPress={800}>
+                    <TouchableOpacity style={vs.endBtn} onLongPress={handleEnd} delayLongPress={800} activeOpacity={0.6}>
                       <Ionicons name="stop-circle-outline" size={20} color="#C45" />
-                      <Text style={vs.endBtnText}>Long press to end</Text>
+                      <Text style={vs.endBtnText}>Long press to end early</Text>
                     </TouchableOpacity>
                   </>
                 ) : (
@@ -969,7 +1032,8 @@ const VisitScreen = () => {
       {/* Media pin FAB (Places tab only) */}
       {activeBottomTab === 'places' && (
         <TouchableOpacity style={vs.mediaFab} onPress={handleAddMediaPin} activeOpacity={0.85}>
-          <Ionicons name="add" size={26} color="white" />
+          <Ionicons name="camera-outline" size={20} color="white" />
+          <Text style={vs.mediaFabText}>Drop Pin</Text>
         </TouchableOpacity>
       )}
 
@@ -1189,7 +1253,8 @@ const vs = StyleSheet.create({
   mediaPinTime: { fontSize: 12, color: '#888', marginTop: 3 },
 
   // Media FAB
-  mediaFab: { position: 'absolute', right: 20, bottom: BOTTOM_SHEET_MIN + 8, width: 48, height: 48, borderRadius: 24, backgroundColor: PURPLE, alignItems: 'center', justifyContent: 'center', zIndex: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 6, elevation: 6 },
+  mediaFab: { position: 'absolute', right: 20, bottom: BOTTOM_SHEET_MIN + 8, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PURPLE, paddingVertical: 12, paddingHorizontal: 18, borderRadius: 24, zIndex: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 6, elevation: 6 },
+  mediaFabText: { fontSize: 13, fontWeight: '700', color: 'white' },
 
   // Media modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
@@ -1220,9 +1285,12 @@ const vs = StyleSheet.create({
   endBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#FFF0F0', paddingVertical: 16, borderRadius: 16, borderWidth: 1, borderColor: '#FFD0D0' },
   endBtnText: { fontSize: 14, fontWeight: '700', color: '#C45' },
 
-  // Complete place button
-  completePlaceBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: PURPLE, paddingVertical: 12, borderRadius: 14, marginTop: 4, marginBottom: 8, marginHorizontal: -12 },
-  completePlaceBtnText: { fontSize: 14, fontWeight: '700', color: 'white' },
+  // End day button (shown when all places visited)
+  endDayBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: PURPLE, paddingVertical: 14, borderRadius: 16, marginTop: 8 },
+  endDayBtnText: { fontSize: 15, fontWeight: '700', color: 'white' },
+
+  // Tap-to-complete badge on current place card
+  tapCompleteBadge: { position: 'absolute', top: 8, right: 8, backgroundColor: PURPLE, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
 
   // Day tab completed badge
   dayTabDone: { flexDirection: 'row', alignItems: 'center' },
