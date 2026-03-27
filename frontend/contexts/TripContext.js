@@ -1301,7 +1301,8 @@ export const TripProvider = ({ children }) => {
           sequence_order: sequenceIndex + 1,
           notes: place.notes || null,
           scheduled_time: place.scheduled_time || null,
-          dwell_minutes: place.dwell_minutes || null
+          dwell_minutes: place.dwell_minutes || null,
+          tripbag_id: place.tripbag_id || null
         });
       });
     });
