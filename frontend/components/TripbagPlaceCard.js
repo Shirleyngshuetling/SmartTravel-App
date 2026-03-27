@@ -1,6 +1,6 @@
 import * as React from "react";
 import { StyleSheet, View, Pressable, Text } from "react-native";
-import { Image } from "expo-image";
+import { Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Color,
@@ -94,8 +94,8 @@ const TripbagPlaceCard = ({
         >
           <Image
             style={styles.image}
-            contentFit="cover"
-            source={image}
+            resizeMode="cover"
+            source={typeof image === 'string' ? { uri: image } : image}
           />
         </Pressable>
 
