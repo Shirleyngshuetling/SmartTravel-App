@@ -173,10 +173,20 @@ const ScheduleScreen = () => {
     saveStatus, retrySave, addPlaceToTrip, movePlace
   } = useTripContext();
 
-  const { isVisitActive, visitedPlaceIds } = useVisit();
+  const { isVisitActive, visitedPlaceIds, loadVisitData } = useVisit();
   const [activeTab, setActiveTab] = useState(t("overview"));
   const scheduleMode = isVisitActive ? "active" : "planning";
-  const completedPlaceIds = isVisitActive ? visitedPlaceIds : {};
+  // Show completion from both DB-loaded state and places' is_completed flag
+  const completedPlaceIds = useMemo(() => {
+    const ids = { ...visitedPlaceIds };
+    // Also pick up is_completed from loaded schedule entries
+    dayAssignments.days.flat().forEach(place => {
+      if (place.is_completed) {
+        ids[String(place.id ?? place.place_id ?? '')] = true;
+      }
+    });
+    return ids;
+  }, [visitedPlaceIds, dayAssignments]);
   const [showPlanList, setShowPlanList] = useState(false);
   const [showAllTrips, setShowAllTrips] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
@@ -271,6 +281,7 @@ const ScheduleScreen = () => {
         } catch (e) {
           if (activePlan.backendData) loadPlanSchedule(activePlan.backendData);
         }
+        loadVisitData(activePlan.backendId);
       })();
     }
   }, [activePlan?.id]);
