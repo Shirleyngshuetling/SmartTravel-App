@@ -54,8 +54,8 @@ export const VisitProvider = ({ children }) => {
       (data.days || []).forEach(d => {
         days[d.day_number - 1] = d.all_completed;
         d.entries.forEach(e => {
-          if (e.is_completed) {
-            visitedIds[String(e.place_id)] = true;
+          if (e.is_completed && e.schedule_id) {
+            visitedIds[String(e.schedule_id)] = true;
           }
         });
       });
@@ -104,10 +104,11 @@ export const VisitProvider = ({ children }) => {
   const pauseVisit = useCallback(() => setIsPaused(true), []);
   const resumeVisit = useCallback(() => setIsPaused(false), []);
 
-  // ─── Mark a single place as visited (persists to DB) ───
-  const markPlaceVisited = useCallback(async (placeId, scheduleId) => {
-    const key = String(placeId);
-    setVisitedPlaceIds(prev => ({ ...prev, [key]: true }));
+  // ─── Mark a single schedule entry as visited (persists to DB) ───
+  // Keyed by schedule_id to avoid cross-day marking of the same POI
+  const markPlaceVisited = useCallback(async (scheduleId) => {
+    if (!scheduleId) return;
+    setVisitedPlaceIds(prev => ({ ...prev, [String(scheduleId)]: true }));
 
     // Persist to backend if we have a schedule_id
     if (scheduleId) {
@@ -122,26 +123,38 @@ export const VisitProvider = ({ children }) => {
     }
   }, [apiFetch]);
 
-  // ─── End visit day (check if all days done → plan complete) ───
-  const endVisit = useCallback((planId, totalDays) => {
-    setCompletedDays(prev => {
-      const updated = { ...prev, [activeDayIndex]: true };
-      const allDone = totalDays > 0 && Array.from({ length: totalDays }, (_, i) => i).every(i => updated[i]);
-      if (allDone && planId) {
-        setCompletedPlanIds(p => ({ ...p, [String(planId)]: true }));
-        setTripEndSummary({ planId, totalDays });
-      }
-      return updated;
-    });
-
+  // ─── End visit day (then reload completion from DB to check plan-level status) ───
+  const endVisit = useCallback(async (planId, totalDays) => {
+    setCompletedDays(prev => ({ ...prev, [activeDayIndex]: true }));
     setDayEndSummary({ dayIndex: activeDayIndex, visitedPlaceIds: { ...visitedPlaceIds }, startTime: visitStartTime });
     setIsVisitActive(false);
     setIsPaused(false);
     setVisitStartTime(null);
-  }, [activeDayIndex, visitedPlaceIds, visitStartTime]);
+
+    // Reload from DB — backend correctly treats empty days as completed
+    if (planId) {
+      try {
+        const data = await apiFetch(`${API_BASE_URL}/api/visit/completion/${planId}`);
+        if (data.plan_completed) {
+          setCompletedPlanIds(p => ({ ...p, [String(planId)]: true }));
+          setTripEndSummary({ planId, totalDays });
+        }
+      } catch (err) {
+        // Fallback: local check ignoring empty days
+        setCompletedDays(prev => {
+          const allDone = totalDays > 0 && Array.from({ length: totalDays }, (_, i) => i).every(i => prev[i]);
+          if (allDone) {
+            setCompletedPlanIds(p => ({ ...p, [String(planId)]: true }));
+            setTripEndSummary({ planId, totalDays });
+          }
+          return prev;
+        });
+      }
+    }
+  }, [activeDayIndex, visitedPlaceIds, visitStartTime, apiFetch]);
 
   const dismissDayEnd = useCallback(() => setDayEndSummary(null), []);
-  const dismissTripEnd = useCallback(() => setTripEndSummary(null), []);
+  const dismissTripEnd = useCallback(() => { setTripEndSummary(null); setDayEndSummary(null); }, []);
 
   // ─── Media Pins (persist to DB) ───
   const addMediaPin = useCallback(async (planId, pin) => {
@@ -192,6 +205,27 @@ export const VisitProvider = ({ children }) => {
     return !!completedDays[dayIdx];
   }, [completedDays]);
 
+  // ─── Reopen a completed plan (reset all completions in DB + local state) ───
+  const reopenPlan = useCallback(async (planId) => {
+    if (!planId) return;
+    try {
+      await apiFetch(`${API_BASE_URL}/api/visit/reopen/${planId}`, { method: 'PATCH' });
+      // Reset local completion state
+      setCompletedDays({});
+      setCompletedPlanIds(prev => {
+        const next = { ...prev };
+        delete next[String(planId)];
+        return next;
+      });
+      setVisitedPlaceIds({});
+      setDayEndSummary(null);
+      setTripEndSummary(null);
+      loadedPlanRef.current = null;
+    } catch (err) {
+      console.log('[VisitContext] Failed to reopen plan:', err.message);
+    }
+  }, [apiFetch]);
+
   const resetForNewPlan = useCallback(() => {
     loadedPlanRef.current = null;
     setCompletedDays({});
@@ -238,6 +272,7 @@ export const VisitProvider = ({ children }) => {
       isPlanCompleted,
       isDayCompleted,
       resetForNewPlan,
+      reopenPlan,
       shareMediaPins,
       loadVisitData,
       loadPlanCompletion,
