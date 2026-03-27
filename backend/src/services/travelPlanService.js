@@ -460,12 +460,29 @@ export async function updateTravelPlan(planId, updates) {
         if (updates.entries && Array.isArray(updates.entries)) {
             // Get existing day_ids
             const existingDaysRes = await client.query(
-                `SELECT day_id FROM trip_days WHERE plan_id = $1`,
+                `SELECT day_id, day_number FROM trip_days WHERE plan_id = $1`,
                 [planId]
             );
             const existingDayIds = existingDaysRes.rows.map(row => row.day_id);
 
+            // Snapshot completion status before deleting (keyed by place_id + day_number)
+            const completionMap = {};
             if (existingDayIds.length > 0) {
+                const dayNumById = {};
+                existingDaysRes.rows.forEach(r => { dayNumById[r.day_id] = r.day_number; });
+
+                const completionRes = await client.query(
+                    `SELECT place_id, day_id, is_completed, completed_at
+                     FROM schedule_entries WHERE day_id = ANY($1)`,
+                    [existingDayIds]
+                );
+                for (const row of completionRes.rows) {
+                    if (row.is_completed) {
+                        const key = `${row.place_id}_${dayNumById[row.day_id]}`;
+                        completionMap[key] = row.completed_at;
+                    }
+                }
+
                 // Delete existing schedule_entries
                 await client.query(
                     `DELETE FROM schedule_entries WHERE day_id = ANY($1)`,
@@ -512,11 +529,16 @@ export async function updateTravelPlan(planId, updates) {
                 createdDays.push(tripDay);
 
                 for (const entry of dayEntries) {
+                    // Restore completion status if this place was previously completed on this day
+                    const completionKey = `${entry.place_id}_${dayNumber}`;
+                    const wasCompleted = completionKey in completionMap;
+                    const completedAt = wasCompleted ? completionMap[completionKey] : null;
+
                     const entryRes = await client.query(
                         `INSERT INTO schedule_entries (
-                            day_id, tripbag_id, place_id, sequence_order, notes, scheduled_time, dwell_minutes
+                            day_id, tripbag_id, place_id, sequence_order, notes, scheduled_time, dwell_minutes, is_completed, completed_at
                         )
-                        VALUES ($1, $2, $3, $4, $5, $6, $7)
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                         RETURNING *`,
                         [
                             tripDay.day_id,
@@ -525,7 +547,9 @@ export async function updateTravelPlan(planId, updates) {
                             entry.sequence_order,
                             entry.notes || null,
                             entry.scheduled_time || null,
-                            entry.dwell_minutes || null
+                            entry.dwell_minutes || null,
+                            wasCompleted,
+                            completedAt
                         ]
                     );
                     createdEntries.push(entryRes.rows[0]);
