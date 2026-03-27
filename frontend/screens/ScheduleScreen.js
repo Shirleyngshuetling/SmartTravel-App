@@ -593,10 +593,10 @@ const ScheduleScreen = () => {
               <Ionicons name="walk" size={18} color="#ae3cff" />
               <View style={{ marginLeft: 10, flex: 1 }}>
                 <Text style={s.visitWarningTitle}>Visit in progress</Text>
-                <Text style={s.visitWarningSubtext}>You can still edit — changes sync to your visit automatically</Text>
+                <Text style={s.visitWarningSubtext} numberOfLines={2}>You can still edit - changes sync to your visit automatically</Text>
               </View>
             </View>
-            <TouchableOpacity onPress={() => navigation.navigate('Visit')} style={s.visitWarningBtn}>
+            <TouchableOpacity onPress={() => navigation.navigate('Visit')} style={s.visitWarningIconBtn}>
               <Ionicons name="open-outline" size={14} color="#ae3cff" />
             </TouchableOpacity>
           </View>
@@ -606,12 +606,12 @@ const ScheduleScreen = () => {
               <Ionicons name="checkmark-circle" size={18} color="#388E3C" />
               <View style={{ marginLeft: 10, flex: 1 }}>
                 <Text style={s.visitWarningTitle}>Trip completed</Text>
-                <Text style={s.visitWarningSubtext}>Reopen to edit or add more places</Text>
+                <Text style={s.visitWarningSubtext} numberOfLines={2}>Reopen to edit or add more places</Text>
               </View>
             </View>
-            <TouchableOpacity onPress={handleReopenTrip} style={[s.visitWarningBtn, { backgroundColor: '#E8F5E9', paddingHorizontal: 12, borderRadius: 16 }]}>
+            <TouchableOpacity onPress={handleReopenTrip} style={s.visitWarningActionBtn}>
               <Ionicons name="refresh-outline" size={14} color="#388E3C" />
-              <Text style={{ fontSize: 12, fontWeight: '600', color: '#388E3C', marginLeft: 4 }}>Reopen</Text>
+              <Text style={s.visitWarningActionText}>Reopen</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -626,9 +626,11 @@ const ScheduleScreen = () => {
             </TouchableOpacity>
           </View>
         )}
-        <View style={s.saveIndicatorContainer}>
-          <SaveStatusIndicator status={saveStatus} onRetry={retrySave} />
-        </View>
+        {!isVisitActive && !tripCompleted && (
+          <View style={s.saveIndicatorContainer}>
+            <SaveStatusIndicator status={saveStatus} onRetry={retrySave} />
+          </View>
+        )}
       </View>
 
       {/* ── Swipeable Content ── */}
@@ -792,18 +794,20 @@ const s = StyleSheet.create({
   dragBar: { width: 40, height: 4, backgroundColor: "#ccc", borderRadius: 2 },
 
   // Main Filter
-  mainFilterContainer: { alignItems: "center", justifyContent: "center", backgroundColor: "white", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F0F0F0" },
-  segmentedControl: { flexDirection: "row", backgroundColor: "#F5F5F5", borderRadius: 20, padding: 3 },
+  mainFilterContainer: { alignItems: "stretch", justifyContent: "center", backgroundColor: "white", paddingVertical: 10, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: "#F0F0F0" },
+  segmentedControl: { flexDirection: "row", backgroundColor: "#F5F5F5", borderRadius: 20, padding: 3, alignSelf: 'center' },
   segmentBtn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, paddingHorizontal: 24, borderRadius: 17 },
   segmentBtnActive: { backgroundColor: "white", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
   segmentText: { fontSize: 14, fontWeight: "600", color: "#888" },
   segmentTextActive: { color: "#333" },
-  visitWarningBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8F0FF', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 14, marginHorizontal: 16, borderWidth: 1, borderColor: '#EDE4F7' },
-  visitWarningLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  visitWarningBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8F0FF', paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: '#EDE4F7', width: '100%' },
+  visitWarningLeft: { flexDirection: 'row', alignItems: 'center', flex: 1, paddingRight: 10 },
   visitWarningTitle: { fontSize: 13, fontWeight: '700', color: '#333' },
-  visitWarningSubtext: { fontSize: 11, color: '#888', marginTop: 1 },
-  visitWarningBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#F0E6FA', alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
-  saveIndicatorContainer: { position: 'absolute', right: 32, top: 10 },
+  visitWarningSubtext: { fontSize: 11, color: '#888', marginTop: 2, lineHeight: 14, flexShrink: 1 },
+  visitWarningIconBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#F0E6FA', alignItems: 'center', justifyContent: 'center' },
+  visitWarningActionBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#E8F5E9', borderRadius: 16, paddingVertical: 7, paddingHorizontal: 12, minWidth: 80, justifyContent: 'center' },
+  visitWarningActionText: { fontSize: 12, fontWeight: '600', color: '#388E3C', marginLeft: 4 },
+  saveIndicatorContainer: { position: 'absolute', right: 16, top: 10 },
 
   // Sub Tabs
   subTabsContainer: { backgroundColor: "white", paddingTop: 12, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
