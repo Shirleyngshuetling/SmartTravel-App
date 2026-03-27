@@ -176,8 +176,7 @@ const ScheduleScreen = () => {
   const { isVisitActive, visitedPlaceIds } = useVisit();
   const [activeTab, setActiveTab] = useState(t("overview"));
   const scheduleMode = isVisitActive ? "active" : "planning";
-  const [localCompletedIds, setLocalCompletedIds] = useState({});
-  const completedPlaceIds = isVisitActive ? { ...localCompletedIds, ...visitedPlaceIds } : localCompletedIds;
+  const completedPlaceIds = isVisitActive ? visitedPlaceIds : {};
   const [showPlanList, setShowPlanList] = useState(false);
   const [showAllTrips, setShowAllTrips] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
@@ -189,20 +188,6 @@ const ScheduleScreen = () => {
   const currentMapHeight = useRef(350);
   const lastMapHeight = useRef(350);
   const isActiveMode = scheduleMode === "active";
-
-  const getPlaceCompletionKey = useCallback((place) => {
-    if (!place) return null;
-    return String(place.id ?? place.place_id ?? "");
-  }, []);
-
-  const handleTogglePlaceCompleted = useCallback((place) => {
-    const key = getPlaceCompletionKey(place);
-    if (!key) return;
-    setLocalCompletedIds((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
-  }, [getPlaceCompletionKey]);
 
   useEffect(() => {
     mapHeightAnim.addListener(({ value }) => {
@@ -565,44 +550,31 @@ const ScheduleScreen = () => {
 
       {/* ── Main Filter: Segmented Control ── */}
       <View style={[s.mainFilterContainer, { zIndex: 1 }]}>
-        <View style={s.segmentedControl}>
-          <TouchableOpacity style={[s.segmentBtn, currentPage === 0 && s.segmentBtnActive]} onPress={() => scrollToPage(0)}>
-            <Ionicons name={currentPage === 0 ? "calendar" : "calendar-outline"} size={16} color={currentPage === 0 ? "#333" : "#888"} style={{ marginRight: 6 }} />
-            <Text style={[s.segmentText, currentPage === 0 && s.segmentTextActive]}>Days</Text>
-          </TouchableOpacity>
-          {scheduleMode === "planning" && (
+        {isVisitActive ? (
+          <View style={s.visitWarningBanner}>
+            <View style={s.visitWarningLeft}>
+              <Ionicons name="walk" size={18} color="#ae3cff" />
+              <View style={{ marginLeft: 10, flex: 1 }}>
+                <Text style={s.visitWarningTitle}>Visit in progress</Text>
+                <Text style={s.visitWarningSubtext}>You can still edit — changes sync to your visit automatically</Text>
+              </View>
+            </View>
+            <TouchableOpacity onPress={() => navigation.navigate('Visit')} style={s.visitWarningBtn}>
+              <Ionicons name="open-outline" size={14} color="#ae3cff" />
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={s.segmentedControl}>
+            <TouchableOpacity style={[s.segmentBtn, currentPage === 0 && s.segmentBtnActive]} onPress={() => scrollToPage(0)}>
+              <Ionicons name={currentPage === 0 ? "calendar" : "calendar-outline"} size={16} color={currentPage === 0 ? "#333" : "#888"} style={{ marginRight: 6 }} />
+              <Text style={[s.segmentText, currentPage === 0 && s.segmentTextActive]}>Days</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={[s.segmentBtn, currentPage === 1 && s.segmentBtnActive]} onPress={() => switchToTripbag()}>
               <Ionicons name={currentPage === 1 ? "bag" : "bag-outline"} size={16} color={currentPage === 1 ? "#333" : "#888"} style={{ marginRight: 6 }} />
               <Text style={[s.segmentText, currentPage === 1 && s.segmentTextActive]}>Tripbag</Text>
             </TouchableOpacity>
-          )}
-        </View>
-        <View style={s.modeSwitchContainer}>
-          <TouchableOpacity
-            style={[s.modeSwitchBtn, scheduleMode === "planning" && s.modeSwitchBtnActive]}
-            onPress={() => setScheduleMode("planning")}
-          >
-            <Ionicons
-              name={scheduleMode === "planning" ? "construct" : "construct-outline"}
-              size={14}
-              color={scheduleMode === "planning" ? "#333" : "#888"}
-              style={{ marginRight: 5 }}
-            />
-            <Text style={[s.modeSwitchText, scheduleMode === "planning" && s.modeSwitchTextActive]}>Planning</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[s.modeSwitchBtn, scheduleMode === "active" && s.modeSwitchBtnActive]}
-            onPress={() => setScheduleMode("active")}
-          >
-            <Ionicons
-              name={scheduleMode === "active" ? "navigate" : "navigate-outline"}
-              size={14}
-              color={scheduleMode === "active" ? "#333" : "#888"}
-              style={{ marginRight: 5 }}
-            />
-            <Text style={[s.modeSwitchText, scheduleMode === "active" && s.modeSwitchTextActive]}>Active</Text>
-          </TouchableOpacity>
-        </View>
+          </View>
+        )}
         <View style={s.saveIndicatorContainer}>
           <SaveStatusIndicator status={saveStatus} onRetry={retrySave} />
         </View>
@@ -657,7 +629,6 @@ const ScheduleScreen = () => {
                       dayIndex={dayIndex}
                       mode={scheduleMode}
                       completedPlaceIds={completedPlaceIds}
-                      onTogglePlaceCompleted={handleTogglePlaceCompleted}
                       onDragStateChange={setIsDayDragging}
                       onSwitchToTripbag={scheduleMode === "planning" ? switchToTripbag : undefined}
                     />
@@ -776,11 +747,11 @@ const s = StyleSheet.create({
   segmentBtnActive: { backgroundColor: "white", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
   segmentText: { fontSize: 14, fontWeight: "600", color: "#888" },
   segmentTextActive: { color: "#333" },
-  modeSwitchContainer: { flexDirection: 'row', marginTop: 8, backgroundColor: '#F5F5F5', borderRadius: 16, padding: 3 },
-  modeSwitchBtn: { flexDirection: 'row', alignItems: 'center', borderRadius: 13, paddingVertical: 6, paddingHorizontal: 14 },
-  modeSwitchBtnActive: { backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 2, elevation: 1 },
-  modeSwitchText: { fontSize: 12, fontWeight: '600', color: '#888' },
-  modeSwitchTextActive: { color: '#333' },
+  visitWarningBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8F0FF', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 14, marginHorizontal: 16, borderWidth: 1, borderColor: '#EDE4F7' },
+  visitWarningLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  visitWarningTitle: { fontSize: 13, fontWeight: '700', color: '#333' },
+  visitWarningSubtext: { fontSize: 11, color: '#888', marginTop: 1 },
+  visitWarningBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#F0E6FA', alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
   saveIndicatorContainer: { position: 'absolute', right: 32, top: 10 },
 
   // Sub Tabs
