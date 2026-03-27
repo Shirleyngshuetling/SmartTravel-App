@@ -14,12 +14,14 @@ import { renderPlanIcon } from '../utils/renderPlanIcon';
 import { useTripContext } from '../contexts/TripContext';
 import { FontFamily, Color } from '../GlobalStyles';
 import { useTranslation } from 'react-i18next';
+import { getThemeColors } from '../utils/theme';
 
 /**
  * Categorize plans into past, current, and future based on dates.
  * Plans without dates are placed in "future".
  */
 export const categorizePlans = (plans) => {
+
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -50,26 +52,27 @@ export const categorizePlans = (plans) => {
   return { past, current, future };
 };
 
-const CATEGORY_CONFIG = {
-  current: {
-    icon: 'navigate-outline',
-    emptyText: 'No trips in progress',
-  },
-  future: {
-    icon: 'calendar-outline',
-    emptyText: 'No upcoming trips',
-  },
-  past: {
-    icon: 'checkmark-done-outline',
-    emptyText: 'No past trips',
-  },
-};
-
 const TripList = ({ navigation, route }) => {
   const { t } = useTranslation();
   const { category } = route.params;
-  const { savedPlans, fetchUserPlans, isLoadingPlans, switchToPlan } = useTripContext();
+  const { savedPlans, fetchUserPlans, isLoadingPlans, switchToPlan, theme } = useTripContext();
+  const themeColors = getThemeColors(theme);
   const [plans, setPlans] = useState([]);
+
+  const CATEGORY_CONFIG = {
+    current: {
+      icon: 'navigate-outline',
+      emptyText: t('no_trips_in_progress'),
+    },
+    future: {
+      icon: 'calendar-outline',
+      emptyText: t('no_upcoming_trips'),
+    },
+    past: {
+      icon: 'checkmark-done-outline',
+      emptyText: t('no_past_trips'),
+    },
+  };
 
   useEffect(() => {
     fetchUserPlans();
@@ -90,7 +93,7 @@ const TripList = ({ navigation, route }) => {
       : t('past_trips', 'Past Trips');
 
   const formatDateRange = (plan) => {
-    if (!plan.startDate && !plan.endDate) return 'No dates set';
+    if (!plan.startDate && !plan.endDate) return t('no_dates_set');
     const opts = { day: 'numeric', month: 'short', year: 'numeric' };
     const start = plan.startDate
       ? new Date(plan.startDate).toLocaleDateString('en-US', opts)
@@ -107,7 +110,7 @@ const TripList = ({ navigation, route }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: themeColors.background.primary }]}>
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
@@ -129,19 +132,19 @@ const TripList = ({ navigation, route }) => {
 
       {isLoadingPlans ? (
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color="#ae3cff" />
+          <ActivityIndicator size="large" color={themeColors.interactive.primary} />
         </View>
       ) : plans.length === 0 ? (
         <View style={styles.centered}>
-          <Ionicons name={config.icon} size={56} color="#ddd" />
-          <Text style={styles.emptyText}>{config.emptyText}</Text>
+          <Ionicons name={config.icon} size={56} color={themeColors.text.tertiary} />
+          <Text style={[styles.emptyText, { color: themeColors.text.secondary }]}>{config.emptyText}</Text>
           {category === 'future' && (
             <TouchableOpacity
-              style={styles.createBtn}
+              style={[styles.createBtn, { backgroundColor: themeColors.interactive.primary }]}
               onPress={() => navigation.navigate('WherePage')}
             >
-              <Ionicons name="add" size={18} color="#fff" />
-              <Text style={styles.createBtnText}>Create a Plan</Text>
+              <Ionicons name="add" size={18} color={themeColors.text.inverse} />
+              <Text style={styles.createBtnText}>{t('create_a_plan')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -154,26 +157,26 @@ const TripList = ({ navigation, route }) => {
           {plans.map((plan) => (
             <TouchableOpacity
               key={plan.id}
-              style={styles.planCard}
+              style={[styles.planCard, { backgroundColor: themeColors.background.secondary }]}
               activeOpacity={0.7}
               onPress={() => handleSelectPlan(plan)}
             >
               <View
                 style={[
                   styles.planIcon,
-                  { backgroundColor: (plan.iconColor || '#ae3cff') + '15' },
+                  { backgroundColor: (plan.iconColor || themeColors.interactive.primary) + '15' },
                 ]}
               >
                 {renderPlanIcon(plan, 22)}
               </View>
               <View style={styles.planInfo}>
-                <Text style={styles.planName} numberOfLines={1}>
+                <Text style={[styles.planName, { color: themeColors.text.primary }]} numberOfLines={1}>
                   {plan.name}
                 </Text>
-                <Text style={styles.planCity}>{plan.city}</Text>
-                <Text style={styles.planDate}>{formatDateRange(plan)}</Text>
+                <Text style={[styles.planCity, { color: themeColors.text.secondary }]}>{plan.city}</Text>
+                <Text style={[styles.planDate, { color: themeColors.text.tertiary }]}>{formatDateRange(plan)}</Text>
               </View>
-              <Ionicons name="chevron-forward" size={20} color="#ccc" />
+              <Ionicons name="chevron-forward" size={20} color={themeColors.text.tertiary} />
             </TouchableOpacity>
           ))}
         </ScrollView>
@@ -183,7 +186,7 @@ const TripList = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
+  container: { flex: 1 },
   topBar: { width: '100%', paddingBottom: 12 },
   safeArea: { paddingTop: 6, paddingBottom: 10 },
   headerRow: {
@@ -214,14 +217,12 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#999',
     fontFamily: FontFamily.interMedium,
     marginTop: 16,
   },
   createBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ae3cff',
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 20,
@@ -239,13 +240,11 @@ const styles = StyleSheet.create({
   planCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'white',
     borderRadius: 16,
     paddingVertical: 16,
     paddingHorizontal: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#F0F0F0',
   },
   planIcon: {
     width: 44,
@@ -259,16 +258,13 @@ const styles = StyleSheet.create({
   planName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
   },
   planCity: {
     fontSize: 13,
-    color: '#888',
     marginTop: 4,
   },
   planDate: {
     fontSize: 12,
-    color: '#999',
     marginTop: 2,
   },
 });

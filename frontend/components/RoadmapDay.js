@@ -26,7 +26,7 @@ const BOTTOM_BAR_HEIGHT = 80; // approximate BottomBar height including safe are
 
 const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
   const { t } = useTranslation();
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, updatePlaceTime } = useTripContext();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, sortDay, sortMode, calculateLegStats, updatePlaceTime, convertDistance } = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
   const [timePickerPlace, setTimePickerPlace] = useState(null);
   const [timePickerIndex, setTimePickerIndex] = useState(null);
@@ -88,15 +88,15 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
 
   const handleOptimizeDay = async () => {
     if (places.length < 2) {
-      Alert.alert('Need More Places', 'Need at least 2 places to optimize route.');
+      Alert.alert(t('optimizeNeedPlacesTitle'), t('optimizeNeedPlacesMessage'));
       return;
     }
     analyticsService.trackAiSortUsed('optimize_day', dayIndex);
     await aiOptimizeDay(dayIndex);
-    Alert.alert('Day Optimized', `Day ${dayIndex + 1} reordered for shortest route.`);
+    Alert.alert(t('dayOptimizedTitle'), t('dayOptimizedMessage', { day: dayIndex + 1 }));
   };
 
-  const formatTime = (minutes) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60 > 0 ? minutes % 60 + 'm' : ''}`;
+  const formatTime = (minutes) => minutes < 60 ? t('min', { minutes }) : t('h', { hours: Math.floor(minutes / 60) }) + (minutes % 60 > 0 ? t('m', { minutes: minutes % 60 }) : '');
 
   const openTimePicker = (place, index) => {
     const initial = new Date();
@@ -337,8 +337,8 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
     return (
       <View style={styles.emptyContainer}>
         <Ionicons name="map-outline" size={48} color="#E0E0E0" style={{marginBottom: 16}} />
-        <Text style={styles.emptyTitle}>Your day is empty</Text>
-        <Text style={styles.emptyText}>Switch to Overview to add places to Day {dayIndex + 1}</Text>
+        <Text style={styles.emptyTitle}>{t('emptyDayTitle')}</Text>
+        <Text style={styles.emptyText}>{t('emptyDayText', { day: dayIndex + 1 })}</Text>
       </View>
     );
   }
@@ -378,11 +378,11 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
       }}
     >
       <View style={styles.headerRow}>
-          <Text style={styles.headerTitle}>Day {dayIndex + 1}</Text>
+          <Text style={styles.headerTitle}>{t('dayHeader', { day: dayIndex + 1 })}</Text>
           <View style={styles.headerActions}>
             <TouchableOpacity style={styles.headerBtn} onPress={handleOptimizeDay}>
               <Ionicons name="sparkles" size={14} color="#333" />
-              <Text style={styles.headerBtnText}>Auto arrange</Text>
+              <Text style={styles.headerBtnText}>{t('autoArrange')}</Text>
             </TouchableOpacity>
           </View>
       </View>
@@ -413,7 +413,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                     <Image source={getPlaceImage(place)} style={styles.placeImage} />
 
                     <View style={styles.textContainer}>
-                        <Text style={styles.placeTitle} numberOfLines={1}>{place.name || place.title || 'Place'}</Text>
+                        <Text style={styles.placeTitle} numberOfLines={1}>{place.name || place.title || t('defaultPlaceName')}</Text>
                         <View style={styles.metaRow}>
                             {place.scheduled_time && (
                                 <View style={styles.timeBadge}>
@@ -421,7 +421,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                                     <Text style={styles.timeText}>{place.scheduled_time.substring(0, 5)}</Text>
                                 </View>
                             )}
-                            <Text style={styles.metaText}>1-2h</Text>
+                            <Text style={styles.metaText}>{t('defaultDuration')}</Text>
                             {/* should be replaced with dwell duration*/}
                         </View>
                     </View>
@@ -471,7 +471,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                             {isLoadingStats ? (
                                 <View style={styles.transportLoading}>
                                     <ActivityIndicator size="small" color="#ae3cff" />
-                                    <Text style={styles.transportLoadingText}>Calculating</Text>
+                                    <Text style={styles.transportLoadingText}>{t('calculating')}</Text>
                                 </View>
                             ) : (() => {
                                 const nextPlace = places[index + 1];
@@ -489,7 +489,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                                             <Ionicons name="car" size={14} color={!isWalkBest ? "#333" : "#bbb"} />
                                             <Text style={[styles.transportModeText, !isWalkBest && styles.transportModeTextBest]}>{formatTime(stats.driveTime)}</Text>
                                         </View>
-                                        <Text style={styles.distanceText}>{stats.distance >= 1000 ? `${(stats.distance / 1000).toFixed(1)} km` : `${stats.distance} m`}</Text>
+                                        <Text style={styles.distanceText}>{convertDistance(stats.distance)}</Text>
                                         <TouchableOpacity style={styles.navigateBtn} onPress={() => { analyticsService.trackNavigateClick(place, nextPlace, dayIndex); openMapDirections(place.lat, place.lon, nextPlace.lat, nextPlace.lon); }}>
                                             <Ionicons name="navigate-outline" size={14} color="#333" />
                                         </TouchableOpacity>
@@ -511,7 +511,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
           <Modal transparent animationType="fade" visible>
             <View style={styles.timeModalOverlay}>
               <View style={styles.timeModalContent}>
-                <Text style={styles.timeModalTitle}>Set time for {timePickerPlace.name || timePickerPlace.title}</Text>
+                <Text style={styles.timeModalTitle}>{t('timePickerTitle', { placeName: timePickerPlace.name || timePickerPlace.title })}</Text>
                 <DateTimePicker
                   value={timePickerDate}
                   mode="time"
@@ -523,13 +523,13 @@ const RoadmapDay = ({ dayIndex, onDragStateChange }) => {
                 />
                 <View style={styles.timeModalActions}>
                   <TouchableOpacity onPress={clearTime} style={styles.timeModalBtnClear}>
-                    <Text style={styles.timeModalBtnClearText}>Clear</Text>
+                    <Text style={styles.timeModalBtnClearText}>{t('timePickerClear')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity onPress={() => setTimePickerPlace(null)} style={styles.timeModalBtnCancel}>
-                    <Text style={styles.timeModalBtnCancelText}>Cancel</Text>
+                    <Text style={styles.timeModalBtnCancelText}>{t('timePickerCancel')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity onPress={confirmTime} style={styles.timeModalBtnConfirm}>
-                    <Text style={styles.timeModalBtnConfirmText}>Set</Text>
+                    <Text style={styles.timeModalBtnConfirmText}>{t('timePickerSet')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>

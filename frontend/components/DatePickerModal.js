@@ -9,8 +9,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
+import { useTranslation } from 'react-i18next';
 
 const DatePickerModal = ({ visible, onClose, onSelect, initialStartDate, initialEndDate }) => {
+  const { t } = useTranslation();
   const { width: screenWidth } = useWindowDimensions();
   const modalWidth = Math.min(screenWidth - 40, 400); // overlay padding 20 each side
   const calendarWidth = modalWidth - 40; // modal padding 20 each side
@@ -84,7 +86,7 @@ const DatePickerModal = ({ visible, onClose, onSelect, initialStartDate, initial
   };
 
   const formatDate = (date) => {
-    if (!date) return 'Select date';
+    if (!date) return t('select_date');
     return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   };
 

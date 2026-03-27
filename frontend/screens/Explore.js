@@ -106,6 +106,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const { apiFetch } = useApiClient();
   const { token } = useAuth();
   const { fetchPlaceDetails, cachePlaces, getPlace } = usePlaces();
+  const [unit, setUnit] = useState('C'); // Default to Celsius
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
@@ -117,6 +118,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [categoryFilters, setCategoryFilters] = useState(['All']);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const { weatherData, temperatureUnit, convertTemp, setTemperatureUnit } = useTripContext();
 
   // Smart recommendations from tripbag
   const [smartRecommendations, setSmartRecommendations] = useState([]);
@@ -147,7 +149,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   // Weather state
-  const [weatherData, setWeatherData] = useState(null);
+  const [setWeatherData] = useState(null);
 
   // Analytics tracking
   const [showDebugPanel, setShowDebugPanel] = useState(true); // Set to true for testing
@@ -911,13 +913,20 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             {/* Row 2: Weather + Date */}
             <View style={styles.weatherDateRow}>
               <View style={styles.weatherInfo}>
-                <WeatherEveningHot1 width={12} height={12} />
-                <Text style={styles.weatherText}>
-                  {weatherData ? `${Math.round(weatherData.temperature)}°C` : '—'}
-                </Text>
-                {weatherData?.isPlanDate && (
-                  <Text style={styles.weatherLabel}>plan</Text>
-                )}
+                <TouchableOpacity 
+                  style={styles.weatherInfo} 
+                  onPress={() => setTemperatureUnit(prev => prev === 'C' ? 'F' : 'C')}
+                >
+                  <WeatherEveningHot1 width={12} height={12} />
+                  <Text style={styles.weatherText}>
+                    {weatherData 
+                      ? `${convertTemp(weatherData.temperature, temperatureUnit)}°${temperatureUnit}` 
+                      : '—'}
+                  </Text>
+                  {weatherData?.isPlanDate && (
+                    <Text style={styles.weatherLabel}>plan</Text>
+                  )}
+                </TouchableOpacity>
               </View>
               <TouchableOpacity
                 onPress={() => setDatePickerVisible(true)}

@@ -38,6 +38,7 @@ import analyticsService from "../utils/AnalyticsService";
 import CalendarExportModal from "../components/CalendarExportModal";
 import { resolveImageUrl } from "../utils/imageUtils";
 import { useTranslation } from 'react-i18next';
+import { getThemeColors } from '../utils/theme';
 
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
@@ -77,8 +78,8 @@ const ScheduleTripbag = ({ onAddPlace }) => {
     return (
       <View style={tb.centered}>
         <Ionicons name="bag-outline" size={48} color="#e0e0e0" />
-        <Text style={tb.emptyTitle}>Your Tripbag is empty</Text>
-        <Text style={tb.emptyText}>Save places from Explore first</Text>
+        <Text style={tb.emptyTitle}>{t('Your_Tripbag_is_empty')}</Text>
+        <Text style={tb.emptyText}>{t('Go_to_Explore_to_add_some_places')}</Text>
       </View>
     );
   }
@@ -90,7 +91,7 @@ const ScheduleTripbag = ({ onAddPlace }) => {
       showsVerticalScrollIndicator={false}
     >
       <Text style={tb.header}>
-        Tap to add places to your schedule
+        {t('tap_to_add_places_to_schedule')}
       </Text>
       {favoritePlaces.map((place) => {
         const isConfirmed = confirmedId === place.id;
@@ -111,7 +112,7 @@ const ScheduleTripbag = ({ onAddPlace }) => {
             />
             <View style={tb.cardInfo}>
               <Text style={tb.cardName} numberOfLines={1}>
-                {place.title || place.name || place.place_name || "Place"}
+                {place.title || place.name || place.place_name || t('place')}
               </Text>
               <Text style={tb.cardSub} numberOfLines={1}>
                 {place.displayCategory || place.tag || place.category || ""}
@@ -155,8 +156,9 @@ const Schedule = () => {
     loadPlanSchedule, getActivePlanName, currentCity,
     activePlan, fetchPlanDetails, fetchUserPlans,
     savedPlans, isLoadingPlans, switchToPlan,
-    saveStatus, retrySave, addPlaceToTrip
+    saveStatus, retrySave, addPlaceToTrip, theme
   } = useTripContext();
+  const themeColors = getThemeColors(theme);
 
   const [activeTab, setActiveTab] = useState(t("overview"));
   const [showPlanList, setShowPlanList] = useState(false);
@@ -362,14 +364,14 @@ const Schedule = () => {
                 <TouchableOpacity onPress={() => setShowPlanList(false)} style={s.headerBtnDark}>
                   <Ionicons name="close" size={22} color="#333" />
                 </TouchableOpacity>
-                <Text style={[s.headerTitle, { color: "#333", fontSize: 18 }]}>Your Trips</Text>
+                <Text style={[s.headerTitle, { color: "#333", fontSize: 18 }]}>{t('your_trips')}</Text>
                 <View style={{ width: 36 }} />
             </View>
         </SafeAreaView>
 
         <ScrollView style={s.planListScroll} contentContainerStyle={[s.planListContent, { paddingBottom: 160 }]} showsVerticalScrollIndicator={false}>
 
-          <Text style={s.sectionLabel}>Current Trip</Text>
+          <Text style={s.sectionLabel}>{t('current_trips')}</Text>
           {activePlan ? (
             <TouchableOpacity
               style={[s.planCard, s.planCardCurrent]}
@@ -383,19 +385,19 @@ const Schedule = () => {
                 <Text style={s.planCity}>{activePlan.city}</Text>
               </View>
               <View style={s.currentBadge}>
-                <Text style={s.currentBadgeText}>Active</Text>
+                <Text style={s.currentBadgeText}>{t('active')}</Text>
               </View>
             </TouchableOpacity>
           ) : (
             <View style={s.noPlanCard}>
               <Ionicons name="airplane-outline" size={36} color="#ccc" />
-              <Text style={s.noPlanText}>No current plan</Text>
+              <Text style={s.noPlanText}>{t('no_current_plan')}</Text>
             </View>
           )}
 
           {otherPlans.length > 0 && (
             <>
-              <Text style={[s.sectionLabel, { marginTop: 32 }]}>Other Trips</Text>
+              <Text style={[s.sectionLabel, { marginTop: 32 }]}>{t('other_trips')}</Text>
               {displayedPlans.map((plan) => (
                 <TouchableOpacity key={plan.id} style={s.planCard} onPress={() => handleSelectPlan(plan.id)}>
                   <View style={[s.planIcon, { backgroundColor: (plan.iconColor || "#ae3cff") + "15" }]}>
@@ -410,7 +412,7 @@ const Schedule = () => {
               ))}
               {otherPlans.length > MAX_TRIPS && !showAllTrips && (
                   <TouchableOpacity style={s.seeMoreBtn} onPress={() => setShowAllTrips(true)}>
-                      <Text style={s.seeMoreText}>See more ({otherPlans.length - MAX_TRIPS})</Text>
+                      <Text style={s.seeMoreText}>{t('see_more')} ({otherPlans.length - MAX_TRIPS})</Text>
                   </TouchableOpacity>
               )}
             </>
@@ -418,7 +420,7 @@ const Schedule = () => {
 
           <TouchableOpacity style={s.newPlanBtn} onPress={() => navigation.navigate("WherePage")}>
             <Ionicons name="add" size={20} color="white" />
-            <Text style={s.newPlanBtnText}>Create New Plan</Text>
+            <Text style={s.newPlanBtnText}>{t('Create_New_Plan')}</Text>
           </TouchableOpacity>
           {isLoadingPlans && <ActivityIndicator size="large" color="#333" style={{ marginTop: 30 }} />}
         </ScrollView>
@@ -432,14 +434,14 @@ const Schedule = () => {
   // ═══════════════════════════════════════════════════════════════════════════
 
   const isMapTheme = showMap;
-  const textColor = isMapTheme ? "#222" : "white";
-  const subTextColor = isMapTheme ? "#555" : "rgba(255,255,255,0.85)";
-  const iconColor = isMapTheme ? "#222" : "white";
-  const btnBgColor = isMapTheme ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.15)";
-  const dragHandleBg = isMapTheme ? "rgba(255,255,255,0.95)" : "white";
+  const textColor = isMapTheme ? themeColors.text.primary : themeColors.text.inverse;
+  const subTextColor = isMapTheme ? themeColors.text.secondary : themeColors.text.primary;
+  const iconColor = isMapTheme ? themeColors.text.primary : themeColors.text.inverse;
+  const btnBgColor = isMapTheme ? themeColors.background.secondary : "rgba(255,255,255,0.15)";
+  const dragHandleBg = isMapTheme ? themeColors.background.secondary : themeColors.text.inverse;
 
   return (
-    <View style={s.container}>
+    <View style={[s.container, { backgroundColor: themeColors.background.primary }]}>
       <StatusBar barStyle={isMapTheme ? "dark-content" : "light-content"} />
 
       {/* ── Unified Map & Header Container ── */}
@@ -464,12 +466,12 @@ const Schedule = () => {
           <View style={s.headerSafe}>
             {/* Row 1: Plan selector + Map button */}
             <View style={s.headerRow}>
-              <TouchableOpacity onPress={() => setShowPlanList(true)} style={[s.planSelectorBtn, { backgroundColor: btnBgColor, shadowColor: isMapTheme ? '#000' : 'transparent', elevation: isMapTheme ? 4 : 0 }]}>
+              <TouchableOpacity onPress={() => setShowPlanList(true)} style={[s.planSelectorBtn, { backgroundColor: btnBgColor, shadowColor: isMapTheme ? themeColors.shadow.color : 'transparent', elevation: isMapTheme ? 4 : 0 }]}>
                 <Text style={[s.planSelectorText, { color: textColor }]} numberOfLines={1}>{getActivePlanName()}</Text>
                 <Ionicons name="chevron-down" size={14} color={textColor} />
               </TouchableOpacity>
 
-              <TouchableOpacity onPress={toggleMap} style={[s.headerBtnMap, { backgroundColor: btnBgColor, shadowColor: isMapTheme ? '#000' : 'transparent', elevation: isMapTheme ? 4 : 0 }]}>
+              <TouchableOpacity onPress={toggleMap} style={[s.headerBtnMap, { backgroundColor: btnBgColor, shadowColor: isMapTheme ? themeColors.shadow.color : 'transparent', elevation: isMapTheme ? 4 : 0 }]}>
                 <Ionicons name={showMap ? "close" : "map-outline"} size={20} color={iconColor} />
               </TouchableOpacity>
             </View>
@@ -505,11 +507,11 @@ const Schedule = () => {
         <View style={s.segmentedControl}>
           <TouchableOpacity style={[s.segmentBtn, currentPage === 0 && s.segmentBtnActive]} onPress={() => scrollToPage(0)}>
             <Ionicons name={currentPage === 0 ? "calendar" : "calendar-outline"} size={16} color={currentPage === 0 ? "#333" : "#888"} style={{ marginRight: 6 }} />
-            <Text style={[s.segmentText, currentPage === 0 && s.segmentTextActive]}>Days</Text>
+            <Text style={[s.segmentText, currentPage === 0 && s.segmentTextActive]}>{t('days')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[s.segmentBtn, currentPage === 1 && s.segmentBtnActive]} onPress={() => scrollToPage(1)}>
             <Ionicons name={currentPage === 1 ? "bag" : "bag-outline"} size={16} color={currentPage === 1 ? "#333" : "#888"} style={{ marginRight: 6 }} />
-            <Text style={[s.segmentText, currentPage === 1 && s.segmentTextActive]}>Tripbag</Text>
+            <Text style={[s.segmentText, currentPage === 1 && s.segmentTextActive]}>{t('tripbag_nav')}</Text>
           </TouchableOpacity>
         </View>
         <View style={{position: 'absolute', right: 32}}>

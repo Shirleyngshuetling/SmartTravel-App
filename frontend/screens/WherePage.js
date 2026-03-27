@@ -87,8 +87,8 @@ const WherePage = ({ navigation }) => {
                 <Ionicons name="search" size={20} color="#000" style={styles.searchIcon} />
                 <TextInput 
                   placeholder={t('Search_destinations')} 
-                  style={styles.searchInput}
-                  placeholderTextColor="#666"
+                  style={[styles.searchInput, { color: '#000' }]}
+                  placeholderTextColor="#999"
                   value={searchText}
                   onChangeText={setSearchText}
                 />
@@ -102,7 +102,7 @@ const WherePage = ({ navigation }) => {
             
             {/* Section 1: Recent Searches */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>{t('Recent Searches')}</Text>
+              <Text style={[styles.sectionTitle, { color: '#000' }]}>{t('Recent Searches')}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll}>
                 {recentSearches.map((city) => (
                   <TouchableOpacity 
@@ -125,8 +125,8 @@ const WherePage = ({ navigation }) => {
             </View>
 
             {/* Section 2: Popular Destinations */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>{t('Popular_Destinations')}</Text>
+            <View style={styles(themeColors).section}>
+              <Text style={[styles(themeColors).sectionTitle, { color: themeColors.text.primary }]}>{t('Popular_Destinations')}</Text>
               <View style={styles.gridContainer}>
                 {popularDestinations.map((dest) => (
                   <TouchableOpacity 
