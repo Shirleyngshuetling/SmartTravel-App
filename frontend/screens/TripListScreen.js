@@ -84,12 +84,29 @@ const TripListScreen = ({ navigation, route }) => {
   const { t } = useTranslation();
   const { category } = route.params;
   const { savedPlans, fetchUserPlans, isLoadingPlans, switchToPlan } = useTripContext();
-  const { completedPlanIds, getMediaPins, shareMediaPins, loadPlanMediaPins } = useVisit();
+  const {
+    completedPlanIds,
+    getMediaPins,
+    shareMediaPins,
+    loadPlanMediaPins,
+    loadPlanCompletion,
+  } = useVisit();
   const [plans, setPlans] = useState([]);
 
   useEffect(() => {
     fetchUserPlans();
   }, []);
+
+  useEffect(() => {
+    savedPlans.forEach((plan) => {
+      const planKey = String(plan?.backendId || '');
+      if (!planKey) return;
+      const hasCheckedCompletion = Object.prototype.hasOwnProperty.call(completedPlanIds, planKey);
+      if (!hasCheckedCompletion) {
+        loadPlanCompletion(planKey);
+      }
+    });
+  }, [savedPlans, completedPlanIds, loadPlanCompletion]);
 
   useEffect(() => {
     const categorized = categorizePlans(savedPlans, completedPlanIds);

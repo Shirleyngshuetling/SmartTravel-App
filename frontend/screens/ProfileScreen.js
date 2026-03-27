@@ -34,7 +34,7 @@ const ProfileScreen = ({ navigation }) => {
   const { savedPlans, fetchUserPlans, resetTripContext } = useTripContext();
   const { clearFavorites } = useFavorites();
   const { clearCache } = usePlaces();
-  const { completedPlanIds } = useVisit();
+  const { completedPlanIds, loadPlanCompletion } = useVisit();
   const [profileImage, setProfileImage] = useState(null);
 
   // Categorize plans by date + visit completion
@@ -65,6 +65,17 @@ const ProfileScreen = ({ navigation }) => {
   useEffect(() => {
     fetchUserPlans();
   }, []);
+
+  useEffect(() => {
+    savedPlans.forEach((plan) => {
+      const planKey = String(plan?.backendId || '');
+      if (!planKey) return;
+      const hasCheckedCompletion = Object.prototype.hasOwnProperty.call(completedPlanIds, planKey);
+      if (!hasCheckedCompletion) {
+        loadPlanCompletion(planKey);
+      }
+    });
+  }, [savedPlans, completedPlanIds, loadPlanCompletion]);
 
   useEffect(() => {
     if (user?.user_id) {
