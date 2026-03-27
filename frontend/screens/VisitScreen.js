@@ -1,13 +1,14 @@
 /**
  * Visit screen - Keep-style trip tracking with GO button
  * Pre-GO: Day selector, map with user location, GO button
- * Post-GO: Route map, slidable bottom panel with places/dwell times, pause/end controls
+ * Post-GO: Route/Places tabs, slidable bottom panel, navigation, POI radar, media pins
  */
 
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, SafeAreaView,
-  Dimensions, StatusBar, Animated, PanResponder, Platform, Alert, ActivityIndicator,
+  Dimensions, StatusBar, Animated, PanResponder, Platform, Alert,
+  ActivityIndicator, Linking, Image, TextInput, KeyboardAvoidingView, Modal,
 } from 'react-native';
 import MapView, { Marker, Polyline, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,16 +19,21 @@ import BottomNavigationBar from '../components/BottomNavigationBar';
 import { useTripContext } from '../contexts/TripContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import { useVisit } from '../contexts/VisitContext';
-import { FontFamily } from '../GlobalStyles';
 import { resolveImageUrl } from '../utils/imageUtils';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const TILE_SERVER_URL = Constants.expoConfig?.extra?.tileServerUrl ||
   'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ORS_KEY = Constants.expoConfig?.extra?.openRouteServiceKey || '';
 
-const BOTTOM_SHEET_MIN = 180;
+const BOTTOM_SHEET_MIN = 190;
 const BOTTOM_SHEET_MID = SCREEN_HEIGHT * 0.45;
 const BOTTOM_SHEET_MAX = SCREEN_HEIGHT * 0.82;
+
+// App accent colors
+const PURPLE = '#ae3cff';
+const PURPLE_LIGHT = '#d79fff';
+const PURPLE_BG = '#F8F0FF';
 
 const formatDwell = (minutes) => {
   if (!minutes) return null;
@@ -37,10 +43,21 @@ const formatDwell = (minutes) => {
   return m === 0 ? `${h}h` : `${h}h${m}m`;
 };
 
+// Map vibes keys to Overpass POI tags
+const VIBE_TO_OSM_TAGS = {
+  wants_chill_cafe: 'amenity=cafe',
+  wants_dining_nightlife: 'amenity=restaurant|amenity=bar|amenity=pub',
+  wants_art_history: 'tourism=museum|tourism=gallery|historic=monument',
+  wants_entertainment: 'leisure=park|amenity=theatre|amenity=cinema',
+  wants_nature: 'leisure=garden|natural=peak|leisure=nature_reserve',
+  wants_shopping: 'shop=mall|shop=clothes|shop=gift',
+  wants_attractions: 'tourism=attraction|tourism=viewpoint',
+};
+
 const VisitScreen = () => {
   const navigation = useNavigation();
   const {
-    dayAssignments, activePlan, currentCity, getActivePlanName,
+    dayAssignments, activePlan, currentCity, getActivePlanName, getActiveVibes,
     savedPlans, switchToPlan, fetchPlanDetails, loadPlanSchedule,
     fetchUserPlans, isLoadingPlans,
   } = useTripContext();
@@ -49,6 +66,8 @@ const VisitScreen = () => {
     isVisitActive, activeDayIndex, isPaused, visitStartTime,
     visitedPlaceIds, startVisit, pauseVisit, resumeVisit, endVisit,
     markPlaceVisited, setActiveDayIndex,
+    addMediaPin, getMediaPins, dayEndSummary, tripEndSummary,
+    dismissDayEnd, dismissTripEnd, shareMediaPins, isDayCompleted,
   } = useVisit();
 
   const [selectedDayIndex, setSelectedDayIndex] = useState(0);
@@ -57,11 +76,17 @@ const VisitScreen = () => {
   const [showPlanList, setShowPlanList] = useState(false);
   const [routeCoordinates, setRouteCoordinates] = useState([]);
   const [elapsedTime, setElapsedTime] = useState(0);
+  const [activeBottomTab, setActiveBottomTab] = useState('route'); // 'route' | 'places'
+  const [nearbyPOIs, setNearbyPOIs] = useState([]);
+  const [mediaPins, setMediaPins] = useState([]);
+  const [showMediaModal, setShowMediaModal] = useState(false);
+  const [mediaNoteText, setMediaNoteText] = useState('');
+  const [mediaMood, setMediaMood] = useState('');
+  const [mediaPhoto, setMediaPhoto] = useState(null);
 
   const mapRef = useRef(null);
   const sheetAnim = useRef(new Animated.Value(BOTTOM_SHEET_MIN)).current;
   const sheetHeight = useRef(BOTTOM_SHEET_MIN);
-  const placesScrollRef = useRef(null);
 
   // Elapsed timer
   useEffect(() => {
@@ -121,7 +146,6 @@ const VisitScreen = () => {
     }
   }, [activePlan?.id]);
 
-  // Fetch place details
   useEffect(() => {
     const allPlaces = dayAssignments.days.flat();
     allPlaces.forEach(place => {
@@ -130,11 +154,10 @@ const VisitScreen = () => {
     });
   }, [dayAssignments]);
 
-  // Current day places
+  // Current data
   const currentDayIdx = isVisitActive ? activeDayIndex : selectedDayIndex;
   const dayPlaces = useMemo(() => dayAssignments.days[currentDayIdx] || [], [dayAssignments, currentDayIdx]);
 
-  // Map locations
   const mapLocations = useMemo(() =>
     dayPlaces.filter(p => p.lat && p.lon).map((p, i) => ({
       id: p.id,
@@ -146,6 +169,15 @@ const VisitScreen = () => {
     [dayPlaces]
   );
 
+  // Current place (first unvisited)
+  const currentPlaceIndex = useMemo(() => {
+    const idx = dayPlaces.findIndex(p => !visitedPlaceIds[String(p.id ?? p.place_id ?? '')]);
+    return idx >= 0 ? idx : dayPlaces.length - 1;
+  }, [dayPlaces, visitedPlaceIds]);
+
+  const currentPlace = dayPlaces[currentPlaceIndex] || null;
+  const currentPlaceDetails = currentPlace ? getPlace(currentPlace.place_id || currentPlace.id) : null;
+
   // Fetch route between places
   useEffect(() => {
     if (mapLocations.length < 2) { setRouteCoordinates([]); return; }
@@ -155,7 +187,7 @@ const VisitScreen = () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': Constants.expoConfig?.extra?.openRouteServiceKey || '',
+        'Authorization': ORS_KEY,
       },
       body,
     })
@@ -170,7 +202,54 @@ const VisitScreen = () => {
       .catch(() => setRouteCoordinates([]));
   }, [mapLocations]);
 
-  // Fit map to markers
+  // Nearby POI radar (route-adjacent, matching user vibes) 
+  useEffect(() => {
+    if (!isVisitActive || !userLocation || mapLocations.length === 0) return;
+    const vibes = getActiveVibes();
+    const activeTags = Object.entries(vibes)
+      .filter(([, v]) => v)
+      .flatMap(([k]) => (VIBE_TO_OSM_TAGS[k] || '').split('|'))
+      .filter(Boolean);
+    if (activeTags.length === 0) return;
+
+    // Build Overpass query around route center
+    const lats = mapLocations.map(l => l.latitude);
+    const lons = mapLocations.map(l => l.longitude);
+    const centerLat = (Math.min(...lats) + Math.max(...lats)) / 2;
+    const centerLon = (Math.min(...lons) + Math.max(...lons)) / 2;
+    const radius = 800; // meters from route center
+
+    const tagFilters = activeTags.map(tag => {
+      const [k, v] = tag.split('=');
+      return `node["${k}"="${v}"](around:${radius},${centerLat},${centerLon});`;
+    }).join('\n');
+
+    const query = `[out:json][timeout:10];(\n${tagFilters}\n);out body 20;`;
+
+    fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `data=${encodeURIComponent(query)}`,
+    })
+      .then(r => r.json())
+      .then(data => {
+        if (data?.elements) {
+          const pois = data.elements
+            .filter(e => e.lat && e.lon && e.tags?.name)
+            .map(e => ({
+              id: e.id,
+              name: e.tags.name,
+              latitude: e.lat,
+              longitude: e.lon,
+              type: e.tags.amenity || e.tags.tourism || e.tags.leisure || e.tags.shop || 'poi',
+            }));
+          setNearbyPOIs(pois);
+        }
+      })
+      .catch(() => {});
+  }, [isVisitActive, userLocation, mapLocations]);
+
+  // Fit map 
   useEffect(() => {
     if (!mapRef.current) return;
     const points = [];
@@ -178,7 +257,7 @@ const VisitScreen = () => {
     if (userLocation) points.push(userLocation);
     if (points.length >= 2) {
       setTimeout(() => {
-        mapRef.current?.fitToCoordinates(points, { edgePadding: { top: 80, right: 60, bottom: 300, left: 60 }, animated: true });
+        mapRef.current?.fitToCoordinates(points, { edgePadding: { top: 80, right: 60, bottom: 320, left: 60 }, animated: true });
       }, 500);
     } else if (points.length === 1) {
       mapRef.current?.animateToRegion({ ...points[0], latitudeDelta: 0.02, longitudeDelta: 0.02 }, 500);
@@ -198,10 +277,9 @@ const VisitScreen = () => {
         sheetHeight.current = h;
       },
       onPanResponderRelease: (_, g) => {
-        const h = sheetHeight.current;
         let snap;
-        if (g.vy < -0.5 || h > BOTTOM_SHEET_MID + 50) snap = BOTTOM_SHEET_MAX;
-        else if (g.vy > 0.5 || h < BOTTOM_SHEET_MIN + 50) snap = BOTTOM_SHEET_MIN;
+        if (g.vy < -0.5 || sheetHeight.current > BOTTOM_SHEET_MID + 50) snap = BOTTOM_SHEET_MAX;
+        else if (g.vy > 0.5 || sheetHeight.current < BOTTOM_SHEET_MIN + 50) snap = BOTTOM_SHEET_MIN;
         else snap = BOTTOM_SHEET_MID;
         sheetHeight.current = snap;
         Animated.spring(sheetAnim, { toValue: snap, useNativeDriver: false, tension: 80, friction: 12 }).start();
@@ -209,6 +287,7 @@ const VisitScreen = () => {
     })
   ).current;
 
+  // Actions 
   const handleGo = () => {
     if (dayPlaces.length === 0) {
       Alert.alert('No Places', 'Add places to this day in Schedule first.');
@@ -219,13 +298,21 @@ const VisitScreen = () => {
     Animated.spring(sheetAnim, { toValue: BOTTOM_SHEET_MID, useNativeDriver: false }).start();
   };
 
-  const handlePause = () => pauseVisit();
-  const handleResume = () => resumeVisit();
-
   const handleEnd = () => {
-    Alert.alert('End Visit', 'Are you sure you want to end this visit?', [
+    Alert.alert('End Day', `End Day ${activeDayIndex + 1} visit?`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'End', style: 'destructive', onPress: () => endVisit() },
+      {
+        text: 'End Day',
+        style: 'destructive',
+        onPress: () => {
+          // Save media pins to context before ending
+          if (mediaPins.length > 0 && activePlan?.id) {
+            mediaPins.forEach(pin => addMediaPin(activePlan.id, { ...pin, dayIndex: activeDayIndex }));
+          }
+          endVisit(activePlan?.id, dayAssignments.days.length);
+          setMediaPins([]);
+        },
+      },
     ]);
   };
 
@@ -237,7 +324,83 @@ const VisitScreen = () => {
     return typeof place.image === 'string' ? { uri: place.image } : place.image;
   };
 
-  // ── Plan List View ──
+  // Navigation (open maps) 
+  const openNavigation = (destLat, destLon) => {
+    const origin = userLocation ? `${userLocation.latitude},${userLocation.longitude}` : '';
+    const dest = `${destLat},${destLon}`;
+    const url = Platform.OS === 'ios'
+      ? `http://maps.apple.com/?saddr=${origin}&daddr=${dest}&dirflg=w`
+      : `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}&travelmode=walking`;
+    Linking.canOpenURL(url).then(ok => ok ? Linking.openURL(url) : Alert.alert('Error', 'Cannot open maps'));
+  };
+
+  const navigateToCurrentPlace = () => {
+    if (!currentPlace?.lat || !currentPlace?.lon) return;
+    openNavigation(currentPlace.lat, currentPlace.lon);
+  };
+
+  // Quick search (restroom / convenience store) 
+  const quickSearch = (type) => {
+    if (!userLocation) { Alert.alert('Location Unavailable', 'Enable location to use this feature.'); return; }
+    const queries = {
+      restroom: 'toilet|restroom|washroom',
+      convenience: 'convenience store|コンビニ',
+      rest_area: 'bench|park|rest area',
+    };
+    const query = queries[type] || type;
+    const url = Platform.OS === 'ios'
+      ? `http://maps.apple.com/?q=${encodeURIComponent(query)}&sll=${userLocation.latitude},${userLocation.longitude}&z=16`
+      : `https://www.google.com/maps/search/${encodeURIComponent(query)}/@${userLocation.latitude},${userLocation.longitude},16z`;
+    Linking.openURL(url).catch(() => Alert.alert('Error', 'Cannot open maps'));
+  };
+
+  // Media pin 
+  const handleAddMediaPin = async () => {
+    setMediaNoteText('');
+    setMediaMood('');
+    setMediaPhoto(null);
+    setShowMediaModal(true);
+  };
+
+  const handleTakePhoto = async () => {
+    try {
+      const ImagePicker = require('expo-image-picker');
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') { Alert.alert('Permission needed', 'Camera access is required.'); return; }
+      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.5, allowsEditing: true });
+      if (!result.canceled && result.assets?.[0]) setMediaPhoto(result.assets[0].uri);
+    } catch { Alert.alert('Error', 'Could not open camera'); }
+  };
+
+  const handlePickPhoto = async () => {
+    try {
+      const ImagePicker = require('expo-image-picker');
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') { Alert.alert('Permission needed', 'Photo library access is required.'); return; }
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.5, allowsEditing: true });
+      if (!result.canceled && result.assets?.[0]) setMediaPhoto(result.assets[0].uri);
+    } catch { Alert.alert('Error', 'Could not open gallery'); }
+  };
+
+  const handleSaveMediaPin = () => {
+    if (!mediaNoteText.trim() && !mediaPhoto) { Alert.alert('Add Content', 'Write a note or take a photo.'); return; }
+    const pin = {
+      id: `media_${Date.now()}`,
+      note: mediaNoteText.trim(),
+      mood: mediaMood,
+      photo: mediaPhoto,
+      location: userLocation ? { ...userLocation } : null,
+      timestamp: new Date(),
+    };
+    setMediaPins(prev => [...prev, pin]);
+    setShowMediaModal(false);
+  };
+
+  const moods = ['😊', '🤩', '😌', '🥰', '😋', '🤔'];
+
+  // ═══════════════════════════════════════════════════════════════
+  // PLAN LIST VIEW
+  // ═══════════════════════════════════════════════════════════════
   if (!activePlan || showPlanList) {
     const otherPlans = savedPlans.filter(p => p.id !== activePlan?.id);
     return (
@@ -270,7 +433,7 @@ const VisitScreen = () => {
               <Text style={[vs.sectionLabel, { marginTop: 24 }]}>Other Trips</Text>
               {otherPlans.map(plan => (
                 <TouchableOpacity key={plan.id} style={vs.planCard} onPress={() => handleSelectPlan(plan.id)}>
-                  <View style={[vs.planIcon, { backgroundColor: (plan.iconColor || '#ae3cff') + '15' }]}>
+                  <View style={[vs.planIcon, { backgroundColor: (plan.iconColor || PURPLE) + '15' }]}>
                     {renderPlanIcon(plan, 22)}
                   </View>
                   <View style={{ flex: 1 }}>
@@ -282,8 +445,91 @@ const VisitScreen = () => {
               ))}
             </>
           )}
-          {isLoadingPlans && <ActivityIndicator size="large" color="#333" style={{ marginTop: 30 }} />}
+          {isLoadingPlans && <ActivityIndicator size="large" color={PURPLE} style={{ marginTop: 30 }} />}
         </ScrollView>
+        <View style={vs.bottomBarWrap}><BottomNavigationBar activeTab="Visit" /></View>
+      </View>
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // TRIP-END SHARE SCREEN (all days completed)
+  // ═══════════════════════════════════════════════════════════════
+  if (tripEndSummary) {
+    const allPins = getMediaPins(activePlan?.id);
+    return (
+      <View style={vs.container}>
+        <StatusBar barStyle="dark-content" />
+        <SafeAreaView style={{ flex: 1, backgroundColor: 'white' }}>
+          <View style={vs.summaryCenter}>
+            <View style={vs.summaryIconCircle}>
+              <Ionicons name="airplane" size={40} color={PURPLE} />
+            </View>
+            <Text style={vs.summaryTitle}>Trip Complete!</Text>
+            <Text style={vs.summarySub}>
+              You've completed all {tripEndSummary.totalDays} days of your trip.
+            </Text>
+            {allPins.length > 0 && (
+              <View style={vs.summaryPinsCard}>
+                <Ionicons name="images-outline" size={20} color={PURPLE} />
+                <Text style={vs.summaryPinsText}>{allPins.length} footprint{allPins.length > 1 ? 's' : ''} collected</Text>
+              </View>
+            )}
+            {allPins.length > 0 && (
+              <TouchableOpacity style={vs.shareFootprintsBtn} onPress={() => shareMediaPins(activePlan?.name || 'My Trip', allPins)}>
+                <Ionicons name="share-outline" size={18} color="white" />
+                <Text style={vs.shareFootprintsBtnText}>Share Footprints</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={vs.summaryDismissBtn} onPress={dismissTripEnd}>
+              <Text style={vs.summaryDismissBtnText}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+        <View style={vs.bottomBarWrap}><BottomNavigationBar activeTab="Visit" /></View>
+      </View>
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // DAY-END SUMMARY SCREEN
+  // ═══════════════════════════════════════════════════════════════
+  if (dayEndSummary) {
+    const dayPins = getMediaPins(activePlan?.id).filter(p => p.dayIndex === dayEndSummary.dayIndex);
+    const dayVisited = Object.keys(dayEndSummary.visitedPlaceIds || {}).length;
+    const dayTotal = dayAssignments.days[dayEndSummary.dayIndex]?.length || 0;
+    return (
+      <View style={vs.container}>
+        <StatusBar barStyle="dark-content" />
+        <SafeAreaView style={{ flex: 1, backgroundColor: 'white' }}>
+          <View style={vs.summaryCenter}>
+            <View style={[vs.summaryIconCircle, { backgroundColor: '#E8F5E9' }]}>
+              <Ionicons name="checkmark-circle" size={40} color="#388E3C" />
+            </View>
+            <Text style={vs.summaryTitle}>Day {dayEndSummary.dayIndex + 1} Complete</Text>
+            <Text style={vs.summarySub}>
+              {dayVisited}/{dayTotal} places visited
+            </Text>
+            {dayPins.length > 0 && (
+              <View style={vs.summaryPinsCard}>
+                <Ionicons name="camera-outline" size={18} color={PURPLE} />
+                <Text style={vs.summaryPinsText}>{dayPins.length} footprint{dayPins.length > 1 ? 's' : ''} today</Text>
+              </View>
+            )}
+            {dayPins.length > 0 && (
+              <TouchableOpacity
+                style={vs.shareFootprintsBtn}
+                onPress={() => shareMediaPins(`${activePlan?.name || 'Trip'} - Day ${dayEndSummary.dayIndex + 1}`, dayPins)}
+              >
+                <Ionicons name="share-outline" size={18} color="white" />
+                <Text style={vs.shareFootprintsBtnText}>Share Today's Pins</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={vs.summaryDismissBtn} onPress={dismissDayEnd}>
+              <Text style={vs.summaryDismissBtnText}>Continue</Text>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
         <View style={vs.bottomBarWrap}><BottomNavigationBar activeTab="Visit" /></View>
       </View>
     );
@@ -313,15 +559,19 @@ const VisitScreen = () => {
 
           {/* Day selector */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={vs.dayTabsContent}>
-            {dayAssignments.days.map((_, i) => (
-              <TouchableOpacity
-                key={i}
-                style={[vs.dayTab, selectedDayIndex === i && vs.dayTabActive]}
-                onPress={() => setSelectedDayIndex(i)}
-              >
-                <Text style={[vs.dayTabText, selectedDayIndex === i && vs.dayTabTextActive]}>Day {i + 1}</Text>
-              </TouchableOpacity>
-            ))}
+            {dayAssignments.days.map((_, i) => {
+              const done = isDayCompleted(i);
+              return (
+                <TouchableOpacity
+                  key={i}
+                  style={[vs.dayTab, selectedDayIndex === i && vs.dayTabActive, done && vs.dayTabDone]}
+                  onPress={() => setSelectedDayIndex(i)}
+                >
+                  {done && <Ionicons name="checkmark-circle" size={14} color={selectedDayIndex === i ? 'white' : '#888'} style={{ marginRight: 4 }} />}
+                  <Text style={[vs.dayTabText, selectedDayIndex === i && vs.dayTabTextActive]}>Day {i + 1}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </ScrollView>
         </SafeAreaView>
 
@@ -333,7 +583,6 @@ const VisitScreen = () => {
             provider={PROVIDER_DEFAULT}
             initialRegion={region}
             showsUserLocation={false}
-            showsMyLocationButton={false}
           >
             <UrlTile urlTemplate={TILE_SERVER_URL} maximumZ={19} flipY={false} />
             {userLocation && (
@@ -398,7 +647,6 @@ const VisitScreen = () => {
         style={StyleSheet.absoluteFill}
         provider={PROVIDER_DEFAULT}
         showsUserLocation={false}
-        showsMyLocationButton={false}
       >
         <UrlTile urlTemplate={TILE_SERVER_URL} maximumZ={19} flipY={false} />
         {userLocation && (
@@ -421,16 +669,33 @@ const VisitScreen = () => {
             </Marker>
           );
         })}
+        {/* Route polyline */}
         {routeCoordinates.length > 0 && (
-          <Polyline coordinates={routeCoordinates} strokeColor="#0A7F3F" strokeWidth={4} lineDashPattern={[0]} />
+          <Polyline coordinates={routeCoordinates} strokeColor={PURPLE} strokeWidth={4} />
         )}
+        {/* Nearby POI markers (radar) */}
+        {activeBottomTab === 'route' && nearbyPOIs.map(poi => (
+          <Marker key={`poi-${poi.id}`} coordinate={{ latitude: poi.latitude, longitude: poi.longitude }} anchor={{ x: 0.5, y: 0.5 }}>
+            <View style={vs.poiDot}>
+              <Ionicons name="sparkles" size={10} color={PURPLE} />
+            </View>
+          </Marker>
+        ))}
+        {/* Media pin markers */}
+        {mediaPins.filter(p => p.location).map(pin => (
+          <Marker key={pin.id} coordinate={pin.location} anchor={{ x: 0.5, y: 0.5 }}>
+            <View style={vs.mediaPinMarker}>
+              <Ionicons name={pin.photo ? 'camera' : 'chatbubble'} size={12} color="white" />
+            </View>
+          </Marker>
+        ))}
       </MapView>
 
       {/* Top bar overlay */}
-      <SafeAreaView style={vs.activeTopBar}>
+      <SafeAreaView style={vs.activeTopBar} pointerEvents="box-none">
         <View style={vs.activeTopRow}>
           <View style={vs.activeTimeBadge}>
-            <Ionicons name="time-outline" size={14} color="#1E5E37" />
+            <Ionicons name="time-outline" size={14} color={PURPLE} />
             <Text style={vs.activeTimeText}>{formatElapsed(elapsedTime)}</Text>
           </View>
           <Text style={vs.activeDayLabel}>Day {activeDayIndex + 1}</Text>
@@ -447,69 +712,327 @@ const VisitScreen = () => {
           <View style={vs.sheetHandleBar} />
         </View>
 
-        {/* Panel content */}
-        <ScrollView
-          ref={placesScrollRef}
-          style={vs.sheetScroll}
-          contentContainerStyle={{ paddingBottom: 120 }}
-          showsVerticalScrollIndicator={false}
-          nestedScrollEnabled
-        >
-          {/* Places list */}
-          {dayPlaces.map((place, i) => {
-            const placeKey = String(place.id ?? place.place_id ?? '');
-            const isVisited = !!visitedPlaceIds[placeKey];
-            const dwellText = formatDwell(place.dwell_minutes);
-            return (
-              <TouchableOpacity
-                key={`${place.id}-${i}`}
-                style={[vs.placeRow, isVisited && vs.placeRowVisited]}
-                activeOpacity={0.7}
-                onPress={() => markPlaceVisited(placeKey)}
-              >
-                <View style={[vs.placeIndex, isVisited && vs.placeIndexVisited]}>
-                  {isVisited ? <Ionicons name="checkmark" size={14} color="white" /> : <Text style={vs.placeIndexText}>{i + 1}</Text>}
-                </View>
-                <View style={vs.placeInfo}>
-                  <Text style={[vs.placeName, isVisited && vs.placeNameVisited]} numberOfLines={1}>
-                    {place.name || place.title || 'Place'}
-                  </Text>
-                  <Text style={vs.placeSub} numberOfLines={1}>
-                    {place.category || place.displayCategory || 'Point of Interest'}
-                  </Text>
-                </View>
-                {dwellText && (
-                  <View style={vs.dwellBadge}>
-                    <Ionicons name="time-outline" size={12} color="#666" />
-                    <Text style={vs.dwellText}>{dwellText}</Text>
-                  </View>
-                )}
-              </TouchableOpacity>
-            );
-          })}
+        {/* Route / Places tab switcher */}
+        <View style={vs.sheetTabRow}>
+          <TouchableOpacity
+            style={[vs.sheetTab, activeBottomTab === 'route' && vs.sheetTabActive]}
+            onPress={() => setActiveBottomTab('route')}
+          >
+            <Ionicons name="git-branch-outline" size={16} color={activeBottomTab === 'route' ? PURPLE : '#888'} />
+            <Text style={[vs.sheetTabText, activeBottomTab === 'route' && vs.sheetTabTextActive]}>Route</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[vs.sheetTab, activeBottomTab === 'places' && vs.sheetTabActive]}
+            onPress={() => setActiveBottomTab('places')}
+          >
+            <Ionicons name="location-outline" size={16} color={activeBottomTab === 'places' ? PURPLE : '#888'} />
+            <Text style={[vs.sheetTabText, activeBottomTab === 'places' && vs.sheetTabTextActive]}>Places</Text>
+          </TouchableOpacity>
+        </View>
 
-          {/* Pause / End controls */}
-          <View style={vs.controlsContainer}>
-            {isPaused ? (
-              <>
-                <TouchableOpacity style={vs.resumeBtn} onPress={handleResume}>
-                  <Ionicons name="play" size={20} color="white" />
-                  <Text style={vs.resumeBtnText}>Continue</Text>
+        <ScrollView style={vs.sheetScroll} contentContainerStyle={{ paddingBottom: 140 }} showsVerticalScrollIndicator={false} nestedScrollEnabled>
+
+          {/* ROUTE TAB */}
+          {activeBottomTab === 'route' && (
+            <View>
+              {/* All places in order */}
+              {dayPlaces.map((place, i) => {
+                const placeKey = String(place.id ?? place.place_id ?? '');
+                const isVisited = !!visitedPlaceIds[placeKey];
+                const dwellText = formatDwell(place.dwell_minutes);
+                const isNext = i === currentPlaceIndex;
+                return (
+                  <View key={`${place.id}-${i}`}>
+                    <View style={[vs.placeRow, isVisited && vs.placeRowVisited, isNext && vs.placeRowNext]}>
+                      <View style={[vs.placeIndex, isVisited ? vs.placeIndexVisited : isNext ? vs.placeIndexNext : null]}>
+                        {isVisited ? <Ionicons name="checkmark" size={14} color="white" /> : <Text style={[vs.placeIndexText, isNext && { color: 'white' }]}>{i + 1}</Text>}
+                      </View>
+                      <View style={vs.placeInfo}>
+                        <Text style={[vs.placeName, isVisited && vs.placeNameVisited]} numberOfLines={1}>
+                          {place.name || place.title || 'Place'}
+                        </Text>
+                        <Text style={vs.placeSub} numberOfLines={1}>
+                          {place.category || place.displayCategory || 'Point of Interest'}
+                        </Text>
+                      </View>
+                      {dwellText && (
+                        <View style={vs.dwellBadge}>
+                          <Ionicons name="time-outline" size={12} color="#666" />
+                          <Text style={vs.dwellText}>{dwellText}</Text>
+                        </View>
+                      )}
+                      {place.lat && place.lon && (
+                        <TouchableOpacity style={vs.miniNavBtn} onPress={() => openNavigation(place.lat, place.lon)}>
+                          <Ionicons name="navigate-outline" size={16} color={PURPLE} />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                    {/* Explicit "Complete" button for the current place */}
+                    {isNext && !isVisited && (
+                      <TouchableOpacity
+                        style={vs.completePlaceBtn}
+                        onPress={() => {
+                          Alert.alert(
+                            'Complete Visit',
+                            `Mark "${place.name || place.title || 'this place'}" as visited?`,
+                            [
+                              { text: 'Cancel', style: 'cancel' },
+                              { text: 'Complete', onPress: () => markPlaceVisited(placeKey) },
+                            ]
+                          );
+                        }}
+                      >
+                        <Ionicons name="checkmark-circle" size={18} color="white" />
+                        <Text style={vs.completePlaceBtnText}>Complete this stop</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                );
+              })}
+
+              {/* Nearby treasure POIs */}
+              {nearbyPOIs.length > 0 && (
+                <View style={vs.poiSection}>
+                  <View style={vs.poiHeader}>
+                    <Ionicons name="sparkles" size={16} color={PURPLE} />
+                    <Text style={vs.poiHeaderText}>Nearby Discoveries</Text>
+                  </View>
+                  {nearbyPOIs.slice(0, 5).map(poi => (
+                    <TouchableOpacity
+                      key={poi.id}
+                      style={vs.poiRow}
+                      onPress={() => openNavigation(poi.latitude, poi.longitude)}
+                    >
+                      <View style={vs.poiIcon}>
+                        <Ionicons name="diamond-outline" size={14} color={PURPLE} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={vs.poiName} numberOfLines={1}>{poi.name}</Text>
+                        <Text style={vs.poiType}>{poi.type}</Text>
+                      </View>
+                      <Ionicons name="navigate-outline" size={16} color="#ccc" />
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+
+              {/* Controls */}
+              <View style={vs.controlsContainer}>
+                {isPaused ? (
+                  <>
+                    <TouchableOpacity style={vs.resumeBtn} onPress={resumeVisit}>
+                      <Ionicons name="play" size={20} color="white" />
+                      <Text style={vs.resumeBtnText}>Continue</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={vs.endBtn} onPress={handleEnd} onLongPress={handleEnd} delayLongPress={800}>
+                      <Ionicons name="stop-circle-outline" size={20} color="#C45" />
+                      <Text style={vs.endBtnText}>Long press to end</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <TouchableOpacity style={vs.pauseBtn} onPress={pauseVisit}>
+                    <Ionicons name="pause" size={20} color="#333" />
+                    <Text style={vs.pauseBtnText}>Pause</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+          )}
+
+          {/* PLACES TAB */}
+          {activeBottomTab === 'places' && (
+            <View>
+              {/* Current place hero card */}
+              {currentPlace && (
+                <View style={vs.heroCard}>
+                  {getPlaceImage(currentPlace) && (
+                    <Image source={getPlaceImage(currentPlace)} style={vs.heroImage} />
+                  )}
+                  <View style={vs.heroOverlay}>
+                    <View style={vs.heroBadge}>
+                      <Text style={vs.heroBadgeText}>Now visiting</Text>
+                    </View>
+                    <Text style={vs.heroName}>{currentPlace.name || currentPlace.title || 'Place'}</Text>
+                    <Text style={vs.heroCategory}>
+                      {currentPlace.category || currentPlace.displayCategory || 'Point of Interest'}
+                    </Text>
+                    {currentPlaceDetails?.rating && (
+                      <View style={vs.heroRatingRow}>
+                        <Ionicons name="star" size={14} color="#FFB800" />
+                        <Text style={vs.heroRating}>{currentPlaceDetails.rating}</Text>
+                      </View>
+                    )}
+                    {formatDwell(currentPlace.dwell_minutes) && (
+                      <View style={vs.heroDwellRow}>
+                        <Ionicons name="time-outline" size={14} color="white" />
+                        <Text style={vs.heroDwellText}>{formatDwell(currentPlace.dwell_minutes)} planned</Text>
+                      </View>
+                    )}
+                  </View>
+                  {/* Navigate button on hero */}
+                  <TouchableOpacity style={vs.heroNavBtn} onPress={navigateToCurrentPlace}>
+                    <Ionicons name="navigate" size={18} color="white" />
+                    <Text style={vs.heroNavText}>Navigate</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {/* Quick actions row */}
+              <View style={vs.quickRow}>
+                <TouchableOpacity style={vs.quickBtn} onPress={() => quickSearch('restroom')}>
+                  <View style={[vs.quickIcon, { backgroundColor: '#E8F5E9' }]}>
+                    <Ionicons name="water-outline" size={18} color="#388E3C" />
+                  </View>
+                  <Text style={vs.quickLabel}>Restroom</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={vs.endBtn} onPress={handleEnd} onLongPress={handleEnd} delayLongPress={800}>
-                  <Ionicons name="stop-circle-outline" size={20} color="#C45" />
-                  <Text style={vs.endBtnText}>Long press to end</Text>
+                <TouchableOpacity style={vs.quickBtn} onPress={() => quickSearch('convenience')}>
+                  <View style={[vs.quickIcon, { backgroundColor: '#FFF3E0' }]}>
+                    <Ionicons name="storefront-outline" size={18} color="#E65100" />
+                  </View>
+                  <Text style={vs.quickLabel}>Store</Text>
                 </TouchableOpacity>
-              </>
-            ) : (
-              <TouchableOpacity style={vs.pauseBtn} onPress={handlePause}>
-                <Ionicons name="pause" size={20} color="#333" />
-                <Text style={vs.pauseBtnText}>Pause</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+                <TouchableOpacity style={vs.quickBtn} onPress={() => quickSearch('rest_area')}>
+                  <View style={[vs.quickIcon, { backgroundColor: '#E3F2FD' }]}>
+                    <Ionicons name="leaf-outline" size={18} color="#1565C0" />
+                  </View>
+                  <Text style={vs.quickLabel}>Rest Area</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Upcoming places */}
+              {dayPlaces.length > 1 && (
+                <View style={vs.upcomingSection}>
+                  <Text style={vs.upcomingTitle}>Upcoming</Text>
+                  {dayPlaces.filter((_, i) => i > currentPlaceIndex).map((place, i) => {
+                    const dwellText = formatDwell(place.dwell_minutes);
+                    return (
+                      <View key={`up-${place.id}-${i}`} style={vs.upcomingRow}>
+                        <View style={vs.upcomingDot} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={vs.upcomingName} numberOfLines={1}>{place.name || place.title || 'Place'}</Text>
+                          <Text style={vs.upcomingSub}>{place.category || place.displayCategory || ''}</Text>
+                        </View>
+                        {dwellText && <Text style={vs.upcomingDwell}>{dwellText}</Text>}
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+
+              {/* Media pins list */}
+              {mediaPins.length > 0 && (
+                <View style={vs.mediaPinsSection}>
+                  <Text style={vs.mediaPinsTitle}>Your Footprints</Text>
+                  {mediaPins.map(pin => (
+                    <View key={pin.id} style={vs.mediaPinCard}>
+                      {pin.photo && <Image source={{ uri: pin.photo }} style={vs.mediaPinPhoto} />}
+                      <View style={{ flex: 1 }}>
+                        {pin.mood ? <Text style={vs.mediaPinMood}>{pin.mood}</Text> : null}
+                        <Text style={vs.mediaPinNote} numberOfLines={2}>{pin.note || 'Photo'}</Text>
+                        <Text style={vs.mediaPinTime}>
+                          {pin.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {/* Controls */}
+              <View style={vs.controlsContainer}>
+                {isPaused ? (
+                  <>
+                    <TouchableOpacity style={vs.resumeBtn} onPress={resumeVisit}>
+                      <Ionicons name="play" size={20} color="white" />
+                      <Text style={vs.resumeBtnText}>Continue</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={vs.endBtn} onPress={handleEnd} onLongPress={handleEnd} delayLongPress={800}>
+                      <Ionicons name="stop-circle-outline" size={20} color="#C45" />
+                      <Text style={vs.endBtnText}>Long press to end</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <TouchableOpacity style={vs.pauseBtn} onPress={pauseVisit}>
+                    <Ionicons name="pause" size={20} color="#333" />
+                    <Text style={vs.pauseBtnText}>Pause</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+          )}
         </ScrollView>
       </Animated.View>
+
+      {/* Media pin FAB (Places tab only) */}
+      {activeBottomTab === 'places' && (
+        <TouchableOpacity style={vs.mediaFab} onPress={handleAddMediaPin} activeOpacity={0.85}>
+          <Ionicons name="add" size={26} color="white" />
+        </TouchableOpacity>
+      )}
+
+      {/* Media Pin Modal */}
+      <Modal visible={showMediaModal} transparent animationType="slide">
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+          <TouchableOpacity style={vs.modalOverlay} activeOpacity={1} onPress={() => setShowMediaModal(false)}>
+            <TouchableOpacity activeOpacity={1} style={vs.mediaModalCard} onPress={e => e.stopPropagation()}>
+              <View style={vs.modalDragHandle} />
+              <Text style={vs.mediaModalTitle}>Drop a Pin</Text>
+              <Text style={vs.mediaModalSub}>Capture this moment</Text>
+
+              {/* Photo */}
+              <View style={vs.mediaPhotoRow}>
+                {mediaPhoto ? (
+                  <TouchableOpacity onPress={handleTakePhoto}>
+                    <Image source={{ uri: mediaPhoto }} style={vs.mediaPhotoPreview} />
+                  </TouchableOpacity>
+                ) : (
+                  <View style={vs.mediaPhotoActions}>
+                    <TouchableOpacity style={vs.mediaPhotoBtn} onPress={handleTakePhoto}>
+                      <Ionicons name="camera-outline" size={24} color={PURPLE} />
+                      <Text style={vs.mediaPhotoBtnText}>Camera</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={vs.mediaPhotoBtn} onPress={handlePickPhoto}>
+                      <Ionicons name="images-outline" size={24} color={PURPLE} />
+                      <Text style={vs.mediaPhotoBtnText}>Gallery</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+
+              {/* Mood */}
+              <Text style={vs.mediaLabel}>Mood</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={vs.moodRow}>
+                {moods.map(m => (
+                  <TouchableOpacity
+                    key={m}
+                    style={[vs.moodBtn, mediaMood === m && vs.moodBtnActive]}
+                    onPress={() => setMediaMood(mediaMood === m ? '' : m)}
+                  >
+                    <Text style={vs.moodEmoji}>{m}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              {/* Note */}
+              <Text style={vs.mediaLabel}>Note</Text>
+              <TextInput
+                style={vs.mediaInput}
+                placeholder="A few words about this moment..."
+                placeholderTextColor="#bbb"
+                multiline
+                value={mediaNoteText}
+                onChangeText={setMediaNoteText}
+                maxLength={200}
+              />
+
+              <TouchableOpacity style={vs.mediaSaveBtn} onPress={handleSaveMediaPin}>
+                <Ionicons name="pin-outline" size={18} color="white" />
+                <Text style={vs.mediaSaveBtnText}>Pin It</Text>
+              </TouchableOpacity>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </KeyboardAvoidingView>
+      </Modal>
 
       <View style={vs.bottomBarWrap}><BottomNavigationBar activeTab="Visit" /></View>
     </View>
@@ -541,7 +1064,7 @@ const vs = StyleSheet.create({
   // Day tabs
   dayTabsContent: { paddingHorizontal: 24, paddingBottom: 14, gap: 8 },
   dayTab: { paddingVertical: 8, paddingHorizontal: 20, borderRadius: 20, backgroundColor: '#F5F5F5' },
-  dayTabActive: { backgroundColor: '#1E5E37' },
+  dayTabActive: { backgroundColor: PURPLE },
   dayTabText: { fontSize: 14, fontWeight: '700', color: '#888' },
   dayTabTextActive: { color: 'white' },
 
@@ -552,21 +1075,27 @@ const vs = StyleSheet.create({
   dayInfoOverlay: { position: 'absolute', bottom: 16, left: 16, backgroundColor: 'rgba(255,255,255,0.95)', paddingVertical: 6, paddingHorizontal: 14, borderRadius: 14 },
   dayInfoText: { fontSize: 13, fontWeight: '700', color: '#333' },
 
-  // User location dot
-  userDot: { width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(66, 133, 244, 0.2)', alignItems: 'center', justifyContent: 'center' },
-  userDotInner: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#4285F4', borderWidth: 2, borderColor: 'white' },
+  // User dot
+  userDot: { width: 24, height: 24, borderRadius: 12, backgroundColor: PURPLE + '30', alignItems: 'center', justifyContent: 'center' },
+  userDotInner: { width: 12, height: 12, borderRadius: 6, backgroundColor: PURPLE, borderWidth: 2, borderColor: 'white' },
 
   // Map pins
   pinContainer: { alignItems: 'center' },
-  pin: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#1E5E37', alignItems: 'center', justifyContent: 'center' },
-  pinVisited: { backgroundColor: '#888' },
+  pin: { width: 28, height: 28, borderRadius: 14, backgroundColor: PURPLE, alignItems: 'center', justifyContent: 'center' },
+  pinVisited: { backgroundColor: '#BBB' },
   pinText: { color: 'white', fontSize: 12, fontWeight: '800' },
-  pinArrow: { width: 0, height: 0, borderLeftWidth: 6, borderRightWidth: 6, borderTopWidth: 8, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: '#1E5E37', marginTop: -1 },
-  pinArrowVisited: { borderTopColor: '#888' },
+  pinArrow: { width: 0, height: 0, borderLeftWidth: 6, borderRightWidth: 6, borderTopWidth: 8, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: PURPLE, marginTop: -1 },
+  pinArrowVisited: { borderTopColor: '#BBB' },
+
+  // POI dots (radar)
+  poiDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: PURPLE_BG, borderWidth: 1.5, borderColor: PURPLE_LIGHT, alignItems: 'center', justifyContent: 'center' },
+
+  // Media pin marker
+  mediaPinMarker: { width: 24, height: 24, borderRadius: 12, backgroundColor: PURPLE, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'white' },
 
   // GO button
   goContainer: { alignItems: 'center', paddingVertical: 20, paddingBottom: Platform.OS === 'ios' ? 100 : 90, backgroundColor: 'white' },
-  goButton: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#0A7F3F', alignItems: 'center', justifyContent: 'center', shadowColor: '#0A7F3F', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 12, elevation: 8 },
+  goButton: { width: 80, height: 80, borderRadius: 40, backgroundColor: PURPLE, alignItems: 'center', justifyContent: 'center', shadowColor: PURPLE, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 12, elevation: 8 },
   goText: { color: 'white', fontSize: 24, fontWeight: '900', letterSpacing: 2 },
   goHint: { fontSize: 13, color: '#888', fontWeight: '600', marginTop: 10 },
 
@@ -574,7 +1103,7 @@ const vs = StyleSheet.create({
   activeTopBar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20 },
   activeTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: Platform.OS === 'ios' ? 8 : 16, paddingBottom: 8 },
   activeTimeBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.95)', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16 },
-  activeTimeText: { fontSize: 14, fontWeight: '700', color: '#1E5E37' },
+  activeTimeText: { fontSize: 14, fontWeight: '700', color: PURPLE },
   activeDayLabel: { fontSize: 16, fontWeight: '800', color: '#333', backgroundColor: 'rgba(255,255,255,0.95)', paddingVertical: 6, paddingHorizontal: 14, borderRadius: 16 },
   activeCountBadge: { backgroundColor: 'rgba(255,255,255,0.95)', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16 },
   activeCountText: { fontSize: 14, fontWeight: '700', color: '#333' },
@@ -585,27 +1114,127 @@ const vs = StyleSheet.create({
   sheetHandleBar: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#DDD' },
   sheetScroll: { flex: 1, paddingHorizontal: 24 },
 
-  // Place rows
+  // Sheet tabs
+  sheetTabRow: { flexDirection: 'row', marginHorizontal: 24, backgroundColor: '#F5F5F5', borderRadius: 16, padding: 3, marginBottom: 12 },
+  sheetTab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, borderRadius: 13 },
+  sheetTabActive: { backgroundColor: 'white', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
+  sheetTabText: { fontSize: 14, fontWeight: '600', color: '#888' },
+  sheetTabTextActive: { color: PURPLE, fontWeight: '700' },
+
+  // Place rows (route tab)
   placeRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#F5F5F5' },
-  placeRowVisited: { opacity: 0.5 },
-  placeIndex: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#1E5E37', alignItems: 'center', justifyContent: 'center', marginRight: 14 },
-  placeIndexVisited: { backgroundColor: '#888' },
-  placeIndexText: { color: 'white', fontSize: 12, fontWeight: '800' },
+  placeRowVisited: { opacity: 0.45 },
+  placeRowNext: { backgroundColor: PURPLE_BG, marginHorizontal: -12, paddingHorizontal: 12, borderRadius: 14, borderBottomWidth: 0 },
+  placeIndex: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#F0F0F0', alignItems: 'center', justifyContent: 'center', marginRight: 14 },
+  placeIndexVisited: { backgroundColor: '#BBB' },
+  placeIndexNext: { backgroundColor: PURPLE },
+  placeIndexText: { color: '#666', fontSize: 12, fontWeight: '800' },
   placeInfo: { flex: 1, marginRight: 8 },
   placeName: { fontSize: 15, fontWeight: '700', color: '#333' },
   placeNameVisited: { textDecorationLine: 'line-through', color: '#888' },
   placeSub: { fontSize: 12, color: '#888', marginTop: 2 },
-  dwellBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F5F5', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 12 },
+  dwellBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F5F5', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 12, marginRight: 8 },
   dwellText: { fontSize: 12, fontWeight: '700', color: '#666' },
+  miniNavBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: PURPLE_BG, alignItems: 'center', justifyContent: 'center' },
+
+  // Nearby POI section
+  poiSection: { marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#F0F0F0' },
+  poiHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
+  poiHeaderText: { fontSize: 15, fontWeight: '700', color: '#333' },
+  poiRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 10 },
+  poiIcon: { width: 30, height: 30, borderRadius: 15, backgroundColor: PURPLE_BG, alignItems: 'center', justifyContent: 'center' },
+  poiName: { fontSize: 14, fontWeight: '600', color: '#333' },
+  poiType: { fontSize: 12, color: '#888', marginTop: 1 },
+
+  // Hero card (places tab)
+  heroCard: { borderRadius: 20, overflow: 'hidden', backgroundColor: '#333', marginBottom: 16, height: 200 },
+  heroImage: { width: '100%', height: '100%', position: 'absolute' },
+  heroOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', padding: 20, justifyContent: 'flex-end' },
+  heroBadge: { alignSelf: 'flex-start', backgroundColor: PURPLE, paddingVertical: 3, paddingHorizontal: 10, borderRadius: 10, marginBottom: 8 },
+  heroBadgeText: { color: 'white', fontSize: 11, fontWeight: '700' },
+  heroName: { color: 'white', fontSize: 22, fontWeight: '800', marginBottom: 4 },
+  heroCategory: { color: 'rgba(255,255,255,0.8)', fontSize: 14, fontWeight: '600' },
+  heroRatingRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
+  heroRating: { color: 'white', fontSize: 14, fontWeight: '700' },
+  heroDwellRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
+  heroDwellText: { color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: '600' },
+  heroNavBtn: { position: 'absolute', bottom: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PURPLE, paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20 },
+  heroNavText: { color: 'white', fontSize: 13, fontWeight: '700' },
+
+  // Quick actions
+  quickRow: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 20 },
+  quickBtn: { alignItems: 'center', gap: 6 },
+  quickIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  quickLabel: { fontSize: 12, fontWeight: '600', color: '#555' },
+
+  // Upcoming places
+  upcomingSection: { marginTop: 4 },
+  upcomingTitle: { fontSize: 15, fontWeight: '700', color: '#333', marginBottom: 12 },
+  upcomingRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 12, borderBottomWidth: 1, borderBottomColor: '#F5F5F5' },
+  upcomingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: PURPLE_LIGHT },
+  upcomingName: { fontSize: 14, fontWeight: '600', color: '#333' },
+  upcomingSub: { fontSize: 12, color: '#888', marginTop: 1 },
+  upcomingDwell: { fontSize: 12, fontWeight: '700', color: '#888' },
+
+  // Media pins section
+  mediaPinsSection: { marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#F0F0F0' },
+  mediaPinsTitle: { fontSize: 15, fontWeight: '700', color: '#333', marginBottom: 12 },
+  mediaPinCard: { flexDirection: 'row', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F5F5F5' },
+  mediaPinPhoto: { width: 56, height: 56, borderRadius: 12, backgroundColor: '#F0F0F0' },
+  mediaPinMood: { fontSize: 18, marginBottom: 2 },
+  mediaPinNote: { fontSize: 14, fontWeight: '500', color: '#333' },
+  mediaPinTime: { fontSize: 12, color: '#888', marginTop: 3 },
+
+  // Media FAB
+  mediaFab: { position: 'absolute', right: 20, bottom: BOTTOM_SHEET_MIN + 8, width: 48, height: 48, borderRadius: 24, backgroundColor: PURPLE, alignItems: 'center', justifyContent: 'center', zIndex: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 6, elevation: 6 },
+
+  // Media modal
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalDragHandle: { width: 40, height: 4, backgroundColor: '#e0e0e0', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
+  mediaModalCard: { backgroundColor: 'white', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 24, paddingTop: 12, paddingBottom: Platform.OS === 'ios' ? 40 : 24 },
+  mediaModalTitle: { fontSize: 20, fontWeight: '800', color: '#333' },
+  mediaModalSub: { fontSize: 14, color: '#888', marginTop: 2, marginBottom: 16 },
+  mediaPhotoRow: { marginBottom: 16 },
+  mediaPhotoActions: { flexDirection: 'row', gap: 12 },
+  mediaPhotoBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 20, backgroundColor: PURPLE_BG, borderRadius: 16, borderWidth: 1, borderColor: PURPLE + '30' },
+  mediaPhotoBtnText: { fontSize: 13, fontWeight: '600', color: PURPLE },
+  mediaPhotoPreview: { width: '100%', height: 160, borderRadius: 16, backgroundColor: '#F0F0F0' },
+  mediaLabel: { fontSize: 13, fontWeight: '700', color: '#555', marginBottom: 8 },
+  moodRow: { marginBottom: 16 },
+  moodBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#F5F5F5', alignItems: 'center', justifyContent: 'center', marginRight: 8 },
+  moodBtnActive: { backgroundColor: PURPLE_BG, borderWidth: 2, borderColor: PURPLE },
+  moodEmoji: { fontSize: 20 },
+  mediaInput: { backgroundColor: '#F5F5F5', borderRadius: 14, padding: 14, fontSize: 15, color: '#333', minHeight: 60, textAlignVertical: 'top', marginBottom: 16 },
+  mediaSaveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: PURPLE, paddingVertical: 16, borderRadius: 16 },
+  mediaSaveBtnText: { fontSize: 16, fontWeight: '700', color: 'white' },
 
   // Controls
   controlsContainer: { marginTop: 24, gap: 12, paddingBottom: 20 },
   pauseBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#F5F5F5', paddingVertical: 16, borderRadius: 16 },
   pauseBtnText: { fontSize: 15, fontWeight: '700', color: '#333' },
-  resumeBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#0A7F3F', paddingVertical: 16, borderRadius: 16 },
+  resumeBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: PURPLE, paddingVertical: 16, borderRadius: 16 },
   resumeBtnText: { fontSize: 15, fontWeight: '700', color: 'white' },
   endBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#FFF0F0', paddingVertical: 16, borderRadius: 16, borderWidth: 1, borderColor: '#FFD0D0' },
   endBtnText: { fontSize: 14, fontWeight: '700', color: '#C45' },
+
+  // Complete place button
+  completePlaceBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: PURPLE, paddingVertical: 12, borderRadius: 14, marginTop: 4, marginBottom: 8, marginHorizontal: -12 },
+  completePlaceBtnText: { fontSize: 14, fontWeight: '700', color: 'white' },
+
+  // Day tab completed badge
+  dayTabDone: { flexDirection: 'row', alignItems: 'center' },
+
+  // Summary screens (day-end + trip-end)
+  summaryCenter: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40, paddingBottom: 80 },
+  summaryIconCircle: { width: 80, height: 80, borderRadius: 40, backgroundColor: PURPLE_BG, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
+  summaryTitle: { fontSize: 26, fontWeight: '800', color: '#333', marginBottom: 8 },
+  summarySub: { fontSize: 16, color: '#888', fontWeight: '600', textAlign: 'center', marginBottom: 20 },
+  summaryPinsCard: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: PURPLE_BG, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 16, marginBottom: 20 },
+  summaryPinsText: { fontSize: 14, fontWeight: '700', color: '#333' },
+  shareFootprintsBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: PURPLE, paddingVertical: 14, paddingHorizontal: 32, borderRadius: 16, marginBottom: 12, width: '100%' },
+  shareFootprintsBtnText: { fontSize: 15, fontWeight: '700', color: 'white' },
+  summaryDismissBtn: { paddingVertical: 14, paddingHorizontal: 32, borderRadius: 16, backgroundColor: '#F5F5F5', width: '100%', alignItems: 'center' },
+  summaryDismissBtnText: { fontSize: 15, fontWeight: '700', color: '#333' },
 });
 
 export default VisitScreen;
