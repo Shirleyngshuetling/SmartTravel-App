@@ -29,7 +29,7 @@ const ScheduleOverviewSection = ({
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
   const isActiveMode = mode === 'active';
 
-  const getPlaceCompletionKey = (place) => String(place?.id ?? place?.place_id ?? '');
+  const getPlaceCompletionKey = (place) => String(place?.schedule_id ?? place?.id ?? place?.place_id ?? '');
   const getCompletedCount = (places = []) => places.reduce((sum, place) => {
     const key = getPlaceCompletionKey(place);
     return sum + (completedPlaceIds[key] ? 1 : 0);

@@ -59,6 +59,7 @@ const RoadmapDay = ({
   const [noteModalPlace, setNoteModalPlace] = useState(null);
   const [noteModalIndex, setNoteModalIndex] = useState(null);
   const [noteText, setNoteText] = useState('');
+  const [noteReadOnly, setNoteReadOnly] = useState(false);
 
   // Move-to-day modal state
   const [moveModalPlace, setMoveModalPlace] = useState(null);
@@ -108,7 +109,8 @@ const RoadmapDay = ({
 
   const getPlaceCompletionKey = useCallback((place) => {
     if (!place) return null;
-    return String(place.id ?? place.place_id ?? '');
+    // Key by schedule_id when available (unique per entry), fallback to place id
+    return String(place.schedule_id ?? place.id ?? place.place_id ?? '');
   }, []);
 
   const isPlaceCompleted = useCallback((place) => {
@@ -179,13 +181,14 @@ const RoadmapDay = ({
     closeActionSheet(() => setInsightsPlace(place));
   };
 
-  const handleActionAddNote = () => {
+  const handleActionAddNote = (readOnly = false) => {
     const place = actionSheetPlace;
     const index = actionSheetIndex;
     closeActionSheet(() => {
       setNoteModalPlace(place);
       setNoteModalIndex(index);
       setNoteText(place.notes || '');
+      setNoteReadOnly(readOnly);
     });
   };
 
@@ -646,35 +649,47 @@ const RoadmapDay = ({
 
                   <View style={styles.actionSheetSeparator} />
 
-                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionAddNote}>
-                    <Ionicons name="create-outline" size={22} color="#333" />
-                    <Text style={styles.actionSheetItemText}>{actionSheetPlace.notes ? 'Edit Note' : 'Add Note'}</Text>
-                    <Ionicons name="chevron-forward" size={18} color="#CCC" />
-                  </TouchableOpacity>
+                  {isPlaceCompleted(actionSheetPlace) ? (
+                    actionSheetPlace.notes ? (
+                      <TouchableOpacity style={styles.actionSheetItem} onPress={() => handleActionAddNote(true)}>
+                        <Ionicons name="document-text-outline" size={22} color="#333" />
+                        <Text style={styles.actionSheetItemText}>View Note</Text>
+                        <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                      </TouchableOpacity>
+                    ) : null
+                  ) : (
+                    <>
+                      <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionAddNote}>
+                        <Ionicons name="create-outline" size={22} color="#333" />
+                        <Text style={styles.actionSheetItemText}>{actionSheetPlace.notes ? 'Edit Note' : 'Add Note'}</Text>
+                        <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                      </TouchableOpacity>
 
-                  <View style={styles.actionSheetSeparator} />
+                      <View style={styles.actionSheetSeparator} />
 
-                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionMoveToDay}>
-                    <Ionicons name="swap-horizontal-outline" size={22} color="#333" />
-                    <Text style={styles.actionSheetItemText}>Move to Another Day</Text>
-                    <Ionicons name="chevron-forward" size={18} color="#CCC" />
-                  </TouchableOpacity>
+                      <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionMoveToDay}>
+                        <Ionicons name="swap-horizontal-outline" size={22} color="#333" />
+                        <Text style={styles.actionSheetItemText}>Move to Another Day</Text>
+                        <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                      </TouchableOpacity>
 
-                  <View style={styles.actionSheetSeparator} />
+                      <View style={styles.actionSheetSeparator} />
 
-                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionEditDwell}>
-                    <Ionicons name="hourglass-outline" size={22} color="#333" />
-                    <Text style={styles.actionSheetItemText}>Edit Staying Time</Text>
-                    {actionSheetPlace.dwell_minutes && <Text style={styles.actionSheetItemSub}>{formatDwell(actionSheetPlace.dwell_minutes)}</Text>}
-                    <Ionicons name="chevron-forward" size={18} color="#CCC" />
-                  </TouchableOpacity>
+                      <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionEditDwell}>
+                        <Ionicons name="hourglass-outline" size={22} color="#333" />
+                        <Text style={styles.actionSheetItemText}>Edit Staying Time</Text>
+                        {actionSheetPlace.dwell_minutes && <Text style={styles.actionSheetItemSub}>{formatDwell(actionSheetPlace.dwell_minutes)}</Text>}
+                        <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                      </TouchableOpacity>
 
-                  <View style={styles.actionSheetSeparator} />
+                      <View style={styles.actionSheetSeparator} />
 
-                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionDelete}>
-                    <Ionicons name="trash-outline" size={22} color="#FF3B30" />
-                    <Text style={[styles.actionSheetItemText, { color: '#FF3B30' }]}>Remove from Schedule</Text>
-                  </TouchableOpacity>
+                      <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionDelete}>
+                        <Ionicons name="trash-outline" size={22} color="#FF3B30" />
+                        <Text style={[styles.actionSheetItemText, { color: '#FF3B30' }]}>Remove from Schedule</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
                 </View>
 
                 <TouchableOpacity style={styles.actionSheetCancelBtn} onPress={() => closeActionSheet()}>
@@ -728,31 +743,40 @@ const RoadmapDay = ({
             <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => setNoteModalPlace(null)} />
             <View style={styles.noteModalContent}>
               <View style={styles.noteModalHandle} />
-              <Text style={styles.noteModalTitle}>{noteModalPlace.notes ? 'Edit Note' : 'Add Note'}</Text>
+              <Text style={styles.noteModalTitle}>{noteReadOnly ? 'Note' : (noteModalPlace.notes ? 'Edit Note' : 'Add Note')}</Text>
               <Text style={styles.noteModalSub}>{noteModalPlace.name || noteModalPlace.title}</Text>
               <TextInput
-                style={styles.noteInput}
+                style={[styles.noteInput, noteReadOnly && { color: '#666', backgroundColor: '#F8F8F8' }]}
                 value={noteText}
                 onChangeText={setNoteText}
                 placeholder="Write a note for this place..."
                 placeholderTextColor="#BBB"
                 multiline
-                autoFocus
+                autoFocus={!noteReadOnly}
+                editable={!noteReadOnly}
                 maxLength={500}
               />
               <View style={styles.noteModalActions}>
-                {noteText.length > 0 && (
+                {!noteReadOnly && noteText.length > 0 && (
                   <TouchableOpacity onPress={() => setNoteText('')} style={styles.noteModalClearBtn}>
                     <Text style={styles.noteModalClearText}>Clear</Text>
                   </TouchableOpacity>
                 )}
                 <View style={{ flex: 1 }} />
-                <TouchableOpacity onPress={() => setNoteModalPlace(null)} style={styles.noteModalCancelBtn}>
-                  <Text style={styles.noteModalCancelText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={handleSaveNote} style={styles.noteModalSaveBtn}>
-                  <Text style={styles.noteModalSaveText}>Save</Text>
-                </TouchableOpacity>
+                {noteReadOnly ? (
+                  <TouchableOpacity onPress={() => setNoteModalPlace(null)} style={styles.noteModalSaveBtn}>
+                    <Text style={styles.noteModalSaveText}>Close</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <>
+                    <TouchableOpacity onPress={() => setNoteModalPlace(null)} style={styles.noteModalCancelBtn}>
+                      <Text style={styles.noteModalCancelText}>Cancel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={handleSaveNote} style={styles.noteModalSaveBtn}>
+                      <Text style={styles.noteModalSaveText}>Save</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
               </View>
             </View>
           </KeyboardAvoidingView>
