@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
+  Image,
 } from 'react-native';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
 import { deriveOpeningHoursState } from '../utils/openingHours';
@@ -49,6 +49,10 @@ export default function ExploreRecommendationCard({
   showPrice = true,
 }) {
   const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [image]);
 
   const label = Array.isArray(cuisine) ? (cuisine.find(Boolean) || tag) : (cuisine || tag);
 
@@ -124,12 +128,10 @@ export default function ExploreRecommendationCard({
     <View style={[styles.cardContainer, style]}>
       
       <View style={styles.imageWrapper}>
-        <Image 
-          source={imageError ? FALLBACK_IMAGE : image}
+        <Image
+          source={{ uri: imageError ? FALLBACK_IMAGE : image }}
           style={styles.image}
-          contentFit="cover"
-          cachePolicy="disk"
-          recyclingKey={image}
+          resizeMode="cover"
           onError={() => setImageError(true)}
         />
 

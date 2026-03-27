@@ -1085,17 +1085,15 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         <View style={styles.upperBar}>
           {/* Left: Location + Weather + Date */}
           <View style={styles.locationWeatherContainer}>
-            {/* Row 1: City name */}
-            <TouchableOpacity
-              style={styles.locationRow}
-              onPress={() => setCityModalVisible(true)}
-            >
-              <Text style={styles.locationText}>{t(currentCity)}</Text>
-              <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
-            </TouchableOpacity>
-
-            {/* Row 2: Weather + Date */}
-            <View style={styles.weatherDateRow}>
+            {/* Row 1: City name + Weather */}
+            <View style={styles.cityWeatherRow}>
+              <TouchableOpacity
+                style={styles.locationRow}
+                onPress={() => setCityModalVisible(true)}
+              >
+                <Text style={styles.locationText} numberOfLines={1}>{t(currentCity)}</Text>
+                <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
+              </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => {
                   if (weatherData?.days?.length > 0) {
@@ -1117,19 +1115,21 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                   <Ionicons name="chevron-down" size={10} color="rgba(255,255,255,0.7)" />
                 )}
               </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setDatePickerVisible(true)}
-                style={styles.dateRangeButtonTop}
-              >
-                <Ionicons name="calendar-outline" size={13} color="#fbfbfb" />
-                <Text style={styles.dateRangeTextTop} numberOfLines={1}>
-                  {startDate && endDate
-                    ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
-                    : t('Dates')
-                  }
-                </Text>
-              </TouchableOpacity>
             </View>
+
+            {/* Row 2: Date selector (left-aligned) */}
+            <TouchableOpacity
+              onPress={() => setDatePickerVisible(true)}
+              style={styles.dateRangeButtonTop}
+            >
+              <Ionicons name="calendar-outline" size={13} color="#fbfbfb" />
+              <Text style={styles.dateRangeTextTop} numberOfLines={1}>
+                {startDate && endDate
+                  ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                  : t('Dates')
+                }
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* Right: Search Bar */}
@@ -1734,10 +1734,17 @@ const styles = StyleSheet.create({
   locationWeatherContainer: {
     flexShrink: 1,
   },
+  cityWeatherRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 6,
+  },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 6,
+    flexShrink: 1,
   },
   locationText: {
     fontSize: 16,
@@ -1752,16 +1759,16 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   weatherText: {
-    fontSize: 11,
-    fontFamily: FontFamily.interRegular,
+    fontSize: 10,
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '700',
     color: Color.colorLemonchiffon,
     flexShrink: 1,
   },
   dateRangeButtonTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexShrink: 1,
-    maxWidth: '100%',
+    alignSelf: 'flex-start',
     paddingHorizontal: 7,
     paddingVertical: 3,
     gap: 4,
@@ -1773,7 +1780,6 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.interSemiBold,
     fontWeight: '700',
     color: Color.colorLemonchiffon,
-    flexShrink: 1,
   },
   searchContainer: {
     flex: 1,
@@ -2101,7 +2107,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexShrink: 1,
-    paddingHorizontal: 5,
+    paddingHorizontal: 7,
     paddingVertical: 3,
     gap: 4,
     backgroundColor: 'rgba(255, 255, 255, 0.15)',
