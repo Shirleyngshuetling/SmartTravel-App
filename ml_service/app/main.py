@@ -77,13 +77,33 @@ DEFAULT_RANDOM_SAMPLE_COUNT = 5
 THOMPSON_EPSILON = 0.3
 
 
+def _get_optimal_alpha() -> float:
+    """Load optimal alpha from tuning results CSV."""
+    default_alpha = 0.85
+    try:
+        results_path = DATA_DIR / "alpha_tuning_results.csv"
+        if results_path.exists():
+            results_df = pd.read_csv(results_path)
+            if not results_df.empty:
+                best_row = results_df.loc[results_df["mean_ndcg"].idxmax()]
+                alpha = float(best_row["alpha"])
+                print(f"[ALPHA] Using optimal alpha={alpha:.4f} from tuning")
+                return alpha
+    except Exception as e:
+        print(f"[ALPHA] Could not load alpha tuning results: {e}")
+    return default_alpha
+
+
 def _reload_predictor() -> None:
     """Reinitialise the in-memory predictor after a retraining run."""
     global predictor, deepfm_only
+    
+    alpha = _get_optimal_alpha()
+    
     try:
-        predictor = EnsemblePredictor(alpha=0.85)
+        predictor = EnsemblePredictor(alpha=alpha)
         deepfm_only = None
-        print("[PIPELINE] Predictor reloaded after retraining.")
+        print(f"[PIPELINE] Predictor reloaded with alpha={alpha:.4f}")
     except FileNotFoundError as e:
         deepfm_only = DeepFMPredictor()
         predictor = None
@@ -94,9 +114,12 @@ def _reload_predictor() -> None:
 async def lifespan(app: FastAPI):
     """FastAPI lifespan handler - loads ensemble model singleton and places data on startup."""
     global predictor, deepfm_only, _scheduler
+    
+    alpha = _get_optimal_alpha()
+    
     try:
-        predictor = EnsemblePredictor(alpha=0.85)
-        print("[SUCCESS] SmartTravel Ensemble (DeepFM + XGBoost) loaded and ready.")
+        predictor = EnsemblePredictor(alpha=alpha)
+        print(f"[SUCCESS] SmartTravel Ensemble (DeepFM + XGBoost) loaded with alpha={alpha:.4f}")
     except FileNotFoundError as e:
         print(f"[WARN] XGBoost model not available ({e}). Falling back to DeepFM only.")
         deepfm_only = DeepFMPredictor()
