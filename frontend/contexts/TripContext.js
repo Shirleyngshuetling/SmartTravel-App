@@ -536,6 +536,8 @@ export const TripProvider = ({ children }) => {
           category: entry.category,
           tripbag_id: entry.tripbag_id,
           schedule_id: entry.schedule_id,
+          is_completed: entry.is_completed || false,
+          completed_at: entry.completed_at || null,
           notes: entry.notes,
           scheduled_time: entry.scheduled_time || null,
           dwell_minutes: entry.dwell_minutes || null,
