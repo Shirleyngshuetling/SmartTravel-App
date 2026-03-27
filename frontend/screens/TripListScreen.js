@@ -24,6 +24,10 @@ import { useTranslation } from 'react-i18next';
  * @param {Array} plans - Array of plan objects
  * @param {Object} completedPlanIds - Map of planId -> true for user-completed plans
  */
+/**
+ * Categorize plans into past, current, and future based on dates & visit completion.
+ * Past plans are tagged with pastReason: 'visited' | 'expired' | 'visited_and_expired'
+ */
 export const categorizePlans = (plans, completedPlanIds = {}) => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -33,26 +37,28 @@ export const categorizePlans = (plans, completedPlanIds = {}) => {
   const future = [];
 
   plans.forEach((plan) => {
-    // If user completed all days in Visit, this plan is past
-    if (completedPlanIds[String(plan.id)]) {
-      past.push(plan);
-      return;
-    }
-
-    const start = plan.startDate ? new Date(plan.startDate) : null;
+    const isCompleted = !!completedPlanIds[String(plan.backendId || plan.id)];
     const end = plan.endDate ? new Date(plan.endDate) : null;
-
-    if (start) start.setHours(0, 0, 0, 0);
     if (end) end.setHours(0, 0, 0, 0);
+    const isDatePast = end && end < today;
 
-    if (!start && !end) {
-      future.push(plan);
-    } else if (end && end < today) {
-      past.push(plan);
-    } else if (start && start > today) {
-      future.push(plan);
+    if (isCompleted && isDatePast) {
+      past.push({ ...plan, pastReason: 'visited_and_expired' });
+    } else if (isCompleted) {
+      past.push({ ...plan, pastReason: 'visited' });
+    } else if (isDatePast) {
+      past.push({ ...plan, pastReason: 'expired' });
     } else {
-      current.push(plan);
+      const start = plan.startDate ? new Date(plan.startDate) : null;
+      if (start) start.setHours(0, 0, 0, 0);
+
+      if (!start && !end) {
+        future.push(plan);
+      } else if (start && start > today) {
+        future.push(plan);
+      } else {
+        current.push(plan);
+      }
     }
   });
 
@@ -78,7 +84,7 @@ const TripListScreen = ({ navigation, route }) => {
   const { t } = useTranslation();
   const { category } = route.params;
   const { savedPlans, fetchUserPlans, isLoadingPlans, switchToPlan } = useTripContext();
-  const { completedPlanIds, getMediaPins, shareMediaPins } = useVisit();
+  const { completedPlanIds, getMediaPins, shareMediaPins, loadPlanMediaPins } = useVisit();
   const [plans, setPlans] = useState([]);
 
   useEffect(() => {
@@ -87,7 +93,12 @@ const TripListScreen = ({ navigation, route }) => {
 
   useEffect(() => {
     const categorized = categorizePlans(savedPlans, completedPlanIds);
-    setPlans(categorized[category] || []);
+    const list = categorized[category] || [];
+    setPlans(list);
+    // Load media pins for plans that might have footprints
+    list.forEach(p => {
+      if (p.backendId) loadPlanMediaPins(p.backendId);
+    });
   }, [savedPlans, category, completedPlanIds]);
 
   const config = CATEGORY_CONFIG[category];
@@ -114,6 +125,73 @@ const TripListScreen = ({ navigation, route }) => {
   const handleSelectPlan = async (plan) => {
     await switchToPlan(plan.id);
     navigation.navigate('Schedule', { planId: plan.id });
+  };
+
+  const renderPlanCard = (plan) => {
+    const pins = getMediaPins(plan.backendId || plan.id);
+    const hasFootprints = pins.length > 0;
+    const isExpired = plan.pastReason === 'expired';
+    return (
+      <View key={plan.id}>
+        <TouchableOpacity
+          style={styles.planCard}
+          activeOpacity={0.7}
+          onPress={() => handleSelectPlan(plan)}
+        >
+          <View
+            style={[
+              styles.planIcon,
+              { backgroundColor: (plan.iconColor || '#ae3cff') + '15' },
+            ]}
+          >
+            {renderPlanIcon(plan, 22)}
+          </View>
+          <View style={styles.planInfo}>
+            <Text style={styles.planName} numberOfLines={1}>
+              {plan.name}
+            </Text>
+            <Text style={styles.planCity}>{plan.city}</Text>
+            <Text style={styles.planDate}>{formatDateRange(plan)}</Text>
+          </View>
+          {isExpired && (
+            <View style={styles.expiredBadge}>
+              <Text style={styles.expiredBadgeText}>Not visited</Text>
+            </View>
+          )}
+          <Ionicons name="chevron-forward" size={20} color="#ccc" />
+        </TouchableOpacity>
+
+        {hasFootprints && (
+          <View style={styles.footprintCard}>
+            <View style={styles.footprintHeader}>
+              <Ionicons name="images-outline" size={16} color="#ae3cff" />
+              <Text style={styles.footprintTitle}>Travel Footprints</Text>
+              <Text style={styles.footprintCount}>{pins.length} pin{pins.length > 1 ? 's' : ''}</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.footprintScroll}>
+              {pins.slice(0, 6).map((pin) => (
+                <View key={pin.pin_id || pin.id} style={styles.footprintItem}>
+                  {(pin.photo || pin.photo_data) ? (
+                    <Image source={{ uri: pin.photo || pin.photo_data }} style={styles.footprintPhoto} />
+                  ) : (
+                    <View style={styles.footprintNoteBg}>
+                      {pin.mood ? <Text style={styles.footprintMood}>{pin.mood}</Text> : <Ionicons name="chatbubble-outline" size={16} color="#ae3cff" />}
+                    </View>
+                  )}
+                </View>
+              ))}
+            </ScrollView>
+            <TouchableOpacity
+              style={styles.shareBtn}
+              onPress={() => shareMediaPins(plan.name, pins)}
+            >
+              <Ionicons name="share-outline" size={16} color="#fff" />
+              <Text style={styles.shareBtnText}>Share Footprints</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+    );
   };
 
   return (
@@ -161,67 +239,42 @@ const TripListScreen = ({ navigation, route }) => {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {plans.map((plan) => {
-            const pins = getMediaPins(plan.id);
-            const hasFootprints = pins.length > 0;
-            return (
-              <View key={plan.id}>
-                <TouchableOpacity
-                  style={styles.planCard}
-                  activeOpacity={0.7}
-                  onPress={() => handleSelectPlan(plan)}
-                >
-                  <View
-                    style={[
-                      styles.planIcon,
-                      { backgroundColor: (plan.iconColor || '#ae3cff') + '15' },
-                    ]}
-                  >
-                    {renderPlanIcon(plan, 22)}
-                  </View>
-                  <View style={styles.planInfo}>
-                    <Text style={styles.planName} numberOfLines={1}>
-                      {plan.name}
-                    </Text>
-                    <Text style={styles.planCity}>{plan.city}</Text>
-                    <Text style={styles.planDate}>{formatDateRange(plan)}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={20} color="#ccc" />
-                </TouchableOpacity>
-
-                {/* Media footprint card for trips with pins */}
-                {hasFootprints && (
-                  <View style={styles.footprintCard}>
-                    <View style={styles.footprintHeader}>
-                      <Ionicons name="images-outline" size={16} color="#ae3cff" />
-                      <Text style={styles.footprintTitle}>Travel Footprints</Text>
-                      <Text style={styles.footprintCount}>{pins.length} pin{pins.length > 1 ? 's' : ''}</Text>
+          {category === 'past' ? (
+            <>
+              {/* Visited section */}
+              {(() => {
+                const visited = plans.filter(p => p.pastReason === 'visited' || p.pastReason === 'visited_and_expired');
+                if (visited.length === 0) return null;
+                return (
+                  <View style={{ marginBottom: 16 }}>
+                    <View style={styles.sectionHeader}>
+                      <Ionicons name="checkmark-circle" size={18} color="#0A7F3F" />
+                      <Text style={styles.sectionTitle}>Visited</Text>
+                      <Text style={styles.sectionCount}>{visited.length}</Text>
                     </View>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.footprintScroll}>
-                      {pins.slice(0, 6).map((pin) => (
-                        <View key={pin.id} style={styles.footprintItem}>
-                          {pin.photo ? (
-                            <Image source={{ uri: pin.photo }} style={styles.footprintPhoto} />
-                          ) : (
-                            <View style={styles.footprintNoteBg}>
-                              {pin.mood ? <Text style={styles.footprintMood}>{pin.mood}</Text> : <Ionicons name="chatbubble-outline" size={16} color="#ae3cff" />}
-                            </View>
-                          )}
-                        </View>
-                      ))}
-                    </ScrollView>
-                    <TouchableOpacity
-                      style={styles.shareBtn}
-                      onPress={() => shareMediaPins(plan.name, pins)}
-                    >
-                      <Ionicons name="share-outline" size={16} color="#fff" />
-                      <Text style={styles.shareBtnText}>Share Footprints</Text>
-                    </TouchableOpacity>
+                    {visited.map(plan => renderPlanCard(plan))}
                   </View>
-                )}
-              </View>
-            );
-          })}
+                );
+              })()}
+              {/* Expired section */}
+              {(() => {
+                const expired = plans.filter(p => p.pastReason === 'expired');
+                if (expired.length === 0) return null;
+                return (
+                  <View style={{ marginBottom: 16 }}>
+                    <View style={styles.sectionHeader}>
+                      <Ionicons name="time-outline" size={18} color="#B45309" />
+                      <Text style={[styles.sectionTitle, { color: '#B45309' }]}>Expired</Text>
+                      <Text style={styles.sectionCount}>{expired.length}</Text>
+                    </View>
+                    {expired.map(plan => renderPlanCard(plan))}
+                  </View>
+                );
+              })()}
+            </>
+          ) : (
+            plans.map(plan => renderPlanCard(plan))
+          )}
         </ScrollView>
       )}
     </View>
@@ -383,6 +436,37 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 14,
     fontWeight: '700',
+  },
+
+  // Past trip sections
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0A7F3F',
+    flex: 1,
+  },
+  sectionCount: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#888',
+  },
+  expiredBadge: {
+    backgroundColor: '#FEF3C7',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    marginRight: 8,
+  },
+  expiredBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#B45309',
   },
 });
 
