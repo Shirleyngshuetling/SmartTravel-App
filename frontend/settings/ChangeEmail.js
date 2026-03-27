@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useAuth } from '../contexts/AuthContext';
 import Constants from 'expo-constants';
 
@@ -8,6 +9,7 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhos
 
 const ChangeEmail = ({ navigation }) => {
   const { user } = useAuth();
+  const theme = useThemeColor();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [loading, setLoading] = useState(false);
@@ -61,7 +63,7 @@ const ChangeEmail = ({ navigation }) => {
         onChangeText={setNewEmail} 
       />
 
-      <TouchableOpacity style={styles.button} onPress={handleUpdateEmail} disabled={loading}>
+      <TouchableOpacity style={[styles.button, { backgroundColor: theme.primary }]} onPress={handleUpdateEmail} disabled={loading}>
         {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Save New Email</Text>}
       </TouchableOpacity>
     </View>

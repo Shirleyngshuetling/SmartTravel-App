@@ -3,6 +3,7 @@ import { View, StyleSheet, Dimensions, Text, ActivityIndicator, Platform } from 
 import MapView, { Marker, Callout, Polyline, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import Constants from 'expo-constants';
 import { useTripContext } from '../contexts/TripContext';
+import { adjustColor, useThemeColor } from '../utils/themeUtils';
 
 const { width } = Dimensions.get('window');
 
@@ -90,7 +91,8 @@ export default function MapSection({
   onCalloutPress = null,
 }) {
   const { routeCache, setRouteCache } = useTripContext();
-  
+  const theme = useThemeColor();
+
   // Default center (Nottingham)
   const defaultCenter = center || {
     latitude: 52.9548,
@@ -403,7 +405,7 @@ export default function MapSection({
 
           {/* Location Markers */}
           {allLocations.map((location, index) => {
-            const markerColor = '#d2a7f1';
+            const markerColor = theme.pin;
             return (
               <CustomMarkerView
                 key={`marker-${location.id}-${index}`}

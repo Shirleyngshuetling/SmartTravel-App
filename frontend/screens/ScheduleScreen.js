@@ -38,20 +38,10 @@ import analyticsService from "../utils/AnalyticsService";
 import ItineraryCalendarExportModal from "../components/ItineraryCalendarExportModal";
 import { resolveImageUrl } from "../utils/imageUtils";
 import { useTranslation } from 'react-i18next';
+import { adjustColor, IconWallpaper, DEFAULT_THEME_COLOR } from "../utils/themeUtils";
 
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
-
-// Darken/lighten a hex color by amount (-30 = darker)
-const adjustColor = (hex, amount) => {
-  let c = hex.replace('#', '');
-  if (c.length === 3) c = c[0]+c[0]+c[1]+c[1]+c[2]+c[2];
-  const num = parseInt(c, 16);
-  const r = Math.min(255, Math.max(0, ((num >> 16) & 0xFF) + amount));
-  const g = Math.min(255, Math.max(0, ((num >> 8) & 0xFF) + amount));
-  const b = Math.min(255, Math.max(0, (num & 0xFF) + amount));
-  return `#${(r << 16 | g << 8 | b).toString(16).padStart(6, '0')}`;
-};
 
 // ─── Embedded Tripbag Page ────────────────────
 const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
@@ -97,15 +87,36 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
     );
   }
 
+  const handleAddAll = () => {
+    Alert.alert(
+      "Add All Places",
+      `Add all ${favoritePlaces.length} places to your schedule?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Add All", onPress: () => {
+          favoritePlaces.forEach((place, i) => {
+            setTimeout(() => onAddPlace(place), i * 50);
+          });
+        }},
+      ]
+    );
+  };
+
   return (
     <ScrollView
       style={tb.list}
       contentContainerStyle={{ paddingBottom: 120 }}
       showsVerticalScrollIndicator={false}
     >
-      <Text style={tb.header}>
-        {targetLabel ? `Tap to add places to ${targetLabel}` : 'Tap to add places to your schedule'}
-      </Text>
+      <View style={tb.headerRow}>
+        <Text style={tb.header}>
+          {targetLabel ? `Tap to add places to ${targetLabel}` : 'Tap to add places to your schedule'}
+        </Text>
+        <TouchableOpacity style={tb.addAllBtn} onPress={handleAddAll}>
+          <Ionicons name="add-circle" size={16} color="#333" />
+          <Text style={tb.addAllText}>Add All</Text>
+        </TouchableOpacity>
+      </View>
       {favoritePlaces.map((place) => {
         const isConfirmed = confirmedId === place.id;
         const details = getPlace(place.place_id || place.id);
@@ -150,7 +161,10 @@ const tb = StyleSheet.create({
   emptyTitle: { fontSize: 17, fontWeight: "600", color: "#333", marginTop: 12 },
   emptyText: { fontSize: 14, color: "#888", marginTop: 4 },
   list: { flex: 1, paddingHorizontal: 32, backgroundColor: '#FFFFFF' },
-  header: { fontSize: 13, color: "#888", fontWeight: "500", marginTop: 16, marginBottom: 16, textAlign: "center" },
+  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, marginBottom: 16, paddingRight: 0 },
+  header: { fontSize: 13, color: "#888", fontWeight: "500", flex: 1 },
+  addAllBtn: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#F0F0F0", paddingVertical: 6, paddingHorizontal: 14, borderRadius: 16 },
+  addAllText: { fontSize: 13, fontWeight: "700", color: "#333" },
   card: { flexDirection: "row", alignItems: "center", backgroundColor: "white", borderRadius: 16, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: '#F0F0F0' },
   cardImg: { width: 56, height: 56, borderRadius: 12, backgroundColor: "#f0f0f0", marginRight: 16 },
   cardInfo: { flex: 1 },
@@ -402,10 +416,10 @@ const ScheduleScreen = () => {
           <Text style={s.sectionLabel}>Current Trip</Text>
           {activePlan ? (
             <TouchableOpacity
-              style={[s.planCard, s.planCardCurrent]}
+              style={[s.planCard, s.planCardCurrent, { backgroundColor: (activePlan.iconColor || "#ae3cff") + "10", borderColor: activePlan.iconColor || "#ae3cff" }]}
               onPress={() => setShowPlanList(false)}
             >
-              <View style={[s.planIcon]}>
+              <View style={[s.planIcon, { backgroundColor: (activePlan.iconColor || "#ae3cff") + "20" }]}>
                 {renderPlanIcon(activePlan, 22)}
               </View>
               <View style={s.planInfo}>
@@ -427,8 +441,8 @@ const ScheduleScreen = () => {
             <>
               <Text style={[s.sectionLabel, { marginTop: 32 }]}>Other Trips</Text>
               {displayedPlans.map((plan) => (
-                <TouchableOpacity key={plan.id} style={s.planCard} onPress={() => handleSelectPlan(plan.id)}>
-                  <View style={[s.planIcon, { backgroundColor: (plan.iconColor || "#ae3cff") + "15" }]}>
+                <TouchableOpacity key={plan.id} style={[s.planCard, { backgroundColor: (plan.iconColor || "#ae3cff") + "08", borderColor: (plan.iconColor || "#ae3cff") + "30" }]} onPress={() => handleSelectPlan(plan.id)}>
+                  <View style={[s.planIcon, { backgroundColor: (plan.iconColor || "#ae3cff") + "20" }]}>
                     {renderPlanIcon(plan, 22)}
                   </View>
                   <View style={s.planInfo}>
@@ -493,7 +507,10 @@ const ScheduleScreen = () => {
                 />
             </View>
         ) : (
-            <LinearGradient colors={[activePlan?.iconColor || "#ae3cff", adjustColor(activePlan?.iconColor || "#ae3cff", -30)]} style={StyleSheet.absoluteFill} />
+            <View style={StyleSheet.absoluteFill}>
+              <LinearGradient colors={[activePlan?.iconColor || "#ae3cff", adjustColor(activePlan?.iconColor || "#ae3cff", -30)]} style={StyleSheet.absoluteFill} />
+              <IconWallpaper plan={activePlan} />
+            </View>
         )}
 
         <SafeAreaView pointerEvents="box-none" style={{ paddingBottom: showMap ? 32 : 16 }}>

@@ -23,6 +23,7 @@ import { usePlaces } from '../contexts/PlacesContext';
 import { categorizePlans } from './TripListScreen';
 import { useTranslation } from 'react-i18next';
 import analyticsService from '../utils/AnalyticsService';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
@@ -31,6 +32,7 @@ const ProfileScreen = ({ navigation }) => {
   const { user, isLoading, logout } = useAuth();
   const { apiFetch } = useApiClient();
   const { savedPlans, fetchUserPlans, resetTripContext } = useTripContext();
+  const theme = useThemeColor();
   const { clearFavorites } = useFavorites();
   const { clearCache } = usePlaces();
   const [profileImage, setProfileImage] = useState(null);
@@ -179,7 +181,7 @@ const ProfileScreen = ({ navigation }) => {
       style={styles.menuItem}
       onPress={() => handleMenuPress(item)}
     >
-      <Ionicons name={item.icon} size={20} color="#6b4c9a" style={styles.menuIcon} />
+      <Ionicons name={item.icon} size={20} color="#666" style={styles.menuIcon} />
       <Text style={styles.menuItemText}>{item.title}</Text>
       <Ionicons name="chevron-forward" size={20} color="#999" />
     </TouchableOpacity>
@@ -190,8 +192,9 @@ const ProfileScreen = ({ navigation }) => {
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
-        colors={['#ae3cff', Color.colorPlum]}
+        colors={[theme.primary, theme.light]}
       >
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <Text style={styles.smarttravel}>SmartTravel</Text>
         </SafeAreaView>
@@ -204,11 +207,11 @@ const ProfileScreen = ({ navigation }) => {
       >
         <View style={styles.profileSection}>
           <View style={styles.profileImageContainer}>
-            <TouchableOpacity onPress={pickImage} style={styles.profileImageWrapper}>
+            <TouchableOpacity onPress={pickImage} style={[styles.profileImageWrapper, { borderColor: theme.primary, backgroundColor: theme.veryLight }]}>
               {profileImage ? (
                 <Image source={{ uri: profileImage }} style={styles.profileImage} />
               ) : (
-                <Ionicons name="person" size={60} color="#6b4c9a" />
+                <Ionicons name="person" size={60} color={theme.dark} />
               )}
             </TouchableOpacity>
           </View>
@@ -230,7 +233,7 @@ const ProfileScreen = ({ navigation }) => {
             onPress={() => navigation.navigate('TripList', { category: 'current' })}
           >
             <View style={styles.tripIconWrap}>
-              <Ionicons name="navigate-outline" size={28} color="#ae3cff" />
+              <Ionicons name="navigate-outline" size={28} color="#333" />
             </View>
             <Text style={styles.tripCardTitle}>{t('current_trips', 'Current trips')}</Text>
             <Text style={styles.tripCardSub}>
@@ -244,7 +247,7 @@ const ProfileScreen = ({ navigation }) => {
             onPress={() => navigation.navigate('TripList', { category: 'future' })}
           >
             <View style={styles.tripIconWrap}>
-              <Ionicons name="calendar-outline" size={28} color="#ae3cff" />
+              <Ionicons name="calendar-outline" size={28} color="#333" />
             </View>
             <Text style={styles.tripCardTitle}>{t('future_trips', 'Future trips')}</Text>
             <Text style={styles.tripCardSub}>
@@ -258,7 +261,7 @@ const ProfileScreen = ({ navigation }) => {
             onPress={() => navigation.navigate('TripList', { category: 'past' })}
           >
             <View style={styles.tripIconWrap}>
-              <Ionicons name="checkmark-done-outline" size={28} color="#ae3cff" />
+              <Ionicons name="checkmark-done-outline" size={28} color="#333" />
             </View>
             <Text style={styles.tripCardTitle}>{t('past_trips', 'Past trips')}</Text>
             <Text style={styles.tripCardSub}>
@@ -285,7 +288,7 @@ const ProfileScreen = ({ navigation }) => {
 
         <View style={styles.section}>
           <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-            <Ionicons name="log-out-outline" size={20} color="#b42318" style={styles.menuIcon} />
+            <Ionicons name="log-out-outline" size={20} color="#dc2626" style={styles.menuIcon} />
             <Text style={styles.logoutText}>{t('logout', 'Log out')}</Text>
           </TouchableOpacity>
         </View>
@@ -307,18 +310,18 @@ const styles = StyleSheet.create({
   scrollContent: { paddingBottom: 100 },
   profileSection: { alignItems: 'center', paddingVertical: 30, backgroundColor: '#fff' },
   profileImageContainer: { marginBottom: 15 },
-  profileImageWrapper: { width: 120, height: 120, borderRadius: 60, backgroundColor: '#f3e8ff', justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#ae3cff', overflow: 'hidden' },
+  profileImageWrapper: { width: 120, height: 120, borderRadius: 60, backgroundColor: '#f5f5f5', justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#e0e0e0', overflow: 'hidden' },
   profileImage: { width: '100%', height: '100%' },
   profileInfo: { alignItems: 'center' },
   username: { fontSize: 22, fontFamily: FontFamily.interSemiBold, color: '#333' },
   email: { fontSize: 14, color: '#666', marginTop: 4 },
   section: { paddingHorizontal: 20, marginBottom: 20 },
   sectionTitle: { fontSize: 18, fontFamily: FontFamily.interSemiBold, color: Color.colorBlack, marginBottom: 12 },
-  menuItem: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e8dff5', borderRadius: 12, paddingVertical: 16, paddingHorizontal: 16, marginBottom: 8 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f5f5f5', borderRadius: 12, paddingVertical: 16, paddingHorizontal: 16, marginBottom: 8 },
   menuIcon: { marginRight: 12 },
   menuItemText: { flex: 1, fontSize: 15, fontFamily: FontFamily.interMedium, color: Color.colorBlack },
-  logoutButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fdecec', borderRadius: 12, paddingVertical: 16, paddingHorizontal: 16 },
-  logoutText: { fontSize: 15, fontFamily: FontFamily.interSemiBold, color: '#b42318' },
+  logoutButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fef2f2', borderRadius: 12, paddingVertical: 16, paddingHorizontal: 16, borderWidth: 1, borderColor: '#fecaca' },
+  logoutText: { fontSize: 15, fontFamily: FontFamily.interSemiBold, color: '#dc2626' },
   bottomSpacer: { height: 20 },
 
 
@@ -330,7 +333,7 @@ const styles = StyleSheet.create({
   },
   tripCard: {
     flex: 1,
-    backgroundColor: '#f7f2fc',
+    backgroundColor: '#fff39bcf',
     borderRadius: 16,
     padding: 14,
     justifyContent: 'space-between',
@@ -340,7 +343,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 14,
-    backgroundColor: '#ede4f7',
+    backgroundColor: '#ffe873',
     alignItems: 'center',
     justifyContent: 'center',
   },

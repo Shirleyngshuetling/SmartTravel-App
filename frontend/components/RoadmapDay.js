@@ -6,6 +6,7 @@ import { usePlaces } from '../contexts/PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
 import analyticsService from '../utils/AnalyticsService';
 import PlaceInsightsModal from './PlaceInsightsModal';
+import { useThemeColor } from '../utils/themeUtils';
 
 const AUTO_SCROLL_EDGE = 100;
 const AUTO_SCROLL_SPEED = 10;
@@ -39,6 +40,7 @@ const formatDwell = (minutes) => {
 const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
   const { dayAssignments, reorderPlaces, removePlaceFromTrip, calculateLegStats, updatePlaceNote, updatePlaceDwellTime, movePlace } = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
+  const theme = useThemeColor();
   const rawPlaces = dayAssignments.days[dayIndex];
   const places = useMemo(() => rawPlaces || [], [rawPlaces]);
 
@@ -375,7 +377,13 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
       <View style={styles.emptyContainer}>
         <Ionicons name="map-outline" size={48} color="#E0E0E0" style={{marginBottom: 16}} />
         <Text style={styles.emptyTitle}>Your day is empty</Text>
-        <Text style={styles.emptyText}>Switch to Overview to add places to Day {dayIndex + 1}</Text>
+        <Text style={styles.emptyText}>Add places from your Tripbag to Day {dayIndex + 1}</Text>
+        {onSwitchToTripbag && (
+          <TouchableOpacity style={styles.emptyAddBtn} onPress={onSwitchToTripbag} activeOpacity={0.7}>
+            <Ionicons name="add-circle-outline" size={20} color="#999" />
+            <Text style={styles.emptyAddBtnText}>Add place from Tripbag</Text>
+          </TouchableOpacity>
+        )}
       </View>
     );
   }
@@ -515,7 +523,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
                     <View style={styles.transportLineConnector}><View style={styles.dashedLine} /></View>
                     <View style={styles.transportContent}>
                       {isLoadingStats ? (
-                        <ActivityIndicator size="small" color="#ae3cff" style={{ paddingVertical: 6 }} />
+                        <ActivityIndicator size="small" color={theme.primary} style={{ paddingVertical: 6 }} />
                       ) : (() => {
                         const nextPlace = places[index + 1];
                         const stats = legStats[`${place.id}-${nextPlace.id}`];
@@ -716,7 +724,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
                       <Text style={styles.moveModalDayCount}>
                         {dayPlaces.length} place{dayPlaces.length !== 1 ? 's' : ''}
                       </Text>
-                      {isCurrent && <Text style={styles.moveModalCurrentLabel}>Current</Text>}
+                      {isCurrent && <Text style={[styles.moveModalCurrentLabel, { color: theme.primary, backgroundColor: theme.veryLight }]}>Current</Text>}
                     </TouchableOpacity>
                   );
                 })}
@@ -746,9 +754,11 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 32, backgroundColor: '#FFFFFF' },
 
-  emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', marginTop: 100 },
+  emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 80 },
   emptyTitle: { fontSize: 20, fontWeight: '700', color: '#333' },
-  emptyText: { color: '#888', marginTop: 8, textAlign: 'center', fontSize: 14 },
+  emptyText: { color: '#888', marginTop: 8, textAlign: 'center', fontSize: 14, paddingHorizontal: 40 },
+  emptyAddBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 24, borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed', borderRadius: 14, paddingVertical: 14, paddingHorizontal: 40, width: '80%' },
+  emptyAddBtnText: { fontSize: 15, fontWeight: '600', color: '#999' },
 
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   headerTitle: { fontSize: 17, fontWeight: '700', color: '#333' },

@@ -42,6 +42,7 @@ import { useApiClient } from '../utils/apiClient';
 import useCardTracker from '../hooks/useCardTracker';
 import { useTranslation } from 'react-i18next';
 import { deriveOpeningHoursState } from '../utils/openingHours';
+import { useThemeColor } from '../utils/themeUtils';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
@@ -146,6 +147,7 @@ const PlaceInsightsModal = ({
   placeData = {},
 }) => {
   const { apiFetch } = useApiClient();
+  const theme = useThemeColor();
   const { fetchPlaceDetails: fetchCachedPlaceDetails, getPlace, cachePlaces } = usePlaces();
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
@@ -954,14 +956,14 @@ const PlaceInsightsModal = ({
               <View style={s.infoCard} onLayout={(e) => { infoCardY.current = e.nativeEvent.layout.y; }}>
                 {loading ? (
                   <View style={s.loadingWrap}>
-                    <ActivityIndicator size="large" color="#ae3cff" />
+                    <ActivityIndicator size="large" color={theme.primary} />
                     <Text style={s.loadingLabel}>Generating insights...</Text>
                   </View>
                 ) : error ? (
                   <View style={s.errorWrap}>
                     <Ionicons name="alert-circle-outline" size={40} color="#FF6B6B" />
                     <Text style={s.errorLabel}>{error}</Text>
-                    <TouchableOpacity style={s.retryBtn} onPress={fetchInsights}>
+                    <TouchableOpacity style={[s.retryBtn, { backgroundColor: theme.primary }]} onPress={fetchInsights}>
                       <Text style={s.retryLabel}>Try Again</Text>
                     </TouchableOpacity>
                   </View>
@@ -1094,7 +1096,7 @@ const PlaceInsightsModal = ({
                         disabled={(postVisitRating === 0 && preVisitInterest === 0) || feedbackSubmitting}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       >
-                        <Text style={[s.clearRatingText, postVisitRating === 0 && preVisitInterest === 0 && s.clearRatingTextDisabled]}>
+                        <Text style={[s.clearRatingText, { color: theme.primary }, postVisitRating === 0 && preVisitInterest === 0 && s.clearRatingTextDisabled]}>
                           Clear rating
                         </Text>
                       </TouchableOpacity>
@@ -1115,7 +1117,7 @@ const PlaceInsightsModal = ({
                       {/* Post-visit rating */}
                       <View style={s.feedbackRow}>
                         <View style={s.feedbackLabelWrap}>
-                          <Ionicons name="checkmark-circle-outline" size={16} color="#ae3cff" />
+                          <Ionicons name="checkmark-circle-outline" size={16} color={theme.primary} />
                           <Text style={s.feedbackInlineLabel}>Post-visit Rating</Text>
                         </View>
                         <StarRating
@@ -1127,8 +1129,8 @@ const PlaceInsightsModal = ({
 
                       {feedbackSubmitting && (
                         <View style={s.autoSaveRow}>
-                          <ActivityIndicator size="small" color="#ae3cff" />
-                          <Text style={s.autoSaveText}>Saving...</Text>
+                          <ActivityIndicator size="small" color={theme.primary} />
+                          <Text style={[s.autoSaveText, { color: theme.primary }]}>Saving...</Text>
                         </View>
                       )}
                     </View>
@@ -1209,7 +1211,7 @@ const PlaceInsightsModal = ({
                                 <Ionicons
                                   name={CATEGORY_ICONS[cat] || 'search-outline'}
                                   size={28}
-                                  color={active ? '#ae3cff' : '#888'}
+                                  color={active ? theme.primary : '#888'}
                                 />
                                 <Text style={[s.catCardLabel, active && s.catCardLabelActive]}>
                                   {cat}
@@ -1221,7 +1223,7 @@ const PlaceInsightsModal = ({
 
                         {/* Search action */}
                         <TouchableOpacity
-                          style={s.searchActionBtn}
+                          style={[s.searchActionBtn, { backgroundColor: theme.primary }]}
                           onPress={() => openExternalSearch(selectedEngine, activePlaceName, selectedCategory)}
                         >
                           <Ionicons name="open-outline" size={16} color="#fff" />
@@ -1287,7 +1289,7 @@ const PlaceInsightsModal = ({
                         {/* Nearby place list */}
                         {loadingNearby ? (
                           <View style={s.nearbyLoadingWrap}>
-                            <ActivityIndicator size="small" color="#ae3cff" />
+                            <ActivityIndicator size="small" color={theme.primary} />
                             <Text style={s.loadingLabel}>Finding nearby places...</Text>
                           </View>
                         ) : nearbyPlaces.length > 0 ? (
@@ -1315,7 +1317,7 @@ const PlaceInsightsModal = ({
                           <View style={s.nearbySection}>
                             {loadingAlsoSaved ? (
                               <View style={s.nearbyLoadingWrap}>
-                                <ActivityIndicator size="small" color="#ae3cff" />
+                                <ActivityIndicator size="small" color={theme.primary} />
                                 <Text style={s.loadingLabel}>Finding related places...</Text>
                               </View>
                             ) : (

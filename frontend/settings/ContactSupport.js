@@ -12,10 +12,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useTranslation } from 'react-i18next';
 
 const ContactSupport = ({ navigation }) => {
   const { t } = useTranslation();
+  const theme = useThemeColor();
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const supportEmail = "support@smarttravel.com";
@@ -36,8 +38,9 @@ const ContactSupport = ({ navigation }) => {
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
-        colors={['#ae3cff', Color.colorPlum]}
+        colors={[theme.primary, theme.light]}
       >
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerContainer}>
             <TouchableOpacity onPress={() => navigation.goBack()}>
@@ -50,9 +53,9 @@ const ContactSupport = ({ navigation }) => {
       </LinearGradient>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.emailBadge}>
-          <Ionicons name="mail" size={20} color="#6b4c9a" />
-          <Text style={styles.emailText}>{supportEmail}</Text>
+        <View style={[styles.emailBadge, { backgroundColor: theme.veryLight }]}>
+          <Ionicons name="mail" size={20} color={theme.dark} />
+          <Text style={[styles.emailText, { color: theme.dark }]}>{supportEmail}</Text>
         </View>
 
         <Text style={styles.instruction}>
@@ -82,7 +85,7 @@ const ContactSupport = ({ navigation }) => {
           />
         </View>
 
-        <TouchableOpacity style={styles.sendButton} onPress={handleSendEmail}>
+        <TouchableOpacity style={[styles.sendButton, { backgroundColor: theme.primary }]} onPress={handleSendEmail}>
           <Text style={styles.sendButtonText}>Send Message</Text>
           <Ionicons name="paper-plane" size={20} color={Color.colorWhite} />
         </TouchableOpacity>

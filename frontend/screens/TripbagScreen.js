@@ -36,9 +36,11 @@ import {
   Color,
 } from "../GlobalStyles";
 import { useTranslation } from 'react-i18next';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 
 const TripbagScreen = () => {
   const { t } = useTranslation();
+  const theme = useThemeColor();
 
   useFonts({ 'OceanTrace': require('../assets/fonts/OceanTrace.ttf') });
 
@@ -191,8 +193,9 @@ const TripbagScreen = () => {
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
-        colors={["#ae3cff", Color.colorPlum]}
+        colors={[theme.primary, theme.light]}
       >
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerRow}>
             <Text style={styles.smarttravel}>{t('SmartTravel')}</Text>

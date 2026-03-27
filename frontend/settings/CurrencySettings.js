@@ -11,6 +11,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -22,6 +23,7 @@ import { useTranslation } from 'react-i18next';
  */
 const CurrencySettings = ({ navigation }) => {
   const { t } = useTranslation();
+  const theme = useThemeColor();
   // Available currencies
   const currencies = [
     { id: 1, code: 'USD', name: 'US Dollar', symbol: '$', flag: '🇺🇸' },
@@ -50,8 +52,9 @@ const CurrencySettings = ({ navigation }) => {
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
-        colors={['#ae3cff', Color.colorPlum]}
+        colors={[theme.primary, theme.light]}
       >
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerContainer}>
             <TouchableOpacity
@@ -84,6 +87,7 @@ const CurrencySettings = ({ navigation }) => {
               style={[
                 styles.currencyItem,
                 selectedCurrency === currency.code && styles.currencyItemSelected,
+                selectedCurrency === currency.code && { backgroundColor: theme.veryLight, borderColor: theme.primary },
               ]}
               onPress={() => handleSelectCurrency(currency.code)}
             >
@@ -98,7 +102,7 @@ const CurrencySettings = ({ navigation }) => {
               <View style={styles.currencyRight}>
                 <Text style={styles.currencySymbol}>{currency.symbol}</Text>
                 {selectedCurrency === currency.code && (
-                  <Ionicons name="checkmark-circle" size={24} color="#ae3cff" />
+                  <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
                 )}
               </View>
             </TouchableOpacity>

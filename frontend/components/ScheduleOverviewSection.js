@@ -1,25 +1,46 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert } from 'react-native';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTripContext } from '../contexts/TripContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
-import { FontFamily } from '../GlobalStyles';
 import analyticsService from '../utils/AnalyticsService';
 import { useTranslation } from 'react-i18next';
 
-/**
- * RoadmapOverview component for trip planning overview
- * @component
- * @param {Object} props - Component props
- * @param {Function} props.onChangeTab - Tab change handler
- * @returns {JSX.Element} Roadmap overview UI
- */
+const LONG_PRESS_MS = 300;
+const DAY_ROW_HEIGHT = 73;
+const AUTO_SCROLL_EDGE = 80;
+const AUTO_SCROLL_SPEED = 8;
+const AUTO_SCROLL_INTERVAL = 16;
+const CLAMP_PADDING = 16;
+
 const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress, onAutoArrangePress }) => {
   const { t } = useTranslation();
-  const { dayAssignments, movePlace, removePlaceFromTrip, addPlaceToTrip } = useTripContext();
+  const { dayAssignments, movePlace, removePlaceFromTrip, addPlaceToTrip, removeDay, swapDays } = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
+
+  // ── Drag state ──
+  const [draggedIndex, setDraggedIndex] = useState(null);
+  const [targetIndex, setTargetIndex] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const draggedY = useRef(new Animated.Value(0)).current;
+
+  const scrollViewRef = useRef(null);
+  const scrollOffsetRef = useRef(0);
+  const scrollViewLayoutRef = useRef({ y: 0, height: 0 });
+  const autoScrollTimerRef = useRef(null);
+  const scrollOffsetAtDragStartRef = useRef(0);
+  const lastGestureDyRef = useRef(0);
+  const updateDragPositionRef = useRef(null);
+  const dragIndexRef = useRef(null);
+  const longPressTimerRef = useRef(null);
+  const longPressActiveRef = useRef(false);
+  const cardStartScreenYRef = useRef(0);
+  const cardRefs = useRef({});
+  const panRespondersRef = useRef({});
+
+  const dayCount = dayAssignments.days.length;
 
   const getPlaceImage = (place) => {
     const details = getPlace(place.place_id || place.id);
@@ -28,15 +49,16 @@ const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress
   };
 
   useEffect(() => {
-    const allPlaces = [
-      ...dayAssignments.unscheduled,
-      ...dayAssignments.days.flat(),
-    ];
+    const allPlaces = [...dayAssignments.unscheduled, ...dayAssignments.days.flat()];
     allPlaces.forEach(place => {
       const id = place.place_id || place.id;
       if (id && !getPlace(id)) fetchPlaceDetails(id).catch(() => null);
     });
   }, [dayAssignments]);
+
+  useEffect(() => {
+    return () => { if (autoScrollTimerRef.current) clearInterval(autoScrollTimerRef.current); };
+  }, []);
 
   const handleSelectPlace = (id) => {
     setSelectedPlaceId(selectedPlaceId === id ? null : id);
@@ -58,21 +80,158 @@ const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress
     setSelectedPlaceId(null);
   };
 
-  const handleDayPress = (dayIndex, dayLabel) => {
+  const handleDayTap = (dayIndex) => {
     if (selectedPlaceId) {
       const place = dayAssignments.unscheduled.find(p => p.id === selectedPlaceId);
       if (place) analyticsService.trackItineraryAdd(place, dayIndex);
       movePlace(selectedPlaceId, 'unscheduled', `day${dayIndex}`);
       setSelectedPlaceId(null);
     } else {
-      onChangeTab(dayLabel);
+      onChangeTab(`Day ${dayIndex + 1}`);
     }
+  };
+
+  const handleDeleteDay = (dayIndex) => {
+    if (dayAssignments.days.length <= 1) {
+      Alert.alert("Cannot Delete", "You must have at least one day.");
+      return;
+    }
+    const placeCount = dayAssignments.days[dayIndex]?.length || 0;
+    const msg = placeCount > 0
+      ? `Delete Day ${dayIndex + 1}? Its ${placeCount} place${placeCount > 1 ? 's' : ''} will move to Unscheduled.`
+      : `Delete Day ${dayIndex + 1}?`;
+    Alert.alert("Delete Day", msg, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => removeDay(dayIndex) },
+    ]);
+  };
+
+  // ── Drag-to-reorder ──
+  const computeTarget = useCallback((dy) => {
+    const currentIdx = dragIndexRef.current;
+    if (currentIdx === null) return null;
+    return Math.max(0, Math.min(dayCount - 1, currentIdx + Math.round(dy / DAY_ROW_HEIGHT)));
+  }, [dayCount]);
+
+  const updateDragPosition = useCallback((gestureDy) => {
+    const scrollDelta = scrollOffsetRef.current - scrollOffsetAtDragStartRef.current;
+    const effectiveDy = gestureDy + scrollDelta;
+    const { y: layoutY, height: layoutH } = scrollViewLayoutRef.current;
+    let clampedTranslateY = effectiveDy;
+    if (layoutH) {
+      const cardScreenY = cardStartScreenYRef.current + gestureDy;
+      const minY = layoutY + CLAMP_PADDING;
+      const maxY = layoutY + layoutH - CLAMP_PADDING - DAY_ROW_HEIGHT;
+      if (cardScreenY < minY) clampedTranslateY = effectiveDy + (minY - cardScreenY);
+      else if (cardScreenY > maxY) clampedTranslateY = effectiveDy + (maxY - cardScreenY);
+    }
+    draggedY.setValue(clampedTranslateY);
+    const newTarget = computeTarget(effectiveDy);
+    setTargetIndex(prev => prev !== newTarget ? newTarget : prev);
+  }, [computeTarget, draggedY]);
+
+  updateDragPositionRef.current = updateDragPosition;
+
+  const startAutoScroll = useCallback((moveY) => {
+    if (autoScrollTimerRef.current) clearInterval(autoScrollTimerRef.current);
+    const { y: layoutY, height: layoutH } = scrollViewLayoutRef.current;
+    if (!layoutH) return;
+    let scrollDelta = 0;
+    if (moveY < layoutY + AUTO_SCROLL_EDGE) {
+      const intensity = Math.min(1, (layoutY + AUTO_SCROLL_EDGE - moveY) / AUTO_SCROLL_EDGE);
+      scrollDelta = -AUTO_SCROLL_SPEED * (0.3 + 0.7 * intensity);
+    } else if (moveY > layoutY + layoutH - AUTO_SCROLL_EDGE) {
+      const intensity = Math.min(1, (moveY - (layoutY + layoutH - AUTO_SCROLL_EDGE)) / AUTO_SCROLL_EDGE);
+      scrollDelta = AUTO_SCROLL_SPEED * (0.3 + 0.7 * intensity);
+    }
+    if (scrollDelta === 0) { autoScrollTimerRef.current = null; return; }
+    autoScrollTimerRef.current = setInterval(() => {
+      scrollViewRef.current?.scrollTo({ y: Math.max(0, scrollOffsetRef.current + scrollDelta), animated: false });
+    }, AUTO_SCROLL_INTERVAL);
+  }, []);
+
+  const stopAutoScroll = useCallback(() => {
+    if (autoScrollTimerRef.current) { clearInterval(autoScrollTimerRef.current); autoScrollTimerRef.current = null; }
+  }, []);
+
+  // Per-row PanResponders — tap handled in release, drag via long-press
+  const panResponders = useMemo(() => {
+    const responders = {};
+    dayAssignments.days.forEach((_, index) => {
+      const key = `day-${index}`;
+
+      const resetDrag = () => {
+        draggedY.stopAnimation(); draggedY.setValue(0);
+        dragIndexRef.current = null; longPressActiveRef.current = false;
+        if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
+        setDraggedIndex(null); setTargetIndex(null); setIsDragging(false);
+        stopAutoScroll();
+      };
+
+      responders[key] = PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => longPressActiveRef.current,
+        onPanResponderGrant: (_, gestureState) => {
+          longPressActiveRef.current = false;
+          cardStartScreenYRef.current = gestureState.y0;
+          longPressTimerRef.current = setTimeout(() => {
+            longPressActiveRef.current = true;
+            dragIndexRef.current = index;
+            scrollOffsetAtDragStartRef.current = scrollOffsetRef.current;
+            lastGestureDyRef.current = 0;
+            const cardView = cardRefs.current[`day-${index}`];
+            if (cardView) cardView.measureInWindow((_x, y) => { cardStartScreenYRef.current = y; });
+            setDraggedIndex(index); setTargetIndex(index); setIsDragging(true);
+            draggedY.setValue(0);
+          }, LONG_PRESS_MS);
+        },
+        onPanResponderMove: (_, gestureState) => {
+          if (!longPressActiveRef.current) {
+            if (longPressTimerRef.current && (Math.abs(gestureState.dx) > 5 || Math.abs(gestureState.dy) > 5)) {
+              clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null;
+            }
+            return;
+          }
+          lastGestureDyRef.current = gestureState.dy;
+          updateDragPositionRef.current?.(gestureState.dy);
+          startAutoScroll(gestureState.moveY);
+        },
+        onPanResponderRelease: (_, gestureState) => {
+          if (!longPressActiveRef.current) {
+            // Short tap — navigate to day or assign place
+            if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
+            handleDayTap(index);
+            return;
+          }
+          // Drag complete
+          stopAutoScroll();
+          const currentIdx = dragIndexRef.current;
+          const scrollDelta = scrollOffsetRef.current - scrollOffsetAtDragStartRef.current;
+          const newIndex = computeTarget(gestureState.dy + scrollDelta);
+          if (newIndex !== null && newIndex !== currentIdx) {
+            resetDrag();
+            swapDays(currentIdx, newIndex);
+          } else {
+            Animated.spring(draggedY, { toValue: 0, useNativeDriver: false }).start(resetDrag);
+          }
+        },
+        onPanResponderTerminate: () => resetDrag(),
+        onPanResponderTerminationRequest: () => !longPressActiveRef.current,
+      });
+    });
+    panRespondersRef.current = responders;
+    return responders;
+  }, [dayCount, swapDays, stopAutoScroll, startAutoScroll]);
+
+  const getDropIndicator = (index) => {
+    if (draggedIndex === null || targetIndex === null || targetIndex === draggedIndex) return false;
+    return index === targetIndex;
   };
 
   return (
     <View style={styles.container}>
-      
-      {/* 1. Unscheduled Reel (Minimalist Clean Section) */}
+
+      {/* 1. Unscheduled Reel */}
       <View style={styles.reelContainer}>
         <View style={styles.reelHeader}>
             <View style={styles.reelTitleRow}>
@@ -89,7 +248,7 @@ const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress
               </TouchableOpacity>
             )}
         </View>
-        
+
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.reelContent}>
            {dayAssignments.unscheduled.length === 0 ? (
                <TouchableOpacity onPress={onSwitchToTripbag} style={styles.emptyStateReel}>
@@ -102,16 +261,14 @@ const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress
                dayAssignments.unscheduled.map((place, idx) => {
                  const isSelected = selectedPlaceId === place.id;
                  return (
-                   <TouchableOpacity 
-                        key={`${place.id}-${idx}`} 
+                   <TouchableOpacity
+                        key={`${place.id}-${idx}`}
                         style={styles.placeCardWrapper}
                         onPress={() => handleSelectPlace(place.id)}
                         activeOpacity={0.9}
                    >
                         <View style={styles.imageContainer}>
                             <Image source={getPlaceImage(place)} style={styles.cardImage} />
-                            
-                            {/* Selected State Overlay */}
                             {isSelected && (
                                 <View style={styles.actionOverlay}>
                                     <TouchableOpacity style={styles.iconAction} onPress={(e) => { e.stopPropagation(); handleDeletePlace(place); }}>
@@ -125,7 +282,6 @@ const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress
                             )}
                             {isSelected && <View style={styles.selectedRing} />}
                         </View>
-                        
                         <View style={styles.cardTextContent}>
                              <Text style={styles.cardTitle} numberOfLines={1}>{place.name || place.title || "Place"}</Text>
                              <Text style={styles.cardSub} numberOfLines={1}>{place.category || place.displayCategory || "Point of Interest"}</Text>
@@ -140,43 +296,86 @@ const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress
         )}
       </View>
 
-      {/* 2. Days List (Clean Flat List) */}
-      <ScrollView style={styles.mainScroll} contentContainerStyle={{paddingBottom: 120, paddingTop: 16}} showsVerticalScrollIndicator={false}>
+      {/* 2. Days List — long-press to drag, small delete button */}
+      <ScrollView
+        ref={scrollViewRef}
+        style={styles.mainScroll}
+        contentContainerStyle={{paddingBottom: 120, paddingTop: 16}}
+        showsVerticalScrollIndicator={false}
+        scrollEnabled={!isDragging}
+        onScroll={(e) => {
+          scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+          if (longPressActiveRef.current) updateDragPositionRef.current?.(lastGestureDyRef.current);
+        }}
+        scrollEventThrottle={16}
+        onLayout={() => {
+          scrollViewRef.current?.measureInWindow((_x, y, _w, height) => {
+            scrollViewLayoutRef.current = { y, height };
+          });
+        }}
+      >
         {dayAssignments.days.map((places, index) => {
           const placeCount = places.length;
           const placeName = places[0]?.name || places[0]?.title || 'Place';
-          const subtitle = placeCount > 0 
-              ? `${placeCount} stop${placeCount > 1 ? 's' : ''} · ${placeName.substring(0,15)}...` 
+          const subtitle = placeCount > 0
+              ? `${placeCount} stop${placeCount > 1 ? 's' : ''} · ${placeName.substring(0,15)}...`
               : "Tap to plan this day"
 
+          const panKey = `day-${index}`;
+          const responder = panResponders[panKey];
+          const isBeingDragged = draggedIndex === index;
+          const showIndicator = getDropIndicator(index);
+
           return (
-            <TouchableOpacity 
-              key={`day${index}`}
-              style={[styles.dayRow, selectedPlaceId && styles.targetDayRow]}
-              onPress={() => handleDayPress(index, `Day ${index + 1}`)}
-              activeOpacity={0.9}
-            >
-               <View style={styles.dayInfo}>
+            <View key={`day${index}`}>
+              {showIndicator && (
+                <View style={styles.dropIndicator}>
+                  <View style={styles.dropLine} />
+                </View>
+              )}
+              <Animated.View
+                ref={(ref) => { cardRefs.current[panKey] = ref; }}
+                style={[
+                  styles.dayRow,
+                  selectedPlaceId && styles.targetDayRow,
+                  isBeingDragged && styles.draggedDayRow,
+                  isBeingDragged && { transform: [{ translateY: draggedY }] },
+                ]}
+                {...(responder ? responder.panHandlers : {})}
+              >
+                <View style={styles.dayInfo}>
                   <Text style={styles.dayLabel}>Day {index + 1}</Text>
                   <Text style={styles.daySubLabel}>{subtitle}</Text>
-               </View>
+                </View>
 
-               <View style={styles.rightSection}>
-                   {selectedPlaceId ? (
-                       <View style={styles.assignBadge}>
-                           <Text style={styles.assignText}>Assign</Text>
-                           <Ionicons name="arrow-down-circle" size={14} color="#333" />
-                       </View>
-                   ) : (
-                       <View style={styles.previewStack}>
-                           {places.slice(0, 3).map((p, i) => (
-                               <Image key={`${p.id}-${i}`} source={getPlaceImage(p)} style={[styles.miniThumb, {zIndex: 3-i, marginLeft: i===0?0:-12}]} />
-                           ))}
-                           {placeCount === 0 && <Ionicons name="add-circle-outline" size={28} color="#E0E0E0" />}
-                       </View>
-                   )}
-               </View>
-            </TouchableOpacity>
+                <View style={styles.rightSection}>
+                    {selectedPlaceId ? (
+                        <View style={styles.assignBadge}>
+                            <Text style={styles.assignText}>Assign</Text>
+                            <Ionicons name="arrow-down-circle" size={14} color="#333" />
+                        </View>
+                    ) : (
+                        <View style={styles.previewStack}>
+                            {places.slice(0, 3).map((p, i) => (
+                                <Image key={`${p.id}-${i}`} source={getPlaceImage(p)} style={[styles.miniThumb, {zIndex: 3-i, marginLeft: i===0?0:-12}]} />
+                            ))}
+                            {placeCount === 0 && <Ionicons name="add-circle-outline" size={28} color="#E0E0E0" />}
+                        </View>
+                    )}
+                </View>
+
+                {/* Small delete button — bottom-right corner */}
+                {dayAssignments.days.length > 1 && !selectedPlaceId && (
+                  <TouchableOpacity
+                    style={styles.deleteDayBtn}
+                    onPress={() => handleDeleteDay(index)}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  >
+                    <Ionicons name="close-circle" size={18} color="#ccc" />
+                  </TouchableOpacity>
+                )}
+              </Animated.View>
+            </View>
           );
         })}
 
@@ -191,18 +390,18 @@ const ScheduleOverviewSection = ({ onChangeTab, onSwitchToTripbag, onExportPress
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
-  
+
   reelContainer: { paddingTop: 20, paddingBottom: 24, borderBottomWidth: 1, borderBottomColor: '#F5F5F5' },
   reelHeader: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 32, marginBottom: 16, alignItems: 'center' },
   reelTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  reelTitle: { fontWeight: '800', fontSize: 12, letterSpacing: 1, color: '#888' }, // PRO Airbnb uppercase look
+  reelTitle: { fontWeight: '800', fontSize: 12, letterSpacing: 1, color: '#888' },
   badge: { backgroundColor: '#F0F0F0', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 12 },
   badgeText: { fontSize: 11, fontWeight: '700', color: '#666' },
   autoArrangeBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F5F5', paddingVertical: 4, paddingHorizontal: 8, borderRadius: 12 },
   autoArrangeBtnText: { fontSize: 11, fontWeight: '700', color: '#333' },
   addBtn: { padding: 4, backgroundColor: '#F5F5F5', borderRadius: 20 },
-  
-  reelContent: { paddingHorizontal: 32, gap: 16 }, 
+
+  reelContent: { paddingHorizontal: 32, gap: 16 },
   emptyStateReel: { width: 140, height: 100, borderRadius: 12, borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAFAFA' },
   emptyIconCircle: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F0F0F0', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
   emptyReelText: { color: '#888', fontSize: 12, fontWeight: '500' },
@@ -211,31 +410,41 @@ const styles = StyleSheet.create({
   imageContainer: { width: 140, height: 100, borderRadius: 12, backgroundColor: '#f0f0f0', overflow: 'hidden', position: 'relative', borderWidth: 1, borderColor: '#F0F0F0' },
   cardImage: { width: '100%', height: '100%' },
   selectedRing: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 3, borderColor: '#333', borderRadius: 12 },
-  
+
   cardTextContent: { marginTop: 8 },
   cardTitle: { fontSize: 14, fontWeight: '700', color: '#333' },
   cardSub: { fontSize: 12, color: '#888', marginTop: 2, fontWeight: '500' },
-  
+
   actionOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', zIndex: 10 },
   iconAction: { padding: 12 },
   actionDivider: { width: 1, height: 24, backgroundColor: 'rgba(255,255,255,0.4)', marginHorizontal: 2 },
 
   instructionText: { textAlign: 'center', fontSize: 13, color: '#333', fontWeight: '600', marginTop: 16, backgroundColor: '#F5F5F5', alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 16, borderRadius: 16 },
 
-  mainScroll: { flex: 1, paddingHorizontal: 32 }, 
-  dayRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFFFFF', paddingVertical: 24, borderBottomWidth: 1, borderBottomColor: '#F5F5F5' }, // Removed shadow, pure clean list
-  targetDayRow: { backgroundColor: '#FAFAFA', paddingHorizontal: 16, marginHorizontal: -16, borderRadius: 12 }, // Subtle highlight when assigning
-  
+  mainScroll: { flex: 1, paddingHorizontal: 32 },
+
+  // Day row — no TouchableOpacity wrapper, PanResponder on Animated.View directly
+  dayRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', paddingVertical: 24, borderBottomWidth: 1, borderBottomColor: '#F5F5F5', position: 'relative' },
+  targetDayRow: { backgroundColor: '#FAFAFA', paddingHorizontal: 16, marginHorizontal: -16, borderRadius: 12 },
+  draggedDayRow: { backgroundColor: '#fff', borderRadius: 12, borderBottomWidth: 0, zIndex: 100, elevation: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 8, marginHorizontal: -8, paddingHorizontal: 8, opacity: 0.95 },
+
   dayInfo: { flex: 1, paddingRight: 16 },
   dayLabel: { fontSize: 18, fontWeight: '700', color: '#333', marginBottom: 4 },
   daySubLabel: { fontSize: 13, color: '#888' },
-  
+
   rightSection: { flexDirection: 'row', alignItems: 'center' },
   assignBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0F0F0', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 24, gap: 4 },
   assignText: { color: '#333', fontSize: 13, fontWeight: '700' },
-  
+
   previewStack: { flexDirection: 'row', alignItems: 'center' },
   miniThumb: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: 'white' },
+
+  // Small delete button in bottom-right corner
+  deleteDayBtn: { position: 'absolute', bottom: 8, right: 0, padding: 2 },
+
+  // Drop indicator for drag reorder
+  dropIndicator: { height: 3, marginVertical: -1.5, zIndex: 50 },
+  dropLine: { height: 3, backgroundColor: '#333', borderRadius: 2 },
 
   exportBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#F5F5F5', borderRadius: 14, paddingVertical: 12, marginTop: 20 },
   exportBtnText: { fontSize: 13, fontWeight: '700', color: '#333' }
