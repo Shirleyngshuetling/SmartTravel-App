@@ -173,6 +173,8 @@ const ScheduleScreen = () => {
   } = useTripContext();
 
   const [activeTab, setActiveTab] = useState(t("overview"));
+  const [scheduleMode, setScheduleMode] = useState("planning");
+  const [completedPlaceIds, setCompletedPlaceIds] = useState({});
   const [showPlanList, setShowPlanList] = useState(false);
   const [showAllTrips, setShowAllTrips] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
@@ -183,6 +185,21 @@ const ScheduleScreen = () => {
   const mapHeightAnim = useRef(new Animated.Value(0)).current;
   const currentMapHeight = useRef(350);
   const lastMapHeight = useRef(350);
+  const isActiveMode = scheduleMode === "active";
+
+  const getPlaceCompletionKey = useCallback((place) => {
+    if (!place) return null;
+    return String(place.id ?? place.place_id ?? "");
+  }, []);
+
+  const handleTogglePlaceCompleted = useCallback((place) => {
+    const key = getPlaceCompletionKey(place);
+    if (!key) return;
+    setCompletedPlaceIds((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  }, [getPlaceCompletionKey]);
 
   useEffect(() => {
     mapHeightAnim.addListener(({ value }) => {
@@ -347,6 +364,13 @@ const ScheduleScreen = () => {
   const tripbagSourceTabRef = useRef('Overview');
   const scrollToPage = (page) => { pagerRef.current?.scrollTo({ x: page * SCREEN_WIDTH, animated: true }); setCurrentPage(page); };
   const switchToTripbag = () => { tripbagSourceTabRef.current = activeTab; scrollToPage(1); };
+
+  useEffect(() => {
+    if (scheduleMode === "active" && currentPage === 1) {
+      scrollToPage(0);
+    }
+  }, [scheduleMode, currentPage]);
+
   const handleAddTripbagPlace = (place) => {
     const duplicatedPlace = { ...place, id: `${place.id}_copy_${Date.now()}` };
     const sourceTab = tripbagSourceTabRef.current;
@@ -543,12 +567,40 @@ const ScheduleScreen = () => {
             <Ionicons name={currentPage === 0 ? "calendar" : "calendar-outline"} size={16} color={currentPage === 0 ? "#333" : "#888"} style={{ marginRight: 6 }} />
             <Text style={[s.segmentText, currentPage === 0 && s.segmentTextActive]}>Days</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[s.segmentBtn, currentPage === 1 && s.segmentBtnActive]} onPress={() => switchToTripbag()}>
-            <Ionicons name={currentPage === 1 ? "bag" : "bag-outline"} size={16} color={currentPage === 1 ? "#333" : "#888"} style={{ marginRight: 6 }} />
-            <Text style={[s.segmentText, currentPage === 1 && s.segmentTextActive]}>Tripbag</Text>
+          {scheduleMode === "planning" && (
+            <TouchableOpacity style={[s.segmentBtn, currentPage === 1 && s.segmentBtnActive]} onPress={() => switchToTripbag()}>
+              <Ionicons name={currentPage === 1 ? "bag" : "bag-outline"} size={16} color={currentPage === 1 ? "#333" : "#888"} style={{ marginRight: 6 }} />
+              <Text style={[s.segmentText, currentPage === 1 && s.segmentTextActive]}>Tripbag</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        <View style={s.modeSwitchContainer}>
+          <TouchableOpacity
+            style={[s.modeSwitchBtn, scheduleMode === "planning" && s.modeSwitchBtnActive]}
+            onPress={() => setScheduleMode("planning")}
+          >
+            <Ionicons
+              name={scheduleMode === "planning" ? "construct" : "construct-outline"}
+              size={14}
+              color={scheduleMode === "planning" ? "#333" : "#888"}
+              style={{ marginRight: 5 }}
+            />
+            <Text style={[s.modeSwitchText, scheduleMode === "planning" && s.modeSwitchTextActive]}>Planning</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[s.modeSwitchBtn, scheduleMode === "active" && s.modeSwitchBtnActive]}
+            onPress={() => setScheduleMode("active")}
+          >
+            <Ionicons
+              name={scheduleMode === "active" ? "navigate" : "navigate-outline"}
+              size={14}
+              color={scheduleMode === "active" ? "#333" : "#888"}
+              style={{ marginRight: 5 }}
+            />
+            <Text style={[s.modeSwitchText, scheduleMode === "active" && s.modeSwitchTextActive]}>Active</Text>
           </TouchableOpacity>
         </View>
-        <View style={{position: 'absolute', right: 32}}>
+        <View style={s.saveIndicatorContainer}>
           <SaveStatusIndicator status={saveStatus} onRetry={retrySave} />
         </View>
       </View>
@@ -557,7 +609,8 @@ const ScheduleScreen = () => {
       <View style={{ flex: 1, backgroundColor: '#FFFFFF' }} onLayout={(e) => setPageHeight(e.nativeEvent.layout.height)}>
         {pageHeight > 0 && (
           <ScrollView
-            ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16} scrollEnabled={!isDayDragging}
+            ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16}
+            scrollEnabled={!isDayDragging && !isActiveMode}
             onMomentumScrollEnd={(e) => { const page = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH); if (page === 1 && currentPage === 0) tripbagSourceTabRef.current = activeTab; setCurrentPage(page); }}
           >
             {/* ─── Page 1: Days ─── */}
@@ -570,12 +623,14 @@ const ScheduleScreen = () => {
                       <Text style={[s.subTabText, activeTab === tab && s.subTabTextActive]}>{tab}</Text>
                     </TouchableOpacity>
                   ))}
-                  <TouchableOpacity style={s.addDayBtn} onPress={async () => {
-                      const result = await addDay();
-                      if (result?.needsDateSelection) Alert.alert("Select Dates First", "Please select dates before adding days.", [{ text: "Select Dates", onPress: () => setShowCalendar(true) }, { text: "Cancel", style: "cancel" }]);
-                  }}>
-                    <Ionicons name="add" size={16} color="#888" />
-                  </TouchableOpacity>
+                  {scheduleMode === "planning" && (
+                    <TouchableOpacity style={s.addDayBtn} onPress={async () => {
+                        const result = await addDay();
+                        if (result?.needsDateSelection) Alert.alert("Select Dates First", "Please select dates before adding days.", [{ text: "Select Dates", onPress: () => setShowCalendar(true) }, { text: "Cancel", style: "cancel" }]);
+                    }}>
+                      <Ionicons name="add" size={16} color="#888" />
+                    </TouchableOpacity>
+                  )}
                 </ScrollView>
               </View>
 
@@ -583,17 +638,37 @@ const ScheduleScreen = () => {
                 {(() => {
                   const dayIndex = parseInt(activeTab.split(" ")[1]) - 1;
                   if (activeTab === "Overview" || isNaN(dayIndex)) {
-                    return <ScheduleOverviewSection onChangeTab={setActiveTab} onSwitchToTripbag={switchToTripbag} onExportPress={() => setShowICSExport(true)} onAutoArrangePress={handleOverviewAutoArrange} />;
+                    return (
+                      <ScheduleOverviewSection
+                        mode={scheduleMode}
+                        completedPlaceIds={completedPlaceIds}
+                        onChangeTab={setActiveTab}
+                        onSwitchToTripbag={scheduleMode === "planning" ? switchToTripbag : undefined}
+                        onExportPress={() => setShowICSExport(true)}
+                        onAutoArrangePress={scheduleMode === "planning" ? handleOverviewAutoArrange : undefined}
+                      />
+                    );
                   }
-                  return <RoadmapDay dayIndex={dayIndex} onDragStateChange={setIsDayDragging} onSwitchToTripbag={switchToTripbag} />;
+                  return (
+                    <RoadmapDay
+                      dayIndex={dayIndex}
+                      mode={scheduleMode}
+                      completedPlaceIds={completedPlaceIds}
+                      onTogglePlaceCompleted={handleTogglePlaceCompleted}
+                      onDragStateChange={setIsDayDragging}
+                      onSwitchToTripbag={scheduleMode === "planning" ? switchToTripbag : undefined}
+                    />
+                  );
                 })()}
               </View>
             </View>
 
             {/* ─── Page 2: Tripbag ─── */}
-            <View style={{ width: SCREEN_WIDTH, height: pageHeight }}>
-              <ScheduleTripbag onAddPlace={handleAddTripbagPlace} targetLabel={tripbagTargetLabel} />
-            </View>
+            {scheduleMode === "planning" && (
+              <View style={{ width: SCREEN_WIDTH, height: pageHeight }}>
+                <ScheduleTripbag onAddPlace={handleAddTripbagPlace} targetLabel={tripbagTargetLabel} />
+              </View>
+            )}
           </ScrollView>
         )}
       </View>
@@ -692,12 +767,18 @@ const s = StyleSheet.create({
   dragBar: { width: 40, height: 4, backgroundColor: "#ccc", borderRadius: 2 },
 
   // Main Filter
-  mainFilterContainer: { flexDirection: "row", alignItems: "center", justifyContent: "center", backgroundColor: "white", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F0F0F0" },
+  mainFilterContainer: { alignItems: "center", justifyContent: "center", backgroundColor: "white", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F0F0F0" },
   segmentedControl: { flexDirection: "row", backgroundColor: "#F5F5F5", borderRadius: 20, padding: 3 },
   segmentBtn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, paddingHorizontal: 24, borderRadius: 17 },
   segmentBtnActive: { backgroundColor: "white", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
   segmentText: { fontSize: 14, fontWeight: "600", color: "#888" },
   segmentTextActive: { color: "#333" },
+  modeSwitchContainer: { flexDirection: 'row', marginTop: 8, backgroundColor: '#F5F5F5', borderRadius: 16, padding: 3 },
+  modeSwitchBtn: { flexDirection: 'row', alignItems: 'center', borderRadius: 13, paddingVertical: 6, paddingHorizontal: 14 },
+  modeSwitchBtnActive: { backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 2, elevation: 1 },
+  modeSwitchText: { fontSize: 12, fontWeight: '600', color: '#888' },
+  modeSwitchTextActive: { color: '#333' },
+  saveIndicatorContainer: { position: 'absolute', right: 32, top: 10 },
 
   // Sub Tabs
   subTabsContainer: { backgroundColor: "white", paddingTop: 12, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
