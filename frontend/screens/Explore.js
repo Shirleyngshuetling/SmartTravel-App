@@ -713,7 +713,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       
       if (popularMix.length > 0) {
         sections.push({
-          title: t('See_what_is_popular_in', { city: currentCity }),
+          title: t("See_what_is_popular_in", { city: currentCity }),
           data: popularMix
         });
       }
@@ -721,7 +721,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       Object.keys(byCategory).forEach(category => {
         if (byCategory[category].length > 0) {
           sections.push({ 
-           title: t('Explore_category', { category: category }),
+           title: t("Explore_category", { category: category }),
             data: byCategory[category].slice(0, ITEMS_PER_SECTION), 
             targetFilter: category
           });
@@ -905,7 +905,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 style={styles.locationRow} 
                 onPress={() => setCityModalVisible(true)}
               >
-                <Text style={styles.locationText}>{t(currentCity)}</Text>
+                <Text style={styles.locationText}>{t("currentCity")}</Text>
                 <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
               </TouchableOpacity>
             </View>
@@ -936,7 +936,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 <Text style={styles.dateRangeTextTop} numberOfLines={1}>
                   {startDate && endDate
                     ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
-                    : t('Dates')
+                    : t("Dates")
                   }
                 </Text>
               </TouchableOpacity>

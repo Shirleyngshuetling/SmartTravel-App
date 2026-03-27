@@ -38,13 +38,13 @@ import analyticsService from "../utils/AnalyticsService";
 import CalendarExportModal from "../components/CalendarExportModal";
 import { resolveImageUrl } from "../utils/imageUtils";
 import { useTranslation } from 'react-i18next';
-import { getThemeColors } from '../utils/theme';
 
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 // ─── Embedded Tripbag Page ────────────────────
 const ScheduleTripbag = ({ onAddPlace }) => {
+  const { t } = useTranslation();
   const { favoritePlaces, fetchTripbagByCity, isLoading } = useFavorites();
   const { currentCity, currentCityId, activePlan } = useTripContext();
   const { getPlace } = usePlaces();
@@ -156,9 +156,8 @@ const Schedule = () => {
     loadPlanSchedule, getActivePlanName, currentCity,
     activePlan, fetchPlanDetails, fetchUserPlans,
     savedPlans, isLoadingPlans, switchToPlan,
-    saveStatus, retrySave, addPlaceToTrip, theme
+    saveStatus, retrySave, addPlaceToTrip
   } = useTripContext();
-  const themeColors = getThemeColors(theme);
 
   const [activeTab, setActiveTab] = useState(t("overview"));
   const [showPlanList, setShowPlanList] = useState(false);
@@ -434,14 +433,14 @@ const Schedule = () => {
   // ═══════════════════════════════════════════════════════════════════════════
 
   const isMapTheme = showMap;
-  const textColor = isMapTheme ? themeColors.text.primary : themeColors.text.inverse;
-  const subTextColor = isMapTheme ? themeColors.text.secondary : themeColors.text.primary;
-  const iconColor = isMapTheme ? themeColors.text.primary : themeColors.text.inverse;
-  const btnBgColor = isMapTheme ? themeColors.background.secondary : "rgba(255,255,255,0.15)";
-  const dragHandleBg = isMapTheme ? themeColors.background.secondary : themeColors.text.inverse;
+  const textColor = isMapTheme ? "#222" : "white";
+  const subTextColor = isMapTheme ? "#555" : "rgba(255,255,255,0.85)";
+  const iconColor = isMapTheme ? "#222" : "white";
+  const btnBgColor = isMapTheme ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.15)";
+  const dragHandleBg = isMapTheme ? "rgba(255,255,255,0.95)" : "white";
 
   return (
-    <View style={[s.container, { backgroundColor: themeColors.background.primary }]}>
+    <View style={s.container}>
       <StatusBar barStyle={isMapTheme ? "dark-content" : "light-content"} />
 
       {/* ── Unified Map & Header Container ── */}
@@ -466,12 +465,12 @@ const Schedule = () => {
           <View style={s.headerSafe}>
             {/* Row 1: Plan selector + Map button */}
             <View style={s.headerRow}>
-              <TouchableOpacity onPress={() => setShowPlanList(true)} style={[s.planSelectorBtn, { backgroundColor: btnBgColor, shadowColor: isMapTheme ? themeColors.shadow.color : 'transparent', elevation: isMapTheme ? 4 : 0 }]}>
+              <TouchableOpacity onPress={() => setShowPlanList(true)} style={[s.planSelectorBtn, { backgroundColor: btnBgColor, shadowColor: isMapTheme ? '#000' : 'transparent', elevation: isMapTheme ? 4 : 0 }]}>
                 <Text style={[s.planSelectorText, { color: textColor }]} numberOfLines={1}>{getActivePlanName()}</Text>
                 <Ionicons name="chevron-down" size={14} color={textColor} />
               </TouchableOpacity>
 
-              <TouchableOpacity onPress={toggleMap} style={[s.headerBtnMap, { backgroundColor: btnBgColor, shadowColor: isMapTheme ? themeColors.shadow.color : 'transparent', elevation: isMapTheme ? 4 : 0 }]}>
+              <TouchableOpacity onPress={toggleMap} style={[s.headerBtnMap, { backgroundColor: btnBgColor, shadowColor: isMapTheme ? '#000' : 'transparent', elevation: isMapTheme ? 4 : 0 }]}>
                 <Ionicons name={showMap ? "close" : "map-outline"} size={20} color={iconColor} />
               </TouchableOpacity>
             </View>
