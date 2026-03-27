@@ -42,22 +42,36 @@ import { useTranslation } from 'react-i18next';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
+// Darken/lighten a hex color by amount (-30 = darker)
+const adjustColor = (hex, amount) => {
+  let c = hex.replace('#', '');
+  if (c.length === 3) c = c[0]+c[0]+c[1]+c[1]+c[2]+c[2];
+  const num = parseInt(c, 16);
+  const r = Math.min(255, Math.max(0, ((num >> 16) & 0xFF) + amount));
+  const g = Math.min(255, Math.max(0, ((num >> 8) & 0xFF) + amount));
+  const b = Math.min(255, Math.max(0, (num & 0xFF) + amount));
+  return `#${(r << 16 | g << 8 | b).toString(16).padStart(6, '0')}`;
+};
+
 // ─── Embedded Tripbag Page ────────────────────
-const ScheduleTripbag = ({ onAddPlace }) => {
+const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
   const { favoritePlaces, fetchTripbagByCity, isLoading } = useFavorites();
   const { currentCity, currentCityId, activePlan } = useTripContext();
   const { getPlace } = usePlaces();
   const [confirmedId, setConfirmedId] = useState(null);
   const confirmAnim = useRef(new Animated.Value(0)).current;
+  const addingRef = useRef(false);
 
   const handleAdd = (place) => {
+    if (addingRef.current) return;
+    addingRef.current = true;
     onAddPlace(place);
     setConfirmedId(place.id);
     confirmAnim.setValue(1);
     Animated.sequence([
       Animated.delay(400),
       Animated.timing(confirmAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
-    ]).start(() => setConfirmedId(null));
+    ]).start(() => { setConfirmedId(null); addingRef.current = false; });
   };
 
   useEffect(() => {
@@ -90,7 +104,7 @@ const ScheduleTripbag = ({ onAddPlace }) => {
       showsVerticalScrollIndicator={false}
     >
       <Text style={tb.header}>
-        Tap to add places to your schedule
+        {targetLabel ? `Tap to add places to ${targetLabel}` : 'Tap to add places to your schedule'}
       </Text>
       {favoritePlaces.map((place) => {
         const isConfirmed = confirmedId === place.id;
@@ -155,7 +169,7 @@ const ScheduleScreen = () => {
     loadPlanSchedule, getActivePlanName, currentCity,
     activePlan, fetchPlanDetails, fetchUserPlans,
     savedPlans, isLoadingPlans, switchToPlan,
-    saveStatus, retrySave, addPlaceToTrip
+    saveStatus, retrySave, addPlaceToTrip, movePlace
   } = useTripContext();
 
   const [activeTab, setActiveTab] = useState(t("overview"));
@@ -330,12 +344,27 @@ const ScheduleScreen = () => {
     }));
   }, [activeTab, dayAssignments]);
 
+  const tripbagSourceTabRef = useRef('Overview');
   const scrollToPage = (page) => { pagerRef.current?.scrollTo({ x: page * SCREEN_WIDTH, animated: true }); setCurrentPage(page); };
-  const switchToTripbag = () => scrollToPage(1);
+  const switchToTripbag = () => { tripbagSourceTabRef.current = activeTab; scrollToPage(1); };
   const handleAddTripbagPlace = (place) => {
     const duplicatedPlace = { ...place, id: `${place.id}_copy_${Date.now()}` };
+    const sourceTab = tripbagSourceTabRef.current;
+    if (sourceTab && sourceTab !== 'Overview' && sourceTab.startsWith('Day ')) {
+      const dayIdx = parseInt(sourceTab.split(' ')[1]) - 1;
+      if (dayIdx >= 0 && dayIdx < dayAssignments.days.length) {
+        addPlaceToTrip(duplicatedPlace);
+        movePlace(duplicatedPlace.id, 'unscheduled', `day${dayIdx}`);
+        return;
+      }
+    }
     addPlaceToTrip(duplicatedPlace);
   };
+  const tripbagTargetLabel = (() => {
+    const src = tripbagSourceTabRef.current;
+    if (src && src !== 'Overview' && src.startsWith('Day ')) return src;
+    return null;
+  })();
   const handleSelectPlan = (planId) => { switchToPlan(planId); setShowPlanList(false); };
   const handleOverviewAutoArrange = async () => {
     if (dayAssignments.unscheduled.length === 0) {
@@ -464,7 +493,7 @@ const ScheduleScreen = () => {
                 />
             </View>
         ) : (
-            <LinearGradient colors={["#ae3cff", Color.colorPlum]} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={[activePlan?.iconColor || "#ae3cff", adjustColor(activePlan?.iconColor || "#ae3cff", -30)]} style={StyleSheet.absoluteFill} />
         )}
 
         <SafeAreaView pointerEvents="box-none" style={{ paddingBottom: showMap ? 32 : 16 }}>
@@ -514,7 +543,7 @@ const ScheduleScreen = () => {
             <Ionicons name={currentPage === 0 ? "calendar" : "calendar-outline"} size={16} color={currentPage === 0 ? "#333" : "#888"} style={{ marginRight: 6 }} />
             <Text style={[s.segmentText, currentPage === 0 && s.segmentTextActive]}>Days</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[s.segmentBtn, currentPage === 1 && s.segmentBtnActive]} onPress={() => scrollToPage(1)}>
+          <TouchableOpacity style={[s.segmentBtn, currentPage === 1 && s.segmentBtnActive]} onPress={() => switchToTripbag()}>
             <Ionicons name={currentPage === 1 ? "bag" : "bag-outline"} size={16} color={currentPage === 1 ? "#333" : "#888"} style={{ marginRight: 6 }} />
             <Text style={[s.segmentText, currentPage === 1 && s.segmentTextActive]}>Tripbag</Text>
           </TouchableOpacity>
@@ -529,7 +558,7 @@ const ScheduleScreen = () => {
         {pageHeight > 0 && (
           <ScrollView
             ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16} scrollEnabled={!isDayDragging}
-            onMomentumScrollEnd={(e) => { setCurrentPage(Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH)); }}
+            onMomentumScrollEnd={(e) => { const page = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH); if (page === 1 && currentPage === 0) tripbagSourceTabRef.current = activeTab; setCurrentPage(page); }}
           >
             {/* ─── Page 1: Days ─── */}
             <View style={{ width: SCREEN_WIDTH, height: pageHeight }}>
@@ -556,14 +585,14 @@ const ScheduleScreen = () => {
                   if (activeTab === "Overview" || isNaN(dayIndex)) {
                     return <ScheduleOverviewSection onChangeTab={setActiveTab} onSwitchToTripbag={switchToTripbag} onExportPress={() => setShowICSExport(true)} onAutoArrangePress={handleOverviewAutoArrange} />;
                   }
-                  return <RoadmapDay dayIndex={dayIndex} onDragStateChange={setIsDayDragging} />;
+                  return <RoadmapDay dayIndex={dayIndex} onDragStateChange={setIsDayDragging} onSwitchToTripbag={switchToTripbag} />;
                 })()}
               </View>
             </View>
 
             {/* ─── Page 2: Tripbag ─── */}
             <View style={{ width: SCREEN_WIDTH, height: pageHeight }}>
-              <ScheduleTripbag onAddPlace={handleAddTripbagPlace} />
+              <ScheduleTripbag onAddPlace={handleAddTripbagPlace} targetLabel={tripbagTargetLabel} />
             </View>
           </ScrollView>
         )}
@@ -641,7 +670,7 @@ const s = StyleSheet.create({
   // Unified Header
   unifiedHeaderContainer: { width: '100%', zIndex: 10, overflow: 'hidden' },
   headerSafe: { paddingHorizontal: 32, paddingTop: Platform.OS === 'ios' ? 8 : 16 },
-  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
+  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 24 },
 
   planSelectorBtn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20, maxWidth: '75%', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 6 },
   planSelectorText: { fontSize: 15, fontWeight: '700', marginRight: 4 },
