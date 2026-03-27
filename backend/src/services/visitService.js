@@ -100,7 +100,8 @@ export async function getPlanCompletion(planId) {
 
         const days = Object.values(daysMap).sort((a, b) => a.day_number - b.day_number);
         days.forEach(d => {
-            d.all_completed = d.entries.length > 0 && d.entries.every(e => e.is_completed);
+            // Empty days (no schedule entries) are considered completed
+            d.all_completed = d.entries.length === 0 || d.entries.every(e => e.is_completed);
         });
 
         const plan_completed = days.length > 0 && days.every(d => d.all_completed);
@@ -175,6 +176,36 @@ export async function getMediaPins(planId) {
         );
 
         return result.rows;
+    } finally {
+        client.release();
+    }
+}
+
+// ─── Reopen Plan ────────────────────────────────────────────────
+
+/**
+ * Resets all completion flags for every schedule entry in a plan,
+ * allowing the user to resume or re-edit the trip.
+ * @param {string} planId - The travel plan ID
+ * @returns {Promise<{reset_count: number}>}
+ */
+export async function reopenPlan(planId) {
+    const client = await pool.connect();
+
+    try {
+        const result = await client.query(
+            `UPDATE schedule_entries
+             SET is_completed = FALSE,
+                 completed_at = NULL,
+                 updated_at = NOW()
+             WHERE day_id IN (
+                 SELECT day_id FROM trip_days WHERE plan_id = $1
+             )
+             RETURNING schedule_id`,
+            [planId]
+        );
+
+        return { reset_count: result.rowCount };
     } finally {
         client.release();
     }

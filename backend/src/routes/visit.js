@@ -4,6 +4,7 @@ import {
     markEntryCompletedHandler,
     batchMarkCompletedHandler,
     getPlanCompletionHandler,
+    reopenPlanHandler,
     createMediaPinHandler,
     getMediaPinsHandler,
     deleteMediaPinHandler,
@@ -21,6 +22,9 @@ router.post("/complete-batch", authenticateToken, batchMarkCompletedHandler);
 
 // GET /api/visit/completion/:planId - Get completion status for a plan
 router.get("/completion/:planId", authenticateToken, getPlanCompletionHandler);
+
+// PATCH /api/visit/reopen/:planId - Reopen a completed plan (reset all completions)
+router.patch("/reopen/:planId", authenticateToken, reopenPlanHandler);
 
 // ─── Media Pins ────────────────────────────────────────────────
 

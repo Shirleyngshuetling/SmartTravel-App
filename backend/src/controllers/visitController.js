@@ -3,6 +3,7 @@ import {
     markEntryCompleted,
     batchMarkEntriesCompleted,
     getPlanCompletion,
+    reopenPlan,
     createMediaPin,
     getMediaPins,
     deleteMediaPin,
@@ -76,6 +77,28 @@ export async function getPlanCompletionHandler(req, res) {
     } catch (error) {
         logger.error("Error fetching completion status", { error: error.message });
         res.status(500).json({ error: "Failed to fetch completion status" });
+    }
+}
+
+/**
+ * Reopens a completed plan by resetting all entry completion flags.
+ * @param {Object} req - Express request (planId in params)
+ * @param {Object} res - Express response
+ * @returns {Promise<void|import("express").Response>} Reset count JSON or error response
+ */
+export async function reopenPlanHandler(req, res) {
+    try {
+        const { planId } = req.params;
+
+        if (!planId) {
+            return res.status(400).json({ error: "planId is required" });
+        }
+
+        const result = await reopenPlan(planId);
+        res.status(200).json(result);
+    } catch (error) {
+        logger.error("Error reopening plan", { error: error.message });
+        res.status(500).json({ error: "Failed to reopen plan" });
     }
 }
 
