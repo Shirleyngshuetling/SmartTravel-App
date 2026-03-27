@@ -48,6 +48,7 @@ export const VisitProvider = ({ children }) => {
     if (!planId) return;
     try {
       const data = await apiFetch(`${API_BASE_URL}/api/visit/completion/${planId}`);
+      const planKey = String(planId);
       // Build completedDays map from DB response
       const days = {};
       const visitedIds = {};
@@ -61,10 +62,8 @@ export const VisitProvider = ({ children }) => {
       });
       setCompletedDays(days);
       setVisitedPlaceIds(prev => ({ ...prev, ...visitedIds }));
-
-      if (data.plan_completed) {
-        setCompletedPlanIds(prev => ({ ...prev, [String(planId)]: true }));
-      }
+      // Cache both true and false so screens can know completion was checked.
+      setCompletedPlanIds(prev => ({ ...prev, [planKey]: !!data.plan_completed }));
     } catch (err) {
       console.log('[VisitContext] Failed to load completion:', err.message);
     }
