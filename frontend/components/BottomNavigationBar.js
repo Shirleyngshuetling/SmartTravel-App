@@ -4,10 +4,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, CommonActions } from '@react-navigation/native';
 import { FontFamily, Color } from '../GlobalStyles';
 import { useTranslation } from 'react-i18next';
+import { useThemeColor } from '../utils/themeUtils';
 
 export default function BottomNavigationBar({ activeTab }) {
   const navigation = useNavigation();
   const { t } = useTranslation();
+  const theme = useThemeColor();
 
   // Define items inside the component
   const NAV_ITEMS = [
@@ -41,12 +43,12 @@ export default function BottomNavigationBar({ activeTab }) {
             <Ionicons
               name={isActive ? iconActive : icon}
               size={24}
-              color={isActive ? '#d79fff' : '#999'}
+              color={isActive ? theme.primary : '#999'}
             />
             <Text
               style={[
                 styles.label,
-                { color: isActive ? '#d79fff' : '#999' }
+                { color: isActive ? theme.primary : '#999' }
               ]}
             >
               {label}

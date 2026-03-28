@@ -41,6 +41,7 @@ import {
   FontFamily,
   Color,
 } from '../GlobalStyles';
+import { adjustColor, IconWallpaper } from '../utils/themeUtils';
 import mockRecommendationsData from '../mockData/recommendationsResponse.json';
 import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
@@ -1137,8 +1138,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
-        colors={['#ae3cff', Color.colorPlum]}
+        colors={[activePlan?.iconColor || '#ae3cff', adjustColor(activePlan?.iconColor || '#ae3cff', 40)]}
       >
+        <IconWallpaper plan={activePlan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <Text style={styles.smarttravel}>SmartTravel</Text>
         </SafeAreaView>
@@ -1285,12 +1287,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                     >
                       <Text style={[
                         styles.cityOptionText,
-                        currentCity === city.name && styles.cityOptionTextSelected
+                        currentCity === city.name && styles.cityOptionTextSelected,
+                        currentCity === city.name && { color: activePlan?.iconColor || '#ae3cff' }
                       ]}>
                         {t(city.key)}
                       </Text>
                       {currentCity === city.name && (
-                        <Ionicons name="checkmark" size={18} color={Color.colorPlum} />
+                        <Ionicons name="checkmark" size={18} color={activePlan?.iconColor || '#ae3cff'} />
                       )}
                     </TouchableOpacity>
                   ))}
@@ -1330,12 +1333,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                         style={[
                           styles.cityOptionText,
                           selectedFilter === category && styles.cityOptionTextSelected,
+                          selectedFilter === category && { color: activePlan?.iconColor || '#ae3cff' }
                         ]}
                       >
                         {category}
                       </Text>
                       {selectedFilter === category && (
-                        <Ionicons name="checkmark" size={18} color={Color.colorPlum} />
+                        <Ionicons name="checkmark" size={18} color={activePlan?.iconColor || '#ae3cff'} />
                       )}
                     </TouchableOpacity>
                   ))}
@@ -1459,7 +1463,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       >
         {isLoading ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={Color.colorPlum} />
+            <ActivityIndicator size="large" color={activePlan?.iconColor || '#ae3cff'} />
             <Text style={styles.loadingText}>{t("Loading_recommendations")}</Text>
           </View>
         ) : error ? (
@@ -1468,7 +1472,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             <Text style={styles.errorText}>{t("Failed_to_load_recommendations")}</Text>
             <Text style={styles.errorSubtext}>{error}</Text>
             <TouchableOpacity 
-              style={styles.retryButton}
+              style={[styles.retryButton, { backgroundColor: activePlan?.iconColor || '#ae3cff' }]}
               onPress={() => fetchRecommendations(currentCity)}
             >
               <Text style={styles.retryButtonText}>{t("Retry")}</Text>
@@ -1486,7 +1490,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             {smartRecommendations.length > 0 && selectedFilter === 'All' && (
               <View style={styles.section}>
                 <View style={styles.tripbagHeader}>
-                  <Ionicons name="sparkles" size={20} color="#ae3cff" style={{ marginRight: 8 }} />
+                  <Ionicons name="sparkles" size={20} color={activePlan?.iconColor || "#ae3cff"} style={{ marginRight: 8 }} />
                   <Text style={styles.tripbagTitle}>{t("Based_off_your_Tripbag")}</Text>
                 </View>
                 <ScrollView
@@ -1659,7 +1663,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             {/* Loading indicator for infinite scroll */}
             {selectedFilter === 'All' && isLoadingMore && (
               <View style={styles.loadingMoreContainer}>
-                <ActivityIndicator size="small" color={Color.colorPlum} />
+                <ActivityIndicator size="small" color={activePlan?.iconColor || '#ae3cff'} />
                 <Text style={styles.loadingMoreText}>{t("Loading_more_places")}</Text>
               </View>
             )}
