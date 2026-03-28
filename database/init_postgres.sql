@@ -99,6 +99,7 @@ CREATE TABLE trip_days (
     plan_id TEXT NOT NULL REFERENCES travel_plans(plan_id) ON DELETE CASCADE,
     day_number INTEGER NOT NULL,
     date DATE,
+    start_time TIME DEFAULT '09:00:00',
     UNIQUE(plan_id, day_number)
 );
 
@@ -118,14 +119,9 @@ CREATE TABLE schedule_entries (
 
     day_id TEXT NOT NULL REFERENCES trip_days(day_id) ON DELETE CASCADE,
 
-    -- Optional link to Tripbag (if the place came from wishlist)
-    tripbag_id TEXT REFERENCES tripbag_items(tripbag_id) ON DELETE SET NULL,
-
-    -- Direct place reference (supports non-tripbag additions)
     place_id TEXT REFERENCES places_of_interest(place_id) ON DELETE SET NULL,
 
     sequence_order INTEGER NOT NULL,
-    scheduled_time TIME,
 
     notes TEXT,
     is_completed BOOLEAN DEFAULT FALSE,
