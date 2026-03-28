@@ -191,6 +191,23 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     }
   };
 
+  /**
+   * This is called on input focus (before the user types anything).
+   * It should surface onto any places that are already in the PlacesContent cache
+   * as 'relevant' suggestions (card should also show a star from above)
+   */
+  const loadRelevantSuggestions = useCallback(() => {
+    //As no access to the cache map, for now using th epopular cities as lightweight mocks 
+    //so the dropdown appears immediately. -> user types to refine.
+    const mock = popularCities.map((city, i) => ({
+      id: 'popular-${i}',
+      name: city,
+      _fromCache: true,  //<- true if using real cache hits
+    }));
+    setSuggestions(mock);
+    setShowSuggestions(true);
+  }, [popularCities]); 
+
   /** Finalizes search and passes data to parent component */
   const handleSearch = () => {
     // Note: showNoResults is toggled here for demonstration of the "Empty State" UI
