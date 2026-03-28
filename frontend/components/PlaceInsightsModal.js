@@ -188,6 +188,9 @@ const PlaceInsightsModal = ({
   const scrollRef = useRef(null);
   const carouselRef = useRef(null);
   const searchSectionY = useRef(0);
+  const searchSectionHeightRef = useRef(0);
+  const scrollOffsetYRef = useRef(0);
+  const scrollViewTopRef = useRef(0);
   const nearbySectionY = useRef(0);
   const alsoSavedSectionY = useRef(0);
   const infoCardY = useRef(0);
@@ -396,7 +399,27 @@ const PlaceInsightsModal = ({
     touchInCarouselRef.current = false;
   }, [isCardSwipeInProgress]);
 
+  const isTouchWithinOnlineSearchSection = useCallback((touchY) => {
+    if (!Number.isFinite(touchY) || searchSectionHeightRef.current <= 0) {
+      return false;
+    }
+
+    const top = scrollViewTopRef.current + searchSectionY.current - scrollOffsetYRef.current;
+    const bottom = top + searchSectionHeightRef.current;
+    return touchY >= top && touchY <= bottom;
+  }, []);
+
   const handleTouchStart = useCallback((e) => {
+    const touchY = e.nativeEvent.locationY;
+
+    if (isTouchWithinOnlineSearchSection(touchY)) {
+      touchInCarouselRef.current = true;
+      activeGestureTouchIdRef.current = null;
+      swipingRef.current = false;
+      gestureLockRef.current = 'none';
+      return;
+    }
+
     if (touchInCarouselRef.current) {
       return;
     }
@@ -419,7 +442,7 @@ const PlaceInsightsModal = ({
     touchStartRef.current = { x: touch.pageX, y: touch.pageY };
     swipingRef.current = false;
     gestureLockRef.current = 'none';
-  }, [getEventTouch, isCardSwipeInProgress]);
+  }, [getEventTouch, isCardSwipeInProgress, isTouchWithinOnlineSearchSection]);
 
   const handleTouchMove = useCallback((e) => {
     if (touchInCarouselRef.current) return;
@@ -1097,10 +1120,14 @@ const PlaceInsightsModal = ({
             <ScrollView
               ref={scrollRef}
               style={s.scrollView}
+              onLayout={(e) => {
+                scrollViewTopRef.current = e.nativeEvent.layout.y;
+              }}
               showsVerticalScrollIndicator={false}
               bounces={false}
               scrollEnabled={scrollEnabled}
               onScroll={(e) => {
+                scrollOffsetYRef.current = e.nativeEvent.contentOffset.y;
                 triggerNearbyChecks(e);
                 setShowScrollTop(e.nativeEvent.contentOffset.y > 200);
               }}
@@ -1446,7 +1473,12 @@ const PlaceInsightsModal = ({
                     <View style={s.divider} />
 
                     {/* ════ ONLINE SEARCH SECTION ════ */}
-                    <View onLayout={(e) => { searchSectionY.current = infoCardY.current + e.nativeEvent.layout.y; }}>
+                    <View
+                      onLayout={(e) => {
+                        searchSectionY.current = infoCardY.current + e.nativeEvent.layout.y;
+                        searchSectionHeightRef.current = e.nativeEvent.layout.height;
+                      }}
+                    >
                       <Text style={s.sectionHeader}>Online Search</Text>
                       <View style={s.searchSection}>
                         {/* Engine selector */}
