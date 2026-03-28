@@ -47,7 +47,11 @@ import { useThemeColor } from '../utils/themeUtils';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 const HERO_HEIGHT = 350;
-const SWIPE_THRESHOLD = 80; // minimum horizontal distance to trigger back gesture
+const SWIPE_THRESHOLD = 110; // minimum horizontal distance to trigger next-place swipe
+const SWIPE_ACTIVATION_X = 30; // initial horizontal distance required before taking over vertical scroll
+const SWIPE_ACTIVATION_Y = 18; // small vertical movement should keep normal scroll behavior
+const HORIZONTAL_INTENT_RATIO = 2.2; // horizontal must clearly dominate vertical before activating swipe
+const HORIZONTAL_FINISH_RATIO = 1.6; // require mostly-horizontal total gesture before completing swipe
 
 /* ─────────────── Category icon mapping for content cards ─────────────── */
 const CATEGORY_ICONS = {
@@ -292,6 +296,7 @@ const PlaceInsightsModal = ({
   // ── Raw touch handlers for horizontal swipe (bypasses ScrollView's gesture system) ──
   const touchStartRef = useRef({ x: 0, y: 0 });
   const swipingRef = useRef(false);
+  const gestureLockRef = useRef('none'); // 'none' | 'vertical' | 'horizontal'
   const touchInCarouselRef = useRef(false);
   const [scrollEnabled, setScrollEnabled] = useState(true);
 
@@ -302,6 +307,7 @@ const PlaceInsightsModal = ({
   const handleTouchStart = useCallback((e) => {
     touchStartRef.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
     swipingRef.current = false;
+    gestureLockRef.current = 'none';
   }, []);
 
   const handleTouchMove = useCallback((e) => {
@@ -309,29 +315,54 @@ const PlaceInsightsModal = ({
 
     const dx = e.nativeEvent.pageX - touchStartRef.current.x;
     const dy = e.nativeEvent.pageY - touchStartRef.current.y;
+    const absDx = Math.abs(dx);
+    const absDy = Math.abs(dy);
 
-    if (!swipingRef.current) {
-      // Only commit to left swipe if clearly horizontal and past 15px
-      if (dx >= 0 || Math.abs(dx) < 15 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-      if (similarPlacesRef.current.length === 0) return;
-      swipingRef.current = true;
-      setScrollEnabled(false);
+    if (gestureLockRef.current === 'none') {
+      if (absDx < 12 && absDy < 12) return;
+
+      // Early vertical lock so upward/downward scroll does not accidentally trigger card swipe.
+      if (absDy >= SWIPE_ACTIVATION_Y && absDy > absDx * 1.15) {
+        gestureLockRef.current = 'vertical';
+        return;
+      }
+
+      // Only commit to left swipe when horizontal intent is very clear.
+      if (
+        dx < 0
+        && absDx >= SWIPE_ACTIVATION_X
+        && absDx > absDy * HORIZONTAL_INTENT_RATIO
+        && similarPlacesRef.current.length > 0
+      ) {
+        gestureLockRef.current = 'horizontal';
+        swipingRef.current = true;
+        setScrollEnabled(false);
+      }
     }
 
-    if (swipingRef.current) {
-      // Only allow leftward drag (negative dx), clamp to 0
-      swipeAnim.setValue(Math.min(0, dx));
+    if (gestureLockRef.current !== 'horizontal' || !swipingRef.current) {
+      return;
     }
+
+    // Only allow leftward drag (negative dx), clamp to 0
+    swipeAnim.setValue(Math.min(0, dx));
   }, [swipeAnim]);
 
   const handleTouchEnd = useCallback((e) => {
     setScrollEnabled(true);
-    if (!swipingRef.current) return;
+    const wasSwiping = swipingRef.current;
     swipingRef.current = false;
+    gestureLockRef.current = 'none';
+    if (!wasSwiping) return;
 
     const dx = e.nativeEvent.pageX - touchStartRef.current.x;
+    const dy = e.nativeEvent.pageY - touchStartRef.current.y;
 
-    if (dx < -SWIPE_THRESHOLD && getNextSimilarPlace()) {
+    if (
+      dx < -SWIPE_THRESHOLD
+      && Math.abs(dx) > Math.abs(dy) * HORIZONTAL_FINISH_RATIO
+      && getNextSimilarPlace()
+    ) {
       // Slide current card off to the left, then swap content and reset
       Animated.timing(swipeAnim, {
         toValue: -SCREEN_WIDTH, duration: 200, useNativeDriver: true,
@@ -344,6 +375,18 @@ const PlaceInsightsModal = ({
         toValue: 0, useNativeDriver: true, tension: 100, friction: 10,
       }).start();
     }
+  }, [swipeAnim]);
+
+  const handleTouchCancel = useCallback(() => {
+    setScrollEnabled(true);
+    swipingRef.current = false;
+    gestureLockRef.current = 'none';
+    Animated.spring(swipeAnim, {
+      toValue: 0,
+      useNativeDriver: true,
+      tension: 100,
+      friction: 10,
+    }).start();
   }, [swipeAnim]);
 
   // Reset internal nav state when modal opens/closes or placeId prop changes
@@ -856,6 +899,7 @@ const PlaceInsightsModal = ({
             onTouchStart={handleTouchStart}
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchCancel}
           >
             <ScrollView
               ref={scrollRef}
