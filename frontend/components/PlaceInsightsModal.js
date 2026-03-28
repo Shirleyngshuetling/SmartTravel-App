@@ -296,25 +296,139 @@ const PlaceInsightsModal = ({
   // ── Raw touch handlers for horizontal swipe (bypasses ScrollView's gesture system) ──
   const touchStartRef = useRef({ x: 0, y: 0 });
   const swipingRef = useRef(false);
+  const settlingSwipeRef = useRef(false);
   const gestureLockRef = useRef('none'); // 'none' | 'vertical' | 'horizontal'
   const touchInCarouselRef = useRef(false);
+  const activeGestureTouchIdRef = useRef(null);
+  const cardSwipeLockedRef = useRef(false);
+  const swipeTranslateXRef = useRef(0);
+  const engineScrollRef = useRef(null);
+  const categoryScrollRef = useRef(null);
   const [scrollEnabled, setScrollEnabled] = useState(true);
+  const [cardSwipeLocked, setCardSwipeLocked] = useState(false);
+
+  const setHorizontalScrollEnabled = useCallback((enabled) => {
+    const updateScrollable = (ref) => {
+      ref.current?.setNativeProps?.({ scrollEnabled: enabled });
+      ref.current?.getNativeScrollRef?.()?.setNativeProps?.({ scrollEnabled: enabled });
+    };
+
+    updateScrollable(carouselRef);
+    updateScrollable(engineScrollRef);
+    updateScrollable(categoryScrollRef);
+  }, []);
+
+  const lockCardSwipeInteractions = useCallback(() => {
+    cardSwipeLockedRef.current = true;
+    setScrollEnabled(false);
+    setCardSwipeLocked(true);
+    setHorizontalScrollEnabled(false);
+  }, [setHorizontalScrollEnabled]);
+
+  const releaseCardSwipeInteractions = useCallback(() => {
+    cardSwipeLockedRef.current = false;
+    setScrollEnabled(true);
+    setCardSwipeLocked(false);
+    setHorizontalScrollEnabled(true);
+  }, [setHorizontalScrollEnabled]);
+
+  const getEventTouch = useCallback((e) => {
+    const changedTouch = e.nativeEvent.changedTouches?.[0];
+    if (changedTouch) return changedTouch;
+
+    const activeTouch = e.nativeEvent.touches?.[0];
+    if (activeTouch) return activeTouch;
+
+    return e.nativeEvent;
+  }, []);
+
+  const findTouchByIdentifier = useCallback((touches, identifier) => {
+    if (!touches || identifier == null) return null;
+    return Array.from(touches).find((touch) => touch.identifier === identifier) || null;
+  }, []);
+
+  const getTrackedTouch = useCallback((e) => {
+    const activeTouchId = activeGestureTouchIdRef.current;
+    if (activeTouchId == null) {
+      return getEventTouch(e);
+    }
+
+    return (
+      findTouchByIdentifier(e.nativeEvent.changedTouches, activeTouchId)
+      || findTouchByIdentifier(e.nativeEvent.touches, activeTouchId)
+      || (e.nativeEvent.identifier === activeTouchId ? e.nativeEvent : null)
+    );
+  }, [findTouchByIdentifier, getEventTouch]);
+
+  const didTrackedTouchChange = useCallback((e) => {
+    const activeTouchId = activeGestureTouchIdRef.current;
+    if (activeTouchId == null) {
+      return true;
+    }
+
+    return Boolean(
+      findTouchByIdentifier(e.nativeEvent.changedTouches, activeTouchId)
+      || e.nativeEvent.identifier === activeTouchId
+    );
+  }, [findTouchByIdentifier]);
+
+  const isCardSwipeInProgress = useCallback(() => (
+    cardSwipeLockedRef.current
+    || swipingRef.current
+    || settlingSwipeRef.current
+    || Math.abs(swipeTranslateXRef.current) > 0.5
+  ), []);
+
+  const handleNestedHorizontalTouchStart = useCallback(() => {
+    touchInCarouselRef.current = !isCardSwipeInProgress();
+  }, [isCardSwipeInProgress]);
+
+  const handleNestedHorizontalTouchEnd = useCallback(() => {
+    if (!isCardSwipeInProgress()) {
+      touchInCarouselRef.current = false;
+    }
+  }, [isCardSwipeInProgress]);
 
   const handleTouchStartCapture = useCallback(() => {
+    if (isCardSwipeInProgress()) {
+      return;
+    }
     touchInCarouselRef.current = false;
-  }, []);
+  }, [isCardSwipeInProgress]);
 
   const handleTouchStart = useCallback((e) => {
-    touchStartRef.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+    if (touchInCarouselRef.current) {
+      return;
+    }
+
+    const touch = getEventTouch(e);
+    const touchIdentifier = touch?.identifier;
+
+    if (
+      activeGestureTouchIdRef.current != null
+      && (touchIdentifier == null || touchIdentifier !== activeGestureTouchIdRef.current)
+    ) {
+      return;
+    }
+
+    if (isCardSwipeInProgress()) {
+      return;
+    }
+
+    activeGestureTouchIdRef.current = touchIdentifier ?? null;
+    touchStartRef.current = { x: touch.pageX, y: touch.pageY };
     swipingRef.current = false;
     gestureLockRef.current = 'none';
-  }, []);
+  }, [getEventTouch, isCardSwipeInProgress]);
 
   const handleTouchMove = useCallback((e) => {
     if (touchInCarouselRef.current) return;
 
-    const dx = e.nativeEvent.pageX - touchStartRef.current.x;
-    const dy = e.nativeEvent.pageY - touchStartRef.current.y;
+    const touch = getTrackedTouch(e);
+    if (!touch) return;
+
+    const dx = touch.pageX - touchStartRef.current.x;
+    const dy = touch.pageY - touchStartRef.current.y;
     const absDx = Math.abs(dx);
     const absDy = Math.abs(dy);
 
@@ -336,7 +450,8 @@ const PlaceInsightsModal = ({
       ) {
         gestureLockRef.current = 'horizontal';
         swipingRef.current = true;
-        setScrollEnabled(false);
+        settlingSwipeRef.current = false;
+        lockCardSwipeInteractions();
       }
     }
 
@@ -346,48 +461,126 @@ const PlaceInsightsModal = ({
 
     // Only allow leftward drag (negative dx), clamp to 0
     swipeAnim.setValue(Math.min(0, dx));
-  }, [swipeAnim]);
+  }, [getTrackedTouch, swipeAnim, lockCardSwipeInteractions]);
 
   const handleTouchEnd = useCallback((e) => {
-    setScrollEnabled(true);
+    if (touchInCarouselRef.current) {
+      touchInCarouselRef.current = false;
+      return;
+    }
+
+    if (!didTrackedTouchChange(e)) {
+      return;
+    }
+
+    const touch = getTrackedTouch(e);
+    activeGestureTouchIdRef.current = null;
+
+    if (!touch) {
+      swipingRef.current = false;
+      gestureLockRef.current = 'none';
+      if (!settlingSwipeRef.current) {
+        releaseCardSwipeInteractions();
+      }
+      return;
+    }
+
     const wasSwiping = swipingRef.current;
     swipingRef.current = false;
     gestureLockRef.current = 'none';
-    if (!wasSwiping) return;
+    if (!wasSwiping) {
+      if (!settlingSwipeRef.current) {
+        releaseCardSwipeInteractions();
+      }
+      return;
+    }
 
-    const dx = e.nativeEvent.pageX - touchStartRef.current.x;
-    const dy = e.nativeEvent.pageY - touchStartRef.current.y;
+    const dx = touch.pageX - touchStartRef.current.x;
+    const dy = touch.pageY - touchStartRef.current.y;
 
     if (
       dx < -SWIPE_THRESHOLD
       && Math.abs(dx) > Math.abs(dy) * HORIZONTAL_FINISH_RATIO
       && getNextSimilarPlace()
     ) {
+      settlingSwipeRef.current = true;
       // Slide current card off to the left, then swap content and reset
       Animated.timing(swipeAnim, {
         toValue: -SCREEN_WIDTH, duration: 200, useNativeDriver: true,
       }).start(() => {
         handleSwipeToNextSimilar();
         swipeAnim.setValue(0);
+        settlingSwipeRef.current = false;
+        releaseCardSwipeInteractions();
       });
     } else {
+      settlingSwipeRef.current = true;
       Animated.spring(swipeAnim, {
         toValue: 0, useNativeDriver: true, tension: 100, friction: 10,
-      }).start();
+      }).start(() => {
+        settlingSwipeRef.current = false;
+        releaseCardSwipeInteractions();
+      });
     }
-  }, [swipeAnim]);
+  }, [didTrackedTouchChange, getTrackedTouch, swipeAnim, releaseCardSwipeInteractions]);
 
-  const handleTouchCancel = useCallback(() => {
-    setScrollEnabled(true);
+  const handleTouchCancel = useCallback((e) => {
+    if (touchInCarouselRef.current) {
+      touchInCarouselRef.current = false;
+      return;
+    }
+
+    if (!didTrackedTouchChange(e)) {
+      return;
+    }
+
+    activeGestureTouchIdRef.current = null;
+    const wasSwiping = swipingRef.current;
     swipingRef.current = false;
     gestureLockRef.current = 'none';
+    if (!wasSwiping) {
+      if (!settlingSwipeRef.current) {
+        releaseCardSwipeInteractions();
+      }
+      return;
+    }
+    settlingSwipeRef.current = true;
     Animated.spring(swipeAnim, {
       toValue: 0,
       useNativeDriver: true,
       tension: 100,
       friction: 10,
-    }).start();
+    }).start(() => {
+      settlingSwipeRef.current = false;
+      releaseCardSwipeInteractions();
+    });
+  }, [didTrackedTouchChange, swipeAnim, releaseCardSwipeInteractions]);
+
+  useEffect(() => {
+    const listenerId = swipeAnim.addListener(({ value }) => {
+      swipeTranslateXRef.current = value;
+    });
+
+    return () => {
+      swipeAnim.removeListener(listenerId);
+    };
   }, [swipeAnim]);
+
+  useEffect(() => {
+    setHorizontalScrollEnabled(!cardSwipeLocked);
+  }, [cardSwipeLocked, setHorizontalScrollEnabled]);
+
+  useEffect(() => {
+    // Prevent stale swipe translation from leaking into newly displayed cards.
+    activeGestureTouchIdRef.current = null;
+    cardSwipeLockedRef.current = false;
+    swipeTranslateXRef.current = 0;
+    swipingRef.current = false;
+    settlingSwipeRef.current = false;
+    gestureLockRef.current = 'none';
+    swipeAnim.setValue(0);
+    releaseCardSwipeInteractions();
+  }, [activePlaceId, visible, swipeAnim, releaseCardSwipeInteractions]);
 
   // Reset internal nav state when modal opens/closes or placeId prop changes
   useEffect(() => {
@@ -916,7 +1109,7 @@ const PlaceInsightsModal = ({
               {/* ════ HERO IMAGE CAROUSEL ════ */}
               <View
                 style={s.heroWrap}
-                onTouchStart={() => { touchInCarouselRef.current = true; }}
+                onTouchStart={handleNestedHorizontalTouchStart}
               >
                 {placeImages.length > 0 ? (
                   <>
@@ -924,6 +1117,7 @@ const PlaceInsightsModal = ({
                       ref={carouselRef}
                       data={placeImages}
                       horizontal
+                      scrollEnabled={!cardSwipeLocked}
                       pagingEnabled
                       showsHorizontalScrollIndicator={false}
                       keyExtractor={(_, i) => String(i)}
@@ -1258,10 +1452,14 @@ const PlaceInsightsModal = ({
                         {/* Engine selector */}
                         <Text style={s.sectionSmallLabel}>Select your engine</Text>
                         <ScrollView
+                          ref={engineScrollRef}
                           horizontal
+                          scrollEnabled={!cardSwipeLocked}
                           showsHorizontalScrollIndicator={false}
                           contentContainerStyle={s.engineRow}
-                          onTouchStart={() => { touchInCarouselRef.current = true; }}
+                          onTouchStart={handleNestedHorizontalTouchStart}
+                          onTouchEnd={handleNestedHorizontalTouchEnd}
+                          onTouchCancel={handleNestedHorizontalTouchEnd}
                         >
                           {SEARCH_ENGINE_LIST.map((eng) => {
                             const active = selectedEngine === eng.key;
@@ -1282,10 +1480,14 @@ const PlaceInsightsModal = ({
 
                         {/* Content category cards */}
                         <ScrollView
+                          ref={categoryScrollRef}
                           horizontal
+                          scrollEnabled={!cardSwipeLocked}
                           showsHorizontalScrollIndicator={false}
                           contentContainerStyle={s.catCardRow}
-                          onTouchStart={() => { touchInCarouselRef.current = true; }}
+                          onTouchStart={handleNestedHorizontalTouchStart}
+                          onTouchEnd={handleNestedHorizontalTouchEnd}
+                          onTouchCancel={handleNestedHorizontalTouchEnd}
                         >
                           {CONTENT_CATEGORIES.map((cat) => {
                             const active = selectedCategory === cat;
@@ -1329,7 +1531,7 @@ const PlaceInsightsModal = ({
                       <View style={s.nearbySection}>
                         {/* Map */}
                         {placeLat && placeLon && (
-                          <View style={s.mapWrap} onTouchStart={() => { touchInCarouselRef.current = true; }}>
+                          <View style={s.mapWrap} onTouchStart={handleNestedHorizontalTouchStart}>
                             <MapSection
                               recommendations={nearbyPlaces
                                 .filter((p) => p.lat && p.lon)
