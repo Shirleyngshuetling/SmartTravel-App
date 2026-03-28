@@ -54,8 +54,10 @@ const ScheduleOverviewSection = ({
   const longPressTimerRef = useRef(null);
   const longPressActiveRef = useRef(false);
   const cardStartScreenYRef = useRef(0);
+  const handleDayTapRef = useRef(null);
   const cardRefs = useRef({});
   const panRespondersRef = useRef({});
+  const dayRowHeightRef = useRef(DAY_ROW_HEIGHT);
 
   const dayCount = dayAssignments.days.length;
 
@@ -114,6 +116,8 @@ const ScheduleOverviewSection = ({
     }
   };
 
+  handleDayTapRef.current = handleDayTap;
+
   const handleDeleteDay = (dayIndex) => {
     if (dayAssignments.days.length <= 1) {
       Alert.alert("Cannot Delete", "You must have at least one day.");
@@ -133,18 +137,20 @@ const ScheduleOverviewSection = ({
   const computeTarget = useCallback((dy) => {
     const currentIdx = dragIndexRef.current;
     if (currentIdx === null) return null;
-    return Math.max(0, Math.min(dayCount - 1, currentIdx + Math.round(dy / DAY_ROW_HEIGHT)));
+    const rowHeight = Math.max(dayRowHeightRef.current || DAY_ROW_HEIGHT, 1);
+    return Math.max(0, Math.min(dayCount - 1, currentIdx + Math.trunc(dy / rowHeight)));
   }, [dayCount]);
 
   const updateDragPosition = useCallback((gestureDy) => {
     const scrollDelta = scrollOffsetRef.current - scrollOffsetAtDragStartRef.current;
     const effectiveDy = gestureDy + scrollDelta;
     const { y: layoutY, height: layoutH } = scrollViewLayoutRef.current;
+    const rowHeight = Math.max(dayRowHeightRef.current || DAY_ROW_HEIGHT, 1);
     let clampedTranslateY = effectiveDy;
     if (layoutH) {
       const cardScreenY = cardStartScreenYRef.current + gestureDy;
       const minY = layoutY + CLAMP_PADDING;
-      const maxY = layoutY + layoutH - CLAMP_PADDING - DAY_ROW_HEIGHT;
+      const maxY = layoutY + layoutH - CLAMP_PADDING - rowHeight;
       if (cardScreenY < minY) clampedTranslateY = effectiveDy + (minY - cardScreenY);
       else if (cardScreenY > maxY) clampedTranslateY = effectiveDy + (maxY - cardScreenY);
     }
@@ -223,7 +229,7 @@ const ScheduleOverviewSection = ({
           if (!longPressActiveRef.current) {
             // Short tap — navigate to day or assign place
             if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
-            handleDayTap(index);
+            handleDayTapRef.current?.(index);
             return;
           }
           // Drag complete
@@ -246,9 +252,10 @@ const ScheduleOverviewSection = ({
     return responders;
   }, [dayCount, swapDays, stopAutoScroll, startAutoScroll]);
 
-  const getDropIndicator = (index) => {
+  const getDropCue = (index) => {
     if (draggedIndex === null || targetIndex === null || targetIndex === draggedIndex) return false;
-    return index === targetIndex;
+    if (index !== targetIndex) return false;
+    return targetIndex > draggedIndex ? 'after' : 'before';
   };
 
   // ── Active mode UI ──
@@ -408,17 +415,27 @@ const ScheduleOverviewSection = ({
           const panKey = `day-${index}`;
           const responder = panResponders[panKey];
           const isBeingDragged = draggedIndex === index;
-          const showIndicator = getDropIndicator(index);
+          const dropCue = getDropCue(index);
 
           return (
             <View key={`day${index}`}>
-              {showIndicator && (
+              {dropCue === 'before' && (
                 <View style={styles.dropIndicator}>
                   <View style={styles.dropLine} />
+                  <View style={styles.dropBadge}>
+                    <Text style={styles.dropBadgeText}>Drop here</Text>
+                  </View>
                 </View>
               )}
               <Animated.View
                 ref={(ref) => { cardRefs.current[panKey] = ref; }}
+                onLayout={(e) => {
+                  const nextHeight = e?.nativeEvent?.layout?.height;
+                  if (!nextHeight) return;
+                  if (Math.abs(dayRowHeightRef.current - nextHeight) > 1) {
+                    dayRowHeightRef.current = nextHeight;
+                  }
+                }}
                 style={[
                   styles.dayRow,
                   selectedPlaceId && styles.targetDayRow,
@@ -459,6 +476,14 @@ const ScheduleOverviewSection = ({
                   </TouchableOpacity>
                 )}
               </Animated.View>
+              {dropCue === 'after' && (
+                <View style={styles.dropIndicator}>
+                  <View style={styles.dropLine} />
+                  <View style={styles.dropBadge}>
+                    <Text style={styles.dropBadgeText}>Drop here</Text>
+                  </View>
+                </View>
+              )}
             </View>
           );
         })}
@@ -543,8 +568,10 @@ const styles = StyleSheet.create({
   deleteDayBtn: { position: 'absolute', bottom: 8, right: 0, padding: 2 },
 
   // Drop indicator for drag reorder
-  dropIndicator: { height: 3, marginVertical: -1.5, zIndex: 50 },
-  dropLine: { height: 3, backgroundColor: '#333', borderRadius: 2 },
+  dropIndicator: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 2, zIndex: 50 },
+  dropLine: { flex: 1, height: 3, backgroundColor: '#333', borderRadius: 2 },
+  dropBadge: { backgroundColor: '#333', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
+  dropBadgeText: { color: '#fff', fontSize: 10, fontWeight: '700', letterSpacing: 0.2 },
 
   exportBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#F5F5F5', borderRadius: 14, paddingVertical: 12, marginTop: 20 },
   exportBtnText: { fontSize: 13, fontWeight: '700', color: '#333' }
