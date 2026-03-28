@@ -605,7 +605,7 @@ const ScheduleScreen = () => {
         )}
       </View>
 
-      <ItineraryCalendarExportModal visible={showICSExport} onClose={() => setShowICSExport(false)} dayAssignments={dayAssignments} startDate={startDate} tripName={getActivePlanName()} />
+      <ItineraryCalendarExportModal visible={showICSExport} onClose={() => setShowICSExport(false)} dayAssignments={dayAssignments} startDate={startDate} tripName={getActivePlanName()} planId={activePlan?.backendId} />
 
       <View style={s.bottomBarContainer}><BottomNavigationBar activeTab="Schedule" /></View>
 
