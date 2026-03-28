@@ -987,9 +987,17 @@ def get_recommended(
         weather, temp = "Clear", 16.0
 
     # --- Events ---
+    # For date ranges, fetch events across all days with proportional limits.
+    # e.g., 50 events / 10 days = 5 events per day, then combine top results.
     try:
-        events = fetch_events_with_fallback(city, effective_travel_date)
-    except Exception:
+        events = fetch_events_with_fallback(
+            city=city,
+            travel_date=effective_travel_date,
+            travel_end_date=travel_end_date if is_date_range else None,
+            event_limit=50  # Total events across all days
+        )
+    except Exception as e:
+        print(f"[WARN] Event fetching failed: {e}")
         events = pd.DataFrame()
 
     # --- Build FULL CONTEXT (DeepFM Compatible) ---
@@ -1911,6 +1919,14 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
 
     now = datetime.now()
     alerts = []
+    # Track place IDs already recommended so each alert shows different places
+    used_place_ids = set()
+
+    # Build lookup for place details from candidates (shared across alerts)
+    place_lookup = {
+        str(row["osm_id"]): row
+        for _, row in candidates.iterrows()
+    }
 
     # Scan each day for significant weather
     current = start
@@ -1944,12 +1960,18 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
             day_name = current.strftime("%A")
             label = get_weather_alert_label(weather, day_name, temp)
 
+            # Exclude places already used by previous alerts
+            day_candidates = candidates[~candidates["osm_id"].astype(str).isin(used_place_ids)]
+            if day_candidates.empty:
+                # All places used up — fall back to full candidates
+                day_candidates = candidates
+
             # Run model with this weather context
             try:
                 if predictor is not None:
                     results = predictor.rank_candidates(
                         user_info=user_info,
-                        candidates_df=candidates,
+                        candidates_df=day_candidates,
                         behavioral={},
                         context=context,
                         poi_ctr_lookup={},
@@ -1959,7 +1981,7 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
                 elif deepfm_only is not None:
                     results = deepfm_only.rank_candidates(
                         user_info=user_info,
-                        candidates_df=candidates,
+                        candidates_df=day_candidates,
                         context=context,
                         top_k=6,
                         compute_tag_matching=False,
@@ -1971,11 +1993,9 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
                 results = []
 
             if results:
-                # Build lookup for place details from candidates
-                place_lookup = {
-                    str(row["osm_id"]): row
-                    for _, row in candidates.iterrows()
-                }
+                chosen = results[:6]
+                for r in chosen:
+                    used_place_ids.add(str(r["place_id"]))
                 alerts.append({
                     "date": date_str,
                     "day_name": day_name,
@@ -1989,7 +2009,7 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
                             "category": place_lookup.get(str(r["place_id"]), {}).get("category", r.get("category", "")),
                             "prediction": r["prediction"],
                         }
-                        for r in results[:6]
+                        for r in chosen
                     ],
                 })
 
