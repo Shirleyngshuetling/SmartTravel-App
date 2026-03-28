@@ -129,6 +129,7 @@ CREATE TABLE schedule_entries (
 
     notes TEXT,
     is_completed BOOLEAN DEFAULT FALSE,
+    completed_at TIMESTAMP WITH TIME ZONE,  -- when the user marked this stop as visited
     dwell_minutes INTEGER,
 
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -179,6 +180,20 @@ CREATE TABLE user_place_interactions (
     UNIQUE(user_id, place_id)
 );
 
+-- Media pins: photo/mood/note footprints captured during a visit
+CREATE TABLE media_pins (
+    pin_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
+    plan_id TEXT NOT NULL REFERENCES travel_plans(plan_id) ON DELETE CASCADE,
+    day_index INTEGER NOT NULL,           -- 0-based day index within the plan
+    place_id TEXT REFERENCES places_of_interest(place_id) ON DELETE SET NULL,
+    photo_data TEXT,                       -- base64-encoded image (like profile_images)
+    mood VARCHAR(10),                      -- emoji mood marker
+    note TEXT,                             -- freeform text note
+    lat DECIMAL(10, 8),
+    lon DECIMAL(11, 8),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Indexes
 -- special data structures used to make data retrieval faster and more efficient, similar to an index in a book.
 -- Instead of scanning every row, the database traverses the tree to jump directly to the data.
@@ -195,6 +210,7 @@ CREATE INDEX idx_ai_cache_place ON ai_insights_cache(place_id);
 CREATE INDEX idx_ai_cache_preference_tag ON ai_insights_cache(preference_tag);
 CREATE INDEX idx_user_interactions ON user_place_interactions(user_id, place_id);
 CREATE INDEX idx_poi_location ON places_of_interest USING GIST(geom);
+CREATE INDEX idx_media_pins_plan ON media_pins(plan_id);
 
 -- Auto-update `updated_at
 -- Function to update 'updated_at' timestamp

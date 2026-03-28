@@ -20,6 +20,7 @@ import tripbagRoutes from "./routes/tripbag.js";
 import aiInsightsRoutes from "./routes/aiInsights.js";
 import otpRoutes from "./routes/otp.js";
 import profileImageRoutes from "./routes/profileImage.js";
+import visitRoutes from "./routes/visit.js";
 
 const app = express();
 app.use(cors());
@@ -72,6 +73,9 @@ app.use("/api/otp", otpRoutes);
 
 // Profile Image endpoints
 app.use("/api/profile-image", profileImageRoutes);
+
+// Visit endpoints (completion tracking, media pins)
+app.use("/api/visit", visitRoutes);
 // Health check 
 app.get('/', (req, res) => res.send('Backend running!'));
 

@@ -12,8 +12,9 @@ export default function BottomNavigationBar({ activeTab }) {
   // Define items inside the component
   const NAV_ITEMS = [
     { id: 'Explore', label: t('explore_nav'), icon: 'compass-outline', iconActive: 'compass' },
-    { id: 'Tripbag', label: t('tripbag_nav'), icon: 'bag-outline', iconActive: 'bag' }, 
+    { id: 'Tripbag', label: t('tripbag_nav'), icon: 'bag-outline', iconActive: 'bag' },
     { id: 'Schedule', label: t('schedule_nav'), icon: 'map-outline', iconActive: 'map' },
+    { id: 'Visit', label: t('visit_nav'), icon: 'walk-outline', iconActive: 'walk' },
     { id: 'Profile', label: t('profile_nav'), icon: 'person-outline', iconActive: 'person' },
   ];
 
