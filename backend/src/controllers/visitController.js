@@ -119,6 +119,9 @@ export async function createMediaPinHandler(req, res) {
         }
 
         const pin = await createMediaPin(userId, req.body);
+        if (!pin) {
+            return res.status(403).json({ error: "Plan not found or not owned by user" });
+        }
         res.status(201).json(pin);
     } catch (error) {
         logger.error("Error creating media pin", { error: error.message });

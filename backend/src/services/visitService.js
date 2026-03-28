@@ -133,24 +133,27 @@ export async function createMediaPin(userId, pinData) {
     const client = await pool.connect();
 
     try {
-        const result = await client.query(
-            `INSERT INTO media_pins (plan_id, user_id, day_index, place_id, photo_data, mood, note, lat, lon)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-             RETURNING *`,
-            [
-                pinData.plan_id,
-                userId,
-                pinData.day_index,
-                pinData.place_id || null,
-                pinData.photo || null,
-                pinData.mood || null,
-                pinData.note || null,
-                pinData.lat || null,
-                pinData.lon || null,
-            ]
-        );
+        const params = [
+            pinData.plan_id,
+            pinData.day_index,
+            pinData.place_id || null,
+            pinData.photo || null,
+            pinData.mood || null,
+            pinData.note || null,
+            pinData.lat || null,
+            pinData.lon || null,
+            userId,
+        ];
 
-        return result.rows[0];
+        const result = await client.query(
+            `INSERT INTO media_pins (plan_id, day_index, place_id, photo_data, mood, note, lat, lon)
+                SELECT tp.plan_id, $2, $3, $4, $5, $6, $7, $8
+                FROM travel_plans tp
+                WHERE tp.plan_id = $1 AND tp.user_id = $9
+                RETURNING *`,
+            params
+        );
+        return result.rows[0] || null;
     } finally {
         client.release();
     }
