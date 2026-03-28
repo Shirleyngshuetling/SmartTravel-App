@@ -91,7 +91,13 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   // Configuration for Category Tabs
   const categories = [
     { name: 'Food', label: t('Food'), icon: 'restaurant' },
-    { name: 'Attractions', label: t('Attractions'), icon: 'compass' },
+    { name: 'Cafe', icon: 'cafe' },
+    { name: 'Pub', icon: 'beer' },
+    { name: 'Attractions', icon: 'compass' },
+    { name: 'Museum', icon: 'library' },
+    { name: 'Parks', icon: 'leaf' },
+    { name: 'Hotels', icon: 'bed' },
+    { name: 'Arts', icon: 'color-palette' },
   ];
 
   // List of quick-select cities
@@ -413,79 +419,12 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
             </View>
           </View>
 
-          {/* --- Date Selection Section --- */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Ionicons name="calendar" size={24} color={theme.primary} />
-              <Text style={styles.sectionTitle}>
-                {selectedCategory === 'Houses' ? t('Check_in_Check_out') : t('When')}
-              </Text>
-            </View>
+        
 
-            {/* Visual Feedback for Selected Dates */}
-            {selectedCategory === 'Houses' ? (
-              <View style={styles.dateDisplay}>
-                <View style={styles.dateBox}>
-                  <Text style={styles.dateLabel}>{t('Check_in')}</Text>
-                  <Text style={styles.dateValue}>
-                    {checkIn || t('Select_date')}
-                  </Text>
-                </View>
-                <Ionicons name="arrow-forward" size={20} color="#999" />
-                <View style={styles.dateBox}>
-                  <Text style={styles.dateLabel}>{t('Check_out')}</Text>
-                  <Text style={styles.dateValue}>
-                    {checkOut || t('Select_date')}
-                  </Text>
-                </View>
-              </View>
-            ) : (
-              <View style={styles.singleDateDisplay}>
-                <Text style={styles.dateLabel}>{t('Selected_Date')}</Text>
-                <Text style={styles.dateValue}>
-                  {selectedDate || t('Select_a_date')}
-                </Text>
-              </View>
-            )}
-
-            {/* Horizontal Calendar Selection Grid */}
-            <View style={styles.calendar}>
-              <View style={styles.weekDays}>
-                {[t('S'), t('M'), t('T'), t('W'), t('T'), t('F'), t('S')].map((day, index) => (
-                  <Text key={index} style={styles.weekDayText}>{day}</Text>
-                ))}
-              </View>
-              
-              <View style={styles.datesGrid}>
-                {calendarDates.map((date, index) => {
-                
-                  
-                  return (
-                    <TouchableOpacity
-                      key={index}
-                      style={[
-                        styles.dateCell,
-                        selected && styles.dateCellSelected,
-                        selected && { backgroundColor: theme.primary },
-                        inRange && !selected && styles.dateCellInRange,
-                        inRange && !selected && { backgroundColor: theme.bg },
-                      ]}
-                      
-                    >
-                      <Text style={styles.dayText}>{display.day}</Text>
-                      <Text style={[
-                        styles.dateText,
-                        selected && styles.dateTextSelected,
-                      ]}>
-                        {display.date}
-                      </Text>
-                      <Text style={styles.monthText}>{display.month}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-          </View>
+            
+           
+          
+        
 
 
           {/* Spacer for bottom footer padding */}
