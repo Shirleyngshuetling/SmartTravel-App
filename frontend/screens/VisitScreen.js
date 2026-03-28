@@ -195,7 +195,7 @@ const VisitScreen = () => {
 
   const mapLocations = useMemo(() =>
     dayPlaces.filter(p => p.lat && p.lon).map((p, i) => ({
-      id: p.id,
+      id: p.schedule_id || p.id,
       name: p.title || p.name,
       latitude: Number(p.lat),
       longitude: Number(p.lon),
@@ -659,7 +659,7 @@ const VisitScreen = () => {
               </Marker>
             )}
             {mapLocations.map((loc, i) => (
-              <Marker key={loc.id} coordinate={{ latitude: loc.latitude, longitude: loc.longitude }} anchor={{ x: 0.5, y: 1 }}>
+              <Marker key={`visit-pre-${loc.id}-${i}`} coordinate={{ latitude: loc.latitude, longitude: loc.longitude }} anchor={{ x: 0.5, y: 1 }}>
                 <View style={vs.pinContainer}>
                   <View style={vs.pin}>
                     <Text style={vs.pinText}>{i + 1}</Text>
@@ -726,7 +726,7 @@ const VisitScreen = () => {
         {mapLocations.map((loc, i) => {
           const isVisited = dayPlaces[i]?.schedule_id && visitedPlaceIds[String(dayPlaces[i].schedule_id)];
           return (
-            <Marker key={loc.id} coordinate={{ latitude: loc.latitude, longitude: loc.longitude }} anchor={{ x: 0.5, y: 1 }}>
+            <Marker key={`visit-active-${loc.id}-${i}`} coordinate={{ latitude: loc.latitude, longitude: loc.longitude }} anchor={{ x: 0.5, y: 1 }}>
               <View style={vs.pinContainer}>
                 <View style={[vs.pin, isVisited && vs.pinVisited]}>
                   {isVisited ? <Ionicons name="checkmark" size={14} color="white" /> : <Text style={vs.pinText}>{i + 1}</Text>}
