@@ -157,9 +157,20 @@ export const VisitProvider = ({ children }) => {
 
   // ─── Media Pins (persist to DB) ───
   const addMediaPin = useCallback(async (planId, pin) => {
+    const resolvedLat = pin.lat ?? pin.location?.latitude ?? null;
+    const resolvedLon = pin.lon ?? pin.location?.longitude ?? null;
+
     // Optimistic update
     const tempId = `temp_${Date.now()}`;
-    const localPin = { ...pin, pin_id: tempId };
+    const localPin = {
+      ...pin,
+      lat: resolvedLat,
+      lon: resolvedLon,
+      location: pin.location || (resolvedLat != null && resolvedLon != null
+        ? { latitude: resolvedLat, longitude: resolvedLon }
+        : null),
+      pin_id: tempId,
+    };
     setMediaPinsMap(prev => ({
       ...prev,
       [String(planId)]: [...(prev[String(planId)] || []), localPin],
@@ -176,8 +187,8 @@ export const VisitProvider = ({ children }) => {
           photo: pin.photo || null,
           mood: pin.mood || null,
           note: pin.note || null,
-          lat: pin.lat || null,
-          lon: pin.lon || null,
+          lat: resolvedLat,
+          lon: resolvedLon,
         }),
       });
       // Replace temp with real DB record

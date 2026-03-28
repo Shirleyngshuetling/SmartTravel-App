@@ -439,12 +439,22 @@ const VisitScreen = () => {
 
   const handleSaveMediaPin = () => {
     if (!mediaNoteText.trim() && !mediaPhoto) { Alert.alert('Add Content', 'Write a note or take a photo.'); return; }
+    const fallbackLat = currentPlace?.lat ? Number(currentPlace.lat) : null;
+    const fallbackLon = currentPlace?.lon ? Number(currentPlace.lon) : null;
+    const capturedLat = userLocation?.latitude ?? fallbackLat;
+    const capturedLon = userLocation?.longitude ?? fallbackLon;
+
     const pin = {
       id: `media_${Date.now()}`,
       note: mediaNoteText.trim(),
       mood: mediaMood,
       photo: mediaPhoto,
-      location: userLocation ? { ...userLocation } : null,
+      placeId: currentPlace?.place_id || currentPlace?.id || null,
+      lat: capturedLat,
+      lon: capturedLon,
+      location: capturedLat != null && capturedLon != null
+        ? { latitude: capturedLat, longitude: capturedLon }
+        : null,
       timestamp: new Date(),
     };
     setMediaPins(prev => [...prev, pin]);
