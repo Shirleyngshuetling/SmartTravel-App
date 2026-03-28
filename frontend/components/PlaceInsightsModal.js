@@ -42,6 +42,7 @@ import { useApiClient } from '../utils/apiClient';
 import useCardTracker from '../hooks/useCardTracker';
 import { useTranslation } from 'react-i18next';
 import { deriveOpeningHoursState } from '../utils/openingHours';
+import { normalizeOllamaInsights } from '../utils/placeDataNormalization';
 import { useThemeColor } from '../utils/themeUtils';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -156,6 +157,18 @@ const PlaceInsightsModal = ({
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState(null);
+  const [showAiDisclaimer, setShowAiDisclaimer] = useState(false);
+  const heroOverlayOpacity = useRef(new Animated.Value(1)).current;
+  const heroOverlayShown = useRef(true);
+  const toggleHeroOverlay = () => {
+    const toValue = heroOverlayShown.current ? 0 : 1;
+    heroOverlayShown.current = !heroOverlayShown.current;
+    Animated.timing(heroOverlayOpacity, {
+      toValue,
+      duration: 250,
+      useNativeDriver: true,
+    }).start();
+  };
   const [details, setDetails] = useState(null);
   const [, setFunctionTab] = useState('search'); // 'search' | 'nearby'
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
@@ -757,7 +770,7 @@ const PlaceInsightsModal = ({
       const data = await apiFetch(url, {
         cache: 'no-store',
       });
-      setInsights(data);
+      setInsights(normalizeOllamaInsights(data));
       // Cache the match percentage as prediction so other cards/screens can use it
       if (data?.match_percentage != null) {
         cachePlaces([{ id: pid, matchPercentage: data.match_percentage }]);
@@ -1212,16 +1225,22 @@ const PlaceInsightsModal = ({
                         setActiveImageIndex(idx);
                       }}
                       renderItem={({ item }) => (
-                        <Image
-                          source={{ uri: item }}
-                          style={{ width: SCREEN_WIDTH, height: HERO_HEIGHT }}
-                          resizeMode="cover"
-                        />
+                        <TouchableOpacity
+                          activeOpacity={1}
+                          onPress={toggleHeroOverlay}
+                          disabled={loading}
+                        >
+                          <Image
+                            source={{ uri: item }}
+                            style={{ width: SCREEN_WIDTH, height: HERO_HEIGHT }}
+                            resizeMode="cover"
+                          />
+                        </TouchableOpacity>
                       )}
                     />
                     {/* Arrow navigation */}
                     {placeImages.length > 1 && (
-                      <>
+                      <Animated.View style={{ opacity: heroOverlayOpacity }}>
                         {activeImageIndex > 0 && (
                           <TouchableOpacity
                             style={[s.carouselArrow, s.carouselArrowLeft]}
@@ -1246,7 +1265,7 @@ const PlaceInsightsModal = ({
                             <Ionicons name="chevron-forward" size={22} color="#fff" />
                           </TouchableOpacity>
                         )}
-                      </>
+                      </Animated.View>
                     )}
                   </>
                 ) : (
@@ -1255,37 +1274,40 @@ const PlaceInsightsModal = ({
                   </View>
                 )}
 
-                {/* Bottom gradient + tags + AI description */}
-                <LinearGradient
-                  colors={['transparent', 'rgba(0,0,0,0.55)']}
-                  style={s.heroBottomGradient}
-                >
-                  {/* Navigation breadcrumb hint */}
-                  {canGoBack && (
-                    <View style={s.breadcrumbRow}>
-                      <Ionicons name="layers-outline" size={12} color="rgba(255,255,255,0.8)" />
-                      <Text style={s.breadcrumbText}>
-                        {navStack.length} {navStack.length === 1 ? 'level' : 'levels'} deep — swipe right or tap back to return
+                {/* Bottom gradient + tags + AI description (fades on tap) */}
+                <Animated.View style={[s.heroOverlayWrap, { opacity: heroOverlayOpacity }]} pointerEvents="none">
+                  <LinearGradient
+                    colors={['transparent', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.78)']}
+                    locations={[0, 0.55, 1]}
+                    style={s.heroBottomGradient}
+                  >
+                    {/* Navigation breadcrumb hint */}
+                    {canGoBack && (
+                      <View style={s.breadcrumbRow}>
+                        <Ionicons name="layers-outline" size={12} color="rgba(255,255,255,0.8)" />
+                        <Text style={s.breadcrumbText}>
+                          {navStack.length} {navStack.length === 1 ? 'level' : 'levels'} deep — swipe right or tap back to return
+                        </Text>
+                      </View>
+                    )}
+                    {/* Dynamic tags (bottom-left pills) */}
+                    {insights?.dynamic_tags && insights.dynamic_tags.length > 0 && (
+                      <View style={s.heroTagsRow}>
+                        {insights.dynamic_tags.slice(0, 3).map((tag, idx) => (
+                          <View key={idx} style={s.heroTagPill}>
+                            <Text style={s.heroTagText}>{tag}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                    {/* AI short description */}
+                    {insights?.short_description && (
+                      <Text style={s.heroDescription} numberOfLines={2}>
+                        "{insights.short_description}"
                       </Text>
-                    </View>
-                  )}
-                  {/* Dynamic tags (bottom-left pills) */}
-                  {insights?.dynamic_tags && insights.dynamic_tags.length > 0 && (
-                    <View style={s.heroTagsRow}>
-                      {insights.dynamic_tags.slice(0, 3).map((tag, idx) => (
-                        <View key={idx} style={s.heroTagPill}>
-                          <Text style={s.heroTagText}>{tag}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                  {/* AI short description */}
-                  {insights?.short_description && (
-                    <Text style={s.heroDescription} numberOfLines={2}>
-                      "{insights.short_description}"
-                    </Text>
-                  )}
-                </LinearGradient>
+                    )}
+                  </LinearGradient>
+                </Animated.View>
               </View>
 
               {/* ════ WHITE INFO CARD (overlaps hero) ════ */}
@@ -1306,7 +1328,22 @@ const PlaceInsightsModal = ({
                 ) : (
                   <>
                     {/* Place Name */}
-                    <Text style={s.placeName}>{activePlaceName || 'Place'}</Text>
+                    <View style={s.placeNameRow}>
+                      <Text style={s.placeName}>{activePlaceName || 'Place'}</Text>
+                      <TouchableOpacity
+                        onPress={() => setShowAiDisclaimer((v) => !v)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Ionicons name="information-circle-outline" size={18} color="#aaa" />
+                      </TouchableOpacity>
+                    </View>
+                    {showAiDisclaimer && (
+                      <View style={s.aiDisclaimerBubble}>
+                        <Text style={s.aiDisclaimerText}>
+                          This info was generated by AI and may sometimes be inaccurate.
+                        </Text>
+                      </View>
+                    )}
 
                     {/* App Store style left-swipe hint on right edge */}
                     {showSwipeHint && (
@@ -1867,13 +1904,20 @@ const s = StyleSheet.create({
   carouselArrowRight: {
     right: 12,
   },
+  heroOverlayWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
   heroBottomGradient: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    paddingTop: 40,
-    paddingBottom: 22,
+    paddingTop: 70,
+    paddingBottom: 48,
     paddingHorizontal: 12,
   },
   breadcrumbRow: {
@@ -1930,13 +1974,34 @@ const s = StyleSheet.create({
   },
 
   /* Place name */
+  placeNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 10,
+  },
   placeName: {
     fontSize: 22,
     fontWeight: '800',
     color: '#000',
     textAlign: 'center',
     fontFamily: FontFamily.interSemiBold,
+  },
+  aiDisclaimerBubble: {
+    backgroundColor: '#f5f5f5',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     marginBottom: 10,
+    marginHorizontal: 4,
+  },
+  aiDisclaimerText: {
+    fontSize: 12,
+    color: '#777',
+    textAlign: 'center',
+    fontFamily: FontFamily.interRegular,
+    lineHeight: 17,
   },
 
   /* App Store style peek hint on right edge */
