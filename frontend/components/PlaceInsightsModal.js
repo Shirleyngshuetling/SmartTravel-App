@@ -303,6 +303,7 @@ const PlaceInsightsModal = ({
 
   // ── Raw touch handlers for horizontal swipe (bypasses ScrollView's gesture system) ──
   const touchStartRef = useRef({ x: 0, y: 0 });
+  const gestureStartArmedRef = useRef(false);
   const swipingRef = useRef(false);
   const settlingSwipeRef = useRef(false);
   const gestureLockRef = useRef('none'); // 'none' | 'vertical' | 'horizontal'
@@ -388,7 +389,11 @@ const PlaceInsightsModal = ({
   ), []);
 
   const handleNestedHorizontalTouchStart = useCallback(() => {
-    touchInCarouselRef.current = !isCardSwipeInProgress();
+    const ignoreParentSwipe = !isCardSwipeInProgress();
+    touchInCarouselRef.current = ignoreParentSwipe;
+    if (ignoreParentSwipe) {
+      gestureStartArmedRef.current = false;
+    }
   }, [isCardSwipeInProgress]);
 
   const handleNestedHorizontalTouchEnd = useCallback(() => {
@@ -415,6 +420,7 @@ const PlaceInsightsModal = ({
   }, []);
 
   const handleTouchStart = useCallback((e) => {
+    gestureStartArmedRef.current = false;
     const touchY = e.nativeEvent.locationY;
 
     if (isTouchWithinOnlineSearchSection(touchY)) {
@@ -447,10 +453,11 @@ const PlaceInsightsModal = ({
     touchStartRef.current = { x: touch.pageX, y: touch.pageY };
     swipingRef.current = false;
     gestureLockRef.current = 'none';
+    gestureStartArmedRef.current = true;
   }, [getEventTouch, isCardSwipeInProgress, isTouchWithinOnlineSearchSection]);
 
   const handleTouchMove = useCallback((e) => {
-    if (touchInCarouselRef.current) return;
+    if (touchInCarouselRef.current || !gestureStartArmedRef.current) return;
 
     const touch = getTrackedTouch(e);
     if (!touch) return;
@@ -494,15 +501,20 @@ const PlaceInsightsModal = ({
   const handleTouchEnd = useCallback((e) => {
     if (touchInCarouselRef.current) {
       touchInCarouselRef.current = false;
+      gestureStartArmedRef.current = false;
       return;
     }
 
     if (!didTrackedTouchChange(e)) {
+      if (!swipingRef.current) {
+        gestureStartArmedRef.current = false;
+      }
       return;
     }
 
     const touch = getTrackedTouch(e);
     activeGestureTouchIdRef.current = null;
+    gestureStartArmedRef.current = false;
 
     if (!touch) {
       swipingRef.current = false;
@@ -559,14 +571,19 @@ const PlaceInsightsModal = ({
   const handleTouchCancel = useCallback((e) => {
     if (touchInCarouselRef.current) {
       touchInCarouselRef.current = false;
+      gestureStartArmedRef.current = false;
       return;
     }
 
     if (!didTrackedTouchChange(e)) {
+      if (!swipingRef.current) {
+        gestureStartArmedRef.current = false;
+      }
       return;
     }
 
     activeGestureTouchIdRef.current = null;
+    gestureStartArmedRef.current = false;
     const wasSwiping = swipingRef.current;
     swipingRef.current = false;
     gestureLockRef.current = 'none';
@@ -605,6 +622,7 @@ const PlaceInsightsModal = ({
   useEffect(() => {
     // Prevent stale swipe translation from leaking into newly displayed cards.
     activeGestureTouchIdRef.current = null;
+    gestureStartArmedRef.current = false;
     cardSwipeLockedRef.current = false;
     swipeTranslateXRef.current = 0;
     swipingRef.current = false;
