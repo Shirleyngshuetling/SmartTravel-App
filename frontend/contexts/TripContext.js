@@ -11,6 +11,7 @@ import Constants from 'expo-constants';
 import { useApiClient } from '../utils/apiClient';
 import { resolveImageUrl } from '../utils/imageUtils';
 
+
 const TripContext = createContext();
 
 // Backend API base URL
@@ -36,6 +37,7 @@ export const useTripContext = () => {
  * @returns {JSX.Element} Provider component
  */
 export const TripProvider = ({ children }) => {
+
   // API client with automatic JWT injection
   const { apiFetch } = useApiClient();
 
@@ -46,7 +48,9 @@ export const TripProvider = ({ children }) => {
   // Current active city (name and ID)
   const [currentCity, setCurrentCity] = useState('London');
   const [currentCityId, setCurrentCityId] = useState(null);
-  
+  const [temperatureUnit, setTemperatureUnit] = useState('C'); // 'C' or 'F'
+  const [distanceUnit, setDistanceUnit] = useState('KM'); // 'KM', 'MI', or 'M'
+
   // Active plan for the current city
   const [activePlan, setActivePlan] = useState(null);
   
@@ -64,6 +68,8 @@ export const TripProvider = ({ children }) => {
   const [endDate, setEndDate] = useState(null);
   const [sortMode, setSortMode] = useState('distance'); // 'distance', 'manual', 'name'
   const [routeCache, setRouteCache] = useState({}); // Cache for ORS routes
+
+  
   
   // Storage structure: unscheduled is array, days is array of arrays (days[0] is Day 1's places)
   const [dayAssignments, setDayAssignments] = useState({
@@ -158,6 +164,25 @@ export const TripProvider = ({ children }) => {
       setIsLoadingPlans(false);
     }
   }, [apiFetch]);
+
+
+  const convertDistance = useCallback((meters) => {
+  if (meters === null || meters === undefined) return '';
+  
+  switch (distanceUnit) {
+    case 'MI':
+      const miles = meters * 0.000621371;
+      return `${miles.toFixed(1)} mi`;
+    case 'M':
+      return `${Math.round(meters)} m`;
+    case 'KM':
+    default:
+      if (meters >= 1000) {
+        return `${(meters / 1000).toFixed(1)} km`;
+      }
+      return `${Math.round(meters)} m`;
+  }
+}, [distanceUnit]);
 
   /**
    * Get plans for a specific city
@@ -816,7 +841,18 @@ export const TripProvider = ({ children }) => {
       return legStats;
     }
   }, [calculateDistance]);
-
+  /**
+   * Helper to convert temperature based on global unit
+   * @param {number} temp - Temperature in Celsius
+   * @returns {number} Converted temperature
+   */
+  const convertTemp = useCallback((temp, unit) => {
+    if (temp === null || temp === undefined) return null;
+    if (unit === 'F') {
+      return Math.round((temp * 9/5) + 32);
+    }
+    return Math.round(temp);
+  }, []);
   // Sort places by shortest distance (greedy nearest neighbor)
   const sortPlacesByDistance = useCallback((places) => {
     if (places.length <= 1) return places;
@@ -1575,6 +1611,7 @@ export const TripProvider = ({ children }) => {
     savedPlans,
     isLoadingPlans,
     
+    
     // Plan Actions (formerly PlanContext)
     createPlan,
     updatePlanVibes,
@@ -1588,7 +1625,6 @@ export const TripProvider = ({ children }) => {
     getActivePlanName,
     getActiveVibes,
     hasActivePlan,
-    
     // Trip State
     startDate,
     endDate,
@@ -1624,6 +1660,12 @@ export const TripProvider = ({ children }) => {
     saveStatus,
     retrySave,
 
+    temperatureUnit,
+    setTemperatureUnit,
+    convertTemp,
+    distanceUnit,
+    setDistanceUnit,
+    convertDistance,
     // Context Reset
     resetTripContext
   };
