@@ -784,7 +784,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         setDatePickerVisible(false);
       } catch (error) {
         console.error('Failed to update dates:', error);
-        Alert.alert('Date Update Failed', 'Could not update the travel dates. Please try again.');
+        Alert.alert(t('date_update_failed'), t('could_not_update_dates'));
       }
     }
   }, [updatePlanDates]);
@@ -952,13 +952,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       analyticsService.trackTripbagRemove(placeData || { id: placeId });
       const success = await removeFromTripbag(placeId);
       if (!success) {
-        Alert.alert('Error', 'Failed to remove from tripbag');
+        Alert.alert(t('error'), t('failed_remove_tripbag'));
       }
     } else {
       analyticsService.trackTripbagAdd(placeData || { id: placeId });
       const success = await addToTripbag(placeId, placeData);
       if (!success) {
-        Alert.alert('Error', 'Failed to add to tripbag');
+        Alert.alert(t('error'), t('failed_add_tripbag'));
       }
     }
   };
