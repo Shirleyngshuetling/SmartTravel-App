@@ -14,10 +14,15 @@ import {
   TextInput,
   StyleSheet,
   ScrollView,
+  ActivityIndicator,
+  Keyboard,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useThemeColor } from '../utils/themeUtils';
+import { usePlaces } from '../context/PlacesContext'; 
+import { useApiClient } from '../utils/apiClient';     
+
 
 const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   const { t } = useTranslation();
