@@ -465,21 +465,30 @@ export async function updateTravelPlan(planId, updates) {
             );
             const existingDayIds = existingDaysRes.rows.map(row => row.day_id);
 
-            // Snapshot completion status before deleting (keyed by place_id + day_number)
-            const completionMap = {};
+            // Snapshot completion status before deleting.
+            // Prefer schedule_id matching (entry identity), with a count-based fallback
+            // for clients that do not send schedule_id in updates.entries.
+            const completionByScheduleId = {};
+            const completionQueuesByDayPlace = {};
             if (existingDayIds.length > 0) {
                 const dayNumById = {};
                 existingDaysRes.rows.forEach(r => { dayNumById[r.day_id] = r.day_number; });
 
                 const completionRes = await client.query(
-                    `SELECT place_id, day_id, is_completed, completed_at
-                     FROM schedule_entries WHERE day_id = ANY($1)`,
+                    `SELECT schedule_id, place_id, day_id, sequence_order, is_completed, completed_at
+                     FROM schedule_entries
+                     WHERE day_id = ANY($1)
+                     ORDER BY day_id, sequence_order`,
                     [existingDayIds]
                 );
                 for (const row of completionRes.rows) {
                     if (row.is_completed) {
+                        if (row.schedule_id !== null && row.schedule_id !== undefined) {
+                            completionByScheduleId[String(row.schedule_id)] = row.completed_at;
+                        }
                         const key = `${row.place_id}_${dayNumById[row.day_id]}`;
-                        completionMap[key] = row.completed_at;
+                        if (!completionQueuesByDayPlace[key]) completionQueuesByDayPlace[key] = [];
+                        completionQueuesByDayPlace[key].push(row.completed_at);
                     }
                 }
 
@@ -529,10 +538,29 @@ export async function updateTravelPlan(planId, updates) {
                 createdDays.push(tripDay);
 
                 for (const entry of dayEntries) {
-                    // Restore completion status if this place was previously completed on this day
+                    // Restore completion by schedule_id when available.
+                    // Fallback consumes from a per-day/per-place queue so only the same
+                    // number of duplicates are restored as completed.
                     const completionKey = `${entry.place_id}_${dayNumber}`;
-                    const wasCompleted = completionKey in completionMap;
-                    const completedAt = wasCompleted ? completionMap[completionKey] : null;
+                    const completionQueue = completionQueuesByDayPlace[completionKey];
+                    const incomingScheduleId = entry.schedule_id !== null && entry.schedule_id !== undefined
+                        ? String(entry.schedule_id)
+                        : null;
+
+                    let wasCompleted = false;
+                    let completedAt = null;
+
+                    if (
+                        incomingScheduleId &&
+                        Object.prototype.hasOwnProperty.call(completionByScheduleId, incomingScheduleId)
+                    ) {
+                        wasCompleted = true;
+                        completedAt = completionByScheduleId[incomingScheduleId];
+                        if (completionQueue?.length) completionQueue.shift();
+                    } else if (completionQueue?.length) {
+                        wasCompleted = true;
+                        completedAt = completionQueue.shift();
+                    }
 
                     const entryRes = await client.query(
                         `INSERT INTO schedule_entries (

@@ -1298,6 +1298,7 @@ export const TripProvider = ({ children }) => {
         entries.push({
           day_number: dayIndex + 1,
           place_id: place.place_id || place.id,
+          schedule_id: place.schedule_id || null,
           sequence_order: sequenceIndex + 1,
           notes: place.notes || null,
           scheduled_time: place.scheduled_time || null,
