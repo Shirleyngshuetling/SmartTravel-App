@@ -27,7 +27,7 @@ import { useApiClient } from '../utils/apiClient';
  * This is for showing only a single suggeston row which is rendered i the dropdown. 
  * It should show the icon, primary name, and secondary description (i.e. city)
  */
-const SuggestionCard = ({item, onSelect, theme}) => {
+const SuggestionCard = ({item, onSelect, theme}) => (
   <TouchableOpactiy
     style ={styles.suggestionCard}
     onPress={() => onSelect(item)}
@@ -60,7 +60,7 @@ const SuggestionCard = ({item, onSelect, theme}) => {
     <Ionicons name ="arrow-forward-outline" size = {16} color ="#ccc"/>
 
     </TouchableOpactiy>
-}
+);
 
 const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   const { t } = useTranslation();
