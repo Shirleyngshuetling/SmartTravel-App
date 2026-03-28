@@ -225,11 +225,12 @@ export async function createTravelPlan(userId, planDetails) {
                 }
 
                 // Insert trip_day
+                const dayStartTime = dayEntries[0]?.start_time || null;
                 const dayRes = await client.query(
-                    `INSERT INTO trip_days (plan_id, day_number, date)
-                     VALUES ($1, $2, $3)
+                    `INSERT INTO trip_days (plan_id, day_number, date, start_time)
+                     VALUES ($1, $2, $3, $4)
                      RETURNING *`,
-                    [plan.plan_id, parseInt(dayNumber), dayDate]
+                    [plan.plan_id, parseInt(dayNumber), dayDate, dayStartTime]
                 );
                 const tripDay = dayRes.rows[0];
                 createdDays.push(tripDay);
@@ -238,16 +239,15 @@ export async function createTravelPlan(userId, planDetails) {
                 for (const entry of dayEntries) {
                     const entryRes = await client.query(
                         `INSERT INTO schedule_entries (
-                            day_id, place_id, sequence_order, notes, scheduled_time, dwell_minutes
+                            day_id, place_id, sequence_order, notes, dwell_minutes
                         )
-                        VALUES ($1, $2, $3, $4, $5, $6)
+                        VALUES ($1, $2, $3, $4, $5)
                         RETURNING *`,
                         [
                             tripDay.day_id,
                             entry.place_id,
                             entry.sequence_order,
                             entry.notes || null,
-                            entry.scheduled_time || null,
                             entry.dwell_minutes || null
                         ]
                     );
@@ -502,11 +502,12 @@ export async function updateTravelPlan(planId, updates) {
                     dayDate = date.toISOString().split("T")[0];
                 }
 
+                const dayStartTime = dayEntries[0]?.start_time || null;
                 const dayRes = await client.query(
-                    `INSERT INTO trip_days (plan_id, day_number, date)
-                     VALUES ($1, $2, $3)
+                    `INSERT INTO trip_days (plan_id, day_number, date, start_time)
+                     VALUES ($1, $2, $3, $4)
                      RETURNING *`,
-                    [planId, parseInt(dayNumber), dayDate]
+                    [planId, parseInt(dayNumber), dayDate, dayStartTime]
                 );
                 const tripDay = dayRes.rows[0];
                 createdDays.push(tripDay);
@@ -514,17 +515,15 @@ export async function updateTravelPlan(planId, updates) {
                 for (const entry of dayEntries) {
                     const entryRes = await client.query(
                         `INSERT INTO schedule_entries (
-                            day_id, tripbag_id, place_id, sequence_order, notes, scheduled_time, dwell_minutes
+                            day_id, place_id, sequence_order, notes, dwell_minutes
                         )
-                        VALUES ($1, $2, $3, $4, $5, $6, $7)
+                        VALUES ($1, $2, $3, $4, $5)
                         RETURNING *`,
                         [
                             tripDay.day_id,
-                            entry.tripbag_id || null,
                             entry.place_id,
                             entry.sequence_order,
                             entry.notes || null,
-                            entry.scheduled_time || null,
                             entry.dwell_minutes || null
                         ]
                     );
@@ -582,7 +581,7 @@ export async function updateScheduleEntry(scheduleId, updates) {
     const client = await pool.connect();
 
     try {
-        const allowedFields = ["place_id", "sequence_order", "notes", "is_completed", "scheduled_time", "dwell_minutes"];
+        const allowedFields = ["place_id", "sequence_order", "notes", "is_completed", "dwell_minutes"];
         const setClauses = [];
         const values = [];
         let idx = 1;
