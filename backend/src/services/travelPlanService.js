@@ -225,11 +225,12 @@ export async function createTravelPlan(userId, planDetails) {
                 }
 
                 // Insert trip_day
+                const dayStartTime = dayEntries[0]?.start_time || null;
                 const dayRes = await client.query(
-                    `INSERT INTO trip_days (plan_id, day_number, date)
-                     VALUES ($1, $2, $3)
+                    `INSERT INTO trip_days (plan_id, day_number, date, start_time)
+                     VALUES ($1, $2, $3, $4)
                      RETURNING *`,
-                    [plan.plan_id, parseInt(dayNumber), dayDate]
+                    [plan.plan_id, parseInt(dayNumber), dayDate, dayStartTime]
                 );
                 const tripDay = dayRes.rows[0];
                 createdDays.push(tripDay);
@@ -238,16 +239,15 @@ export async function createTravelPlan(userId, planDetails) {
                 for (const entry of dayEntries) {
                     const entryRes = await client.query(
                         `INSERT INTO schedule_entries (
-                            day_id, place_id, sequence_order, notes, scheduled_time, dwell_minutes
+                            day_id, place_id, sequence_order, notes, dwell_minutes
                         )
-                        VALUES ($1, $2, $3, $4, $5, $6)
+                        VALUES ($1, $2, $3, $4, $5)
                         RETURNING *`,
                         [
                             tripDay.day_id,
                             entry.place_id,
                             entry.sequence_order,
                             entry.notes || null,
-                            entry.scheduled_time || null,
                             entry.dwell_minutes || null
                         ]
                     );
@@ -460,12 +460,38 @@ export async function updateTravelPlan(planId, updates) {
         if (updates.entries && Array.isArray(updates.entries)) {
             // Get existing day_ids
             const existingDaysRes = await client.query(
-                `SELECT day_id FROM trip_days WHERE plan_id = $1`,
+                `SELECT day_id, day_number FROM trip_days WHERE plan_id = $1`,
                 [planId]
             );
             const existingDayIds = existingDaysRes.rows.map(row => row.day_id);
 
+            // Snapshot completion status before deleting.
+            // Prefer schedule_id matching (entry identity), with a count-based fallback
+            // for clients that do not send schedule_id in updates.entries.
+            const completionByScheduleId = {};
+            const completionQueuesByDayPlace = {};
             if (existingDayIds.length > 0) {
+                const dayNumById = {};
+                existingDaysRes.rows.forEach(r => { dayNumById[r.day_id] = r.day_number; });
+
+                const completionRes = await client.query(
+                    `SELECT schedule_id, place_id, day_id, sequence_order, is_completed, completed_at
+                     FROM schedule_entries
+                     WHERE day_id = ANY($1)
+                     ORDER BY day_id, sequence_order`,
+                    [existingDayIds]
+                );
+                for (const row of completionRes.rows) {
+                    if (row.is_completed) {
+                        if (row.schedule_id !== null && row.schedule_id !== undefined) {
+                            completionByScheduleId[String(row.schedule_id)] = row.completed_at;
+                        }
+                        const key = `${row.place_id}_${dayNumById[row.day_id]}`;
+                        if (!completionQueuesByDayPlace[key]) completionQueuesByDayPlace[key] = [];
+                        completionQueuesByDayPlace[key].push(row.completed_at);
+                    }
+                }
+
                 // Delete existing schedule_entries
                 await client.query(
                     `DELETE FROM schedule_entries WHERE day_id = ANY($1)`,
@@ -502,30 +528,55 @@ export async function updateTravelPlan(planId, updates) {
                     dayDate = date.toISOString().split("T")[0];
                 }
 
+                const dayStartTime = dayEntries[0]?.start_time || null;
                 const dayRes = await client.query(
-                    `INSERT INTO trip_days (plan_id, day_number, date)
-                     VALUES ($1, $2, $3)
+                    `INSERT INTO trip_days (plan_id, day_number, date, start_time)
+                     VALUES ($1, $2, $3, $4)
                      RETURNING *`,
-                    [planId, parseInt(dayNumber), dayDate]
+                    [planId, parseInt(dayNumber), dayDate, dayStartTime]
                 );
                 const tripDay = dayRes.rows[0];
                 createdDays.push(tripDay);
 
                 for (const entry of dayEntries) {
+                    // Restore completion by schedule_id when available.
+                    // Fallback consumes from a per-day/per-place queue so only the same
+                    // number of duplicates are restored as completed.
+                    const completionKey = `${entry.place_id}_${dayNumber}`;
+                    const completionQueue = completionQueuesByDayPlace[completionKey];
+                    const incomingScheduleId = entry.schedule_id !== null && entry.schedule_id !== undefined
+                        ? String(entry.schedule_id)
+                        : null;
+
+                    let wasCompleted = false;
+                    let completedAt = null;
+
+                    if (
+                        incomingScheduleId &&
+                        Object.prototype.hasOwnProperty.call(completionByScheduleId, incomingScheduleId)
+                    ) {
+                        wasCompleted = true;
+                        completedAt = completionByScheduleId[incomingScheduleId];
+                        if (completionQueue?.length) completionQueue.shift();
+                    } else if (completionQueue?.length) {
+                        wasCompleted = true;
+                        completedAt = completionQueue.shift();
+                    }
+
                     const entryRes = await client.query(
                         `INSERT INTO schedule_entries (
-                            day_id, tripbag_id, place_id, sequence_order, notes, scheduled_time, dwell_minutes
+                            day_id, place_id, sequence_order, notes, dwell_minutes, is_completed, completed_at
                         )
                         VALUES ($1, $2, $3, $4, $5, $6, $7)
                         RETURNING *`,
                         [
                             tripDay.day_id,
-                            entry.tripbag_id || null,
                             entry.place_id,
                             entry.sequence_order,
                             entry.notes || null,
-                            entry.scheduled_time || null,
-                            entry.dwell_minutes || null
+                            entry.dwell_minutes || null,
+                            wasCompleted,
+                            completedAt
                         ]
                     );
                     createdEntries.push(entryRes.rows[0]);
@@ -582,7 +633,7 @@ export async function updateScheduleEntry(scheduleId, updates) {
     const client = await pool.connect();
 
     try {
-        const allowedFields = ["place_id", "sequence_order", "notes", "is_completed", "scheduled_time", "dwell_minutes"];
+        const allowedFields = ["place_id", "sequence_order", "notes", "is_completed", "completed_at", "dwell_minutes"];
         const setClauses = [];
         const values = [];
         let idx = 1;

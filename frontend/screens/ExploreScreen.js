@@ -1062,7 +1062,69 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
   };
 
-  const filteredSections = getFilteredSections();
+  const filteredSections = useMemo(() => getFilteredSections(), [recommendedPlaces, infiniteScrollPlaces, selectedFilter, categoryFilters, currentCity]);
+
+  const shuffleOrderRef = useRef(null);
+  const prevShuffleKeyRef = useRef(null);
+
+  /**
+   * Combine weather alerts and regular sections into a single interleaved array.
+   * Weather alerts are randomly distributed among regular sections to avoid
+   * clustering multiple weather-based recommendations together.
+   * The shuffle order is computed once and preserved until the underlying data changes.
+   */
+  const interleavedSections = useMemo(() => {
+    if (selectedFilter !== 'All') {
+      return filteredSections.map((section, index) => ({
+        type: 'regular',
+        key: `regular-${index}`,
+        data: section,
+      }));
+    }
+
+    if (weatherAlerts.length === 0) {
+      return filteredSections.map((section, index) => ({
+        type: 'regular',
+        key: `regular-${index}`,
+        data: section,
+      }));
+    }
+
+    const totalLength = filteredSections.length + weatherAlerts.length;
+    const shuffleKey = `${filteredSections.length}-${weatherAlerts.length}`;
+
+    // Only regenerate shuffle order when the number of sections/alerts changes
+    if (shuffleOrderRef.current === null || prevShuffleKeyRef.current !== shuffleKey) {
+      const indices = Array.from({ length: totalLength }, (_, i) => i);
+      for (let i = indices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indices[i], indices[j]] = [indices[j], indices[i]];
+      }
+      shuffleOrderRef.current = indices;
+      prevShuffleKeyRef.current = shuffleKey;
+    }
+
+    // Build sections array in original order, then apply stored shuffle
+    const allSections = [
+      ...filteredSections.map((section, index) => ({
+        type: 'regular',
+        key: `regular-${index}`,
+        data: section,
+      })),
+      ...weatherAlerts.map((alert, index) => ({
+        type: 'weather',
+        key: `weather-${index}`,
+        data: alert,
+      })),
+    ];
+
+    const shuffled = new Array(totalLength);
+    for (let i = 0; i < totalLength; i++) {
+      shuffled[shuffleOrderRef.current[i]] = allSections[i];
+    }
+
+    return shuffled;
+  }, [filteredSections, weatherAlerts, selectedFilter]);
 
   return (
     <View style={styles.container}>
@@ -1462,115 +1524,118 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               </View>
             )}
 
-            {/* Weather Alert Recommendations */}
-            {weatherAlerts.length > 0 && selectedFilter === 'All' && (
-              weatherAlerts.map((alert, alertIndex) => (
-                <View key={`weather-alert-${alertIndex}`} style={styles.section}>
-                  <View style={styles.weatherAlertHeader}>
-                    <Ionicons
-                      name={
-                        alert.weather === 'Rain' || alert.weather === 'Drizzle' ? 'rainy' :
-                        alert.weather === 'Thunderstorm' ? 'thunderstorm' :
-                        alert.weather === 'Snow' ? 'snow' : 'sunny'
-                      }
-                      size={20}
-                      color="#e67e22"
-                      style={{ marginRight: 8 }}
-                    />
-                    <Text style={styles.weatherAlertTitle}>{alert.label}</Text>
+            {/* Interleaved Weather Alerts and Regular Sections */}
+            {interleavedSections.map((sectionObj) => {
+              if (sectionObj.type === 'weather') {
+                const alert = sectionObj.data;
+                return (
+                  <View key={sectionObj.key} style={styles.section}>
+                    <View style={styles.weatherAlertHeader}>
+                      <Ionicons
+                        name={
+                          alert.weather === 'Rain' || alert.weather === 'Drizzle' ? 'rainy' :
+                          alert.weather === 'Thunderstorm' ? 'thunderstorm' :
+                          alert.weather === 'Snow' ? 'snow' : 'sunny'
+                        }
+                        size={20}
+                        color="#e67e22"
+                        style={{ marginRight: 8 }}
+                      />
+                      <Text style={styles.weatherAlertTitle}>{alert.label}</Text>
+                    </View>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.cardsContainerHorizontal}
+                      onScroll={handleHorizontalScroll}
+                      scrollEventThrottle={250}
+                    >
+                      {alert.recommendations.map((rec, recIndex) => (
+                        <View key={`walert-${sectionObj.key}-${rec.id}-${recIndex}`} style={styles.smartCardContainer}>
+                          <AnalyticsTrackedRecommendationCard
+                            cardData={rec}
+                            surface="weather_alert"
+                            rank={recIndex}
+                            isFavorite={isFavorite(rec.id)}
+                            onToggleFavorite={() => handleToggleFavorite(rec.id, rec)}
+                            onVisibilityCheck={registerVisibilityChecker}
+                            onPress={handleCardPress}
+                          />
+                        </View>
+                      ))}
+                    </ScrollView>
                   </View>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.cardsContainerHorizontal}
-                    onScroll={handleHorizontalScroll}
-                    scrollEventThrottle={250}
-                  >
-                    {alert.recommendations.map((rec, recIndex) => (
-                      <View key={`walert-${alertIndex}-${rec.id}-${recIndex}`} style={styles.smartCardContainer}>
-                        <AnalyticsTrackedRecommendationCard
-                          cardData={rec}
-                          surface="weather_alert"
-                          rank={recIndex}
-                          isFavorite={isFavorite(rec.id)}
-                          onToggleFavorite={() => handleToggleFavorite(rec.id, rec)}
-                          onVisibilityCheck={registerVisibilityChecker}
-                          onPress={handleCardPress}
+                );
+              } else {
+                // Regular section
+                const section = sectionObj.data;
+                const sectionIndex = filteredSections.indexOf(section);
+                return (
+                  <View key={sectionObj.key} style={styles.section}>
+                    <TouchableOpacity
+                      style={styles.sectionHeaderTouchable}
+                      disabled={!section.targetFilter}
+                      onPress={() => handleFilterChange(section.targetFilter)}
+                    >
+                      <Text style={styles.sectionTitle}>
+                        {section.title}
+                      </Text>
+                      {section.targetFilter && (
+                        <Ionicons
+                          name="chevron-forward"
+                          size={20}
+                          color="#333"
+                          style={{ marginLeft: 4, marginTop: 2 }}
                         />
+                      )}
+                    </TouchableOpacity>
+
+                    {selectedFilter === 'All' ? (
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.cardsContainerHorizontal}
+                        onScroll={handleHorizontalScroll}
+                        scrollEventThrottle={250}
+                      >
+                        {section.data.map((item, itemIndex) => (
+                          <AnalyticsTrackedRecommendationCard
+                            key={`${sectionIndex}-${item.id}-${itemIndex}`}
+                            cardData={item}
+                            surface={section.targetFilter || 'explore'}
+                            rank={itemIndex}
+                            isFavorite={isFavorite(item.id)}
+                            onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                            onVisibilityCheck={registerVisibilityChecker}
+                            onPress={handleCardPress}
+                          />
+                        ))}
+                      </ScrollView>
+                    ) : (
+                      <View style={styles.gridContainer}>
+                        {section.data.map((item, itemIndex) => (
+                          <AnalyticsTrackedRecommendationCard
+                            key={`${sectionIndex}-${item.id}-${itemIndex}`}
+                            cardData={item}
+                            surface={selectedFilter}
+                            rank={itemIndex}
+                            isFavorite={isFavorite(item.id)}
+                            onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                            onVisibilityCheck={registerVisibilityChecker}
+                            onPress={handleCardPress}
+                            style={{
+                                width: gridCardWidth,
+                                marginBottom: 20,
+                                marginRight: 0
+                            }}
+                          />
+                        ))}
                       </View>
-                    ))}
-                  </ScrollView>
-                </View>
-              ))
-            )}
-
-            {/* Regular Filtered Sections */}
-            {filteredSections.map((section, sectionIndex) => (
-            <View key={sectionIndex} style={styles.section}>
-              
-              <TouchableOpacity 
-                style={styles.sectionHeaderTouchable}
-                disabled={!section.targetFilter}
-                onPress={() => handleFilterChange(section.targetFilter)}
-              >
-                <Text style={styles.sectionTitle}>
-                  {section.title}
-                </Text>
-                {section.targetFilter && (
-                  <Ionicons 
-                    name="chevron-forward" 
-                    size={20} 
-                    color="#333" 
-                    style={{ marginLeft: 4, marginTop: 2 }} 
-                  />
-                )}
-              </TouchableOpacity>
-
-              {selectedFilter === 'All' ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.cardsContainerHorizontal}
-                  onScroll={handleHorizontalScroll}
-                  scrollEventThrottle={250}
-                >
-                  {section.data.map((item, itemIndex) => (
-                    <AnalyticsTrackedRecommendationCard
-                      key={`${sectionIndex}-${item.id}-${itemIndex}`}
-                      cardData={item}
-                      surface={section.targetFilter || 'explore'}
-                      rank={itemIndex}
-                      isFavorite={isFavorite(item.id)}
-                      onToggleFavorite={() => handleToggleFavorite(item.id, item)}
-                      onVisibilityCheck={registerVisibilityChecker}
-                      onPress={handleCardPress}
-                    />
-                  ))}
-                </ScrollView>
-              ) : (
-                <View style={styles.gridContainer}>
-                  {section.data.map((item, itemIndex) => (
-                    <AnalyticsTrackedRecommendationCard
-                      key={`${sectionIndex}-${item.id}-${itemIndex}`}
-                      cardData={item}
-                      surface={selectedFilter}
-                      rank={itemIndex}
-                      isFavorite={isFavorite(item.id)}
-                      onToggleFavorite={() => handleToggleFavorite(item.id, item)}
-                      onVisibilityCheck={registerVisibilityChecker}
-                      onPress={handleCardPress}
-                      style={{
-                          width: gridCardWidth,
-                          marginBottom: 20,
-                          marginRight: 0
-                      }}
-                    />
-                  ))}
-                </View>
-              )}
-
-            </View>
-            ))}
+                    )}
+                  </View>
+                );
+              }
+            })}
 
             {/* Infinite Scroll Grid — new POIs loaded on demand (only on "All" tab) */}
             {selectedFilter === 'All' && infiniteScrollPlaces.length > 0 && (

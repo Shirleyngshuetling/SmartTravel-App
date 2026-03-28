@@ -10,6 +10,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { FavoritesProvider } from './contexts/FavoritesContext';
 import { PlacesProvider } from './contexts/PlacesContext';
 import { TripProvider } from './contexts/TripContext';
+import { VisitProvider } from './contexts/VisitContext';
 
 // Settings Screens
 import CurrencySettings from './settings/CurrencySettings';
@@ -28,6 +29,7 @@ import AppearanceSettings from './settings/AppearanceSettings';
 import ExploreScreen from './screens/ExploreScreen';
 import TripbagScreen from './screens/TripbagScreen';
 import ScheduleScreen from './screens/ScheduleScreen';
+import VisitScreen from './screens/VisitScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import TripListScreen from './screens/TripListScreen';
 
@@ -86,6 +88,7 @@ const AppNavigator = () => {
         <Stack.Screen name="Explore" component={ExploreScreen} />
         <Stack.Screen name="Tripbag" component={TripbagScreen} />
         <Stack.Screen name="Schedule" component={ScheduleScreen} />
+        <Stack.Screen name="Visit" component={VisitScreen} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
         <Stack.Screen name="TripList" component={TripListScreen} options={{ animation: 'slide_from_right', animationDuration: 350 }} />
 
@@ -139,8 +142,10 @@ const App = () => {
         <PlacesProvider>
           <FavoritesProvider>
             <TripProvider>
-            {hideSplashScreen ? <AppNavigator /> : <AuthLandingScreen />}
-          </TripProvider>
+              <VisitProvider>
+                {hideSplashScreen ? <AppNavigator /> : <AuthLandingScreen />}
+              </VisitProvider>
+            </TripProvider>
         </FavoritesProvider>
       </PlacesProvider>
     </AuthProvider>

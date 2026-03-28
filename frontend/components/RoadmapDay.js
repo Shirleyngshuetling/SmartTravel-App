@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, ActivityIndicator, Linking, Platform, Modal, TextInput, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { useTranslation } from 'react-i18next';
 import { useTripContext } from '../contexts/TripContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
@@ -13,6 +15,165 @@ const AUTO_SCROLL_INTERVAL = 16;
 const LONG_PRESS_MS = 300;
 const CLAMP_PADDING = 20;
 const BOTTOM_BAR_HEIGHT = 80;
+
+const toTimeDate = (hour, minute) => {
+  const date = new Date();
+  date.setHours(hour, minute, 0, 0);
+  return date;
+};
+
+const formatDayStartTime = (hour, minute) =>
+  toTimeDate(hour, minute).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+const DayStartPicker = ({ hour, minute, onChange }) => {
+  const [showPicker, setShowPicker] = useState(false);
+  const [iosDraftTime, setIosDraftTime] = useState(() => toTimeDate(hour, minute));
+
+  useEffect(() => {
+    setIosDraftTime(toTimeDate(hour, minute));
+  }, [hour, minute]);
+
+  const handleAndroidChange = (event, selectedDate) => {
+    if (event.type === 'dismissed') {
+      setShowPicker(false);
+      return;
+    }
+
+    if (selectedDate) {
+      onChange(selectedDate.getHours(), selectedDate.getMinutes());
+    }
+    setShowPicker(false);
+  };
+
+  const handleIosChange = (_event, selectedDate) => {
+    if (selectedDate) {
+      setIosDraftTime(selectedDate);
+    }
+  };
+
+  const handleIosCancel = () => {
+    setIosDraftTime(toTimeDate(hour, minute));
+    setShowPicker(false);
+  };
+
+  const handleIosConfirm = () => {
+    onChange(iosDraftTime.getHours(), iosDraftTime.getMinutes());
+    setShowPicker(false);
+  };
+
+  return (
+    <View style={rdStyles.dayStartContainer}>
+      <Text style={rdStyles.dayStartLabel}>Day start time</Text>
+      <TouchableOpacity
+        style={rdStyles.dayStartChip}
+        onPress={() => setShowPicker(true)}
+      >
+        <Ionicons name="time-outline" size={13} color="#ae3cff" />
+        <Text style={rdStyles.dayStartChipText}>{formatDayStartTime(hour, minute)}</Text>
+        <Ionicons name="chevron-forward" size={11} color="#ae3cff" />
+      </TouchableOpacity>
+
+      {showPicker && Platform.OS === 'android' && (
+        <DateTimePicker
+          value={toTimeDate(hour, minute)}
+          mode="time"
+          display="default"
+          onChange={handleAndroidChange}
+        />
+      )}
+
+      {showPicker && Platform.OS === 'ios' && (
+        <Modal transparent animationType="fade" visible onRequestClose={handleIosCancel}>
+          <TouchableOpacity style={rdStyles.timePickerOverlay} activeOpacity={1} onPress={handleIosCancel}>
+            <TouchableOpacity style={rdStyles.timePickerCard} activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+              <Text style={rdStyles.timePickerTitle}>Day start time</Text>
+              <DateTimePicker
+                value={iosDraftTime}
+                mode="time"
+                display="spinner"
+                themeVariant="light"
+                onChange={handleIosChange}
+              />
+              <View style={rdStyles.timePickerActions}>
+                <TouchableOpacity style={rdStyles.timePickerButtonSecondary} onPress={handleIosCancel}>
+                  <Text style={rdStyles.timePickerButtonSecondaryText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={rdStyles.timePickerButtonPrimary} onPress={handleIosConfirm}>
+                  <Text style={rdStyles.timePickerButtonPrimaryText}>Done</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+      )}
+    </View>
+  );
+};
+
+const rdStyles = StyleSheet.create({
+  dayStartContainer: {
+    alignItems: 'flex-end',
+  },
+  dayStartLabel: {
+    fontSize: 11,
+    color: '#666',
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  dayStartChip: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E5FF',
+    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, gap: 4,
+  },
+  dayStartChipText: { fontSize: 13, fontWeight: '700', color: '#ae3cff' },
+  timePickerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  timePickerCard: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingTop: 16,
+    paddingBottom: 14,
+  },
+  timePickerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#333',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  timePickerActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 8,
+  },
+  timePickerButtonSecondary: {
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: '#F5F5F5',
+  },
+  timePickerButtonSecondaryText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#666',
+  },
+  timePickerButtonPrimary: {
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: '#333',
+  },
+  timePickerButtonPrimaryText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#fff',
+  },
+});
 
 const DWELL_OPTIONS = [
   { label: '30 min', value: 30 },
@@ -36,11 +197,20 @@ const formatDwell = (minutes) => {
   return `${h}h ${m}m`;
 };
 
-const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, calculateLegStats, updatePlaceNote, updatePlaceDwellTime, movePlace, convertDistance } = useTripContext();
+const RoadmapDay = ({
+  dayIndex,
+  mode = 'planning',
+  completedPlaceIds = {},
+  onDragStateChange,
+  onSwitchToTripbag,
+}) => {
+  const { t } = useTranslation();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, calculateLegStats, updatePlaceNote, updatePlaceDwellTime, movePlace, convertDistance, dayStartTimes, updateDayStartTime } = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
   const rawPlaces = dayAssignments.days[dayIndex];
   const places = useMemo(() => rawPlaces || [], [rawPlaces]);
+  const isActiveMode = mode === 'active';
+  const isPlanningMode = !isActiveMode;
 
   // Action sheet state
   const [actionSheetPlace, setActionSheetPlace] = useState(null);
@@ -51,6 +221,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
   const [noteModalPlace, setNoteModalPlace] = useState(null);
   const [noteModalIndex, setNoteModalIndex] = useState(null);
   const [noteText, setNoteText] = useState('');
+  const [noteReadOnly, setNoteReadOnly] = useState(false);
 
   // Move-to-day modal state
   const [moveModalPlace, setMoveModalPlace] = useState(null);
@@ -97,6 +268,29 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
     if (details?.image) return { uri: resolveImageUrl(details.image) };
     return typeof place.image === 'string' ? { uri: place.image } : place.image;
   };
+
+  const getPlaceCompletionKey = useCallback((place) => {
+    if (!place) return null;
+    // Completion is entry-specific, so only schedule_id is valid.
+    if (!place.schedule_id) return null;
+    return String(place.schedule_id);
+  }, []);
+
+  const isPlaceCompleted = useCallback((place) => {
+    const key = getPlaceCompletionKey(place);
+    if (!key) return false;
+    return !!completedPlaceIds[key];
+  }, [completedPlaceIds, getPlaceCompletionKey]);
+
+  const completedCount = useMemo(
+    () => places.filter((place) => isPlaceCompleted(place)).length,
+    [places, isPlaceCompleted]
+  );
+
+  const nextPlace = useMemo(
+    () => places.find((place) => !isPlaceCompleted(place)) || null,
+    [places, isPlaceCompleted]
+  );
 
   useEffect(() => {
     const fetchLegStats = async () => {
@@ -150,18 +344,24 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
     closeActionSheet(() => setInsightsPlace(place));
   };
 
-  const handleActionAddNote = () => {
+  const handleActionAddNote = (readOnly = false) => {
+    const nextReadOnly = readOnly === true;
     const place = actionSheetPlace;
     const index = actionSheetIndex;
     closeActionSheet(() => {
       setNoteModalPlace(place);
       setNoteModalIndex(index);
       setNoteText(place.notes || '');
+      setNoteReadOnly(nextReadOnly);
     });
   };
 
   const handleActionMoveToDay = () => {
     const place = actionSheetPlace;
+    if (!place || isPlaceCompleted(place)) {
+      closeActionSheet();
+      return;
+    }
     const index = actionSheetIndex;
     closeActionSheet(() => {
       setMoveModalPlace(place);
@@ -171,6 +371,10 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
 
   const handleActionEditDwell = () => {
     const place = actionSheetPlace;
+    if (!place || isPlaceCompleted(place)) {
+      closeActionSheet();
+      return;
+    }
     const index = actionSheetIndex;
     closeActionSheet(() => {
       setDwellPickerPlace(place);
@@ -180,6 +384,10 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
 
   const handleActionDelete = () => {
     const place = actionSheetPlace;
+    if (!place || isPlaceCompleted(place)) {
+      closeActionSheet();
+      return;
+    }
     const index = actionSheetIndex;
     closeActionSheet(() => {
       analyticsService.trackItineraryRemove(place, dayIndex);
@@ -292,7 +500,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
   const panResponders = useMemo(() => {
     const responders = {};
     places.forEach((place, index) => {
-      const key = `${place.id}-${index}`;
+      const key = `${dayIndex}-${place.id}-${index}`;
       if (panRespondersRef.current[key]) { responders[key] = panRespondersRef.current[key]; return; }
       const resetDrag = () => {
         draggedY.stopAnimation(); draggedY.setValue(0);
@@ -307,12 +515,13 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
         onPanResponderGrant: (_, gestureState) => {
           longPressActiveRef.current = false;
           cardStartScreenYRef.current = gestureState.y0;
+          if (isActiveMode) return;
           longPressTimerRef.current = setTimeout(() => {
             longPressActiveRef.current = true;
             dragIndexRef.current = index;
             scrollOffsetAtDragStartRef.current = scrollOffsetRef.current;
             lastGestureDyRef.current = 0;
-            const cardView = cardRefs.current[`${place.id}-${index}`];
+            const cardView = cardRefs.current[`${dayIndex}-${place.id}-${index}`];
             if (cardView) cardView.measureInWindow((_x, y) => { cardStartScreenYRef.current = y; });
             setDraggedIndex(index); setTargetIndex(index); setIsDragging(true);
             onDragStateChange?.(true); draggedY.setValue(0);
@@ -351,7 +560,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
     });
     panRespondersRef.current = responders;
     return responders;
-  }, [places.map(p => p.id).join(','), dayIndex]);
+  }, [isActiveMode, places.map(p => p.id).join(','), dayIndex]);
 
   const getDropIndicator = (index) => {
     if (draggedIndex === null || targetIndex === null || targetIndex === draggedIndex) return false;
@@ -375,7 +584,9 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
       <View style={styles.emptyContainer}>
         <Ionicons name="map-outline" size={48} color="#E0E0E0" style={{marginBottom: 16}} />
         <Text style={styles.emptyTitle}>{t('emptyDayTitle')}</Text>
-        <Text style={styles.emptyText}>{t('emptyDayText', { day: dayIndex + 1 })}</Text>
+        <Text style={styles.emptyText}>
+          {isActiveMode ? t('noPlacesPlanned') : t('emptyDayText', { day: dayIndex + 1 })}
+        </Text>
       </View>
     );
   }
@@ -393,34 +604,55 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
   );
 
   // ── Render card content (shared for iOS/Android) ──
-  const renderCardInner = (place, index) => (
+  const renderCardInner = (place, index, isCompleted) => (
     <>
       <Image source={getPlaceImage(place)} style={styles.placeImage} />
       <View style={styles.textContainer}>
-        <Text style={styles.placeTitle} numberOfLines={1}>{place.name || place.title || 'Place'}</Text>
+        <Text style={[styles.placeTitle, isCompleted && styles.placeTitleCompleted]} numberOfLines={1}>{place.name || place.title || 'Place'}</Text>
         <View style={styles.metaRow}>
-          {place.dwell_minutes ? (
-            <TouchableOpacity
-              style={styles.dwellBadge}
-              onPress={(e) => { e.stopPropagation?.(); openDwellPicker(place, index); }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="time-outline" size={12} color="#333" />
-              <Text style={styles.dwellText}>{formatDwell(place.dwell_minutes)}</Text>
-            </TouchableOpacity>
+          {isActiveMode ? (
+            <View style={[styles.visitStatusBadge, isCompleted && styles.visitStatusBadgeDone]}>
+              <Ionicons name={isCompleted ? 'checkmark-circle' : 'location-outline'} size={12} color={isCompleted ? '#0A7F3F' : '#555'} />
+              <Text style={[styles.visitStatusText, isCompleted && styles.visitStatusTextDone]}>
+                {isCompleted ? 'Visited' : 'In progress'}
+              </Text>
+            </View>
           ) : (
-            <TouchableOpacity
-              style={styles.dwellBadgeEmpty}
-              onPress={(e) => { e.stopPropagation?.(); openDwellPicker(place, index); }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="time-outline" size={12} color="#CCC" />
-              <Text style={styles.dwellTextEmpty}>Set time</Text>
-            </TouchableOpacity>
+            place.dwell_minutes ? (
+              <TouchableOpacity
+                style={styles.dwellBadge}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  if (isCompleted) return;
+                  openDwellPicker(place, index);
+                }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="time-outline" size={12} color="#333" />
+                <Text style={styles.dwellText}>{formatDwell(place.dwell_minutes)}</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={styles.dwellBadgeEmpty}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  if (isCompleted) return;
+                  openDwellPicker(place, index);
+                }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="time-outline" size={12} color="#CCC" />
+                <Text style={styles.dwellTextEmpty}>Set time</Text>
+              </TouchableOpacity>
+            )
           )}
         </View>
       </View>
-      <Ionicons name="chevron-forward" size={18} color="#CCC" />
+      {isActiveMode ? (
+        <Ionicons name={isCompleted ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={isCompleted ? '#0A7F3F' : '#C4C4C4'} />
+      ) : (
+        <Ionicons name="chevron-forward" size={18} color="#CCC" />
+      )}
     </>
   );
 
@@ -444,23 +676,51 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
         }}
       >
         <View style={styles.headerRow}>
-          <Text style={styles.headerTitle}>Day {dayIndex + 1}</Text>
+          <View>
+            <Text style={styles.headerTitle}>Day {dayIndex + 1}</Text>
+            {isActiveMode && (
+              <Text style={styles.activeProgressText}>{completedCount}/{places.length} visited</Text>
+            )}
+          </View>
           <View style={styles.headerActions}>
-            <TouchableOpacity style={styles.headerBtn} onPress={handleOptimizeDay}>
-              <Ionicons name="sparkles" size={14} color="#333" />
-              <Text style={styles.headerBtnText}>{t('autoArrange')}</Text>
-            </TouchableOpacity>
+            {isPlanningMode && (
+              <DayStartPicker
+                hour={dayStartTimes[dayIndex]?.hour ?? 9}
+                minute={dayStartTimes[dayIndex]?.minute ?? 0}
+                onChange={(h, m) => updateDayStartTime(dayIndex, h, m)}
+              />
+            )}
+            {isPlanningMode ? (
+              <TouchableOpacity style={styles.headerBtn} onPress={handleOptimizeDay}>
+                <Ionicons name="sparkles" size={14} color="#333" />
+                <Text style={styles.headerBtnText}>{t('autoArrange')}</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.nextStopBadge}>
+                <Ionicons name="navigate-outline" size={12} color="#333" />
+                <Text style={styles.nextStopText} numberOfLines={1}>
+                  {nextPlace ? `${t('next_place')} ${nextPlace.name || nextPlace.title || t('place')}` : t('day_complete')}
+                </Text>
+              </View>
+            )}
           </View>
         </View>
 
+        {isActiveMode && (
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${places.length ? Math.round((completedCount / places.length) * 100) : 0}%` }]} />
+          </View>
+        )}
+
         <View style={styles.timelineWrapper}>
           {places.map((place, index) => {
-            const panKey = `${place.id}-${index}`;
+            const panKey = `${dayIndex}-${place.id}-${index}`;
             const responder = panResponders[panKey];
             const isBeingDragged = draggedIndex === index;
             const showIndicator = getDropIndicator(index);
             const shifting = shouldShiftDown(index);
             const isNoteExpanded = expandedNoteId === `${place.id}-${index}`;
+            const isCompleted = isPlaceCompleted(place);
             return (
               <View key={`${place.id}-${index}`} style={styles.itemWrapper}>
                 {showIndicator && renderDropIndicator()}
@@ -470,6 +730,8 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
                   {...(Platform.OS !== 'android' && responder ? responder.panHandlers : {})}
                   style={[
                     styles.placeCard,
+                    isActiveMode && styles.placeCardActive,
+                    isCompleted && styles.placeCardCompleted,
                     isBeingDragged && styles.placeCardDragging,
                     isBeingDragged && { transform: [{ translateY: draggedY }, { scale: 1.05 }], zIndex: 1000 },
                     !isBeingDragged && shifting && styles.placeCardShifted,
@@ -482,10 +744,10 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
                       activeOpacity={0.7}
                       onPress={() => openActionSheet(place, index)}
                     >
-                      {renderCardInner(place, index)}
+                      {renderCardInner(place, index, isCompleted)}
                     </TouchableOpacity>
                   ) : (
-                    renderCardInner(place, index)
+                    renderCardInner(place, index, isCompleted)
                   )}
                 </Animated.View>
 
@@ -547,7 +809,7 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
           })}
 
           {/* Add place button */}
-          {onSwitchToTripbag && (
+          {onSwitchToTripbag && isPlanningMode && (
             <TouchableOpacity style={styles.addPlaceBtn} onPress={onSwitchToTripbag} activeOpacity={0.7}>
               <Ionicons name="add-circle-outline" size={20} color="#999" />
               <Text style={styles.addPlaceBtnText}>Add place from Tripbag</Text>
@@ -572,43 +834,66 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
                     <Text style={styles.actionSheetTitle} numberOfLines={1}>{actionSheetPlace.name || actionSheetPlace.title || 'Place'}</Text>
                   </View>
 
-                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionSeeDetails}>
-                    <Ionicons name="information-circle-outline" size={22} color="#333" />
-                    <Text style={styles.actionSheetItemText}>See Details</Text>
-                    <Ionicons name="chevron-forward" size={18} color="#CCC" />
-                  </TouchableOpacity>
+                  {(() => {
+                    const lockedByCompletion = isPlaceCompleted(actionSheetPlace);
+                    const readOnlyMode = isActiveMode || lockedByCompletion;
 
-                  <View style={styles.actionSheetSeparator} />
+                    return (
+                      <>
+                        <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionSeeDetails}>
+                          <Ionicons name="information-circle-outline" size={22} color="#333" />
+                          <Text style={styles.actionSheetItemText}>See Details</Text>
+                          <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                        </TouchableOpacity>
 
-                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionAddNote}>
-                    <Ionicons name="create-outline" size={22} color="#333" />
-                    <Text style={styles.actionSheetItemText}>{actionSheetPlace.notes ? 'Edit Note' : 'Add Note'}</Text>
-                    <Ionicons name="chevron-forward" size={18} color="#CCC" />
-                  </TouchableOpacity>
+                        {readOnlyMode ? (
+                          actionSheetPlace.notes ? (
+                            <>
+                              <View style={styles.actionSheetSeparator} />
+                              <TouchableOpacity style={styles.actionSheetItem} onPress={() => handleActionAddNote(true)}>
+                                <Ionicons name="document-text-outline" size={22} color="#333" />
+                                <Text style={styles.actionSheetItemText}>View Note</Text>
+                                <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                              </TouchableOpacity>
+                            </>
+                          ) : null
+                        ) : (
+                          <>
+                            <View style={styles.actionSheetSeparator} />
+                            <TouchableOpacity style={styles.actionSheetItem} onPress={() => handleActionAddNote(false)}>
+                              <Ionicons name="create-outline" size={22} color="#333" />
+                              <Text style={styles.actionSheetItemText}>{actionSheetPlace.notes ? 'Edit Note' : 'Add Note'}</Text>
+                              <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                            </TouchableOpacity>
 
-                  <View style={styles.actionSheetSeparator} />
+                            <View style={styles.actionSheetSeparator} />
 
-                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionMoveToDay}>
-                    <Ionicons name="swap-horizontal-outline" size={22} color="#333" />
-                    <Text style={styles.actionSheetItemText}>Move to Another Day</Text>
-                    <Ionicons name="chevron-forward" size={18} color="#CCC" />
-                  </TouchableOpacity>
+                            <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionMoveToDay}>
+                              <Ionicons name="swap-horizontal-outline" size={22} color="#333" />
+                              <Text style={styles.actionSheetItemText}>Move to Another Day</Text>
+                              <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                            </TouchableOpacity>
 
-                  <View style={styles.actionSheetSeparator} />
+                            <View style={styles.actionSheetSeparator} />
 
-                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionEditDwell}>
-                    <Ionicons name="hourglass-outline" size={22} color="#333" />
-                    <Text style={styles.actionSheetItemText}>Edit Staying Time</Text>
-                    {actionSheetPlace.dwell_minutes && <Text style={styles.actionSheetItemSub}>{formatDwell(actionSheetPlace.dwell_minutes)}</Text>}
-                    <Ionicons name="chevron-forward" size={18} color="#CCC" />
-                  </TouchableOpacity>
+                            <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionEditDwell}>
+                              <Ionicons name="hourglass-outline" size={22} color="#333" />
+                              <Text style={styles.actionSheetItemText}>Edit Staying Time</Text>
+                              {actionSheetPlace.dwell_minutes && <Text style={styles.actionSheetItemSub}>{formatDwell(actionSheetPlace.dwell_minutes)}</Text>}
+                              <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                            </TouchableOpacity>
 
-                  <View style={styles.actionSheetSeparator} />
+                            <View style={styles.actionSheetSeparator} />
 
-                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionDelete}>
-                    <Ionicons name="trash-outline" size={22} color="#FF3B30" />
-                    <Text style={[styles.actionSheetItemText, { color: '#FF3B30' }]}>Remove from Schedule</Text>
-                  </TouchableOpacity>
+                            <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionDelete}>
+                              <Ionicons name="trash-outline" size={22} color="#FF3B30" />
+                              <Text style={[styles.actionSheetItemText, { color: '#FF3B30' }]}>Remove from Schedule</Text>
+                            </TouchableOpacity>
+                          </>
+                        )}
+                      </>
+                    );
+                  })()}
                 </View>
 
                 <TouchableOpacity style={styles.actionSheetCancelBtn} onPress={() => closeActionSheet()}>
@@ -662,31 +947,40 @@ const RoadmapDay = ({ dayIndex, onDragStateChange, onSwitchToTripbag }) => {
             <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => setNoteModalPlace(null)} />
             <View style={styles.noteModalContent}>
               <View style={styles.noteModalHandle} />
-              <Text style={styles.noteModalTitle}>{noteModalPlace.notes ? 'Edit Note' : 'Add Note'}</Text>
+              <Text style={styles.noteModalTitle}>{noteReadOnly ? 'Note' : (noteModalPlace.notes ? 'Edit Note' : 'Add Note')}</Text>
               <Text style={styles.noteModalSub}>{noteModalPlace.name || noteModalPlace.title}</Text>
               <TextInput
-                style={styles.noteInput}
+                style={[styles.noteInput, noteReadOnly && { color: '#666', backgroundColor: '#F8F8F8' }]}
                 value={noteText}
                 onChangeText={setNoteText}
                 placeholder="Write a note for this place..."
                 placeholderTextColor="#BBB"
                 multiline
-                autoFocus
+                autoFocus={!noteReadOnly}
+                editable={!noteReadOnly}
                 maxLength={500}
               />
               <View style={styles.noteModalActions}>
-                {noteText.length > 0 && (
+                {!noteReadOnly && noteText.length > 0 && (
                   <TouchableOpacity onPress={() => setNoteText('')} style={styles.noteModalClearBtn}>
                     <Text style={styles.noteModalClearText}>Clear</Text>
                   </TouchableOpacity>
                 )}
                 <View style={{ flex: 1 }} />
-                <TouchableOpacity onPress={() => setNoteModalPlace(null)} style={styles.noteModalCancelBtn}>
-                  <Text style={styles.noteModalCancelText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={handleSaveNote} style={styles.noteModalSaveBtn}>
-                  <Text style={styles.noteModalSaveText}>Save</Text>
-                </TouchableOpacity>
+                {noteReadOnly ? (
+                  <TouchableOpacity onPress={() => setNoteModalPlace(null)} style={styles.noteModalSaveBtn}>
+                    <Text style={styles.noteModalSaveText}>Close</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <>
+                    <TouchableOpacity onPress={() => setNoteModalPlace(null)} style={styles.noteModalCancelBtn}>
+                      <Text style={styles.noteModalCancelText}>Cancel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={handleSaveNote} style={styles.noteModalSaveBtn}>
+                      <Text style={styles.noteModalSaveText}>Save</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
               </View>
             </View>
           </KeyboardAvoidingView>
@@ -756,6 +1050,11 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   headerBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F5F5', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16 },
   headerBtnText: { fontSize: 12, fontWeight: '600', color: '#333' },
+  activeProgressText: { fontSize: 12, color: '#666', marginTop: 2, fontWeight: '600' },
+  nextStopBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F2F7F3', borderWidth: 1, borderColor: '#D6E8DA', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 14, maxWidth: 180 },
+  nextStopText: { fontSize: 11, color: '#2F4D38', fontWeight: '600', flexShrink: 1 },
+  progressTrack: { height: 8, backgroundColor: '#EBEBEB', borderRadius: 8, marginBottom: 14, overflow: 'hidden' },
+  progressFill: { height: '100%', backgroundColor: '#0A7F3F', borderRadius: 8 },
 
   timelineWrapper: { paddingLeft: 20 },
   addPlaceBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, marginTop: 8, borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed', borderRadius: 14 },
@@ -767,6 +1066,8 @@ const styles = StyleSheet.create({
   dotNum: { fontSize: 10, fontWeight: '700', color: 'white' },
 
   placeCard: { flexDirection: 'row', backgroundColor: 'white', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: '#F0F0F0', alignItems: 'center' },
+  placeCardActive: { borderColor: '#E8ECEA' },
+  placeCardCompleted: { backgroundColor: '#F7FBF8', borderColor: '#D6E8DA' },
   placeCardDragging: { borderColor: '#333', backgroundColor: '#F8F8F8', shadowColor: "#000", shadowOffset: {width: 0, height: 10}, shadowOpacity: 0.18, shadowRadius: 20, elevation: 14 },
   placeCardShifted: { opacity: 0.45, transform: [{ scale: 0.96 }] },
   placeCardDimmed: { opacity: 0.65 },
@@ -774,7 +1075,12 @@ const styles = StyleSheet.create({
   placeImage: { width: 64, height: 64, borderRadius: 12, backgroundColor: '#F0F0F0' },
   textContainer: { flex: 1, marginLeft: 16, justifyContent: 'center' },
   placeTitle: { fontSize: 16, fontWeight: '600', color: '#333', marginBottom: 6 },
+  placeTitleCompleted: { color: '#60826A', textDecorationLine: 'line-through' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  visitStatusBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F2F3F2', paddingVertical: 4, paddingHorizontal: 8, borderRadius: 10 },
+  visitStatusBadgeDone: { backgroundColor: '#E7F4EC' },
+  visitStatusText: { fontSize: 12, fontWeight: '600', color: '#555' },
+  visitStatusTextDone: { color: '#0A7F3F' },
 
   // Dwell time badges on card
   dwellBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#F5F5F5', paddingVertical: 3, paddingHorizontal: 8, borderRadius: 10 },
