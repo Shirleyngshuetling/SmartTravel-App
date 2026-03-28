@@ -262,6 +262,22 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     }
   }, [apiFetch, getPlace, cachePlaces, loadRelevantSuggestions]);
 
+  /**
+   * This hsould use the debounce ref from early as it is wired to the TextInput's onChangeText.
+   * It will then wait 300ms afte rthe user stops typing before hitting the backend (no overwhelming)
+   */
+  const handleDestinationChange = useCallback ((text) => {
+    setDestination(text);
+    setSelectedPlace(null); //user is editing - clear confirmed selection from the search results
+
+    if(debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      fetchAutocompleteSuggestions(text);
+    }, 300);
+  }, [fetchAutocompleteSuggestions]);
+
+
+
   /** Finalizes search and passes data to parent component */
   const handleSearch = () => {
     // Note: showNoResults is toggled here for demonstration of the "Empty State" UI
