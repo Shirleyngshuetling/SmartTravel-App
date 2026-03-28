@@ -5,7 +5,7 @@
  * - Food & Attractions: Requires only a single date selection.
  */
 
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -207,6 +207,60 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     setSuggestions(mock);
     setShowSuggestions(true);
   }, [popularCities]); 
+
+  /**
+   * This should fetch search suggestions from the backend...
+   */
+  const fetchAutocompleteSuggestions = useCallback(async (query) => {
+    if(!query || query.trim().length <2) {
+      loadRelevantSuggestions();
+      return;
+    }
+
+    lastQueryRef.current = query;
+    setIsFetchingSuggestions(true);
+
+    try {
+      // should return array of place objects
+      const results = await apiFetch('/api/destination/search?query=${encodeURIComponent(query)}');
+
+      if (lastQueryRef.current != query) { //should discard responses, if user types something else
+        return;
+      }
+
+      const places = Array.isArray(results) ? results : (results?.results ?? []);
+
+      //normalise each result into the shape SuggestionCard should expect...
+      const mapped = places.map((place) => ({
+        id:  String(place.id ?? place.place_id),
+        place_id:   place.id ?? place.place_id,
+        name:       place.name,
+        city:       place.city,
+        country:    place.country,
+        category:   place.category,
+        _fromCache: false,
+        ...place, //preserves the original fields :)!
+      }));
+
+      //This checks which ones are already in the cahce and they will need to be marked
+      const enriched = mapped.map((item) => {
+        const cached = getPlace(item.id);
+        if(cached) return{...cached, ...item, _fromCache: true};
+        return item;
+      });
+
+      cachePlaces(enriched); //write back into the cache (cache-first)
+
+      setSuggestions(enriched);
+      setShowSuggestions(enriched.length > 0);
+    } catch (err) {
+      console.warn('[PlaceSearchModal]: error!', err);
+      loadRelevantSuggestions(); //if there is an error, then fall back to relevant suggestions
+    } finally {
+      setIsFetchingSuggestions(false);
+    
+    }
+  }, [apiFetch, getPlace, cachePlaces, loadRelevantSuggestions]);
 
   /** Finalizes search and passes data to parent component */
   const handleSearch = () => {
