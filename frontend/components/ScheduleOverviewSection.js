@@ -29,10 +29,10 @@ const ScheduleOverviewSection = ({
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
   const isActiveMode = mode === 'active';
 
-  const getPlaceCompletionKey = (place) => String(place?.schedule_id ?? place?.id ?? place?.place_id ?? '');
+  const getPlaceCompletionKey = (place) => (place?.schedule_id ? String(place.schedule_id) : null);
   const getCompletedCount = (places = []) => places.reduce((sum, place) => {
     const key = getPlaceCompletionKey(place);
-    return sum + (completedPlaceIds[key] ? 1 : 0);
+    return sum + (key && completedPlaceIds[key] ? 1 : 0);
   }, 0);
 
   const totalPlacesCount = dayAssignments.days.reduce((sum, dayPlaces) => sum + dayPlaces.length, 0);

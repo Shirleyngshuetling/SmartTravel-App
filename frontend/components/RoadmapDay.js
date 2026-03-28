@@ -109,8 +109,9 @@ const RoadmapDay = ({
 
   const getPlaceCompletionKey = useCallback((place) => {
     if (!place) return null;
-    // Key by schedule_id when available (unique per entry), fallback to place id
-    return String(place.schedule_id ?? place.id ?? place.place_id ?? '');
+    // Completion is entry-specific, so only schedule_id is valid.
+    if (!place.schedule_id) return null;
+    return String(place.schedule_id);
   }, []);
 
   const isPlaceCompleted = useCallback((place) => {
@@ -182,18 +183,23 @@ const RoadmapDay = ({
   };
 
   const handleActionAddNote = (readOnly = false) => {
+    const nextReadOnly = readOnly === true;
     const place = actionSheetPlace;
     const index = actionSheetIndex;
     closeActionSheet(() => {
       setNoteModalPlace(place);
       setNoteModalIndex(index);
       setNoteText(place.notes || '');
-      setNoteReadOnly(readOnly);
+      setNoteReadOnly(nextReadOnly);
     });
   };
 
   const handleActionMoveToDay = () => {
     const place = actionSheetPlace;
+    if (!place || isPlaceCompleted(place)) {
+      closeActionSheet();
+      return;
+    }
     const index = actionSheetIndex;
     closeActionSheet(() => {
       setMoveModalPlace(place);
@@ -203,6 +209,10 @@ const RoadmapDay = ({
 
   const handleActionEditDwell = () => {
     const place = actionSheetPlace;
+    if (!place || isPlaceCompleted(place)) {
+      closeActionSheet();
+      return;
+    }
     const index = actionSheetIndex;
     closeActionSheet(() => {
       setDwellPickerPlace(place);
@@ -212,6 +222,10 @@ const RoadmapDay = ({
 
   const handleActionDelete = () => {
     const place = actionSheetPlace;
+    if (!place || isPlaceCompleted(place)) {
+      closeActionSheet();
+      return;
+    }
     const index = actionSheetIndex;
     closeActionSheet(() => {
       analyticsService.trackItineraryRemove(place, dayIndex);
@@ -324,7 +338,7 @@ const RoadmapDay = ({
   const panResponders = useMemo(() => {
     const responders = {};
     places.forEach((place, index) => {
-      const key = `${place.id}-${index}`;
+      const key = `${dayIndex}-${place.id}-${index}`;
       if (panRespondersRef.current[key]) { responders[key] = panRespondersRef.current[key]; return; }
       const resetDrag = () => {
         draggedY.stopAnimation(); draggedY.setValue(0);
@@ -345,7 +359,7 @@ const RoadmapDay = ({
             dragIndexRef.current = index;
             scrollOffsetAtDragStartRef.current = scrollOffsetRef.current;
             lastGestureDyRef.current = 0;
-            const cardView = cardRefs.current[`${place.id}-${index}`];
+            const cardView = cardRefs.current[`${dayIndex}-${place.id}-${index}`];
             if (cardView) cardView.measureInWindow((_x, y) => { cardStartScreenYRef.current = y; });
             setDraggedIndex(index); setTargetIndex(index); setIsDragging(true);
             onDragStateChange?.(true); draggedY.setValue(0);
@@ -445,7 +459,11 @@ const RoadmapDay = ({
             place.dwell_minutes ? (
               <TouchableOpacity
                 style={styles.dwellBadge}
-                onPress={(e) => { e.stopPropagation?.(); openDwellPicker(place, index); }}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  if (isCompleted) return;
+                  openDwellPicker(place, index);
+                }}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <Ionicons name="time-outline" size={12} color="#333" />
@@ -454,7 +472,11 @@ const RoadmapDay = ({
             ) : (
               <TouchableOpacity
                 style={styles.dwellBadgeEmpty}
-                onPress={(e) => { e.stopPropagation?.(); openDwellPicker(place, index); }}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  if (isCompleted) return;
+                  openDwellPicker(place, index);
+                }}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <Ionicons name="time-outline" size={12} color="#CCC" />
@@ -523,7 +545,7 @@ const RoadmapDay = ({
 
         <View style={styles.timelineWrapper}>
           {places.map((place, index) => {
-            const panKey = `${place.id}-${index}`;
+            const panKey = `${dayIndex}-${place.id}-${index}`;
             const responder = panResponders[panKey];
             const isBeingDragged = draggedIndex === index;
             const showIndicator = getDropIndicator(index);
@@ -642,55 +664,66 @@ const RoadmapDay = ({
                     <Text style={styles.actionSheetTitle} numberOfLines={1}>{actionSheetPlace.name || actionSheetPlace.title || 'Place'}</Text>
                   </View>
 
-                  <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionSeeDetails}>
-                    <Ionicons name="information-circle-outline" size={22} color="#333" />
-                    <Text style={styles.actionSheetItemText}>See Details</Text>
-                    <Ionicons name="chevron-forward" size={18} color="#CCC" />
-                  </TouchableOpacity>
+                  {(() => {
+                    const lockedByCompletion = isPlaceCompleted(actionSheetPlace);
+                    const readOnlyMode = isActiveMode || lockedByCompletion;
 
-                  <View style={styles.actionSheetSeparator} />
+                    return (
+                      <>
+                        <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionSeeDetails}>
+                          <Ionicons name="information-circle-outline" size={22} color="#333" />
+                          <Text style={styles.actionSheetItemText}>See Details</Text>
+                          <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                        </TouchableOpacity>
 
-                  {isActiveMode || isPlaceCompleted(actionSheetPlace) ? (
-                    actionSheetPlace.notes ? (
-                      <TouchableOpacity style={styles.actionSheetItem} onPress={() => handleActionAddNote(true)}>
-                        <Ionicons name="document-text-outline" size={22} color="#333" />
-                        <Text style={styles.actionSheetItemText}>View Note</Text>
-                        <Ionicons name="chevron-forward" size={18} color="#CCC" />
-                      </TouchableOpacity>
-                    ) : null
-                  ) : (
-                    <>
-                      <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionAddNote}>
-                        <Ionicons name="create-outline" size={22} color="#333" />
-                        <Text style={styles.actionSheetItemText}>{actionSheetPlace.notes ? 'Edit Note' : 'Add Note'}</Text>
-                        <Ionicons name="chevron-forward" size={18} color="#CCC" />
-                      </TouchableOpacity>
+                        {readOnlyMode ? (
+                          actionSheetPlace.notes ? (
+                            <>
+                              <View style={styles.actionSheetSeparator} />
+                              <TouchableOpacity style={styles.actionSheetItem} onPress={() => handleActionAddNote(true)}>
+                                <Ionicons name="document-text-outline" size={22} color="#333" />
+                                <Text style={styles.actionSheetItemText}>View Note</Text>
+                                <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                              </TouchableOpacity>
+                            </>
+                          ) : null
+                        ) : (
+                          <>
+                            <View style={styles.actionSheetSeparator} />
+                            <TouchableOpacity style={styles.actionSheetItem} onPress={() => handleActionAddNote(false)}>
+                              <Ionicons name="create-outline" size={22} color="#333" />
+                              <Text style={styles.actionSheetItemText}>{actionSheetPlace.notes ? 'Edit Note' : 'Add Note'}</Text>
+                              <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                            </TouchableOpacity>
 
-                      <View style={styles.actionSheetSeparator} />
+                            <View style={styles.actionSheetSeparator} />
 
-                      <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionMoveToDay}>
-                        <Ionicons name="swap-horizontal-outline" size={22} color="#333" />
-                        <Text style={styles.actionSheetItemText}>Move to Another Day</Text>
-                        <Ionicons name="chevron-forward" size={18} color="#CCC" />
-                      </TouchableOpacity>
+                            <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionMoveToDay}>
+                              <Ionicons name="swap-horizontal-outline" size={22} color="#333" />
+                              <Text style={styles.actionSheetItemText}>Move to Another Day</Text>
+                              <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                            </TouchableOpacity>
 
-                      <View style={styles.actionSheetSeparator} />
+                            <View style={styles.actionSheetSeparator} />
 
-                      <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionEditDwell}>
-                        <Ionicons name="hourglass-outline" size={22} color="#333" />
-                        <Text style={styles.actionSheetItemText}>Edit Staying Time</Text>
-                        {actionSheetPlace.dwell_minutes && <Text style={styles.actionSheetItemSub}>{formatDwell(actionSheetPlace.dwell_minutes)}</Text>}
-                        <Ionicons name="chevron-forward" size={18} color="#CCC" />
-                      </TouchableOpacity>
+                            <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionEditDwell}>
+                              <Ionicons name="hourglass-outline" size={22} color="#333" />
+                              <Text style={styles.actionSheetItemText}>Edit Staying Time</Text>
+                              {actionSheetPlace.dwell_minutes && <Text style={styles.actionSheetItemSub}>{formatDwell(actionSheetPlace.dwell_minutes)}</Text>}
+                              <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                            </TouchableOpacity>
 
-                      <View style={styles.actionSheetSeparator} />
+                            <View style={styles.actionSheetSeparator} />
 
-                      <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionDelete}>
-                        <Ionicons name="trash-outline" size={22} color="#FF3B30" />
-                        <Text style={[styles.actionSheetItemText, { color: '#FF3B30' }]}>Remove from Schedule</Text>
-                      </TouchableOpacity>
-                    </>
-                  )}
+                            <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionDelete}>
+                              <Ionicons name="trash-outline" size={22} color="#FF3B30" />
+                              <Text style={[styles.actionSheetItemText, { color: '#FF3B30' }]}>Remove from Schedule</Text>
+                            </TouchableOpacity>
+                          </>
+                        )}
+                      </>
+                    );
+                  })()}
                 </View>
 
                 <TouchableOpacity style={styles.actionSheetCancelBtn} onPress={() => closeActionSheet()}>
