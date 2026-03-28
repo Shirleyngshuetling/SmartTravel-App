@@ -23,6 +23,44 @@ import { useThemeColor } from '../utils/themeUtils';
 import { usePlaces } from '../context/PlacesContext'; 
 import { useApiClient } from '../utils/apiClient';     
 
+/**
+ * This is for showing only a single suggeston row which is rendered i the dropdown. 
+ * It should show the icon, primary name, and secondary description (i.e. city)
+ */
+const SuggestionCard = ({item, onSelect, theme}) => {
+  <TouchableOpactiy
+    style ={styles.suggestionCard}
+    onPress={() => onSelect(item)}
+    activeOpacity={0.7}
+    >
+    
+    {/* this will show a star icon for cache his (if the place has been viewed previously, pin for fresh results*/}
+    <View style ={[
+      styles.suggestionIcon, 
+      { backgroundColor: item._fromCache ?  theme.primary + '22' : '#f0f0f0'}
+    ]}>
+      <Iconicons
+        name={item._fromCache ? 'star' : 'location-outline'}
+        size={16}
+        color={item._fromCache ? theme.primary : '#999'}
+        />
+    </View>
+
+    <View style={styles.suggestionText}>
+      <Text style ={styles.suggestionMain} numberOfLines={1}>
+        {item.name} {/*Place name*/}
+      </Text>
+      {/*Secondary name - city - only shown when it is present*/}
+      {(item.city) ? ( 
+        <Text style ={styles.suggestionSub} numberOfLines={1}>
+          {[item.city, item.country].filter(Boolean).join(', ')}
+        </Text> 
+      ) : null}
+    </View>
+    <Ionicons name ="arrow-forward-outline" size = {16} color ="#ccc"/>
+
+    </TouchableOpactiy>
+}
 
 const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   const { t } = useTranslation();
