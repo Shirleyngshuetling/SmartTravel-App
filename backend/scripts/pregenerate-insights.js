@@ -37,7 +37,7 @@ if (JSON_ONLY && !OUTPUT_FILE) {
   process.exit(1);
 }
 
-async function getAllPlaces() {
+async function getAllPlaces(offset = 0) {
   const params = [];
   let query = `
     SELECT
@@ -61,13 +61,71 @@ async function getAllPlaces() {
     params.push(CITY_ID);
   }
 
+  query += ' ORDER BY p.place_id';
+
   if (LIMIT > 0) {
     query += ` LIMIT $${params.length + 1}`;
     params.push(LIMIT);
   }
 
+  if (offset > 0) {
+    query += ` OFFSET $${params.length + 1}`;
+    params.push(offset);
+  }
+
   const result = await pgClient.query(query, params);
   return result.rows;
+}
+
+async function findResumeOffset(pageSize) {
+  if (JSON_ONLY || pageSize <= 0) return 0;
+
+  let offset = 0;
+
+  while (true) {
+    const params = [ALL_PREFERENCE_TAGS, pageSize, offset];
+    let cityClause = '';
+
+    if (CITY_ID) {
+      cityClause = ` WHERE p.city_id = $${params.length + 1}`;
+      params.push(CITY_ID);
+    }
+
+    const result = await pgClient.query(
+      `
+      SELECT
+        p.place_id,
+        COUNT(DISTINCT a.preference_tag) FILTER (
+          WHERE a.preference_tag = ANY($1::text[])
+        ) AS cached_tags
+      FROM places_of_interest p
+      LEFT JOIN ai_insights_cache a ON a.place_id = p.place_id
+      ${cityClause}
+      GROUP BY p.place_id
+      ORDER BY p.place_id
+      LIMIT $2 OFFSET $3
+      `,
+      params
+    );
+
+    if (result.rows.length === 0) {
+      return offset;
+    }
+
+    const firstIncompleteIndex = result.rows.findIndex(
+      row => Number(row.cached_tags) < ALL_PREFERENCE_TAGS.length
+    );
+
+    if (firstIncompleteIndex !== -1) {
+      return offset + firstIncompleteIndex;
+    }
+
+    offset += result.rows.length;
+
+    if (result.rows.length < pageSize) {
+      return offset;
+    }
+  }
 }
 
 async function isAlreadyStored(placeId, preferenceTag) {
@@ -139,7 +197,12 @@ async function main() {
   console.log(`  JSON only:    ${JSON_ONLY}`);
   console.log(`  Tags:         ${ALL_PREFERENCE_TAGS.join(', ')}\n`);
 
-  const places = await getAllPlaces();
+  const resumeOffset = LIMIT > 0 ? await findResumeOffset(LIMIT) : 0;
+  if (LIMIT > 0) {
+    console.log(`  Resume from:  ${resumeOffset}`);
+  }
+
+  const places = await getAllPlaces(resumeOffset);
   console.log(`Found ${places.length} places × ${ALL_PREFERENCE_TAGS.length} tags = ${places.length * ALL_PREFERENCE_TAGS.length} total tasks\n`);
 
   const generated = [];
