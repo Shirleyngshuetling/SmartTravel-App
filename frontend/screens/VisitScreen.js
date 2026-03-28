@@ -74,6 +74,7 @@ const VisitScreen = () => {
   const [selectedDayIndex, setSelectedDayIndex] = useState(0);
   const [userLocation, setUserLocation] = useState(null);
   const [locationError, setLocationError] = useState(null);
+  const [locationDenied, setLocationDenied] = useState(false);
   const [showPlanList, setShowPlanList] = useState(false);
   const [routeCoordinates, setRouteCoordinates] = useState([]);
   const [elapsedTime, setElapsedTime] = useState(0);
@@ -162,17 +163,30 @@ const VisitScreen = () => {
     return () => clearTimeout(timeout);
   }, [isVisitActive, isPaused, currentPlaceIndex, dayPlaces, visitedPlaceIds, handleMarkVisited]);
 
-  // Request location
+  // Request location (re-checks each mount; guides user to Settings if denied)
   useEffect(() => {
     let watchId = null;
     (async () => {
       try {
         const Location = require('expo-location');
-        const { status } = await Location.requestForegroundPermissionsAsync();
+        // Check existing permission first
+        const { status: existing } = await Location.getForegroundPermissionsAsync();
+        let status = existing;
+
+        if (existing !== 'granted') {
+          // Only prompt if not already permanently denied
+          const { status: requested } = await Location.requestForegroundPermissionsAsync();
+          status = requested;
+        }
+
         if (status !== 'granted') {
+          setLocationDenied(true);
           setLocationError('Location permission denied');
           return;
         }
+
+        setLocationDenied(false);
+        setLocationError(null);
         const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
         setUserLocation({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
 
@@ -417,9 +431,23 @@ const VisitScreen = () => {
     openNavigation(currentPlace.lat, currentPlace.lon);
   };
 
-  // Quick search (restroom / convenience store) 
+  // Quick search (restroom / convenience store)
   const quickSearch = (type) => {
-    if (!userLocation) { Alert.alert('Location Unavailable', 'Enable location to use this feature.'); return; }
+    if (!userLocation) {
+      if (locationDenied) {
+        Alert.alert(
+          'Location Permission Required',
+          'Location access is needed to find nearby places. Please enable it in your device settings.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open Settings', onPress: () => Linking.openSettings() },
+          ],
+        );
+      } else {
+        Alert.alert('Location Unavailable', 'Unable to determine your location. Please try again.');
+      }
+      return;
+    }
     const queries = {
       restroom: 'toilet|restroom|washroom',
       convenience: 'convenience store|コンビニ',
@@ -673,7 +701,19 @@ const VisitScreen = () => {
             initialRegion={region}
             showsUserLocation={false}
           >
-            <UrlTile urlTemplate={TILE_SERVER_URL} maximumZ={19} flipY={false} />
+            <UrlTile
+              urlTemplate={TILE_SERVER_URL}
+              maximumZ={19}
+              flipY={false}
+              shouldReplaceMapContent={true}
+              tileSize={256}
+              zIndex={-1}
+              offlineMode={false}
+              {...(Platform.OS === 'android' && {
+                tileCachePath: '/OSM/',
+                tileCacheMaxAge: 86400,
+              })}
+            />
             {userLocation && (
               <Marker coordinate={userLocation} anchor={{ x: 0.5, y: 0.5 }}>
                 <View style={vs.userDot}>
@@ -697,6 +737,11 @@ const VisitScreen = () => {
             <View style={vs.locationErrorBadge}>
               <Ionicons name="warning-outline" size={14} color="#C45" />
               <Text style={vs.locationErrorText}>{locationError}</Text>
+              {locationDenied && (
+                <TouchableOpacity onPress={() => Linking.openSettings()} style={vs.settingsLink}>
+                  <Text style={vs.settingsLinkText}>Open Settings</Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
 
@@ -705,6 +750,11 @@ const VisitScreen = () => {
             <Text style={vs.dayInfoText}>
               {dayPlaces.length} place{dayPlaces.length !== 1 ? 's' : ''} planned
             </Text>
+          </View>
+
+          {/* Map attribution */}
+          <View style={vs.mapAttribution}>
+            <Text style={vs.mapAttributionText}>© OpenStreetMap contributors</Text>
           </View>
         </View>
 
@@ -738,7 +788,19 @@ const VisitScreen = () => {
         provider={PROVIDER_DEFAULT}
         showsUserLocation={false}
       >
-        <UrlTile urlTemplate={TILE_SERVER_URL} maximumZ={19} flipY={false} />
+        <UrlTile
+          urlTemplate={TILE_SERVER_URL}
+          maximumZ={19}
+          flipY={false}
+          shouldReplaceMapContent={true}
+          tileSize={256}
+          zIndex={-1}
+          offlineMode={false}
+          {...(Platform.OS === 'android' && {
+            tileCachePath: '/OSM/',
+            tileCacheMaxAge: 86400,
+          })}
+        />
         {userLocation && (
           <Marker coordinate={userLocation} anchor={{ x: 0.5, y: 0.5 }}>
             <View style={vs.userDot}>
@@ -780,6 +842,11 @@ const VisitScreen = () => {
           </Marker>
         ))}
       </MapView>
+
+      {/* Map attribution */}
+      <View style={vs.mapAttributionActive}>
+        <Text style={vs.mapAttributionText}>© OpenStreetMap contributors</Text>
+      </View>
 
       {/* Top bar overlay */}
       <SafeAreaView style={vs.activeTopBar} pointerEvents="box-none">
@@ -1174,6 +1241,15 @@ const vs = StyleSheet.create({
   locationErrorText: { fontSize: 12, color: '#C45', fontWeight: '600' },
   dayInfoOverlay: { position: 'absolute', bottom: 16, left: 16, backgroundColor: 'rgba(255,255,255,0.95)', paddingVertical: 6, paddingHorizontal: 14, borderRadius: 14 },
   dayInfoText: { fontSize: 13, fontWeight: '700', color: '#333' },
+
+  // Map attribution
+  mapAttribution: { position: 'absolute', bottom: 8, right: 8, backgroundColor: 'rgba(255,255,255,0.9)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
+  mapAttributionActive: { position: 'absolute', bottom: BOTTOM_SHEET_MIN + 8, right: 10, backgroundColor: 'rgba(255,255,255,0.9)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, zIndex: 10 },
+  mapAttributionText: { fontSize: 10, color: '#666', fontWeight: '500' },
+
+  // Location permission
+  settingsLink: { marginLeft: 'auto', backgroundColor: PURPLE, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 8 },
+  settingsLinkText: { fontSize: 11, fontWeight: '700', color: 'white' },
 
   // User dot
   userDot: { width: 24, height: 24, borderRadius: 12, backgroundColor: PURPLE + '30', alignItems: 'center', justifyContent: 'center' },
