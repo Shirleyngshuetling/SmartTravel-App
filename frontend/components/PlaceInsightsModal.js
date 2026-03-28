@@ -47,7 +47,7 @@ import { useThemeColor } from '../utils/themeUtils';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 const HERO_HEIGHT = 350;
-const SWIPE_THRESHOLD = 110; // minimum horizontal distance to trigger next-place swipe
+const SWIPE_COMPLETE_RATIO = 0.5; // must drag left at least 50% of card width to advance
 const SWIPE_ACTIVATION_X = 30; // initial horizontal distance required before taking over vertical scroll
 const SWIPE_ACTIVATION_Y = 18; // small vertical movement should keep normal scroll behavior
 const HORIZONTAL_INTENT_RATIO = 2.2; // horizontal must clearly dominate vertical before activating swipe
@@ -290,6 +290,11 @@ const PlaceInsightsModal = ({
   const handleSwipeToNextSimilar = () => {
     const next = getNextSimilarPlace();
     if (next) {
+      // Clear stale content immediately so old place details cannot flash when card recenters.
+      setLoading(true);
+      setError(null);
+      setInsights(null);
+      setDetails(null);
       handleNearbyPress(next);
       setShowSwipeHint(false);
       carouselRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -520,9 +525,11 @@ const PlaceInsightsModal = ({
 
     const dx = touch.pageX - touchStartRef.current.x;
     const dy = touch.pageY - touchStartRef.current.y;
+    const draggedRatio = Math.abs(dx) / SCREEN_WIDTH;
 
     if (
-      dx < -SWIPE_THRESHOLD
+      dx < 0
+      && draggedRatio >= SWIPE_COMPLETE_RATIO
       && Math.abs(dx) > Math.abs(dy) * HORIZONTAL_FINISH_RATIO
       && getNextSimilarPlace()
     ) {
@@ -532,9 +539,11 @@ const PlaceInsightsModal = ({
         toValue: -SCREEN_WIDTH, duration: 200, useNativeDriver: true,
       }).start(() => {
         handleSwipeToNextSimilar();
-        swipeAnim.setValue(0);
-        settlingSwipeRef.current = false;
-        releaseCardSwipeInteractions();
+        requestAnimationFrame(() => {
+          swipeAnim.setValue(0);
+          settlingSwipeRef.current = false;
+          releaseCardSwipeInteractions();
+        });
       });
     } else {
       settlingSwipeRef.current = true;
