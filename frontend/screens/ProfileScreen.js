@@ -21,6 +21,7 @@ import { useTripContext } from '../contexts/TripContext';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import { categorizePlans } from './TripListScreen';
+import { useVisit } from '../contexts/VisitContext';
 import { useTranslation } from 'react-i18next';
 import analyticsService from '../utils/AnalyticsService';
 
@@ -33,13 +34,14 @@ const ProfileScreen = ({ navigation }) => {
   const { savedPlans, fetchUserPlans, resetTripContext } = useTripContext();
   const { clearFavorites } = useFavorites();
   const { clearCache } = usePlaces();
+  const { completedPlanIds, loadPlanCompletion } = useVisit();
   const [profileImage, setProfileImage] = useState(null);
 
-  // Categorize plans by date
+  // Categorize plans by date + visit completion
   const tripCounts = useMemo(() => {
-    const { past, current, future } = categorizePlans(savedPlans);
+    const { past, current, future } = categorizePlans(savedPlans, completedPlanIds);
     return { past: past.length, current: current.length, future: future.length };
-  }, [savedPlans]);
+  }, [savedPlans, completedPlanIds]);
 
   // 1. Define Menu Items INSIDE the component to use the 't' function
   const manageAccountItems = [
@@ -63,6 +65,17 @@ const ProfileScreen = ({ navigation }) => {
   useEffect(() => {
     fetchUserPlans();
   }, []);
+
+  useEffect(() => {
+    savedPlans.forEach((plan) => {
+      const planKey = String(plan?.backendId || '');
+      if (!planKey) return;
+      const hasCheckedCompletion = Object.prototype.hasOwnProperty.call(completedPlanIds, planKey);
+      if (!hasCheckedCompletion) {
+        loadPlanCompletion(planKey);
+      }
+    });
+  }, [savedPlans, completedPlanIds, loadPlanCompletion]);
 
   useEffect(() => {
     if (user?.user_id) {
