@@ -51,6 +51,7 @@ export const TripProvider = ({ children }) => {
   const [currentCityId, setCurrentCityId] = useState(null);
   const [temperatureUnit, setTemperatureUnit] = useState('C'); // 'C' or 'F'
   const [distanceUnit, setDistanceUnit] = useState('KM'); // 'KM', 'MI', or 'M'
+  const [currencyUnit, setCurrencyUnit] = useState('USD'); // 'USD', 'EUR', 'GBP', 'JPY', 'CNY'
 
   // Active plan for the current city
   const [activePlan, setActivePlan] = useState(null);
@@ -1597,6 +1598,9 @@ export const TripProvider = ({ children }) => {
     setRouteCache({});
     setDayStartTimes({});
     setDayAssignments({ unscheduled: [], days: [] });
+    setTemperatureUnit('C');
+    setDistanceUnit('KM');
+    setCurrencyUnit('USD');
     setSaveStatus('idle');
     skipNextAutoSave.current = true;
   }, []);
@@ -1668,6 +1672,8 @@ export const TripProvider = ({ children }) => {
     distanceUnit,
     setDistanceUnit,
     convertDistance,
+    currencyUnit,
+    setCurrencyUnit,
     // Context Reset
     resetTripContext
   };
