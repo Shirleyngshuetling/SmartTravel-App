@@ -1151,28 +1151,57 @@ const PlaceInsightsModal = ({
 
                     {/* ════ TAB TOGGLE (scroll-to anchors) ════ */}
                     <View style={s.tabRow}>
-                      <TouchableOpacity
-                        style={s.tabItem}
-                        onPress={() => {
-                          setFunctionTab('nearby');
-                          scrollRef.current?.scrollTo({ y: Math.max(0, nearbySectionY.current - 60), animated: true });
-                        }}
-                      >
-                        <Text style={s.tabLabel}>
-                          Nearby
-                        </Text>
-                      </TouchableOpacity>
-                      {alsoSavedPlaces.length > 0 && (
-                        <TouchableOpacity
-                          style={s.tabItem}
-                          onPress={() => {
-                            scrollRef.current?.scrollTo({ y: Math.max(0, alsoSavedSectionY.current - 60), animated: true });
-                          }}
-                        >
-                          <Text style={s.tabLabel}>
-                            Also Saved
-                          </Text>
-                        </TouchableOpacity>
+                      {alsoSavedPlaces.length > 0 ? (
+                        <>
+                          <TouchableOpacity
+                            style={s.tabItem}
+                            onPress={() => {
+                              setFunctionTab('nearby');
+                              scrollRef.current?.scrollTo({ y: Math.max(0, nearbySectionY.current - 60), animated: true });
+                            }}
+                          >
+                            <Text style={s.tabLabel}>
+                              Nearby
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={s.tabItem}
+                            onPress={() => {
+                              scrollRef.current?.scrollTo({ y: Math.max(0, alsoSavedSectionY.current - 60), animated: true });
+                            }}
+                          >
+                            <Text style={s.tabLabel}>
+                              Also Saved
+                            </Text>
+                          </TouchableOpacity>
+                        </>
+                      ) : (
+                        <>
+                          <TouchableOpacity
+                            style={s.tabItem}
+                            onPress={() => {
+                              setFunctionTab('search');
+                              scrollRef.current?.scrollTo({ y: Math.max(0, searchSectionY.current - 60), animated: true });
+                            }}
+                          >
+                            <Text style={s.tabLabel}>
+                              Online Search
+                            </Text>
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                              style={s.tabItem}
+                              onPress={() => {
+                                setFunctionTab('nearby');
+                                scrollRef.current?.scrollTo({ y: Math.max(0, nearbySectionY.current - 60), animated: true });
+                              }}
+                            >
+                              <Text style={s.tabLabel}>
+                                Nearby
+                              </Text>
+                            </TouchableOpacity>
+                        </>
+                  
                       )}
                     </View>
 
