@@ -1055,6 +1055,18 @@ const PlaceInsightsModal = ({
 
   const hours = parseOpeningHours(placeOpenTime);
   const canGoBack = navStack.length > 0;
+  const swipeGapHintAccent = theme?.primary || '#7c3aed';
+  const hasNextSimilarPlace = Boolean(getNextSimilarPlace());
+  const swipeGapHintOpacity = swipeAnim.interpolate({
+    inputRange: [-SCREEN_WIDTH * 0.8, -SCREEN_WIDTH * 0.18, 0],
+    outputRange: [1, 0.72, 0],
+    extrapolate: 'clamp',
+  });
+  const swipeGapHintTranslateX = swipeAnim.interpolate({
+    inputRange: [-SCREEN_WIDTH, 0],
+    outputRange: [0, 16],
+    extrapolate: 'clamp',
+  });
 
   const handleRequestClose = useCallback(() => {
     if (navStack.length > 0) {
@@ -1116,6 +1128,26 @@ const PlaceInsightsModal = ({
               />
             </TouchableOpacity>
           </View>
+
+          {hasNextSimilarPlace && (
+            <View pointerEvents="none" style={s.swipeGapHintLayer}>
+              <Animated.View
+                style={[
+                  s.swipeGapHintBubble,
+                  {
+                    opacity: swipeGapHintOpacity,
+                    borderColor: swipeGapHintAccent,
+                    transform: [{ translateX: swipeGapHintTranslateX }],
+                  },
+                ]}
+              >
+                <Ionicons name="chevron-back" size={16} color={swipeGapHintAccent} />
+                <Text style={[s.swipeGapHintText, { color: swipeGapHintAccent }]}>
+                  Release past 50% to view next similar POI
+                </Text>
+              </Animated.View>
+            </View>
+          )}
 
           {/* Swipe-enabled scroll container */}
           <Animated.View
@@ -1751,6 +1783,40 @@ const s = StyleSheet.create({
     elevation: 6,
   },
   scrollView: { flex: 1 },
+  swipeGapHintLayer: {
+    position: 'absolute',
+    top: 86,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+    paddingRight: 16,
+    zIndex: 2,
+  },
+  swipeGapHintBubble: {
+    maxWidth: 208,
+    borderRadius: 14,
+    borderWidth: 1,
+    backgroundColor: 'rgba(255,255,255,0.93)',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 7,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 5,
+    elevation: 4,
+  },
+  swipeGapHintText: {
+    flex: 1,
+    color: '#4b5563',
+    fontSize: 11,
+    lineHeight: 15,
+    fontFamily: FontFamily.interMedium,
+  },
 
   /* ── Hero ── */
   heroWrap: {
