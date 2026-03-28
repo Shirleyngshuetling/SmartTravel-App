@@ -18,6 +18,7 @@ import Constants from 'expo-constants';
 import { FontFamily } from '../GlobalStyles';
 import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
+import { useThemeColor } from '../utils/themeUtils';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
@@ -40,10 +41,10 @@ const StarRating = ({ rating, onRate, label }) => (
   </View>
 );
 
-const TagChip = ({ tag, selected, onPress }) => (
+const TagChip = ({ tag, selected, onPress, theme }) => (
   <TouchableOpacity onPress={onPress} activeOpacity={0.7}>
-    <View style={[styles.tagChip, selected && styles.tagChipSelected]}>
-      <Text style={[styles.tagText, selected && styles.tagTextSelected]}>
+    <View style={[styles.tagChip, selected && styles.tagChipSelected, selected && { backgroundColor: theme.primary, borderColor: theme.primary }]}>
+      <Text style={[styles.tagText, { color: theme.primary }, selected && styles.tagTextSelected]}>
         {tag}
       </Text>
     </View>
@@ -58,6 +59,7 @@ const PlaceFeedbackModal = ({
   placeCategory,
 }) => {
   const { apiFetch } = useApiClient();
+  const theme = useThemeColor();
   const [preVisitInterest, setPreVisitInterest] = useState(0);
   const [postVisitRating, setPostVisitRating] = useState(0);
   const [selectedFeedbackTags, setSelectedFeedbackTags] = useState([]);
@@ -178,7 +180,7 @@ const PlaceFeedbackModal = ({
               <Ionicons name="close" size={22} color="#666" />
             </TouchableOpacity>
           </View>
-          <Text style={styles.placeName} numberOfLines={1}>
+          <Text style={[styles.placeName, { color: theme.primary }]} numberOfLines={1}>
             {placeName}
           </Text>
 
@@ -197,7 +199,7 @@ const PlaceFeedbackModal = ({
           {/* Post-Visit */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>
-              <Ionicons name="checkmark-circle-outline" size={16} color="#ae3cff" /> Already visited?
+              <Ionicons name="checkmark-circle-outline" size={16} color={theme.primary} /> Already visited?
             </Text>
             <StarRating
               rating={postVisitRating}
@@ -218,6 +220,7 @@ const PlaceFeedbackModal = ({
                   tag={tag}
                   selected={selectedFeedbackTags.includes(tag)}
                   onPress={() => toggleFeedbackTag(tag)}
+                  theme={theme}
                 />
               ))}
             </View>
@@ -226,7 +229,7 @@ const PlaceFeedbackModal = ({
           {/* Submit */}
           {(preVisitInterest > 0 || postVisitRating > 0 || selectedFeedbackTags.length > 0) && (
             <TouchableOpacity
-              style={styles.submitButton}
+              style={[styles.submitButton, { backgroundColor: theme.primary }]}
               onPress={handleClose}
               disabled={feedbackSubmitting}
             >

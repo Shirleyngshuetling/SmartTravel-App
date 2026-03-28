@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { File, Paths } from 'expo-file-system/next';
 import * as Sharing from 'expo-sharing';
 import { FontFamily, Color } from '../GlobalStyles';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { useApiClient } from '../utils/apiClient';
@@ -23,6 +24,7 @@ const PrivacySettings = ({ navigation }) => {
   const { clearFavorites } = useFavorites();
   const { clearCache } = usePlaces();
   const { resetTripContext } = useTripContext();
+  const theme = useThemeColor();
 
   const [analytics, setAnalytics] = useState(true);
   const [personalizedAds, setPersonalizedAds] = useState(false);
@@ -40,7 +42,7 @@ const PrivacySettings = ({ navigation }) => {
       </View>
       <Switch
         trackColor={{ false: '#ddd', true: '#d9c4f0' }}
-        thumbColor={value ? '#ae3cff' : '#f4f3f4'}
+        thumbColor={value ? theme.primary : '#f4f3f4'}
         onValueChange={onValueChange}
         value={value}
       />
@@ -122,7 +124,8 @@ const PrivacySettings = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <LinearGradient style={styles.topBar} colors={['#ae3cff', Color.colorPlum]}>
+      <LinearGradient style={styles.topBar} colors={[theme.primary, theme.light]}>
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.headerContainer}>
           <TouchableOpacity onPress={() => navigation.goBack()}>
             <Ionicons name="arrow-back" size={24} color={Color.colorWhite} />

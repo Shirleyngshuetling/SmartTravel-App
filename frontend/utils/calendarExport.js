@@ -149,7 +149,7 @@ export const requestCalendarPermission = async () => {
  * @param {string} tripName
  * @returns {Promise<string|null>} Calendar ID or null on failure
  */
-export const getOrCreateCalendar = async (tripName) => {
+export const getOrCreateCalendar = async (tripName, themeColor = '#ae3cff') => {
   try {
     const calTitle = `${tripName}`;
     const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
@@ -170,7 +170,7 @@ export const getOrCreateCalendar = async (tripName) => {
         if (source?.id) {
           const newId = await Calendar.createCalendarAsync({
             title: calTitle,
-            color: '#ae3cff',
+            color: themeColor,
             entityType: Calendar.EntityTypes.EVENT,
             sourceId: source.id,
             source,
@@ -193,7 +193,7 @@ export const getOrCreateCalendar = async (tripName) => {
       try {
         const newId = await Calendar.createCalendarAsync({
           title: calTitle,
-          color: '#ae3cff',
+          color: themeColor,
           entityType: Calendar.EntityTypes.EVENT,
           name: calTitle,
           ownerAccount:
@@ -212,7 +212,7 @@ export const getOrCreateCalendar = async (tripName) => {
     try {
       const newId = await Calendar.createCalendarAsync({
         title: calTitle,
-        color: '#ae3cff',
+        color: themeColor,
         entityType: Calendar.EntityTypes.EVENT,
         name: calTitle,
         ownerAccount: 'personal',

@@ -1,8 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useThemeColor } from '../utils/themeUtils';
 
 const SaveStatusIndicator = ({ status, onRetry }) => {
+  const theme = useThemeColor();
   const opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -48,7 +50,7 @@ const SaveStatusIndicator = ({ status, onRetry }) => {
   const content = (
     <View style={[styles.pill, { backgroundColor: c.bg, borderColor: c.border }]}>
       {status === 'saving' ? (
-        <ActivityIndicator size={12} color="#ae3cff" />
+        <ActivityIndicator size={12} color={theme.primary} />
       ) : (
         <Ionicons name={c.icon} size={14} color={c.iconColor} />
       )}

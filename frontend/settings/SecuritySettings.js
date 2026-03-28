@@ -4,12 +4,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from 'react-i18next';
 
 const SecuritySettings = ({ navigation }) => {
   const { user } = useAuth();
   const { t } = useTranslation(); // 1. Hook must be called first
+  const theme = useThemeColor();
 
   // 2. Define the array INSIDE the component so it can use the 't' function
   const securityItems = [
@@ -29,7 +31,8 @@ const SecuritySettings = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <LinearGradient style={styles.topBar} colors={['#ae3cff', Color.colorPlum]}>
+      <LinearGradient style={styles.topBar} colors={[theme.primary, theme.light]}>
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.headerContainer}>
           <TouchableOpacity onPress={() => navigation.goBack()}>
             <Ionicons name="arrow-back" size={24} color={Color.colorWhite} />
@@ -54,7 +57,7 @@ const SecuritySettings = ({ navigation }) => {
             }}
           >
             <View style={styles.row}>
-              <Ionicons name={item.icon} size={22} color="#6b4c9a" style={{ marginRight: 15 }} />
+              <Ionicons name={item.icon} size={22} color={theme.dark} style={{ marginRight: 15 }} />
               <Text style={styles.securityText}>{item.title}</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color="#999" />

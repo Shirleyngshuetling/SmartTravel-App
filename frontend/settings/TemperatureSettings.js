@@ -10,6 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -21,6 +22,7 @@ import { useTranslation } from 'react-i18next';
  */
 const TemperatureSettings = ({ navigation }) => {
   const { t } = useTranslation();
+  const theme = useThemeColor();
   // Available temperature units
   const temperatureUnits = [
     { 
@@ -64,8 +66,9 @@ const TemperatureSettings = ({ navigation }) => {
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
-        colors={['#ae3cff', Color.colorPlum]}
+        colors={[theme.primary, theme.light]}
       >
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerContainer}>
             <TouchableOpacity
@@ -98,6 +101,7 @@ const TemperatureSettings = ({ navigation }) => {
               style={[
                 styles.unitItem,
                 selectedUnit === unit.code && styles.unitItemSelected,
+                selectedUnit === unit.code && { backgroundColor: theme.veryLight, borderColor: theme.primary },
               ]}
               onPress={() => handleSelectUnit(unit.code)}
             >
@@ -109,11 +113,13 @@ const TemperatureSettings = ({ navigation }) => {
                   <Ionicons 
                     name={unit.icon} 
                     size={32} 
-                    color={selectedUnit === unit.code ? '#ae3cff' : '#6b4c9a'} 
+                    color={selectedUnit === unit.code ? theme.primary : theme.dark}
                   />
                   <Text style={[
                     styles.symbolOverlay,
-                    selectedUnit === unit.code && styles.symbolOverlaySelected
+                    { color: theme.dark },
+                    selectedUnit === unit.code && styles.symbolOverlaySelected,
+                    selectedUnit === unit.code && { color: theme.primary },
                   ]}>
                     {unit.symbol}
                   </Text>
@@ -122,13 +128,13 @@ const TemperatureSettings = ({ navigation }) => {
                   <Text style={styles.unitName}>{unit.name}</Text>
                   <Text style={styles.unitDescription}>{unit.description}</Text>
                   <Text style={styles.unitExample}>{unit.example}</Text>
-                  <Text style={styles.unitUsage}>{unit.usedIn}</Text>
+                  <Text style={[styles.unitUsage, { color: theme.primary }]}>{unit.usedIn}</Text>
                 </View>
               </View>
 
               <View style={styles.unitRight}>
                 {selectedUnit === unit.code && (
-                  <Ionicons name="checkmark-circle" size={28} color="#ae3cff" />
+                  <Ionicons name="checkmark-circle" size={28} color={theme.primary} />
                 )}
               </View>
             </TouchableOpacity>
@@ -136,21 +142,21 @@ const TemperatureSettings = ({ navigation }) => {
         </View>
 
         {/* Conversion Info */}
-        <View style={styles.conversionCard}>
+        <View style={[styles.conversionCard, { backgroundColor: theme.veryLight }]}>
           <Text style={styles.conversionTitle}>{t('quick_conversion')}</Text>
           <View style={styles.conversionRow}>
             <View style={styles.conversionItem}>
-              <Text style={styles.conversionValue}>0°C</Text>
+              <Text style={[styles.conversionValue, { color: theme.primary }]}>0°C</Text>
               <Text style={styles.conversionLabel}>= 32°F</Text>
             </View>
             <View style={styles.conversionDivider} />
             <View style={styles.conversionItem}>
-              <Text style={styles.conversionValue}>25°C</Text>
+              <Text style={[styles.conversionValue, { color: theme.primary }]}>25°C</Text>
               <Text style={styles.conversionLabel}>= 77°F</Text>
             </View>
             <View style={styles.conversionDivider} />
             <View style={styles.conversionItem}>
-              <Text style={styles.conversionValue}>100°C</Text>
+              <Text style={[styles.conversionValue, { color: theme.primary }]}>100°C</Text>
               <Text style={styles.conversionLabel}>= 212°F</Text>
             </View>
           </View>
