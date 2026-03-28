@@ -5,6 +5,7 @@
  */
 import * as Calendar from 'expo-calendar';
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const isLocalCalendar = (calendar) => {
   if (!calendar) return false;
@@ -262,6 +263,95 @@ export const saveEventToCalendar = async (event, calendarId) => {
 };
 
 /**
+ * AsyncStorage key for a plan's exported event IDs.
+ */
+const storageKey = (planId) => `@SmartTravel:exportedEvents:${planId}`;
+
+/**
+ * Persists exported event IDs so they can be retrieved later for updates/deletion.
+ * @param {string} planId
+ * @param {string} calendarId
+ * @param {string[]} eventIds
+ */
+export const saveExportedEventIds = async (planId, calendarId, eventIds) => {
+  try {
+    const data = JSON.stringify({ calendarId: String(calendarId), eventIds });
+    await AsyncStorage.setItem(storageKey(planId), data);
+  } catch (err) {
+    console.error('[calendarExport] saveExportedEventIds failed:', err);
+  }
+};
+
+/**
+ * Retrieves previously exported event IDs for a plan.
+ * @param {string} planId
+ * @returns {Promise<{ calendarId: string, eventIds: string[] } | null>}
+ */
+export const getExportedEventIds = async (planId) => {
+  try {
+    const raw = await AsyncStorage.getItem(storageKey(planId));
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (err) {
+    console.error('[calendarExport] getExportedEventIds failed:', err);
+    return null;
+  }
+};
+
+/**
+ * Clears stored event IDs for a plan.
+ * @param {string} planId
+ */
+const clearExportedEventIds = async (planId) => {
+  try {
+    await AsyncStorage.removeItem(storageKey(planId));
+  } catch (err) {
+    console.error('[calendarExport] clearExportedEventIds failed:', err);
+  }
+};
+
+/**
+ * Checks whether a plan has previously exported events.
+ * Uses AsyncStorage — no dependency on getEventsAsync, so works for Google calendars.
+ * @param {string} calendarId - Currently selected calendar
+ * @param {Array} events - Unused, kept for API compatibility with the modal
+ * @param {string|null} planId
+ * @param {string|null} tripName - Unused, kept for API compatibility
+ * @returns {Promise<boolean>}
+ */
+export const hasAppManagedEvents = async (calendarId, events, planId, tripName) => {
+  if (!planId) return false;
+  const stored = await getExportedEventIds(planId);
+  return stored !== null && stored.eventIds.length > 0;
+};
+
+/**
+ * Removes all previously exported events for a planId using stored event IDs,
+ * then clears the stored IDs.
+ * @param {string} calendarId - Unused (stored data includes the original calendarId)
+ * @param {string} planId
+ * @returns {Promise<number>} Number of events removed
+ */
+export const removeAppManagedEventsByPlanId = async (calendarId, planId) => {
+  const stored = await getExportedEventIds(planId);
+  if (!stored || stored.eventIds.length === 0) return 0;
+
+  let removed = 0;
+  for (const eventId of stored.eventIds) {
+    try {
+      await Calendar.deleteEventAsync(String(eventId));
+      removed++;
+    } catch (err) {
+      // Event may have been manually deleted by the user — that's fine
+      console.warn(`[calendarExport] Could not delete event ${eventId}:`, err?.message || err);
+    }
+  }
+
+  await clearExportedEventIds(planId);
+  return removed;
+};
+
+/**
  * Converts dayAssignments + startDate into export-ready events.
  * Uses existing scheduledTime where available, otherwise fills gaps
  * with defaults (9am start, 1hr per place, 30min travel buffer).
@@ -270,15 +360,16 @@ export const saveEventToCalendar = async (event, calendarId) => {
  * @param {Date} tripStartDate
  * @returns {Array} Flat array of event objects
  */
-export const buildEventsFromDayAssignments = (dayAssignments, tripStartDate) => {
+export const buildEventsFromDayAssignments = (dayAssignments, tripStartDate, dayStartTimes = {}) => {
   const events = [];
 
   dayAssignments.days.forEach((dayPlaces, dayIndex) => {
     const dayDate = new Date(tripStartDate);
     dayDate.setDate(dayDate.getDate() + dayIndex);
 
-    let cursorHour = 9;
-    let cursorMinute = 0;
+    const dayStart = dayStartTimes[dayIndex];
+    let cursorHour = dayStart?.hour ?? 9;
+    let cursorMinute = dayStart?.minute ?? 0;
 
     dayPlaces.forEach((place) => {
       let startHour = cursorHour;
@@ -296,7 +387,7 @@ export const buildEventsFromDayAssignments = (dayAssignments, tripStartDate) => 
         }
       }
 
-      const durationMinutes = place.durationMinutes || 60;
+      const durationMinutes = place.dwell_minutes || place.durationMinutes || 60;
 
       events.push({
         title: place.title || place.name || 'Visit',

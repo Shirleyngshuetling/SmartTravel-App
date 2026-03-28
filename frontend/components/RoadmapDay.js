@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, ActivityIndicator, Linking, Platform, Modal, TextInput, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { useTripContext } from '../contexts/TripContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
@@ -17,6 +18,165 @@ const BOTTOM_BAR_HEIGHT = 80;
 const REORDER_PREVIEW_TRIGGER_RATIO = 0.8;
 const FAST_DRAG_VELOCITY_ENTER = 1.45;
 const FAST_DRAG_VELOCITY_EXIT = 0.95;
+
+const toTimeDate = (hour, minute) => {
+  const date = new Date();
+  date.setHours(hour, minute, 0, 0);
+  return date;
+};
+
+const formatDayStartTime = (hour, minute) =>
+  toTimeDate(hour, minute).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+const DayStartPicker = ({ hour, minute, onChange }) => {
+  const [showPicker, setShowPicker] = useState(false);
+  const [iosDraftTime, setIosDraftTime] = useState(() => toTimeDate(hour, minute));
+
+  useEffect(() => {
+    setIosDraftTime(toTimeDate(hour, minute));
+  }, [hour, minute]);
+
+  const handleAndroidChange = (event, selectedDate) => {
+    if (event.type === 'dismissed') {
+      setShowPicker(false);
+      return;
+    }
+
+    if (selectedDate) {
+      onChange(selectedDate.getHours(), selectedDate.getMinutes());
+    }
+    setShowPicker(false);
+  };
+
+  const handleIosChange = (_event, selectedDate) => {
+    if (selectedDate) {
+      setIosDraftTime(selectedDate);
+    }
+  };
+
+  const handleIosCancel = () => {
+    setIosDraftTime(toTimeDate(hour, minute));
+    setShowPicker(false);
+  };
+
+  const handleIosConfirm = () => {
+    onChange(iosDraftTime.getHours(), iosDraftTime.getMinutes());
+    setShowPicker(false);
+  };
+
+  return (
+    <View style={rdStyles.dayStartContainer}>
+      <Text style={rdStyles.dayStartLabel}>Day start time</Text>
+      <TouchableOpacity
+        style={rdStyles.dayStartChip}
+        onPress={() => setShowPicker(true)}
+      >
+        <Ionicons name="time-outline" size={13} color="#ae3cff" />
+        <Text style={rdStyles.dayStartChipText}>{formatDayStartTime(hour, minute)}</Text>
+        <Ionicons name="chevron-forward" size={11} color="#ae3cff" />
+      </TouchableOpacity>
+
+      {showPicker && Platform.OS === 'android' && (
+        <DateTimePicker
+          value={toTimeDate(hour, minute)}
+          mode="time"
+          display="default"
+          onChange={handleAndroidChange}
+        />
+      )}
+
+      {showPicker && Platform.OS === 'ios' && (
+        <Modal transparent animationType="fade" visible onRequestClose={handleIosCancel}>
+          <TouchableOpacity style={rdStyles.timePickerOverlay} activeOpacity={1} onPress={handleIosCancel}>
+            <TouchableOpacity style={rdStyles.timePickerCard} activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+              <Text style={rdStyles.timePickerTitle}>Day start time</Text>
+              <DateTimePicker
+                value={iosDraftTime}
+                mode="time"
+                display="spinner"
+                themeVariant="light"
+                onChange={handleIosChange}
+              />
+              <View style={rdStyles.timePickerActions}>
+                <TouchableOpacity style={rdStyles.timePickerButtonSecondary} onPress={handleIosCancel}>
+                  <Text style={rdStyles.timePickerButtonSecondaryText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={rdStyles.timePickerButtonPrimary} onPress={handleIosConfirm}>
+                  <Text style={rdStyles.timePickerButtonPrimaryText}>Done</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+      )}
+    </View>
+  );
+};
+
+const rdStyles = StyleSheet.create({
+  dayStartContainer: {
+    alignItems: 'flex-end',
+  },
+  dayStartLabel: {
+    fontSize: 11,
+    color: '#666',
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  dayStartChip: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E5FF',
+    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, gap: 4,
+  },
+  dayStartChipText: { fontSize: 13, fontWeight: '700', color: '#ae3cff' },
+  timePickerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  timePickerCard: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingTop: 16,
+    paddingBottom: 14,
+  },
+  timePickerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#333',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  timePickerActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 8,
+  },
+  timePickerButtonSecondary: {
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: '#F5F5F5',
+  },
+  timePickerButtonSecondaryText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#666',
+  },
+  timePickerButtonPrimary: {
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: '#333',
+  },
+  timePickerButtonPrimaryText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#fff',
+  },
+});
 
 const DWELL_OPTIONS = [
   { label: '30 min', value: 30 },
@@ -47,7 +207,7 @@ const RoadmapDay = ({
   onDragStateChange,
   onSwitchToTripbag,
 }) => {
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, calculateLegStats, updatePlaceNote, updatePlaceDwellTime, movePlace } = useTripContext();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, calculateLegStats, updatePlaceNote, updatePlaceDwellTime, movePlace, dayStartTimes, updateDayStartTime } = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
   const theme = useThemeColor();
   const rawPlaces = dayAssignments.days[dayIndex];
@@ -596,6 +756,13 @@ const RoadmapDay = ({
             )}
           </View>
           <View style={styles.headerActions}>
+            {isPlanningMode && (
+              <DayStartPicker
+                hour={dayStartTimes[dayIndex]?.hour ?? 9}
+                minute={dayStartTimes[dayIndex]?.minute ?? 0}
+                onChange={(h, m) => updateDayStartTime(dayIndex, h, m)}
+              />
+            )}
             {isPlanningMode ? (
               <TouchableOpacity style={styles.headerBtn} onPress={handleOptimizeDay}>
                 <Ionicons name="sparkles" size={14} color="#333" />
