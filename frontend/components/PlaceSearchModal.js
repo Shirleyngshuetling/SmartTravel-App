@@ -65,6 +65,8 @@ const SuggestionCard = ({item, onSelect, theme}) => (
 const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   const { t } = useTranslation();
   const theme = useThemeColor();
+  const { getPlace, cachePlaces } = usePlaces();
+  const { apiFetch } = useApiClient();
   
   // UI State
   const [showNoResults, setShowNoResults] = useState(false);
@@ -72,11 +74,23 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   
   // Form State
   const [destination, setDestination] = useState('');
+  const [selectedPlace, setSelectedPlace] = useState(null); // full place object chosen from dropdown
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
   const [adults, setAdults] = useState(1);
   const [children, setChildren] = useState(0);
+
+  //autocomplete state
+  const [suggestions, setSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [isFetchingSuggestions, setIsFetchingSuggestions] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
+
+  // Debounce ref — cancel previous timeout on each keystroke
+  const debounceRef = useRef(null);
+  // Track the last query sent so stale responses don't overwrite newer ones
+  const lastQueryRef = useRef('');
 
   // Configuration for Category Tabs
   const categories = [
