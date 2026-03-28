@@ -263,8 +263,8 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   }, [apiFetch, getPlace, cachePlaces, loadRelevantSuggestions]);
 
   /**
-   * This hsould use the debounce ref from early as it is wired to the TextInput's onChangeText.
-   * It will then wait 300ms afte rthe user stops typing before hitting the backend (no overwhelming)
+   * This should use the debounce ref from early as it is wired to the TextInput's onChangeText.
+   * It will then wait 300ms after the user stops typing before hitting the backend (no overwhelming)
    */
   const handleDestinationChange = useCallback ((text) => {
     setDestination(text);
