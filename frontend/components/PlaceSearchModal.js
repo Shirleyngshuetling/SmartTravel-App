@@ -75,9 +75,6 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   // Form State
   const [destination, setDestination] = useState('');
   const [selectedPlace, setSelectedPlace] = useState(null); // full place object chosen from dropdown
-  const [checkIn, setCheckIn] = useState('');
-  const [checkOut, setCheckOut] = useState('');
-  const [selectedDate, setSelectedDate] = useState('');
 
 
   //autocomplete state
@@ -93,7 +90,6 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
 
   // Configuration for Category Tabs
   const categories = [
-    { name: 'Houses', label: t('Houses'), icon: 'home' },
     { name: 'Food', label: t('Food'), icon: 'restaurant' },
     { name: 'Attractions', label: t('Attractions'), icon: 'compass' },
   ];
@@ -103,43 +99,8 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     t('London'), t('Nottingham'), t('Manchester'), t('Liverpool'), t('Birmingham'), t('Edinburgh'), t('Bristol'), t('Glasglow'), t('Leeds'), t('Cardiff')
   ];
 
-  /**
-   * Generates an array of Date objects for the next 30 days
-   * used to populate the horizontal scrollable calendar.
-   */
-  const generateCalendarDates = () => {
-    const dates = [];
-    const today = new Date();
-    
-    for (let i = 0; i < 30; i++) {
-      const date = new Date(today);
-      date.setDate(today.getDate() + i);
-      dates.push(date);
-    }
-    
-    return dates;
-  };
+  
 
-  const calendarDates = generateCalendarDates();
-
-  /** Standardizes date objects to YYYY-MM-DD strings for comparison */
-  const formatDate = (date) => {
-    return date.toISOString().split('T')[0];
-  };
-
-  /** Formats date objects into readable strings for the UI cells */
-  const formatDisplayDate = (date) => {
-    const days = [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')];
-    const months = [
-      t('Jan'), t('Feb'), t('Mar'), t('Apr'), t('May'), t('Jun'), 
-      t('Jul'), t('Aug'), t('Sep'), t('Oct'), t('Nov'), t('Dec')
-    ];
-    return {
-      day: days[date.getDay()],
-      date: date.getDate(),
-      month: months[date.getMonth()],
-    };
-  };
 
   /**
    * Main logic for date selection.
@@ -170,25 +131,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     }
   };
 
-  /** Determines if a date cell should show the 'in-between' highlight color */
-  const isDateInRange = (date) => {
-    if (selectedCategory !== 'Houses') return false;
-    if (!checkIn || !checkOut) return false;
-    
-    const dateStr = formatDate(date);
-    return dateStr >= checkIn && dateStr <= checkOut;
-  };
 
-  /** Determines if a date cell is a selected start or end point */
-  const isDateSelected = (date) => {
-    const dateStr = formatDate(date);
-    
-    if (selectedCategory === 'Houses') {
-      return dateStr === checkIn || dateStr === checkOut;
-    } else {
-      return dateStr === selectedDate;
-    }
-  };
 
   /**
    * This is called on input focus (before the user types anything).
@@ -315,12 +258,6 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     const searchData = {
       category: selectedCategory,
       destination,
-    };
-
-    if (selectedCategory === 'Houses') {
-      searchData.dates = { checkIn, checkOut };
-    } else {
-      searchData.date = selectedDate;
     }
 
     onSearch(searchData);
@@ -329,9 +266,6 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   /** Resets all form fields to initial state */
   const handleReset = () => {
     setDestination('');
-    setCheckIn('');
-    setCheckOut('');
-    setSelectedDate('');
     setShowNoResults(false);
     setSelectedCategory('Attractions');
     setSelectedPlace(null);
@@ -341,12 +275,8 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   /** Validation logic for the Search button enabled state */
   const isSearchValid = () => {
     if (!destination) return false;
+    const isSearchValid = () => Boolean(destination);
     
-    if (selectedCategory === 'Houses') {
-      return checkIn && checkOut;
-    } else {
-      return selectedDate !== '';
-    }
   };
 
   return (
@@ -528,9 +458,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
               
               <View style={styles.datesGrid}>
                 {calendarDates.map((date, index) => {
-                  const display = formatDisplayDate(date);
-                  const selected = isDateSelected(date);
-                  const inRange = isDateInRange(date);
+                
                   
                   return (
                     <TouchableOpacity
@@ -542,7 +470,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
                         inRange && !selected && styles.dateCellInRange,
                         inRange && !selected && { backgroundColor: theme.bg },
                       ]}
-                      onPress={() => handleDateSelect(date)}
+                      
                     >
                       <Text style={styles.dayText}>{display.day}</Text>
                       <Text style={[
