@@ -136,23 +136,8 @@ const PrivacySettings = ({ navigation }) => {
       </LinearGradient>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.sectionLabel}>Data Preferences</Text>
 
-        <PrivacyOption
-          title={t('usage_analytics')}
-          description={t('analytics_desc')}
-          value={analytics}
-          onValueChange={setAnalytics}
-        />
-
-        <PrivacyOption
-          title={t('personalized_recommendations')}
-          description={t('recommendations_desc')}
-          value={personalizedAds}
-          onValueChange={setPersonalizedAds}
-        />
-
-        <Text style={[styles.sectionLabel, { marginTop: 20 }]}>Your Data</Text>
+        <Text style={[styles.sectionLabel, { marginTop: 20 }]}>{t('your_data')}</Text>
 
         <TouchableOpacity style={styles.actionItem} onPress={handleExportData} disabled={exportLoading}>
           {exportLoading

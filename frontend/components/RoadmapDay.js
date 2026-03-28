@@ -664,7 +664,7 @@ const RoadmapDay = ({
         <Ionicons name="map-outline" size={48} color="#E0E0E0" style={{marginBottom: 16}} />
         <Text style={styles.emptyTitle}>Your day is empty</Text>
         <Text style={styles.emptyText}>
-          {isActiveMode ? 'No places planned for this day yet.' : `Add places from your Tripbag to Day {dayIndex + 1}`}
+          {isActiveMode ? 'No places planned for this day yet.' : `Add places from your Tripbag to Day ${dayIndex + 1}`}
         </Text>
         {onSwitchToTripbag && (
           <TouchableOpacity style={styles.emptyAddBtn} onPress={onSwitchToTripbag} activeOpacity={0.7}>
