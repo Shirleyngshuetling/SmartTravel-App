@@ -95,6 +95,21 @@ const TripListScreen = ({ navigation, route }) => {
   } = useVisit();
   const [plans, setPlans] = useState([]);
 
+  const CATEGORY_CONFIG = {
+    current: {
+      icon: 'navigate-outline',
+      emptyText: t('no_trips_in_progress'),
+    },
+    future: {
+      icon: 'calendar-outline',
+      emptyText: t('no_upcoming_trips'),
+    },
+    past: {
+      icon: 'checkmark-done-outline',
+      emptyText: t('no_past_trips'),
+    },
+  };
+
   useEffect(() => {
     fetchUserPlans();
   }, []);
@@ -130,7 +145,7 @@ const TripListScreen = ({ navigation, route }) => {
       : t('past_trips', 'Past Trips');
 
   const formatDateRange = (plan) => {
-    if (!plan.startDate && !plan.endDate) return 'No dates set';
+    if (!plan.startDate && !plan.endDate) return t('no_dates_set');
     const opts = { day: 'numeric', month: 'short', year: 'numeric' };
     const start = plan.startDate
       ? new Date(plan.startDate).toLocaleDateString('en-US', opts)
@@ -153,7 +168,7 @@ const TripListScreen = ({ navigation, route }) => {
     return (
       <View key={plan.id}>
         <TouchableOpacity
-          style={styles.planCard}
+          style={[styles.planCard, { backgroundColor: '#f8f8f8' }]}
           activeOpacity={0.7}
           onPress={() => handleSelectPlan(plan)}
         >
@@ -166,18 +181,18 @@ const TripListScreen = ({ navigation, route }) => {
             {renderPlanIcon(plan, 22)}
           </View>
           <View style={styles.planInfo}>
-            <Text style={styles.planName} numberOfLines={1}>
+            <Text style={[styles.planName, { color: '#333333' }]} numberOfLines={1}>
               {plan.name}
             </Text>
-            <Text style={styles.planCity}>{plan.city}</Text>
-            <Text style={styles.planDate}>{formatDateRange(plan)}</Text>
+            <Text style={[styles.planCity, { color: '#666666' }]}>{plan.city}</Text>
+            <Text style={[styles.planDate, { color: '#888888' }]}>{formatDateRange(plan)}</Text>
           </View>
           {isExpired && (
             <View style={styles.expiredBadge}>
               <Text style={styles.expiredBadgeText}>Not visited</Text>
             </View>
           )}
-          <Ionicons name="chevron-forward" size={20} color="#ccc" />
+          <Ionicons name="chevron-forward" size={20} color={'#888888'} />
         </TouchableOpacity>
 
         {hasFootprints && (
@@ -214,7 +229,7 @@ const TripListScreen = ({ navigation, route }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: '#ffffff' }]}>
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
@@ -241,15 +256,15 @@ const TripListScreen = ({ navigation, route }) => {
         </View>
       ) : plans.length === 0 ? (
         <View style={styles.centered}>
-          <Ionicons name={config.icon} size={56} color="#ddd" />
-          <Text style={styles.emptyText}>{config.emptyText}</Text>
+          <Ionicons name={config.icon} size={56} color={'#888888'} />
+          <Text style={[styles.emptyText, { color: '#666666' }]}>{config.emptyText}</Text>
           {category === 'future' && (
             <TouchableOpacity
               style={[styles.createBtn, { backgroundColor: theme.primary }]}
               onPress={() => navigation.navigate('WherePage')}
             >
-              <Ionicons name="add" size={18} color="#fff" />
-              <Text style={styles.createBtnText}>Create a Plan</Text>
+              <Ionicons name="add" size={18} color={'#ffffff'} />
+              <Text style={styles.createBtnText}>{t('create_a_plan')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -302,7 +317,7 @@ const TripListScreen = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
+  container: { flex: 1 },
   topBar: { width: '100%', paddingBottom: 12 },
   safeArea: { paddingTop: 6, paddingBottom: 10 },
   headerRow: {
@@ -333,14 +348,12 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#999',
     fontFamily: FontFamily.interMedium,
     marginTop: 16,
   },
   createBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ae3cff',
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 20,
@@ -358,13 +371,11 @@ const styles = StyleSheet.create({
   planCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'white',
     borderRadius: 16,
     paddingVertical: 16,
     paddingHorizontal: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#F0F0F0',
   },
   planIcon: {
     width: 44,
@@ -378,16 +389,13 @@ const styles = StyleSheet.create({
   planName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
   },
   planCity: {
     fontSize: 13,
-    color: '#888',
     marginTop: 4,
   },
   planDate: {
     fontSize: 12,
-    color: '#999',
     marginTop: 2,
   },
 

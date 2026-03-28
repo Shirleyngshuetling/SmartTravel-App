@@ -126,6 +126,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const { apiFetch } = useApiClient();
   const { token } = useAuth();
   const { fetchPlaceDetails, cachePlaces, getPlace } = usePlaces();
+  const [unit, setUnit] = useState('C'); // Default to Celsius
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
@@ -137,6 +138,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [categoryFilters, setCategoryFilters] = useState(['All']);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const { temperatureUnit, convertTemp, setTemperatureUnit } = useTripContext();
 
   // Smart recommendations from tripbag
   const [smartRecommendations, setSmartRecommendations] = useState([]);
@@ -881,7 +883,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       
       if (popularMix.length > 0) {
         sections.push({
-          title: t('See_what_is_popular_in', { city: currentCity }),
+          title: t("See_what_is_popular_in", { city: currentCity }),
           data: popularMix
         });
       }
@@ -889,7 +891,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       Object.keys(byCategory).forEach(category => {
         if (byCategory[category].length > 0) {
           sections.push({ 
-           title: t('Explore_category', { category: category }),
+           title: t("Explore_category", { category: category }),
             data: byCategory[category].slice(0, ITEMS_PER_SECTION), 
             targetFilter: category
           });
@@ -1162,8 +1164,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 onPress={() => {
                   if (weatherData?.days?.length > 0) {
                     setWeatherDropdownVisible(true);
+                  } else {
+                    setTemperatureUnit(prev => prev === 'C' ? 'F' : 'C');
                   }
                 }}
+                onLongPress={() => setTemperatureUnit(prev => prev === 'C' ? 'F' : 'C')}
                 style={styles.weatherButtonTop}
                 activeOpacity={0.7}
               >
@@ -1171,8 +1176,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 <Text style={styles.weatherText}>
                   {weatherData && weatherData.minTemp != null && weatherData.maxTemp != null
                     ? weatherData.minTemp === weatherData.maxTemp
-                      ? `${Math.round(weatherData.minTemp)}°C`
-                      : `${Math.round(weatherData.minTemp)}-${Math.round(weatherData.maxTemp)}°C`
+                      ? `${convertTemp(weatherData.minTemp, temperatureUnit)}°${temperatureUnit}`
+                      : `${convertTemp(weatherData.minTemp, temperatureUnit)}-${convertTemp(weatherData.maxTemp, temperatureUnit)}°${temperatureUnit}`
                     : '—'}
                 </Text>
                 {weatherData?.isPlanDate && weatherData?.days?.length > 0 && (

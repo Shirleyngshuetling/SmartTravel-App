@@ -46,6 +46,7 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 // ─── Embedded Tripbag Page ────────────────────
 const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
+  const { t } = useTranslation();
   const { favoritePlaces, fetchTripbagByCity, isLoading } = useFavorites();
   const { currentCity, currentCityId, activePlan } = useTripContext();
   const { getPlace } = usePlaces();
@@ -89,8 +90,8 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
     return (
       <View style={tb.centered}>
         <Ionicons name="bag-outline" size={48} color="#e0e0e0" />
-        <Text style={tb.emptyTitle}>Your Tripbag is empty</Text>
-        <Text style={tb.emptyText}>Save places from Explore first</Text>
+        <Text style={tb.emptyTitle}>{t('Your_Tripbag_is_empty')}</Text>
+        <Text style={tb.emptyText}>{t('Go_to_Explore_to_add_some_places')}</Text>
       </View>
     );
   }
@@ -144,7 +145,7 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
             />
             <View style={tb.cardInfo}>
               <Text style={tb.cardName} numberOfLines={1}>
-                {place.title || place.name || place.place_name || "Place"}
+                {place.title || place.name || place.place_name || t('place')}
               </Text>
               <Text style={tb.cardSub} numberOfLines={1}>
                 {place.displayCategory || place.tag || place.category || ""}
@@ -462,14 +463,14 @@ const ScheduleScreen = () => {
                 <TouchableOpacity onPress={() => setShowPlanList(false)} style={s.headerBtnDark}>
                   <Ionicons name="close" size={22} color="#333" />
                 </TouchableOpacity>
-                <Text style={[s.headerTitle, { color: "#333", fontSize: 18 }]}>Your Trips</Text>
+                <Text style={[s.headerTitle, { color: "#333", fontSize: 18 }]}>{t('your_trips')}</Text>
                 <View style={{ width: 36 }} />
             </View>
         </SafeAreaView>
 
         <ScrollView style={s.planListScroll} contentContainerStyle={[s.planListContent, { paddingBottom: 160 }]} showsVerticalScrollIndicator={false}>
 
-          <Text style={s.sectionLabel}>Current Trip</Text>
+          <Text style={s.sectionLabel}>{t('current_trips')}</Text>
           {activePlan ? (
             <TouchableOpacity
               style={[s.planCard, s.planCardCurrent, { backgroundColor: (activePlan.iconColor || "#ae3cff") + "10", borderColor: activePlan.iconColor || "#ae3cff" }]}
@@ -483,19 +484,19 @@ const ScheduleScreen = () => {
                 <Text style={s.planCity}>{activePlan.city}</Text>
               </View>
               <View style={s.currentBadge}>
-                <Text style={s.currentBadgeText}>Active</Text>
+                <Text style={s.currentBadgeText}>{t('active')}</Text>
               </View>
             </TouchableOpacity>
           ) : (
             <View style={s.noPlanCard}>
               <Ionicons name="airplane-outline" size={36} color="#ccc" />
-              <Text style={s.noPlanText}>No current plan</Text>
+              <Text style={s.noPlanText}>{t('no_current_plan')}</Text>
             </View>
           )}
 
           {otherPlans.length > 0 && (
             <>
-              <Text style={[s.sectionLabel, { marginTop: 32 }]}>Other Trips</Text>
+              <Text style={[s.sectionLabel, { marginTop: 32 }]}>{t('other_trips')}</Text>
               {displayedPlans.map((plan) => (
                 <TouchableOpacity key={plan.id} style={[s.planCard, { backgroundColor: (plan.iconColor || "#ae3cff") + "08", borderColor: (plan.iconColor || "#ae3cff") + "30" }]} onPress={() => handleSelectPlan(plan.id)}>
                   <View style={[s.planIcon, { backgroundColor: (plan.iconColor || "#ae3cff") + "20" }]}>
@@ -510,7 +511,7 @@ const ScheduleScreen = () => {
               ))}
               {otherPlans.length > MAX_TRIPS && !showAllTrips && (
                   <TouchableOpacity style={s.seeMoreBtn} onPress={() => setShowAllTrips(true)}>
-                      <Text style={s.seeMoreText}>See more ({otherPlans.length - MAX_TRIPS})</Text>
+                      <Text style={s.seeMoreText}>{t('see_more')} ({otherPlans.length - MAX_TRIPS})</Text>
                   </TouchableOpacity>
               )}
             </>
@@ -527,7 +528,7 @@ const ScheduleScreen = () => {
             }}
           >
             <Ionicons name="add" size={20} color="white" />
-            <Text style={s.newPlanBtnText}>Create New Plan</Text>
+            <Text style={s.newPlanBtnText}>{t('Create_New_Plan')}</Text>
           </TouchableOpacity>
           {isLoadingPlans && <ActivityIndicator size="large" color="#333" style={{ marginTop: 30 }} />}
         </ScrollView>
@@ -632,13 +633,13 @@ const ScheduleScreen = () => {
             <View style={s.visitWarningLeft}>
               <Ionicons name="lock-closed" size={18} color="#ae3cff" />
               <View style={{ marginLeft: 10, flex: 1 }}>
-                <Text style={s.visitWarningTitle}>Editing locked — Visit in progress</Text>
-                <Text style={s.visitWarningSubtext} numberOfLines={2}>End day or Pause to stop early in Visit screen to edit</Text>
+                <Text style={s.visitWarningTitle}>{t('editing_locked_visit_in_progress')}</Text>
+                <Text style={s.visitWarningSubtext} numberOfLines={2}>{t('end_day_pause_visit_to_edit')}</Text>
               </View>
             </View>
             <TouchableOpacity onPress={() => navigation.navigate('Visit')} style={s.visitWarningActionBtn}>
               <Ionicons name="open-outline" size={14} color="#ae3cff" />
-              <Text style={[s.visitWarningActionText, { color: '#ae3cff' }]}>Visit</Text>
+              <Text style={[s.visitWarningActionText, { color: '#ae3cff' }]}>{t('visit_nav')}</Text>
             </TouchableOpacity>
           </View>
         ) : tripCompleted ? (
@@ -646,24 +647,24 @@ const ScheduleScreen = () => {
             <View style={s.visitWarningLeft}>
               <Ionicons name="checkmark-circle" size={18} color="#388E3C" />
               <View style={{ marginLeft: 10, flex: 1 }}>
-                <Text style={s.visitWarningTitle}>Trip completed</Text>
-                <Text style={s.visitWarningSubtext} numberOfLines={2}>Reopen to edit or add more places</Text>
+                <Text style={s.visitWarningTitle}>{t('trip_completed')}</Text>
+                <Text style={s.visitWarningSubtext} numberOfLines={2}>{t('reopen_edit_add_places')}</Text>
               </View>
             </View>
             <TouchableOpacity onPress={handleReopenTrip} style={s.visitWarningActionBtn}>
               <Ionicons name="refresh-outline" size={14} color="#388E3C" />
-              <Text style={s.visitWarningActionText}>Reopen</Text>
+              <Text style={s.visitWarningActionText}>{t('reopen')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <View style={s.segmentedControl}>
             <TouchableOpacity style={[s.segmentBtn, currentPage === 0 && s.segmentBtnActive]} onPress={() => scrollToPage(0)}>
               <Ionicons name={currentPage === 0 ? "calendar" : "calendar-outline"} size={16} color={currentPage === 0 ? "#333" : "#888"} style={{ marginRight: 6 }} />
-              <Text style={[s.segmentText, currentPage === 0 && s.segmentTextActive]}>Days</Text>
+              <Text style={[s.segmentText, currentPage === 0 && s.segmentTextActive]}>{t('days')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[s.segmentBtn, currentPage === 1 && s.segmentBtnActive]} onPress={() => switchToTripbag()}>
               <Ionicons name={currentPage === 1 ? "bag" : "bag-outline"} size={16} color={currentPage === 1 ? "#333" : "#888"} style={{ marginRight: 6 }} />
-              <Text style={[s.segmentText, currentPage === 1 && s.segmentTextActive]}>Tripbag</Text>
+              <Text style={[s.segmentText, currentPage === 1 && s.segmentTextActive]}>{t('tripbag_nav')}</Text>
             </TouchableOpacity>
           </View>
         )}
