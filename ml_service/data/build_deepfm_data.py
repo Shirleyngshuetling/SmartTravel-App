@@ -107,7 +107,7 @@ _CARD_KEY_MAP = {
 # CSV column order – must match what deepfm_train.py expects
 CSV_COLUMNS = [
     "user_id", "poi_id", "osm_id",
-    "age", "home_city", "price_sensitivity",
+    "age", "price_sensitivity",
     "poi_name", "poi_category", "poi_city",
     "poi_popularity_score", "poi_distance_to_center", "poi_density",
     "poi_osm_completeness", "poi_is_destination", "poi_destination_quality",
@@ -131,18 +131,17 @@ CSV_COLUMNS = [
 # ===================================================================
 
 def fetch_postgres_users() -> dict:
-    """Return ``{user_id: {age, home_city, price_sensitivity}}``."""
+    """Return ``{user_id: {age, price_sensitivity}}``."""
     conn = get_postgres_conn()
     cur = conn.cursor()
-    cur.execute("SELECT user_id, age, home_city, price_sensitivity FROM users")
+    cur.execute("SELECT user_id, age, price_sensitivity FROM users")
     rows = cur.fetchall()
     cur.close()
     conn.close()
     result = {
         str(r[0]): {
             "age": r[1] if r[1] is not None else 30,
-            "home_city": r[2] if r[2] else "London",
-            "price_sensitivity": r[3] if r[3] is not None else 3,
+            "price_sensitivity": r[2] if r[2] is not None else 3,
         }
         for r in rows
     }
@@ -674,7 +673,6 @@ def _build_row(
 
     # --- User features ---
     age = user_prof.get("age", 30)
-    home_city = user_prof.get("home_city", "London")
     price_sensitivity = user_prof.get("price_sensitivity", 3)
 
     # --- POI features ---
@@ -735,7 +733,6 @@ def _build_row(
         "poi_id": place_id,
         "osm_id": place_id,
         "age": age,
-        "home_city": home_city,
         "price_sensitivity": price_sensitivity,
         "poi_name": poi_name,
         "poi_category": poi_category,
@@ -778,7 +775,7 @@ def _build_row(
 #  Main orchestrator
 # ===================================================================
 
-def main():
+def main(args=None):
     parser = argparse.ArgumentParser(
         description="Build DeepFM training data from production databases."
     )
@@ -794,7 +791,7 @@ def main():
         "--limit_users", type=int, default=None,
         help="Process only first N users (for testing)",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(args)
 
     logger.info("=" * 70)
     logger.info("BUILD TRAINING DATA FROM PRODUCTION DATABASES")
@@ -1025,7 +1022,7 @@ def main():
 
     # Fill NaN for string columns
     str_cols = [
-        "home_city", "poi_name", "poi_category", "poi_city",
+        "poi_name", "poi_category", "poi_city",
         "season", "time_of_day", "weather_condition", "timestamp",
         "travel_plan_onboarding_wants",
         "learned_general_wants", "learned_general_weights",

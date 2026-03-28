@@ -160,7 +160,11 @@ def fetch_ticketmaster_events(cities: Optional[List[str]] = None, days_ahead: in
 # ==========================================================
 # 4 - Live Fetcher (FastAPI endpoint)
 # ==========================================================
-def fetch_live_events(city: str, travel_date: str) -> pd.DataFrame:
+def fetch_live_events(
+    city: str,
+    travel_date: str,
+    event_limit: int = 50
+) -> pd.DataFrame:
     """Fetch live events for a given city and travel date.
 
     Parameters
@@ -169,6 +173,8 @@ def fetch_live_events(city: str, travel_date: str) -> pd.DataFrame:
         City name to query.
     travel_date : str
         ISO date string (YYYY-MM-DD) for the target day.
+    event_limit : int, optional
+        Maximum number of events to return (default: 50).
 
     Returns
     -------
@@ -181,8 +187,8 @@ def fetch_live_events(city: str, travel_date: str) -> pd.DataFrame:
     start = dt.isoformat(timespec="seconds") + "Z"
     end = (dt + timedelta(days=1)).isoformat(timespec="seconds") + "Z"
 
-    print(f"[INFO] Fetching live Ticketmaster events in {city} on {travel_date}")
-    events = query_ticketmaster(city, start, end)
+    print(f"[INFO] Fetching live Ticketmaster events in {city} on {travel_date} (limit={event_limit})")
+    events = query_ticketmaster(city, start, end, size=event_limit)
 
     if not events:
         print(f"[INFO] No Ticketmaster events found for {city} on {travel_date}")

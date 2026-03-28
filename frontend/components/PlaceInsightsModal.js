@@ -285,13 +285,19 @@ const PlaceInsightsModal = ({
     if (next) {
       handleNearbyPress(next);
       setShowSwipeHint(false);
+      carouselRef.current?.scrollToOffset({ offset: 0, animated: false });
     }
   };
 
   // ── Raw touch handlers for horizontal swipe (bypasses ScrollView's gesture system) ──
   const touchStartRef = useRef({ x: 0, y: 0 });
   const swipingRef = useRef(false);
+  const touchInCarouselRef = useRef(false);
   const [scrollEnabled, setScrollEnabled] = useState(true);
+
+  const handleTouchStartCapture = useCallback(() => {
+    touchInCarouselRef.current = false;
+  }, []);
 
   const handleTouchStart = useCallback((e) => {
     touchStartRef.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
@@ -299,6 +305,8 @@ const PlaceInsightsModal = ({
   }, []);
 
   const handleTouchMove = useCallback((e) => {
+    if (touchInCarouselRef.current) return;
+
     const dx = e.nativeEvent.pageX - touchStartRef.current.x;
     const dy = e.nativeEvent.pageY - touchStartRef.current.y;
 
@@ -844,6 +852,7 @@ const PlaceInsightsModal = ({
           {/* Swipe-enabled scroll container */}
           <Animated.View
             style={{ flex: 1, transform: [{ translateX: swipeAnim }] }}
+            onTouchStartCapture={handleTouchStartCapture}
             onTouchStart={handleTouchStart}
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
@@ -861,7 +870,10 @@ const PlaceInsightsModal = ({
               scrollEventThrottle={150}
             >
               {/* ════ HERO IMAGE CAROUSEL ════ */}
-              <View style={s.heroWrap}>
+              <View
+                style={s.heroWrap}
+                onTouchStart={() => { touchInCarouselRef.current = true; }}
+              >
                 {placeImages.length > 0 ? (
                   <>
                     <FlatList

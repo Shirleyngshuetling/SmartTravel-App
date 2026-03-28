@@ -198,7 +198,7 @@ def sweep_alpha(
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
-def main():
+def main(args=None):
     parser = argparse.ArgumentParser(
         description="Tune ensemble alpha using NDCG with relevance mapping."
     )
@@ -206,7 +206,7 @@ def main():
     parser.add_argument("--step", type=float, default=0.05, help="Alpha step size")
     parser.add_argument("--top_k", type=int, default=10, help="NDCG cutoff position")
     parser.add_argument("--seed", type=int, default=42)
-    args = parser.parse_args()
+    args = parser.parse_args(args)
 
     seed_everything(args.seed)
 

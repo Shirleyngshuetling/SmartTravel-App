@@ -39,6 +39,7 @@ import ItineraryCalendarExportModal from "../components/ItineraryCalendarExportM
 import { resolveImageUrl } from "../utils/imageUtils";
 import { useTranslation } from 'react-i18next';
 import { adjustColor, IconWallpaper, DEFAULT_THEME_COLOR } from "../utils/themeUtils";
+import { useVisit } from "../contexts/VisitContext";
 
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
@@ -48,20 +49,27 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
   const { favoritePlaces, fetchTripbagByCity, isLoading } = useFavorites();
   const { currentCity, currentCityId, activePlan } = useTripContext();
   const { getPlace } = usePlaces();
-  const [confirmedId, setConfirmedId] = useState(null);
-  const confirmAnim = useRef(new Animated.Value(0)).current;
-  const addingRef = useRef(false);
+  const [confirmedIds, setConfirmedIds] = useState(new Set());
+  const animRefs = useRef({});
 
   const handleAdd = (place) => {
-    if (addingRef.current) return;
-    addingRef.current = true;
     onAddPlace(place);
-    setConfirmedId(place.id);
-    confirmAnim.setValue(1);
+    setConfirmedIds((prev) => new Set(prev).add(place.id));
+    if (!animRefs.current[place.id]) {
+      animRefs.current[place.id] = new Animated.Value(0);
+    }
+    const anim = animRefs.current[place.id];
+    anim.setValue(1);
     Animated.sequence([
       Animated.delay(400),
-      Animated.timing(confirmAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
-    ]).start(() => { setConfirmedId(null); addingRef.current = false; });
+      Animated.timing(anim, { toValue: 0, duration: 400, useNativeDriver: true }),
+    ]).start(() => {
+      setConfirmedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(place.id);
+        return next;
+      });
+    });
   };
 
   useEffect(() => {
@@ -118,7 +126,7 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
         </TouchableOpacity>
       </View>
       {favoritePlaces.map((place) => {
-        const isConfirmed = confirmedId === place.id;
+        const isConfirmed = confirmedIds.has(place.id);
         const details = getPlace(place.place_id || place.id);
         const imageSource = details?.image
           ? { uri: resolveImageUrl(details.image) }
@@ -143,7 +151,7 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
               </Text>
             </View>
             {isConfirmed ? (
-              <Animated.View style={{ opacity: confirmAnim }}>
+              <Animated.View style={{ opacity: animRefs.current[place.id] || 0 }}>
                 <Ionicons name="checkmark-circle" size={24} color="#4CAF50" />
               </Animated.View>
             ) : (
@@ -186,7 +194,20 @@ const ScheduleScreen = () => {
     saveStatus, retrySave, addPlaceToTrip, movePlace
   } = useTripContext();
 
+  const { isVisitActive, visitedPlaceIds, loadVisitData, loadPlanCompletion, isPlanCompleted, reopenPlan } = useVisit();
   const [activeTab, setActiveTab] = useState(t("overview"));
+  const scheduleMode = isVisitActive ? "active" : "planning";
+  // Show completion from both DB-loaded state and places' is_completed flag
+  const completedPlaceIds = useMemo(() => {
+    const ids = { ...visitedPlaceIds };
+    // Also pick up is_completed from loaded schedule entries
+    dayAssignments.days.flat().forEach(place => {
+      if (place.is_completed && place.schedule_id) {
+        ids[String(place.schedule_id)] = true;
+      }
+    });
+    return ids;
+  }, [visitedPlaceIds, dayAssignments]);
   const [showPlanList, setShowPlanList] = useState(false);
   const [showAllTrips, setShowAllTrips] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
@@ -197,6 +218,26 @@ const ScheduleScreen = () => {
   const mapHeightAnim = useRef(new Animated.Value(0)).current;
   const currentMapHeight = useRef(350);
   const lastMapHeight = useRef(350);
+  const isActiveMode = scheduleMode === "active";
+  const tripCompleted = !isVisitActive && isPlanCompleted(activePlan?.backendId);
+
+  const handleReopenTrip = async () => {
+    if (!activePlan?.backendId) return;
+    Alert.alert('Reopen Trip', 'This will reset all completion progress. You can then edit and revisit your trip.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Reopen',
+        onPress: async () => {
+          await reopenPlan(activePlan.backendId);
+          // Reload schedule to clear is_completed flags on places
+          try {
+            const data = await fetchPlanDetails(activePlan.backendId);
+            loadPlanSchedule(data);
+          } catch {}
+        },
+      },
+    ]);
+  };
 
   useEffect(() => {
     mapHeightAnim.addListener(({ value }) => {
@@ -280,9 +321,17 @@ const ScheduleScreen = () => {
         } catch (e) {
           if (activePlan.backendData) loadPlanSchedule(activePlan.backendData);
         }
+        loadVisitData(activePlan.backendId);
       })();
     }
   }, [activePlan?.id]);
+
+  // Reload completion data after auto-save (schedule_ids change on re-insert)
+  useEffect(() => {
+    if (saveStatus === 'saved' && activePlan?.backendId) {
+      loadPlanCompletion(activePlan.backendId);
+    }
+  }, [saveStatus]);
 
   // ── Calendar Logic ──
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -361,6 +410,13 @@ const ScheduleScreen = () => {
   const tripbagSourceTabRef = useRef('Overview');
   const scrollToPage = (page) => { pagerRef.current?.scrollTo({ x: page * SCREEN_WIDTH, animated: true }); setCurrentPage(page); };
   const switchToTripbag = () => { tripbagSourceTabRef.current = activeTab; scrollToPage(1); };
+
+  useEffect(() => {
+    if (scheduleMode === "active" && currentPage === 1) {
+      scrollToPage(0);
+    }
+  }, [scheduleMode, currentPage]);
+
   const handleAddTripbagPlace = (place) => {
     const duplicatedPlace = { ...place, id: `${place.id}_copy_${Date.now()}` };
     const sourceTab = tripbagSourceTabRef.current;
@@ -460,7 +516,16 @@ const ScheduleScreen = () => {
             </>
           )}
 
-          <TouchableOpacity style={s.newPlanBtn} onPress={() => navigation.navigate("WherePage")}>
+          <TouchableOpacity
+            style={[s.newPlanBtn, isVisitActive && { opacity: 0.4 }]}
+            onPress={() => {
+              if (isVisitActive) {
+                Alert.alert('Visit in Progress', 'Stop your current visit before creating a new plan.');
+                return;
+              }
+              navigation.navigate("WherePage");
+            }}
+          >
             <Ionicons name="add" size={20} color="white" />
             <Text style={s.newPlanBtnText}>Create New Plan</Text>
           </TouchableOpacity>
@@ -530,7 +595,14 @@ const ScheduleScreen = () => {
             {/* Row 2: City name + date selector inline */}
             <View style={s.cityDateRow}>
               <Text style={[s.cityText, { color: textColor }]} numberOfLines={1}>{currentCity}</Text>
-              <TouchableOpacity onPress={() => setShowCalendar(true)} style={s.dateBtn}>
+              <TouchableOpacity
+                onPress={() => {
+                  if (isVisitActive || tripCompleted) return;
+                  setShowCalendar(true);
+                }}
+                style={[s.dateBtn, (isVisitActive || tripCompleted) && { opacity: 0.5 }]}
+                activeOpacity={isVisitActive || tripCompleted ? 1 : 0.2}
+              >
                 <Ionicons name="calendar-outline" size={13} color={subTextColor} />
                 <Text style={[s.dateText, { color: subTextColor }]}>
                   {startDate ? `${formatDate(startDate)} – ${formatDate(endDate)}` : "Set dates"}
@@ -555,26 +627,59 @@ const ScheduleScreen = () => {
 
       {/* ── Main Filter: Segmented Control ── */}
       <View style={[s.mainFilterContainer, { zIndex: 1 }]}>
-        <View style={s.segmentedControl}>
-          <TouchableOpacity style={[s.segmentBtn, currentPage === 0 && s.segmentBtnActive]} onPress={() => scrollToPage(0)}>
-            <Ionicons name={currentPage === 0 ? "calendar" : "calendar-outline"} size={16} color={currentPage === 0 ? "#333" : "#888"} style={{ marginRight: 6 }} />
-            <Text style={[s.segmentText, currentPage === 0 && s.segmentTextActive]}>Days</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[s.segmentBtn, currentPage === 1 && s.segmentBtnActive]} onPress={() => switchToTripbag()}>
-            <Ionicons name={currentPage === 1 ? "bag" : "bag-outline"} size={16} color={currentPage === 1 ? "#333" : "#888"} style={{ marginRight: 6 }} />
-            <Text style={[s.segmentText, currentPage === 1 && s.segmentTextActive]}>Tripbag</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={{position: 'absolute', right: 32}}>
-          <SaveStatusIndicator status={saveStatus} onRetry={retrySave} />
-        </View>
+        {isVisitActive ? (
+          <View style={s.visitWarningBanner}>
+            <View style={s.visitWarningLeft}>
+              <Ionicons name="lock-closed" size={18} color="#ae3cff" />
+              <View style={{ marginLeft: 10, flex: 1 }}>
+                <Text style={s.visitWarningTitle}>Editing locked — Visit in progress</Text>
+                <Text style={s.visitWarningSubtext} numberOfLines={2}>End day or Pause to stop early in Visit screen to edit</Text>
+              </View>
+            </View>
+            <TouchableOpacity onPress={() => navigation.navigate('Visit')} style={s.visitWarningActionBtn}>
+              <Ionicons name="open-outline" size={14} color="#ae3cff" />
+              <Text style={[s.visitWarningActionText, { color: '#ae3cff' }]}>Visit</Text>
+            </TouchableOpacity>
+          </View>
+        ) : tripCompleted ? (
+          <View style={s.visitWarningBanner}>
+            <View style={s.visitWarningLeft}>
+              <Ionicons name="checkmark-circle" size={18} color="#388E3C" />
+              <View style={{ marginLeft: 10, flex: 1 }}>
+                <Text style={s.visitWarningTitle}>Trip completed</Text>
+                <Text style={s.visitWarningSubtext} numberOfLines={2}>Reopen to edit or add more places</Text>
+              </View>
+            </View>
+            <TouchableOpacity onPress={handleReopenTrip} style={s.visitWarningActionBtn}>
+              <Ionicons name="refresh-outline" size={14} color="#388E3C" />
+              <Text style={s.visitWarningActionText}>Reopen</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={s.segmentedControl}>
+            <TouchableOpacity style={[s.segmentBtn, currentPage === 0 && s.segmentBtnActive]} onPress={() => scrollToPage(0)}>
+              <Ionicons name={currentPage === 0 ? "calendar" : "calendar-outline"} size={16} color={currentPage === 0 ? "#333" : "#888"} style={{ marginRight: 6 }} />
+              <Text style={[s.segmentText, currentPage === 0 && s.segmentTextActive]}>Days</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[s.segmentBtn, currentPage === 1 && s.segmentBtnActive]} onPress={() => switchToTripbag()}>
+              <Ionicons name={currentPage === 1 ? "bag" : "bag-outline"} size={16} color={currentPage === 1 ? "#333" : "#888"} style={{ marginRight: 6 }} />
+              <Text style={[s.segmentText, currentPage === 1 && s.segmentTextActive]}>Tripbag</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {!isVisitActive && !tripCompleted && (
+          <View style={s.saveIndicatorContainer}>
+            <SaveStatusIndicator status={saveStatus} onRetry={retrySave} />
+          </View>
+        )}
       </View>
 
       {/* ── Swipeable Content ── */}
       <View style={{ flex: 1, backgroundColor: '#FFFFFF' }} onLayout={(e) => setPageHeight(e.nativeEvent.layout.height)}>
         {pageHeight > 0 && (
           <ScrollView
-            ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16} scrollEnabled={!isDayDragging}
+            ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16}
+            scrollEnabled={!isDayDragging && !isActiveMode}
             onMomentumScrollEnd={(e) => { const page = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH); if (page === 1 && currentPage === 0) tripbagSourceTabRef.current = activeTab; setCurrentPage(page); }}
           >
             {/* ─── Page 1: Days ─── */}
@@ -587,12 +692,14 @@ const ScheduleScreen = () => {
                       <Text style={[s.subTabText, activeTab === tab && s.subTabTextActive]}>{tab}</Text>
                     </TouchableOpacity>
                   ))}
-                  <TouchableOpacity style={s.addDayBtn} onPress={async () => {
-                      const result = await addDay();
-                      if (result?.needsDateSelection) Alert.alert("Select Dates First", "Please select dates before adding days.", [{ text: "Select Dates", onPress: () => setShowCalendar(true) }, { text: "Cancel", style: "cancel" }]);
-                  }}>
-                    <Ionicons name="add" size={16} color="#888" />
-                  </TouchableOpacity>
+                  {scheduleMode === "planning" && !tripCompleted && (
+                    <TouchableOpacity style={s.addDayBtn} onPress={async () => {
+                        const result = await addDay();
+                        if (result?.needsDateSelection) Alert.alert("Select Dates First", "Please select dates before adding days.", [{ text: "Select Dates", onPress: () => setShowCalendar(true) }, { text: "Cancel", style: "cancel" }]);
+                    }}>
+                      <Ionicons name="add" size={16} color="#888" />
+                    </TouchableOpacity>
+                  )}
                 </ScrollView>
               </View>
 
@@ -600,17 +707,36 @@ const ScheduleScreen = () => {
                 {(() => {
                   const dayIndex = parseInt(activeTab.split(" ")[1]) - 1;
                   if (activeTab === "Overview" || isNaN(dayIndex)) {
-                    return <ScheduleOverviewSection onChangeTab={setActiveTab} onSwitchToTripbag={switchToTripbag} onExportPress={() => setShowICSExport(true)} onAutoArrangePress={handleOverviewAutoArrange} />;
+                    return (
+                      <ScheduleOverviewSection
+                        mode={scheduleMode}
+                        completedPlaceIds={completedPlaceIds}
+                        onChangeTab={setActiveTab}
+                        onSwitchToTripbag={scheduleMode === "planning" && !tripCompleted ? switchToTripbag : undefined}
+                        onExportPress={() => setShowICSExport(true)}
+                        onAutoArrangePress={scheduleMode === "planning" && !tripCompleted ? handleOverviewAutoArrange : undefined}
+                      />
+                    );
                   }
-                  return <RoadmapDay dayIndex={dayIndex} onDragStateChange={setIsDayDragging} onSwitchToTripbag={switchToTripbag} />;
+                  return (
+                    <RoadmapDay
+                      dayIndex={dayIndex}
+                      mode={scheduleMode}
+                      completedPlaceIds={completedPlaceIds}
+                      onDragStateChange={setIsDayDragging}
+                      onSwitchToTripbag={scheduleMode === "planning" && !tripCompleted ? switchToTripbag : undefined}
+                    />
+                  );
                 })()}
               </View>
             </View>
 
             {/* ─── Page 2: Tripbag ─── */}
-            <View style={{ width: SCREEN_WIDTH, height: pageHeight }}>
-              <ScheduleTripbag onAddPlace={handleAddTripbagPlace} targetLabel={tripbagTargetLabel} />
-            </View>
+            {scheduleMode === "planning" && !tripCompleted && (
+              <View style={{ width: SCREEN_WIDTH, height: pageHeight }}>
+                <ScheduleTripbag onAddPlace={handleAddTripbagPlace} targetLabel={tripbagTargetLabel} />
+              </View>
+            )}
           </ScrollView>
         )}
       </View>
@@ -709,12 +835,20 @@ const s = StyleSheet.create({
   dragBar: { width: 40, height: 4, backgroundColor: "#ccc", borderRadius: 2 },
 
   // Main Filter
-  mainFilterContainer: { flexDirection: "row", alignItems: "center", justifyContent: "center", backgroundColor: "white", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F0F0F0" },
-  segmentedControl: { flexDirection: "row", backgroundColor: "#F5F5F5", borderRadius: 20, padding: 3 },
+  mainFilterContainer: { alignItems: "stretch", justifyContent: "center", backgroundColor: "white", paddingVertical: 10, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: "#F0F0F0" },
+  segmentedControl: { flexDirection: "row", backgroundColor: "#F5F5F5", borderRadius: 20, padding: 3, alignSelf: 'center' },
   segmentBtn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, paddingHorizontal: 24, borderRadius: 17 },
   segmentBtnActive: { backgroundColor: "white", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
   segmentText: { fontSize: 14, fontWeight: "600", color: "#888" },
   segmentTextActive: { color: "#333" },
+  visitWarningBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8F0FF', paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: '#EDE4F7', width: '100%' },
+  visitWarningLeft: { flexDirection: 'row', alignItems: 'center', flex: 1, paddingRight: 10 },
+  visitWarningTitle: { fontSize: 13, fontWeight: '700', color: '#333' },
+  visitWarningSubtext: { fontSize: 11, color: '#888', marginTop: 2, lineHeight: 14, flexShrink: 1 },
+  visitWarningIconBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#F0E6FA', alignItems: 'center', justifyContent: 'center' },
+  visitWarningActionBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#E8F5E9', borderRadius: 16, paddingVertical: 7, paddingHorizontal: 12, minWidth: 80, justifyContent: 'center' },
+  visitWarningActionText: { fontSize: 12, fontWeight: '600', color: '#388E3C', marginLeft: 4 },
+  saveIndicatorContainer: { position: 'absolute', right: 16, top: 10 },
 
   // Sub Tabs
   subTabsContainer: { backgroundColor: "white", paddingTop: 12, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
