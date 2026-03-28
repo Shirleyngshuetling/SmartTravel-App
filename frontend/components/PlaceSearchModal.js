@@ -5,7 +5,7 @@
  * - Food & Attractions: Requires only a single date selection.
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -20,15 +20,15 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useThemeColor } from '../utils/themeUtils';
-import { usePlaces } from '../context/PlacesContext'; 
-import { useApiClient } from '../utils/apiClient';     
+import { usePlaces } from 'frontend/contexts/PlacesContext.js'; 
+import { useApiClient } from 'frontend/utils/apiClient.js';     
 
 /**
  * This is for showing only a single suggeston row which is rendered i the dropdown. 
  * It should show the icon, primary name, and secondary description (i.e. city)
  */
 const SuggestionCard = ({item, onSelect, theme}) => (
-  <TouchableOpactiy
+  <TouchableOpacity
     style ={styles.suggestionCard}
     onPress={() => onSelect(item)}
     activeOpacity={0.7}
@@ -39,7 +39,7 @@ const SuggestionCard = ({item, onSelect, theme}) => (
       styles.suggestionIcon, 
       { backgroundColor: item._fromCache ?  theme.primary + '22' : '#f0f0f0'}
     ]}>
-      <Iconicons
+      <Ionicons
         name={item._fromCache ? 'star' : 'location-outline'}
         size={16}
         color={item._fromCache ? theme.primary : '#999'}
@@ -59,7 +59,7 @@ const SuggestionCard = ({item, onSelect, theme}) => (
     </View>
     <Ionicons name ="arrow-forward-outline" size = {16} color ="#ccc"/>
 
-    </TouchableOpactiy>
+    </TouchableOpacity>
 );
 
 const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
@@ -200,7 +200,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     //As no access to the cache map, for now using th epopular cities as lightweight mocks 
     //so the dropdown appears immediately. -> user types to refine.
     const mock = popularCities.map((city, i) => ({
-      id: 'popular-${i}',
+      id: `popular-${i}`,
       name: city,
       _fromCache: true,  //<- true if using real cache hits
     }));
@@ -222,9 +222,9 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
 
     try {
       // should return array of place objects
-      const results = await apiFetch('/api/destination/search?query=${encodeURIComponent(query)}');
+      const results = await apiFetch(`/api/destination/search?query=${encodeURIComponent(query)}`);
 
-      if (lastQueryRef.current != query) { //should discard responses, if user types something else
+      if (lastQueryRef.current !== query) { //should discard responses, if user types something else
         return;
       }
 
@@ -282,7 +282,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   const handleSuggestionSelect = useCallback((item) => {
     setDestination(item.name);
     setSelectedPlace(item);
-    setShowingSuggestions(false);
+    setShowSuggestions(false);
     Keyboard.dismiss();
   }, []);
 
@@ -300,6 +300,10 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     setInputFocused(false);
     // small delay so tap on suggestion registers before dropdown hides
     setTimeout(() => setShowSuggestions(false), 150);
+  }, []);
+
+  //cleans up debounce on unmount
+  useEffect(() => () => {if (debounceRef.current) clearTimeout(debounceRef.current);
   }, []);
 
   
@@ -335,6 +339,8 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     setChildren(0);
     setShowNoResults(false);
     setSelectedCategory('Attractions');
+    setSelectedPlace(null);
+    setShowSuggestions(false);
   };
 
   /** Validation logic for the Search button enabled state */
@@ -422,13 +428,23 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
               <Text style={styles.sectionTitle}>{t('Where')}</Text>
             </View>
             
-            <TextInput
-              style={styles.input}
-              placeholder={t('Enter_destination')}
-              value={destination}
-              onChangeText={setDestination}
-              placeholderTextColor="#999"
-            />
+            <View style={styles.inputWrapper}>
+          
+            <View style={[styles.inputRow, inputFocused && { borderColor: theme.primary }]}>
+              <Ionicons name="search-outline"  />
+              <TextInput
+                onChangeText={handleDestinationChange}  // <- triggers debounced fetch
+                onFocus={handleInputFocus}              // <-shows relevant suggestions immediately
+                onBlur={handleInputBlur}               // <-hides dropdown with delay
+                
+              />
+              {isFetchingSuggestions && <ActivityIndicator />}  // ← spinner while loading
+              {destination.length > 0 && <ClearButton />}
+            </View>
+
+            {/* the actual dropdown */}
+            {showSuggestions && <SuggestionCard  />}
+          </View>
 
             <Text style={styles.subsectionTitle}>{t('Popular_destinations')}</Text>
             <View style={styles.cityGrid}>
