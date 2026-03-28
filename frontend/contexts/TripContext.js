@@ -75,6 +75,13 @@ export const TripProvider = ({ children }) => {
   const dayAssignmentsRef = useRef(dayAssignments);
   dayAssignmentsRef.current = dayAssignments;
 
+  // Per-day start times for calendar export { [dayIndex]: { hour, minute } }
+  const [dayStartTimes, setDayStartTimes] = useState({});
+
+  const updateDayStartTime = useCallback((dayIndex, hour, minute) => {
+    setDayStartTimes((prev) => ({ ...prev, [dayIndex]: { hour, minute } }));
+  }, []);
+
   // Auto-save state
   const [saveStatus, setSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
   const saveTimeoutRef = useRef(null);
@@ -534,10 +541,9 @@ export const TripProvider = ({ children }) => {
           lon: entry.lon,
           image: entry.image_urls ? { uri: resolveImageUrl(entry.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
           category: entry.category,
-          tripbag_id: entry.tripbag_id,
           schedule_id: entry.schedule_id,
           notes: entry.notes,
-          scheduled_time: entry.scheduled_time || null,
+          scheduled_time: entry.scheduled_time || null, // local-only, not persisted
           dwell_minutes: entry.dwell_minutes || null,
         };
 
@@ -556,6 +562,16 @@ export const TripProvider = ({ children }) => {
     // Always sync trip dates from the plan (reset to null if not set)
     setStartDate(plan.start_date ? new Date(plan.start_date) : null);
     setEndDate(plan.end_date ? new Date(plan.end_date) : null);
+
+    // Restore per-day start times from trip_days
+    const restoredStartTimes = {};
+    (plan.trip_days || []).forEach(d => {
+      if (d.start_time) {
+        const [h, m] = d.start_time.split(':').map(Number);
+        restoredStartTimes[d.day_number - 1] = { hour: h, minute: m };
+      }
+    });
+    setDayStartTimes(restoredStartTimes);
 
     console.log('[SUCCESS] Schedule loaded:', newDays.map((day, i) => `Day ${i + 1}: ${day.length} places`).join(', '));
     console.log('[SUCCESS] Preserved', dayAssignmentsRef.current.unscheduled.length, 'unscheduled places');
@@ -1188,41 +1204,23 @@ export const TripProvider = ({ children }) => {
   }, [startDate, endDate, updatePlanDates]);
 
   /**
-   * Update the scheduled_time for a place in a specific day.
-   * Updates local state immediately and persists to backend if schedule_id exists.
+   * Update the scheduled_time for a place in a specific day (local state only).
    * @param {number} dayIndex - The day index (0-based)
    * @param {string} placeId - The place ID to update
    * @param {string|null} time - The time string in HH:MM format, or null to clear
    */
-  const updatePlaceTime = useCallback(async (dayIndex, placeId, time, placeIndex) => {
-    let scheduleId = null;
-
+  const updatePlaceTime = useCallback((dayIndex, placeId, time, placeIndex) => {
     setDayAssignments(prev => {
       const newDays = [...prev.days];
       const dayPlaces = [...(newDays[dayIndex] || [])];
-      // Use placeIndex to target the exact entry when provided (handles duplicates)
       const placeIdx = placeIndex !== undefined ? placeIndex : dayPlaces.findIndex(p => (p.place_id || p.id) === placeId);
       if (placeIdx === -1 || placeIdx >= dayPlaces.length) return prev;
 
-      scheduleId = dayPlaces[placeIdx].schedule_id;
       dayPlaces[placeIdx] = { ...dayPlaces[placeIdx], scheduled_time: time };
       newDays[dayIndex] = dayPlaces;
       return { ...prev, days: newDays };
     });
-
-    // Persist to backend if this entry has been saved before
-    if (scheduleId) {
-      try {
-        await apiFetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ scheduled_time: time }),
-        });
-      } catch (error) {
-        console.error('[FAIL] Failed to update scheduled_time:', error);
-      }
-    }
-  }, [apiFetch]);
+  }, []);
 
   const updatePlaceNote = useCallback(async (dayIndex, placeId, notes, placeIndex) => {
     let scheduleId = null;
@@ -1290,16 +1288,21 @@ export const TripProvider = ({ children }) => {
     const currentAssignments = dayAssignmentsRef.current;
     
     // Build entries array from dayAssignments
+    const currentStartTimes = dayStartTimes;
     const entries = [];
     currentAssignments.days.forEach((dayPlaces, dayIndex) => {
+      const dst = currentStartTimes[dayIndex];
+      const startTimeStr = dst
+        ? `${String(dst.hour).padStart(2, '0')}:${String(dst.minute).padStart(2, '0')}:00`
+        : null;
       dayPlaces.forEach((place, sequenceIndex) => {
         entries.push({
           day_number: dayIndex + 1,
           place_id: place.place_id || place.id,
           sequence_order: sequenceIndex + 1,
           notes: place.notes || null,
-          scheduled_time: place.scheduled_time || null,
-          dwell_minutes: place.dwell_minutes || null
+          dwell_minutes: place.dwell_minutes || null,
+          start_time: startTimeStr
         });
       });
     });
@@ -1414,7 +1417,7 @@ export const TripProvider = ({ children }) => {
       console.error('[FAIL] Failed to save trip to backend:', error);
       throw error;
     }
-  }, [startDate, endDate, activePlan, apiFetch]);
+  }, [startDate, endDate, activePlan, apiFetch, dayStartTimes]);
 
   // ============================================
   // AUTO-SAVE EFFECT
@@ -1471,7 +1474,7 @@ export const TripProvider = ({ children }) => {
     return () => {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     };
-  }, [dayAssignments.days]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dayAssignments.days, dayStartTimes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Retry save (for error state)
   const retrySave = useCallback(() => {
@@ -1497,6 +1500,7 @@ export const TripProvider = ({ children }) => {
     setEndDate(null);
     setSortMode('distance');
     setRouteCache({});
+    setDayStartTimes({});
     setDayAssignments({ unscheduled: [], days: [] });
     setSaveStatus('idle');
     skipNextAutoSave.current = true;
@@ -1554,6 +1558,8 @@ export const TripProvider = ({ children }) => {
     updatePlaceTime,
     updatePlaceNote,
     updatePlaceDwellTime,
+    dayStartTimes,
+    updateDayStartTime,
 
     // Auto-save
     saveStatus,
