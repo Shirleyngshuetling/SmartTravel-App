@@ -1394,7 +1394,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                       <View style={styles.weatherDayRight}>
                         <Text style={styles.weatherDayDesc}>{day.description}</Text>
                         {day.temperature != null && (
-                          <Text style={styles.weatherDayTemp}>{Math.round(day.temperature)}°C</Text>
+                          <Text style={styles.weatherDayTemp}>{convertTemp(day.temperature, temperatureUnit)}°{temperatureUnit}</Text>
                         )}
                       </View>
                     </View>
@@ -1414,7 +1414,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                       </View>
                       <View style={styles.weatherDayRight}>
                         {day.temperature != null && (
-                          <Text style={styles.weatherDayTemp}>{Math.round(day.temperature)}°C</Text>
+                          <Text style={styles.weatherDayTemp}>{convertTemp(day.temperature, temperatureUnit)}°{temperatureUnit}</Text>
                         )}
                       </View>
                     </View>
