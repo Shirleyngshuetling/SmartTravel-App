@@ -6,7 +6,6 @@ import { usePlaces } from '../contexts/PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
 import analyticsService from '../utils/AnalyticsService';
 import { useTranslation } from 'react-i18next';
-import { t } from 'i18next';
 
 const LONG_PRESS_MS = 300;
 const DAY_ROW_HEIGHT = 73;
@@ -419,7 +418,7 @@ const ScheduleOverviewSection = ({
               {onAutoArrangePress && (
                 <TouchableOpacity style={styles.autoArrangeBtn} onPress={onAutoArrangePress}>
                   <Ionicons name="sparkles" size={12} color="#333" />
-                  <Text style={styles.autoArrangeBtnText}>t('Auto Arrange')</Text>
+                  <Text style={styles.autoArrangeBtnText}>{t('autoArrange')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -528,7 +527,7 @@ const ScheduleOverviewSection = ({
                 {...(responder ? responder.panHandlers : {})}
               >
                 <View style={styles.dayInfo}>
-                  <Text style={styles.dayLabel}>{t('dayLabel'), { day: index + 1}}</Text>
+                  <Text style={styles.dayLabel}>{t('dayLabel', { day: index + 1 })}</Text>
                   <Text style={styles.daySubLabel}>{subtitle}</Text>
                 </View>
 
