@@ -11,13 +11,14 @@ import {
   Platform 
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 
 // Context & I18n Imports
 import { useTripContext } from '../contexts/TripContext';
 import { useTranslation } from 'react-i18next';
 import CITIES from '../utils/cities';
 
+import { renderPlanIcon } from '../utils/renderPlanIcon';
 const { width } = Dimensions.get('window');
 
 const DestinationSelectionScreen = ({ navigation }) => {
@@ -68,6 +69,23 @@ const DestinationSelectionScreen = ({ navigation }) => {
     setSelectedCity(planCity);
   };
 
+  const formatPlanDateRange = (plan) => {
+    const startRaw = plan?.startDate || plan?.start_date;
+    const endRaw = plan?.endDate || plan?.end_date;
+
+    if (!startRaw || !endRaw) return t('no_dates_set');
+
+    const start = new Date(startRaw);
+    const end = new Date(endRaw);
+
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      return t('no_dates_set');
+    }
+
+    const opts = { month: 'short', day: 'numeric' };
+    return `${start.toLocaleDateString('en-US', opts)} — ${end.toLocaleDateString('en-US', opts)}`;
+  };
+
   const handleContinue = () => {
     if (selectedPlanId) {
       // Switch to existing plan
@@ -95,33 +113,23 @@ const DestinationSelectionScreen = ({ navigation }) => {
     >
       <SafeAreaView edges={['top']} style={styles.safeArea}>
         
-        {/* Header - Text colors adapt to theme */}
+        {/* Header - Sticks to the top */}
         <View style={styles.header}>
-          <Text style={[styles.headerTitle, { color: '#000' }]}>
-            {t('Ready_to_start_a_new_travel')}
-          </Text>
-          <Text style={[styles.headerSubtitle, { color: '#333' }]}>
-            {t('Where_do_you_want_to_visit_this_time')}
-          </Text>
+          <Text style={styles.headerTitle}>{t('Ready_to_start_a_new_travel')}</Text>
+          <Text style={styles.headerSubtitle}>{t('Where_do_you_want_to_visit_this_time')}</Text>
         </View>
 
-        {/* Main Sheet Container */}
-        <View style={[styles.sheetContainer, { backgroundColor: '#ffffff' }]}>
+        {/* Main Card - Fills remaining space, square corners at the bottom */}
+        <View style={styles.sheetContainer}>
           
           {/* Search Bar */}
           <View style={styles.searchContainer}>
-             <View style={[
-               styles.searchBar,
-               {
-                 backgroundColor: '#fff',
-                 borderColor: '#f0f0f0'
-               }
-             ]}>
-                <Ionicons name="search" size={20} color={'#333333'} style={styles.searchIcon} />
-                <TextInput
-                  placeholder={t('Search_destinations')}
-                  style={[styles.searchInput, { color: '#333333' }]}
-                  placeholderTextColor={"#999"}
+             <View style={styles.searchBar}>
+                <Ionicons name="search" size={20} color="#000" style={styles.searchIcon} />
+                <TextInput 
+                  placeholder={t('Search_destinations')} 
+                  style={styles.searchInput}
+                  placeholderTextColor="#666"
                   value={searchText}
                   onChangeText={setSearchText}
                 />
@@ -135,19 +143,13 @@ const DestinationSelectionScreen = ({ navigation }) => {
             
             {/* Popular Destinations (filtered by search) */}
             <View style={styles.section}>
-              <Text style={[styles.sectionTitle, { color: '#333333' }]}>
-                {t('Popular_Destinations')}
-              </Text>
+              <Text style={styles.sectionTitle}>{t('Popular_Destinations')}</Text>
               <View style={styles.gridContainer}>
                 {filteredDestinations.map((dest) => (
                   <TouchableOpacity 
                     key={dest.name} 
                     style={[
                       styles.gridItem,
-                      {
-                        backgroundColor: '#f9f9f9',
-                        borderColor: '#eee'
-                      },
                       selectedCity === dest.name && !selectedPlanId && styles.selectedItem
                     ]}
                     onPress={() => handleSelectCity(dest.name)}
@@ -160,7 +162,6 @@ const DestinationSelectionScreen = ({ navigation }) => {
                     />
                     <Text style={[
                       styles.gridText,
-                      { color: '#333333' },
                       selectedCity === dest.name && !selectedPlanId && styles.selectedText
                     ]}>
                       {dest.name}
@@ -173,9 +174,7 @@ const DestinationSelectionScreen = ({ navigation }) => {
             {/* Section 3: Existing Plans */}
             {savedPlans.length > 0 && (
               <View style={styles.section}>
-                <Text style={[styles.sectionTitle, { color: '#333333' }]}>
-                  {t('Your_Travel_Plans')}
-                </Text>
+                <Text style={styles.sectionTitle}>{t('Your_Travel_Plans')}</Text>
                 <View style={styles.listContainer}>
                   {savedPlans.map((plan) => (
                       <TouchableOpacity 
@@ -186,19 +185,21 @@ const DestinationSelectionScreen = ({ navigation }) => {
                             backgroundColor: '#fff',
                             borderColor: '#eee'
                           },
-                          selectedPlanId === plan.id && { borderColor: '#ae3cff', borderWidth: 2 }
+                          selectedPlanId === plan.id && styles.selectedPlanBorder
                         ]}
                         onPress={() => handleSelectPlan(plan.id, plan.city)}
                       >
                         <View style={[styles.planIconContainer, { backgroundColor: plan.iconColor || '#ae3cff' }]}>
-                           <Ionicons name={plan.icon || 'map'} size={20} color="#fff" />
+                          {renderPlanIcon(plan, 22, '#fff')}
                         </View>
                         <View style={styles.planInfo}>
-                          <Text style={[styles.planName, { color: '#333333' }]}>{plan.name}</Text>
-                          <Text style={[styles.planDate, { color: '#666666' }]}>{plan.city}</Text>
+                          <Text style={styles.planName}>{plan.name}</Text>
+                          <Text style={styles.planDate}>
+                            {plan.city ? `${plan.city} • ${formatPlanDateRange(plan)}` : formatPlanDateRange(plan)}
+                          </Text>
                         </View>
                         {selectedPlanId === plan.id && (
-                          <Ionicons name="checkmark-circle" size={24} color={'#ae3cff'} />
+                          <Ionicons name="checkmark-circle" size={24} color="#000" />
                         )}
                       </TouchableOpacity>
                   ))}
@@ -208,15 +209,10 @@ const DestinationSelectionScreen = ({ navigation }) => {
 
           </ScrollView>
 
-          {/* Footer - Stays themed even when overlapping content */}
-          <View style={[
-            styles.footer,
-            {
-              backgroundColor: '#ffffff',
-              borderTopColor: '#f0f0f0'
-            }
-          ]}>
-             <TouchableOpacity
+          {/* Footer - Continue Button */}
+          {/* Use absolute positioning to float at the bottom, and add bottom padding to adapt to the iPhone Home Indicator */}
+          <View style={styles.footer}>
+             <TouchableOpacity 
                 style={[
                   styles.continueButton,
                   (!selectedCity && !selectedPlanId) && styles.disabledButton
@@ -242,13 +238,17 @@ const styles = StyleSheet.create({
     marginTop: 16, 
     marginBottom: 20,
   },
-  headerTitle: { fontSize: 24, fontWeight: '700', lineHeight: 32 },
-  headerSubtitle: { fontSize: 16, marginTop: 8 },
+  headerTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 24, color: '#000', lineHeight: 32 },
+  headerSubtitle: { fontFamily: 'Inter-Regular', fontSize: 16, color: '#333', marginTop: 8 },
   
   sheetContainer: {
     flex: 1,
+    backgroundColor: '#ffffffff',
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
+    marginBottom: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
     paddingTop: 24,
     paddingHorizontal: 20,
     shadowColor: "#000",
@@ -263,17 +263,24 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#fff',
     borderRadius: 30,
     height: 50,
     paddingHorizontal: 15,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 5,
     borderWidth: 1,
+    borderColor: '#f0f0f0',
   },
   searchIcon: { marginRight: 10 },
-  searchInput: { flex: 1, fontSize: 16, height: '100%' },
+  searchInput: { flex: 1, fontFamily: 'Inter-Medium', fontSize: 16, height: '100%' },
 
   scrollContent: { paddingBottom: 120 },
   section: { marginBottom: 24 },
-  sectionTitle: { fontSize: 18, fontWeight: '600', marginBottom: 12 },
+  sectionTitle: { fontFamily: 'Poppins-SemiBold', fontSize: 18, color: '#000', marginBottom: 12 },
 
   // Popular Destinations Grid
   gridContainer: {
@@ -284,47 +291,64 @@ const styles = StyleSheet.create({
   },
   gridItem: {
     width: '48%', 
+    backgroundColor: '#f9f9f9',
     borderRadius: 16,
     padding: 16,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
+    borderColor: '#eee',
     aspectRatio: 1.5, 
   },
-  gridText: { fontSize: 14, fontWeight: '600' },
+  gridText: { fontFamily: 'Inter-SemiBold', fontSize: 14, color: '#333' },
 
   listContainer: { gap: 12 },
   planCard: {
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#fff',
     borderRadius: 16,
     padding: 12,
     borderWidth: 1,
+    borderColor: '#eee',
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
   },
   planIconContainer: {
     width: 48,
     height: 48,
+    backgroundColor: '#afa3e4ff',
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 14,
   },
   planInfo: { flex: 1 },
-  planName: { fontSize: 15, fontWeight: '600', marginBottom: 2 },
-  planDate: { fontSize: 12 },
+  planName: { fontFamily: 'Inter-SemiBold', fontSize: 15, color: '#000', marginBottom: 2 },
+  planDate: { fontFamily: 'Inter-Regular', fontSize: 12, color: '#666' },
 
   selectedItem: { backgroundColor: '#afa3e4ff', borderColor: '#c0abccff' },
   selectedText: { color: '#fff' },
+  selectedPlanBorder: {
+    borderColor: '#000',
+    borderWidth: 2,
+    backgroundColor: '#fdfdfd'
+  },
 
   footer: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
+    backgroundColor: '#fff',
     paddingHorizontal: 20,
     paddingTop: 20,
     paddingBottom: Platform.OS === 'ios' ? 40 : 20,
     borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
   },
   continueButton: {
     backgroundColor: '#000',
@@ -332,10 +356,14 @@ const styles = StyleSheet.create({
     height: 56,
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
     elevation: 8,
   },
   disabledButton: { backgroundColor: '#e0e0e0' },
-  continueText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  continueText: { fontFamily: 'Poppins-Bold', fontSize: 16, color: '#fff' },
 });
 
 export default DestinationSelectionScreen;
