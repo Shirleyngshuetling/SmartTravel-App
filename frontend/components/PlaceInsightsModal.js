@@ -1194,7 +1194,7 @@ const PlaceInsightsModal = ({
                             return (
                               <TouchableOpacity
                                 key={eng.key}
-                                style={[s.engineBtn, active && s.engineBtnActive]}
+                                style={[s.engineBtn, active && [s.engineBtnActive, { borderColor: theme.primary, backgroundColor: '#fff' }]]}
                                 onPress={() => setSelectedEngine(eng.key)}
                               >
                                 <Ionicons name={eng.icon} size={18} color={active ? eng.color : '#999'} />
@@ -1217,7 +1217,7 @@ const PlaceInsightsModal = ({
                             return (
                               <TouchableOpacity
                                 key={cat}
-                                style={[s.catCard, active && s.catCardActive]}
+                                style={[s.catCard, active && [s.catCardActive, { borderColor: theme.primary }]]}
                                 onPress={() => setSelectedCategory(cat)}
                               >
                                 <Ionicons
@@ -1225,7 +1225,7 @@ const PlaceInsightsModal = ({
                                   size={28}
                                   color={active ? theme.primary : '#888'}
                                 />
-                                <Text style={[s.catCardLabel, active && s.catCardLabelActive]}>
+                                <Text style={[s.catCardLabel, active && [s.catCardLabelActive, { color: theme.primary}]]}>
                                   {cat}
                                 </Text>
                               </TouchableOpacity>
@@ -1354,7 +1354,7 @@ const PlaceInsightsModal = ({
 
             {/* ── Floating scroll-to-top button ── */}
             {showScrollTop && <TouchableOpacity
-              style={s.scrollTopBtn}
+              style={[s.scrollTopBtn, { backgroundColor: theme.primary }]}
               onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
