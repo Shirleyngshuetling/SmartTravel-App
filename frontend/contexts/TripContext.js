@@ -8,6 +8,7 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import { Alert } from 'react-native';
 import Constants from 'expo-constants';
+import i18n from '../utils/i18n';
 import { useApiClient } from '../utils/apiClient';
 import { resolveImageUrl } from '../utils/imageUtils';
 
@@ -373,19 +374,20 @@ export const TripProvider = ({ children }) => {
       const daysToRemove = currentState.days.slice(diffDays);
       const numDaysToRemove = currentDayCount - diffDays;
       
+      const removeInfo = `${diffDays + 1}${numDaysToRemove > 1 ? ` - Day ${currentDayCount}` : ''}`;
       Alert.alert(
-        "Reduce Travel Days?",
-        `Reducing from ${currentDayCount} to ${diffDays} days will remove Day ${diffDays + 1}${numDaysToRemove > 1 ? ` - Day ${currentDayCount}` : ''} and move all planned places back to unscheduled. Are you sure?`,
+        i18n.t('reduce_travel_days'),
+        i18n.t('reduce_days_message', { currentCount: currentDayCount, newCount: diffDays, removeInfo }),
         [
           {
-            text: "Cancel",
+            text: i18n.t('cancel'),
             style: "cancel",
             onPress: () => {
               console.log('[UPDATE] User cancelled date reduction');
             }
           },
           {
-            text: "Sure",
+            text: i18n.t('sure'),
             style: "destructive",
             onPress: async () => {
               console.log('[UPDATE] User confirmed date reduction');

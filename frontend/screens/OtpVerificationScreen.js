@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform, ScrollView, Alert } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 const OtpVerificationScreen = ({ navigation, route }) => {
+  const { t } = useTranslation();
   // Make sure these names match exactly what was sent from ForgotPassword
-  const { email, otp, userName } = route.params; 
+  const { email, otp, userName } = route.params;
   
   const [otpInput, setOtpInput] = useState('');
 
@@ -15,10 +17,10 @@ const OtpVerificationScreen = ({ navigation, route }) => {
     console.log("User Entered:", otpInput);
 
     if (otpInput.trim() === otp.toString()) {
-      Alert.alert('Success', 'OTP verified!');
+      Alert.alert(t('success'), t('otp_verified'));
       navigation.navigate('NewPassword', { email: email, userName: userName });
     } else {
-      Alert.alert('Error', 'Incorrect code. Please try again.');
+      Alert.alert(t('error'), t('incorrect_otp'));
     }
   };
 
