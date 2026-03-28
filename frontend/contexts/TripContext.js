@@ -1236,9 +1236,8 @@ export const TripProvider = ({ children }) => {
     setDayAssignments(prev => {
       const newDays = [...prev.days];
       if (fromIndex < 0 || fromIndex >= newDays.length || toIndex < 0 || toIndex >= newDays.length) return prev;
-      const temp = newDays[fromIndex];
-      newDays[fromIndex] = newDays[toIndex];
-      newDays[toIndex] = temp;
+      const [moved] = newDays.splice(fromIndex, 1);
+      newDays.splice(toIndex, 0, moved);
       return { ...prev, days: newDays };
     });
   }, []);
