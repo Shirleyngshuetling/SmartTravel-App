@@ -184,7 +184,6 @@ CREATE TABLE user_place_interactions (
 CREATE TABLE media_pins (
     pin_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     plan_id TEXT NOT NULL REFERENCES travel_plans(plan_id) ON DELETE CASCADE,
-    user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     day_index INTEGER NOT NULL,           -- 0-based day index within the plan
     place_id TEXT REFERENCES places_of_interest(place_id) ON DELETE SET NULL,
     photo_data TEXT,                       -- base64-encoded image (like profile_images)
@@ -212,7 +211,6 @@ CREATE INDEX idx_ai_cache_preference_tag ON ai_insights_cache(preference_tag);
 CREATE INDEX idx_user_interactions ON user_place_interactions(user_id, place_id);
 CREATE INDEX idx_poi_location ON places_of_interest USING GIST(geom);
 CREATE INDEX idx_media_pins_plan ON media_pins(plan_id);
-CREATE INDEX idx_media_pins_user ON media_pins(user_id);
 
 -- Auto-update `updated_at
 -- Function to update 'updated_at' timestamp
