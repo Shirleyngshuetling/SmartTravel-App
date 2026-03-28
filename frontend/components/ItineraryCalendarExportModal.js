@@ -21,10 +21,14 @@ import * as Calendar from 'expo-calendar';
 import {
     requestCalendarPermission,
     getOrCreateCalendar,
-  getWritableCalendars,
+    getWritableCalendars,
+  hasAppManagedEvents,
+  removeAppManagedEventsByPlanId,
+  saveExportedEventIds,
     saveEventToCalendar,
     buildEventsFromDayAssignments,
-    } from "../utils/calendarExport";
+} from "../utils/calendarExport";
+import { useTripContext } from "../contexts/TripContext";
 
 const HOURS = Array.from({length: 24 }, (_, i) => i); // all 24 hours for the hour scroll picker!
 const MINUTES = [0,15,30,45]; //-> makes the code easier as it will be in quatre of an hour rather than unique times. someone can change that if they want haha!
@@ -161,38 +165,6 @@ const TimePicker = ({hour, minute, onChange}) => {
         </View>
       );
 
-      /**
-       * This checks whether an event with the same event title already exists in the chosen calendar on the same day.
-       * Therefore, there should be no duplication. Also, if the check itself fails, then they can proceed instead of blocking
-       * @param {*} calendarId 
-       * @param {*} title 
-       * @param {*} date 
-       * @returns 
-       */
-      const eventAlreadyExists = async (calendarId, title, date) => {
-        try {
-          const startOfDay = new Date(date);
-          startOfDay.setHours(0, 0, 0, 0);
-       
-          const endOfDay = new Date(date);
-          endOfDay.setHours(23, 59, 59, 999);
-       
-          const existingEvents = await Calendar.getEventsAsync(
-            [calendarId],
-            startOfDay,
-            endOfDay
-          );
-       
-          // Case-insensitive title match on the same day
-          return existingEvents.some(
-            (e) => e.title?.toLowerCase().trim() === title?.toLowerCase().trim()
-          );
-        } catch (err) { // the check!
-          console.warn('[CalendarExportModal] Duplicate check failed, proceeding anyway:', err);
-          return false;
-        }
-      };
-
       const createLocalCalendar = async (name) => {
         try {
           if (Platform.OS === 'ios') {
@@ -287,6 +259,7 @@ const ItineraryCalendarExportModal = ({
     dayAssignments,
     startDate,
     tripName,
+    planId,
   }) => {
     const [events, setEvents] = useState([]); //the list of event objects, one per itinerary stop
     const [exporting, setExporting] = useState(false); // is the export currently running?
@@ -299,6 +272,11 @@ const ItineraryCalendarExportModal = ({
     const [showCreateLocal, setShowCreateLocal] = useState(false);   // show/hide input
     const [newCalendarName, setNewCalendarName] = useState('');       // typed name
     const [creatingCalendar, setCreatingCalendar] = useState(false);  // loading state
+
+    const { dayStartTimes } = useTripContext();
+
+    const [isUpdateMode, setIsUpdateMode] = useState(false);
+    // true when tagged SmartTravel events already exist in selected calendar
 
     const selectedCalendar = calendarOptions.find((c) => c.id === selectedCalendarId) || null;
 
@@ -333,15 +311,35 @@ const ItineraryCalendarExportModal = ({
       }
     }, []);
   
-    //Rebuild the event list when the model opens, so the dayAssignemnts (activities chosen), can be saved to calendar
+    //Rebuild the event list when the modal opens or day start times change
     useEffect(() => {
       if (visible && dayAssignments && startDate) {
         setDone(false);
         setProgress({ current: 0, total: 0 });
-        const built = buildEventsFromDayAssignments(dayAssignments, startDate);
+        const built = buildEventsFromDayAssignments(dayAssignments, startDate, dayStartTimes);
         setEvents(built);
       }
-    }, [visible, dayAssignments, startDate]);
+    }, [visible, dayAssignments, startDate, dayStartTimes]);
+
+    useEffect(() => {
+      let active = true;
+
+      const detectManagedEvents = async () => {
+        if (!visible || !selectedCalendarId) {
+          if (active) setIsUpdateMode(false);
+          return;
+        }
+
+        const hasManaged = await hasAppManagedEvents(selectedCalendarId, events, planId, tripName);
+        if (active) setIsUpdateMode(hasManaged);
+      };
+
+      detectManagedEvents();
+
+      return () => {
+        active = false;
+      };
+    }, [visible, selectedCalendarId, events, planId, tripName]);
 
   
 
@@ -477,45 +475,58 @@ const ItineraryCalendarExportModal = ({
       //Need to save each event one by one, plus update progress after each
         let saved = 0;
         let failed = 0;
-        let skipped = 0;
-    
-        for (let i = 0; i < events.length; i++) {
-          const event = events[i];
+        let replacedByPlanId = false;
 
-          const isDuplicate = await eventAlreadyExists(calendarId, event.title, event.date);
- 
-          if (isDuplicate) {
-            console.log(`[CalendarExportModal] Skipping duplicate: "${event.title}"`);
-            skipped++;
-          } else {
-            const result = await saveEventToCalendar(event, calendarId);
-            if (result) saved++;
-            else failed++;
+        // Plan-aware update path:
+        // if this plan already has stored event IDs, delete them all and re-add fresh.
+        if (planId) {
+          const hasExisting = await hasAppManagedEvents(calendarId, events, planId, tripName);
+
+          if (hasExisting) {
+            const removedCount = await removeAppManagedEventsByPlanId(calendarId, planId);
+            replacedByPlanId = true;
+            console.log(
+              `[CalendarExportModal] Replacing plan events for planId=${planId}; removed ${removedCount}`
+            );
           }
+        }
+
+        const savedEventIds = [];
+
+        for (let i = 0; i < events.length; i++) {
+          const appEvent = { ...events[i], planId, tripName };
+          const eventId = await saveEventToCalendar(appEvent, calendarId);
+
+          if (eventId) {
+            saved++;
+            savedEventIds.push(eventId);
+          } else {
+            failed++;
+          }
+
           setProgress({ current: i + 1, total: events.length }); //updates the progress bar
+        }
+
+        // Persist event IDs so we can find and delete them later (works for Google calendars too)
+        if (planId && savedEventIds.length > 0) {
+          await saveExportedEventIds(planId, calendarId, savedEventIds);
+        }
+
+        if (saved > 0) {
+          setIsUpdateMode(true);
         }
     
         
         setDone(true);
     
         // Lastly show the results to the user.
-     if (skipped > 0 && saved === 0) {
+      if (failed === 0) {
         // A little delay so the user sees 100% on the progress bar before the alert!
         setTimeout(() => {
+          const action = replacedByPlanId ? 'updated in' : 'added to';
           Alert.alert(
-            'Already in Calendar!',
-            `All ${skipped} stop${skipped !== 1 ? 's are' : ' is'} already in your "${tripName}" calendar.`,
-            [{ text: 'Got it!', onPress: onClose }]
-          );
-        }, 400);
-      } else if (failed === 0) {
-        // All new events saved
-        setTimeout(() => {
-          Alert.alert(
-            'Added to Calendar!',
-            `${saved} stop${saved !== 1 ? 's' : ''} added to your "${tripName}" calendar.${
-              skipped > 0 ? ` (${skipped} already existed, skipped)` : ''
-            } Open your calendar app to see them.`,
+            replacedByPlanId ? 'Calendar Updated!' : 'Added to Calendar!',
+            `${saved} stop${saved !== 1 ? 's' : ''} ${action} your "${tripName}" calendar. Open your calendar app to see them.`,
             [{ text: 'Thank you!', onPress: onClose }]
           );
         }, 400);
@@ -720,16 +731,18 @@ const ItineraryCalendarExportModal = ({
                 <ExportProgress current={progress.current} total={progress.total} />
               )}
               <TouchableOpacity
-                style={[styles.exportBtn, exporting && styles.exportBtnDisabled]}
+                style={[styles.exportBtn, (exporting || loadingCalendars || !selectedCalendarId) && styles.exportBtnDisabled]}
                 onPress={handleExport}
-                disabled={exporting}
+                disabled={exporting || loadingCalendars || !selectedCalendarId}
               >
                 {exporting ? (
                   <ActivityIndicator color="white" size="small" />
                 ) : (
                   <>
                     <Ionicons name="calendar" size={18} color="white" />
-                    <Text style={styles.exportBtnText}>Save to My Calendar</Text>
+                    <Text style={styles.exportBtnText}>
+                      {isUpdateMode ? 'Update Calendar' : 'Save to My Calendar'}
+                    </Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -850,7 +863,7 @@ const ItineraryCalendarExportModal = ({
     timeScrollRow: { marginBottom: 6 },
     timeOption: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, marginRight: 4 },
     timeOptionActive: { backgroundColor: "#ae3cff" },
-    timeOptionText: { fontSize: 13, color: "#555", fontWeight: "500" },
+    timeOptionText: { fontSize: 13, color: "#1a1a1a", fontWeight: "500" },
     timeOptionTextActive: { color: "white", fontWeight: "700" },
     minuteRow: { flexDirection: "row", gap: 6 },
     minuteOption: { flex: 1, alignItems: "center", paddingVertical: 6, borderRadius: 8 },
