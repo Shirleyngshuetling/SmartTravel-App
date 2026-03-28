@@ -36,7 +36,6 @@ import {
   Color,
 } from "../GlobalStyles";
 import { useTranslation } from 'react-i18next';
-import { getThemeColors } from '../utils/theme';
 
 const TripbagScreen = () => {
   const { t } = useTranslation();
@@ -49,9 +48,7 @@ const TripbagScreen = () => {
     currentCity,
     currentCityId,
     activePlan,
-    theme,
   } = useTripContext();
-  const themeColors = getThemeColors(theme);
 
   const [activeFilter, setActiveFilter] = useState("All");
 
@@ -182,14 +179,14 @@ const TripbagScreen = () => {
 
   const EmptyState = () => (
     <View style={styles.emptyContainer}>
-      <Ionicons name="bag-outline" size={80} color={themeColors.text.tertiary} />
-      <Text style={[styles.emptyTitle, { color: themeColors.text.primary }]}>{t('Your_Tripbag_is_empty')}</Text>
-      <Text style={[styles.emptyText, { color: themeColors.text.secondary }]}>{t('Go_to_Explore_to_add_some_places')}</Text>
+      <Ionicons name="bag-outline" size={80} color={'#888888'} />
+      <Text style={[styles.emptyTitle, { color: '#333333' }]}>{t('Your_Tripbag_is_empty')}</Text>
+      <Text style={[styles.emptyText, { color: '#666666' }]}>{t('Go_to_Explore_to_add_some_places')}</Text>
     </View>
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: themeColors.background.primary }]}>
+    <View style={[styles.container, { backgroundColor: '#ffffff' }]}>
       {/* Top Gradient Bar */}
       <LinearGradient
         style={styles.topBar}
@@ -215,9 +212,9 @@ const TripbagScreen = () => {
           <View style={styles.searchContainer}>
             <Ionicons name="search" size={18} color="#ccc" />
             <TextInput
-              style={[styles.searchInput, { color: themeColors.text.primary, backgroundColor: themeColors.background.secondary }]}
+              style={[styles.searchInput, { color: '#333333', backgroundColor: '#f8f8f8' }]}
               placeholder="Search your saved places"
-              placeholderTextColor={themeColors.text.tertiary}
+              placeholderTextColor={'#888888'}
             />
           </View>
         </View>
@@ -242,14 +239,14 @@ const TripbagScreen = () => {
                     key={tag}
                     style={[
                       styles.filterTab,
-                      { backgroundColor: themeColors.background.secondary },
-                      effectiveFilter === tag && { backgroundColor: themeColors.interactive.primary }
+                      { backgroundColor: '#f8f8f8' },
+                      effectiveFilter === tag && { backgroundColor: '#ae3cff' }
                     ]}
                     onPress={() => setActiveFilter(tag)}
                   >
                     <Text style={[
                       styles.filterText,
-                      { color: themeColors.text.secondary },
+                      { color: '#666666' },
                       effectiveFilter === tag && { color: themeColors.text.inverse }
                     ]}>
                       {formatTabLabel(tag)}

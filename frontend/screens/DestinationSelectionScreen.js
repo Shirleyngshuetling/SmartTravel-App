@@ -28,8 +28,8 @@ const DestinationSelectionScreen = ({ navigation }) => {
   const [selectedPlanId, setSelectedPlanId] = useState(null);
   const [searchText, setSearchText] = useState('');
 
-  // 1. Get theme and plan actions from Context
-  const { savedPlans, switchToPlan, selectCity, theme } = useTripContext();
+  // 1. Get plan actions from Context
+  const { savedPlans, switchToPlan, selectCity } = useTripContext();
 
   // City icon mapping
   const cityIcons = {
@@ -86,42 +86,42 @@ const DestinationSelectionScreen = ({ navigation }) => {
   return (
     <ImageBackground 
       source={require('../appPhoto/V1_background.png')} 
-      style={[styles.background, isDark && { backgroundColor: '#121212' }]} 
-      imageStyle={{ 
-        resizeMode: 'cover', 
-        opacity: isDark ? 0.5 : 1, // Lower opacity in dark mode for better contrast
-        transform: [{ scale: 1.2 }, { translateY: 15 }, { translateX: 6 }] 
+      style={styles.background} 
+      imageStyle={{
+        resizeMode: 'cover',
+        opacity: 1,
+        transform: [{ scale: 1.2 }, { translateY: 15 }, { translateX: 6 }]
       }}
     >
       <SafeAreaView edges={['top']} style={styles.safeArea}>
         
         {/* Header - Text colors adapt to theme */}
         <View style={styles.header}>
-          <Text style={[styles.headerTitle, { color: isDark ? '#fff' : '#000' }]}>
+          <Text style={[styles.headerTitle, { color: '#000' }]}>
             {t('Ready_to_start_a_new_travel')}
           </Text>
-          <Text style={[styles.headerSubtitle, { color: isDark ? '#ccc' : '#333' }]}>
+          <Text style={[styles.headerSubtitle, { color: '#333' }]}>
             {t('Where_do_you_want_to_visit_this_time')}
           </Text>
         </View>
 
         {/* Main Sheet Container */}
-        <View style={[styles.sheetContainer, { backgroundColor: themeColors.background.primary }]}>
+        <View style={[styles.sheetContainer, { backgroundColor: '#ffffff' }]}>
           
           {/* Search Bar */}
           <View style={styles.searchContainer}>
              <View style={[
-               styles.searchBar, 
-               { 
-                 backgroundColor: isDark ? '#2a2a2a' : '#fff', 
-                 borderColor: isDark ? '#444' : '#f0f0f0' 
+               styles.searchBar,
+               {
+                 backgroundColor: '#fff',
+                 borderColor: '#f0f0f0'
                }
              ]}>
-                <Ionicons name="search" size={20} color={themeColors.text.primary} style={styles.searchIcon} />
-                <TextInput 
-                  placeholder={t('Search_destinations')} 
-                  style={[styles.searchInput, { color: themeColors.text.primary }]}
-                  placeholderTextColor={isDark ? "#888" : "#999"}
+                <Ionicons name="search" size={20} color={'#333333'} style={styles.searchIcon} />
+                <TextInput
+                  placeholder={t('Search_destinations')}
+                  style={[styles.searchInput, { color: '#333333' }]}
+                  placeholderTextColor={"#999"}
                   value={searchText}
                   onChangeText={setSearchText}
                 />
@@ -135,7 +135,7 @@ const DestinationSelectionScreen = ({ navigation }) => {
             
             {/* Popular Destinations (filtered by search) */}
             <View style={styles.section}>
-              <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>
+              <Text style={[styles.sectionTitle, { color: '#333333' }]}>
                 {t('Popular_Destinations')}
               </Text>
               <View style={styles.gridContainer}>
@@ -143,24 +143,24 @@ const DestinationSelectionScreen = ({ navigation }) => {
                   <TouchableOpacity 
                     key={dest.name} 
                     style={[
-                      styles.gridItem, 
-                      { 
-                        backgroundColor: isDark ? '#2a2a2a' : '#f9f9f9', 
-                        borderColor: isDark ? '#444' : '#eee' 
+                      styles.gridItem,
+                      {
+                        backgroundColor: '#f9f9f9',
+                        borderColor: '#eee'
                       },
                       selectedCity === dest.name && !selectedPlanId && styles.selectedItem
                     ]}
                     onPress={() => handleSelectCity(dest.name)}
                   >
-                    <Ionicons 
-                      name={dest.icon} 
-                      size={24} 
-                      color={selectedCity === dest.name && !selectedPlanId ? "#fff" : (isDark ? "#aaa" : "#666")} 
+                    <Ionicons
+                      name={dest.icon}
+                      size={24}
+                      color={selectedCity === dest.name && !selectedPlanId ? "#fff" : "#666"}
                       style={{ marginBottom: 8 }}
                     />
                     <Text style={[
-                      styles.gridText, 
-                      { color: themeColors.text.primary },
+                      styles.gridText,
+                      { color: '#333333' },
                       selectedCity === dest.name && !selectedPlanId && styles.selectedText
                     ]}>
                       {dest.name}
@@ -173,7 +173,7 @@ const DestinationSelectionScreen = ({ navigation }) => {
             {/* Section 3: Existing Plans */}
             {savedPlans.length > 0 && (
               <View style={styles.section}>
-                <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>
+                <Text style={[styles.sectionTitle, { color: '#333333' }]}>
                   {t('Your_Travel_Plans')}
                 </Text>
                 <View style={styles.listContainer}>
@@ -182,11 +182,11 @@ const DestinationSelectionScreen = ({ navigation }) => {
                         key={plan.id} 
                         style={[
                           styles.planCard,
-                          { 
-                            backgroundColor: isDark ? '#2a2a2a' : '#fff', 
-                            borderColor: isDark ? '#444' : '#eee' 
+                          {
+                            backgroundColor: '#fff',
+                            borderColor: '#eee'
                           },
-                          selectedPlanId === plan.id && { borderColor: themeColors.interactive.primary, borderWidth: 2 }
+                          selectedPlanId === plan.id && { borderColor: '#ae3cff', borderWidth: 2 }
                         ]}
                         onPress={() => handleSelectPlan(plan.id, plan.city)}
                       >
@@ -194,11 +194,11 @@ const DestinationSelectionScreen = ({ navigation }) => {
                            <Ionicons name={plan.icon || 'map'} size={20} color="#fff" />
                         </View>
                         <View style={styles.planInfo}>
-                          <Text style={[styles.planName, { color: themeColors.text.primary }]}>{plan.name}</Text>
-                          <Text style={[styles.planDate, { color: themeColors.text.secondary }]}>{plan.city}</Text>
+                          <Text style={[styles.planName, { color: '#333333' }]}>{plan.name}</Text>
+                          <Text style={[styles.planDate, { color: '#666666' }]}>{plan.city}</Text>
                         </View>
                         {selectedPlanId === plan.id && (
-                          <Ionicons name="checkmark-circle" size={24} color={themeColors.interactive.primary} />
+                          <Ionicons name="checkmark-circle" size={24} color={'#ae3cff'} />
                         )}
                       </TouchableOpacity>
                   ))}
@@ -210,18 +210,17 @@ const DestinationSelectionScreen = ({ navigation }) => {
 
           {/* Footer - Stays themed even when overlapping content */}
           <View style={[
-            styles.footer, 
-            { 
-              backgroundColor: themeColors.background.primary, 
-              borderTopColor: isDark ? '#333' : '#f0f0f0' 
+            styles.footer,
+            {
+              backgroundColor: '#ffffff',
+              borderTopColor: '#f0f0f0'
             }
           ]}>
-             <TouchableOpacity 
+             <TouchableOpacity
                 style={[
-                  styles.continueButton, 
-                  isDark && { backgroundColor: themeColors.interactive.primary },
+                  styles.continueButton,
                   (!selectedCity && !selectedPlanId) && styles.disabledButton
-                ]} 
+                ]}
                 onPress={handleContinue}
                 disabled={!selectedCity && !selectedPlanId}
              >

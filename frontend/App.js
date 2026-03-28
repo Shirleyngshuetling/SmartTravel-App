@@ -22,7 +22,6 @@ import SecuritySettings from './settings/SecuritySettings';
 import ContactSupport from './settings/ContactSupport';
 import PrivacySettings from './settings/PrivacySettings';
 import ChangeEmail from './settings/ChangeEmail';
-import AppearanceSettings from './settings/AppearanceSettings';
 
 
 // Main Screens
@@ -101,7 +100,6 @@ const AppNavigator = () => {
         <Stack.Screen name="SecuritySettings" component={SecuritySettings} options={{ animation: 'slide_from_right', animationDuration: 350 }} />
         <Stack.Screen name="ContactSupport" component={ContactSupport} options={{ animation: 'slide_from_right', animationDuration: 350 }} />
         <Stack.Screen name="PrivacySettings" component={PrivacySettings} options={{ animation: 'slide_from_right', animationDuration: 350 }} />
-        <Stack.Screen name="AppearanceSettings" component={AppearanceSettings} options={{ animation: 'slide_from_right', animationDuration: 350 }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

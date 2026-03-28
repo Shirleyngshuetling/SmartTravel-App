@@ -24,7 +24,6 @@ import { categorizePlans } from './TripListScreen';
 import { useVisit } from '../contexts/VisitContext';
 import { useTranslation } from 'react-i18next';
 import analyticsService from '../utils/AnalyticsService';
-import { getThemeColors } from '../utils/theme';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
@@ -32,11 +31,11 @@ const ProfileScreen = ({ navigation }) => {
   const { t } = useTranslation();
   const { user, isLoading, logout } = useAuth();
   const { apiFetch } = useApiClient();
-  const { savedPlans, fetchUserPlans, resetTripContext, theme } = useTripContext();  const { clearFavorites } = useFavorites();
+  const { savedPlans, fetchUserPlans, resetTripContext } = useTripContext();
+  const { clearFavorites } = useFavorites();
   const { clearCache } = usePlaces();
   const { completedPlanIds, loadPlanCompletion } = useVisit();
   const [profileImage, setProfileImage] = useState(null);
-  const themeColors = getThemeColors(theme);
 
   // Categorize plans by date + visit completion
   const tripCounts = useMemo(() => {
@@ -54,7 +53,6 @@ const ProfileScreen = ({ navigation }) => {
     { id: 4, title: t('language'), icon: 'language-outline', screen: 'LanguageSettings' },
     { id: 5, title: t('distance_units'), icon: 'resize-outline', screen: 'DistanceSettings' },
     { id: 6, title: t('temperature_units'), icon: 'thermometer-outline', screen: 'TemperatureSettings' },
-    { id: 7, title: t('appearance'), icon: 'color-palette-outline', screen: 'AppearanceSettings' },
     { id: 8, title: t('currency'), icon: 'cash-outline', screen: 'CurrencySettings' },
   ];
 
@@ -190,17 +188,17 @@ const ProfileScreen = ({ navigation }) => {
   const renderMenuItem = (item) => (
     <TouchableOpacity
       key={item.id}
-      style={[styles.menuItem, { backgroundColor: themeColors.background.secondary }]}
+      style={[styles.menuItem, { backgroundColor: '#f8f8f8' }]}
       onPress={() => handleMenuPress(item)}
     >
-      <Ionicons name={item.icon} size={20} color={themeColors.interactive.primary} style={styles.menuIcon} />
-      <Text style={[styles.menuItemText, { color: themeColors.text.primary }]}>{item.title}</Text>
-      <Ionicons name="chevron-forward" size={20} color={themeColors.text.tertiary} />
+      <Ionicons name={item.icon} size={20} color={'#ae3cff'} style={styles.menuIcon} />
+      <Text style={[styles.menuItemText, { color: '#333333' }]}>{item.title}</Text>
+      <Ionicons name="chevron-forward" size={20} color={'#888888'} />
     </TouchableOpacity>
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: themeColors.background.primary }]}>
+    <View style={[styles.container, { backgroundColor: '#ffffff' }]}>
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
@@ -222,15 +220,15 @@ const ProfileScreen = ({ navigation }) => {
               {profileImage ? (
                 <Image source={{ uri: profileImage }} style={styles.profileImage} />
               ) : (
-                <Ionicons name="person" size={60} color={themeColors.interactive.primary} />
+                <Ionicons name="person" size={60} color={'#ae3cff'} />
               )}
             </TouchableOpacity>
           </View>
           <View style={styles.profileInfo}>
-            <Text style={[styles.username, { color: themeColors.text.primary }]}>
+            <Text style={[styles.username, { color: '#333333' }]}>
               {isLoading ? t('loading') : user?.username ?? t('user')}
             </Text>
-            <Text style={[styles.email, { color: themeColors.text.secondary }]}>
+            <Text style={[styles.email, { color: '#666666' }]}>
               {isLoading ? '' : user?.email ?? ''}
             </Text>
           </View>
@@ -239,43 +237,43 @@ const ProfileScreen = ({ navigation }) => {
         {/* Trips Section (Airbnb-style) */}
         <View style={styles.tripsSection}>
           <TouchableOpacity
-            style={[styles.tripCard, { backgroundColor: themeColors.background.secondary }]}
+            style={[styles.tripCard, { backgroundColor: '#f8f8f8' }]}
             activeOpacity={0.7}
             onPress={() => navigation.navigate('TripList', { category: 'current' })}
           >
-            <View style={[styles.tripIconWrap, { backgroundColor: themeColors.background.tertiary }]}>
-              <Ionicons name="navigate-outline" size={28} color={themeColors.interactive.primary} />
+            <View style={[styles.tripIconWrap, { backgroundColor: '#f0f0f0' }]}>
+              <Ionicons name="navigate-outline" size={28} color={'#ae3cff'} />
             </View>
-            <Text style={[styles.tripCardTitle, { color: themeColors.text.primary }]}>{t('current_trips')}</Text>
-            <Text style={[styles.tripCardSub, { color: themeColors.text.secondary }]}>
+            <Text style={[styles.tripCardTitle, { color: '#333333' }]}>{t('current_trips')}</Text>
+            <Text style={[styles.tripCardSub, { color: '#666666' }]}>
               {tripCounts.current} {t('in_progress')}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.tripCard, { backgroundColor: themeColors.background.secondary }]}
+            style={[styles.tripCard, { backgroundColor: '#f8f8f8' }]}
             activeOpacity={0.7}
             onPress={() => navigation.navigate('TripList', { category: 'future' })}
           >
-            <View style={[styles.tripIconWrap, { backgroundColor: themeColors.background.tertiary }]}>
-              <Ionicons name="calendar-outline" size={28} color={themeColors.interactive.primary} />
+            <View style={[styles.tripIconWrap, { backgroundColor: '#f0f0f0' }]}>
+              <Ionicons name="calendar-outline" size={28} color={'#ae3cff'} />
             </View>
-            <Text style={[styles.tripCardTitle, { color: themeColors.text.primary }]}>{t('future_trips')}</Text>
-            <Text style={[styles.tripCardSub, { color: themeColors.text.secondary }]}>
+            <Text style={[styles.tripCardTitle, { color: '#333333' }]}>{t('future_trips')}</Text>
+            <Text style={[styles.tripCardSub, { color: '#666666' }]}>
               {tripCounts.future} {t('upcoming')}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.tripCard, { backgroundColor: themeColors.background.secondary }]}
+            style={[styles.tripCard, { backgroundColor: '#f8f8f8' }]}
             activeOpacity={0.7}
             onPress={() => navigation.navigate('TripList', { category: 'past' })}
           >
-            <View style={[styles.tripIconWrap, { backgroundColor: themeColors.background.tertiary }]}>
-              <Ionicons name="checkmark-done-outline" size={28} color={themeColors.interactive.primary} />
+            <View style={[styles.tripIconWrap, { backgroundColor: '#f0f0f0' }]}>
+              <Ionicons name="checkmark-done-outline" size={28} color={'#ae3cff'} />
             </View>
-            <Text style={[styles.tripCardTitle, { color: themeColors.text.primary }]}>{t('past_trips')}</Text>
-            <Text style={[styles.tripCardSub, { color: themeColors.text.secondary }]}>
+            <Text style={[styles.tripCardTitle, { color: '#333333' }]}>{t('past_trips')}</Text>
+            <Text style={[styles.tripCardSub, { color: '#666666' }]}>
               {tripCounts.past} {t('completed')}
             </Text>
           </TouchableOpacity>
@@ -283,17 +281,17 @@ const ProfileScreen = ({ navigation }) => {
 
         {/* Manage Account Section */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>{t('manage_account')}</Text>
+          <Text style={[styles.sectionTitle, { color: '#333333' }]}>{t('manage_account')}</Text>
           {manageAccountItems.map(renderMenuItem)}
         </View>
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>{t('preferences')}</Text>
+          <Text style={[styles.sectionTitle, { color: '#333333' }]}>{t('preferences')}</Text>
           {preferencesItems.map(renderMenuItem)}
         </View>
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>{t('privacy_and_support')}</Text>
+          <Text style={[styles.sectionTitle, { color: '#333333' }]}>{t('privacy_and_support')}</Text>
           {privacySupportItems.map(renderMenuItem)}
         </View>
 

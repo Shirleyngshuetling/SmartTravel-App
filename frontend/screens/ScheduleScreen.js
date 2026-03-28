@@ -56,6 +56,7 @@ const adjustColor = (hex, amount) => {
 
 // ─── Embedded Tripbag Page ────────────────────
 const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
+  const { t } = useTranslation();
   const { favoritePlaces, fetchTripbagByCity, isLoading } = useFavorites();
   const { currentCity, currentCityId, activePlan } = useTripContext();
   const { getPlace } = usePlaces();

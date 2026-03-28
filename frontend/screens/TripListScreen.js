@@ -16,7 +16,6 @@ import { useTripContext } from '../contexts/TripContext';
 import { useVisit } from '../contexts/VisitContext';
 import { FontFamily, Color } from '../GlobalStyles';
 import { useTranslation } from 'react-i18next';
-import { getThemeColors } from '../utils/theme';
 
 /**
  * Categorize plans into past, current, and future based on dates.
@@ -84,7 +83,7 @@ const CATEGORY_CONFIG = {
 const TripListScreen = ({ navigation, route }) => {
   const { t } = useTranslation();
   const { category } = route.params;
-  const { savedPlans, fetchUserPlans, isLoadingPlans, switchToPlan, theme } = useTripContext();
+  const { savedPlans, fetchUserPlans, isLoadingPlans, switchToPlan } = useTripContext();
   const {
     completedPlanIds,
     getMediaPins,
@@ -92,7 +91,6 @@ const TripListScreen = ({ navigation, route }) => {
     loadPlanMediaPins,
     loadPlanCompletion,
   } = useVisit();
-  const themeColors = getThemeColors(theme);
   const [plans, setPlans] = useState([]);
 
   const CATEGORY_CONFIG = {
@@ -168,31 +166,31 @@ const TripListScreen = ({ navigation, route }) => {
     return (
       <View key={plan.id}>
         <TouchableOpacity
-          style={[styles.planCard, { backgroundColor: themeColors.background.secondary }]}
+          style={[styles.planCard, { backgroundColor: '#f8f8f8' }]}
           activeOpacity={0.7}
           onPress={() => handleSelectPlan(plan)}
         >
           <View
             style={[
               styles.planIcon,
-              { backgroundColor: (plan.iconColor || themeColors.interactive.primary) + '15' },
+              { backgroundColor: (plan.iconColor || '#ae3cff') + '15' },
             ]}
           >
             {renderPlanIcon(plan, 22)}
           </View>
           <View style={styles.planInfo}>
-            <Text style={[styles.planName, { color: themeColors.text.primary }]} numberOfLines={1}>
+            <Text style={[styles.planName, { color: '#333333' }]} numberOfLines={1}>
               {plan.name}
             </Text>
-            <Text style={[styles.planCity, { color: themeColors.text.secondary }]}>{plan.city}</Text>
-            <Text style={[styles.planDate, { color: themeColors.text.tertiary }]}>{formatDateRange(plan)}</Text>
+            <Text style={[styles.planCity, { color: '#666666' }]}>{plan.city}</Text>
+            <Text style={[styles.planDate, { color: '#888888' }]}>{formatDateRange(plan)}</Text>
           </View>
           {isExpired && (
             <View style={styles.expiredBadge}>
               <Text style={styles.expiredBadgeText}>Not visited</Text>
             </View>
           )}
-          <Ionicons name="chevron-forward" size={20} color={themeColors.text.tertiary} />
+          <Ionicons name="chevron-forward" size={20} color={'#888888'} />
         </TouchableOpacity>
 
         {hasFootprints && (
@@ -229,7 +227,7 @@ const TripListScreen = ({ navigation, route }) => {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: themeColors.background.primary }]}>
+    <View style={[styles.container, { backgroundColor: '#ffffff' }]}>
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
@@ -251,18 +249,18 @@ const TripListScreen = ({ navigation, route }) => {
 
       {isLoadingPlans ? (
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color={themeColors.interactive.primary} />
+          <ActivityIndicator size="large" color={'#ae3cff'} />
         </View>
       ) : plans.length === 0 ? (
         <View style={styles.centered}>
-          <Ionicons name={config.icon} size={56} color={themeColors.text.tertiary} />
-          <Text style={[styles.emptyText, { color: themeColors.text.secondary }]}>{config.emptyText}</Text>
+          <Ionicons name={config.icon} size={56} color={'#888888'} />
+          <Text style={[styles.emptyText, { color: '#666666' }]}>{config.emptyText}</Text>
           {category === 'future' && (
             <TouchableOpacity
-              style={[styles.createBtn, { backgroundColor: themeColors.interactive.primary }]}
+              style={[styles.createBtn, { backgroundColor: '#ae3cff' }]}
               onPress={() => navigation.navigate('WherePage')}
             >
-              <Ionicons name="add" size={18} color={themeColors.text.inverse} />
+              <Ionicons name="add" size={18} color={'#ffffff'} />
               <Text style={styles.createBtnText}>{t('create_a_plan')}</Text>
             </TouchableOpacity>
           )}

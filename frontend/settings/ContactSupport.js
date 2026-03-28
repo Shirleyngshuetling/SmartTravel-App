@@ -14,7 +14,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
 import { useTranslation } from 'react-i18next';
 import { useTripContext } from '../contexts/TripContext';
-import { getThemeColors } from '../utils/theme';
 
 /**
  * Contact Support Screen
@@ -22,8 +21,6 @@ import { getThemeColors } from '../utils/theme';
  */
 const ContactSupport = ({ navigation }) => {
   const { t } = useTranslation();
-  const { theme } = useTripContext();
-  const themeColors = getThemeColors(theme);
   const supportEmail = "nottscsteam12@gmail.com";
 
   const handleOpenEmail = () => {
@@ -42,7 +39,7 @@ const ContactSupport = ({ navigation }) => {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: themeColors.background.primary }]}>
+    <View style={[styles.container, { backgroundColor: '#ffffff' }]}>
       {/* Top Bar Header */}
       <LinearGradient
         style={styles.topBar}
@@ -66,23 +63,23 @@ const ContactSupport = ({ navigation }) => {
           <Ionicons name="headset-outline" size={60} color="#ae3cff" />
         </View>
 
-        <Text style={[styles.title, { color: themeColors.text.primary }]}>
+        <Text style={[styles.title, { color: '#333333' }]}>
           {t('get_in_touch') || 'Get in Touch'}
         </Text>
         
-        <Text style={[styles.description, { color: themeColors.text.secondary }]}>
+        <Text style={[styles.description, { color: '#666666' }]}>
           {t('contact_description') || "Have questions or need help with your trip? Click the button below to send us an email directly."}
         </Text>
 
         {/* Display the Email Address */}
-        <View style={[styles.emailBadge, { backgroundColor: themeColors.background.secondary }]}>
-          <Ionicons name="mail" size={20} color={themeColors.interactive.primary} />
-          <Text style={[styles.emailText, { color: themeColors.text.primary }]}>{supportEmail}</Text>
+        <View style={[styles.emailBadge, { backgroundColor: '#f8f8f8' }]}>
+          <Ionicons name="mail" size={20} color={'#ae3cff'} />
+          <Text style={[styles.emailText, { color: '#333333' }]}>{supportEmail}</Text>
         </View>
 
         {/* Action Button */}
         <TouchableOpacity 
-          style={[styles.actionButton, { backgroundColor: themeColors.interactive.primary }]} 
+          style={[styles.actionButton, { backgroundColor: '#ae3cff' }]} 
           onPress={handleOpenEmail}
           activeOpacity={0.8}
         >
@@ -90,7 +87,7 @@ const ContactSupport = ({ navigation }) => {
           <Ionicons name="open-outline" size={20} color={Color.colorWhite} />
         </TouchableOpacity>
 
-        <Text style={[styles.footerNote, { color: themeColors.text.tertiary }]}>
+        <Text style={[styles.footerNote, { color: '#888888' }]}>
           {t('support_hours') || "We usually respond within 24 hours."}
         </Text>
       </ScrollView>

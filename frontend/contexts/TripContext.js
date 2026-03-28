@@ -7,7 +7,6 @@
 
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import { Alert } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { useApiClient } from '../utils/apiClient';
 import { resolveImageUrl } from '../utils/imageUtils';
@@ -51,8 +50,7 @@ export const TripProvider = ({ children }) => {
   const [currentCityId, setCurrentCityId] = useState(null);
   const [temperatureUnit, setTemperatureUnit] = useState('C'); // 'C' or 'F'
   const [distanceUnit, setDistanceUnit] = useState('KM'); // 'KM', 'MI', or 'M'
-  const [theme, setTheme] = useState('light');
-  
+
   // Active plan for the current city
   const [activePlan, setActivePlan] = useState(null);
   
@@ -61,37 +59,6 @@ export const TripProvider = ({ children }) => {
   
   // Loading state for fetching plans
   const [isLoadingPlans, setIsLoadingPlans] = useState(false);
-
-  // ============================================
-  // THEME PERSISTENCE
-  // ============================================
-
-  // Load theme from AsyncStorage on mount
-  useEffect(() => {
-    const loadTheme = async () => {
-      try {
-        const savedTheme = await AsyncStorage.getItem('user_theme');
-        if (savedTheme && (savedTheme === 'light' || savedTheme === 'dark')) {
-          setTheme(savedTheme);
-        }
-      } catch (error) {
-        console.warn('Failed to load theme from storage:', error);
-      }
-    };
-    loadTheme();
-  }, []);
-
-  // Save theme to AsyncStorage when it changes
-  const saveTheme = useCallback(async (newTheme) => {
-    try {
-      await AsyncStorage.setItem('user_theme', newTheme);
-      setTheme(newTheme);
-    } catch (error) {
-      console.warn('Failed to save theme to storage:', error);
-      // Still update state even if storage fails
-      setTheme(newTheme);
-    }
-  }, []);
 
   // ============================================
   // TRIP STATE (original TripContext)
@@ -1605,8 +1572,6 @@ export const TripProvider = ({ children }) => {
     getActivePlanName,
     getActiveVibes,
     hasActivePlan,
-    saveTheme,
-    theme,
     // Trip State
     startDate,
     endDate,
