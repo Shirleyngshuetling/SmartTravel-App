@@ -190,7 +190,7 @@ const ProfileScreen = ({ navigation }) => {
   const renderMenuItem = (item) => (
     <TouchableOpacity
       key={item.id}
-      style={[styles.menuItem, { backgroundColor: '#f8f8f8' }]}
+      style={styles.menuItem}
       onPress={() => handleMenuPress(item)}
     >
       <Ionicons name={item.icon} size={20} color="#666" style={styles.menuIcon} />
@@ -200,7 +200,7 @@ const ProfileScreen = ({ navigation }) => {
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: '#ffffff' }]}>
+    <View style={styles.container}>
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
@@ -228,10 +228,10 @@ const ProfileScreen = ({ navigation }) => {
             </TouchableOpacity>
           </View>
           <View style={styles.profileInfo}>
-            <Text style={[styles.username, { color: '#333333' }]}>
+            <Text style={styles.username}>
               {isLoading ? t('loading') : user?.username ?? t('user')}
             </Text>
-            <Text style={[styles.email, { color: '#666666' }]}>
+            <Text style={styles.email}>
               {isLoading ? '' : user?.email ?? ''}
             </Text>
           </View>
@@ -240,61 +240,61 @@ const ProfileScreen = ({ navigation }) => {
         {/* Trips Section (Airbnb-style) */}
         <View style={styles.tripsSection}>
           <TouchableOpacity
-            style={[styles.tripCard, { backgroundColor: '#f8f8f8' }]}
+            style={styles.tripCard}
             activeOpacity={0.7}
             onPress={() => navigation.navigate('TripList', { category: 'current' })}
           >
             <View style={styles.tripIconWrap}>
               <Ionicons name="navigate-outline" size={28} color="#333" />
             </View>
-            <Text style={[styles.tripCardTitle, { color: '#333333' }]}>{t('current_trips')}</Text>
-            <Text style={[styles.tripCardSub, { color: '#666666' }]}>
-              {tripCounts.current} {t('in_progress')}
+            <Text style={styles.tripCardTitle}>{t('current_trips', 'Current trips')}</Text>
+            <Text style={styles.tripCardSub}>
+              {tripCounts.current} {t('in_progress', 'in progress')}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.tripCard, { backgroundColor: '#f8f8f8' }]}
+             style={styles.tripCard}
             activeOpacity={0.7}
             onPress={() => navigation.navigate('TripList', { category: 'future' })}
           >
             <View style={styles.tripIconWrap}>
               <Ionicons name="calendar-outline" size={28} color="#333" />
             </View>
-            <Text style={[styles.tripCardTitle, { color: '#333333' }]}>{t('future_trips')}</Text>
-            <Text style={[styles.tripCardSub, { color: '#666666' }]}>
-              {tripCounts.future} {t('upcoming')}
+            <Text style={styles.tripCardTitle}>{t('future_trips', 'Future trips')}</Text>
+            <Text style={styles.tripCardSub}>
+              {tripCounts.future} {t('upcoming', 'upcoming')}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.tripCard, { backgroundColor: '#f8f8f8' }]}
+            style={styles.tripCard}
             activeOpacity={0.7}
             onPress={() => navigation.navigate('TripList', { category: 'past' })}
           >
             <View style={styles.tripIconWrap}>
               <Ionicons name="checkmark-done-outline" size={28} color="#333" />
             </View>
-            <Text style={[styles.tripCardTitle, { color: '#333333' }]}>{t('past_trips')}</Text>
-            <Text style={[styles.tripCardSub, { color: '#666666' }]}>
-              {tripCounts.past} {t('completed')}
+            <Text style={styles.tripCardTitle}>{t('past_trips', 'Past trips')}</Text>
+            <Text style={styles.tripCardSub}>
+              {tripCounts.past} {t('completed', 'completed')}
             </Text>
           </TouchableOpacity>
         </View>
 
         {/* Manage Account Section */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: '#333333' }]}>{t('manage_account')}</Text>
+          <Text style={styles.sectionTitle}>{t('manage_account')}</Text>
           {manageAccountItems.map(renderMenuItem)}
         </View>
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: '#333333' }]}>{t('preferences')}</Text>
+          <Text style={styles.sectionTitle}>{t('preferences')}</Text>
           {preferencesItems.map(renderMenuItem)}
         </View>
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: '#333333' }]}>{t('privacy_and_support')}</Text>
+          <Text style={styles.sectionTitle}>{t('privacy_and_support')}</Text>
           {privacySupportItems.map(renderMenuItem)}
         </View>
 
@@ -314,19 +314,19 @@ const ProfileScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: '#fff' },
   topBar: { width: '100%', paddingBottom: 12 },
   safeArea: { alignItems: 'center', justifyContent: 'center', paddingTop: 6, paddingBottom: 16 },
   smarttravel: { fontSize: 20, fontFamily: 'OceanTrace', color: Color.colorWhite, fontWeight: '500' },
   scrollView: { flex: 1 },
   scrollContent: { paddingBottom: 100 },
-  profileSection: { alignItems: 'center', paddingVertical: 30 },
+  profileSection: { alignItems: 'center', paddingVertical: 30, backgroundColor: '#fff' },
   profileImageContainer: { marginBottom: 15 },
   profileImageWrapper: { width: 120, height: 120, borderRadius: 60, backgroundColor: '#f5f5f5', justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#e0e0e0', overflow: 'hidden' },
   profileImage: { width: '100%', height: '100%' },
   profileInfo: { alignItems: 'center' },
-  username: { fontSize: 22, fontFamily: FontFamily.interSemiBold },
-  email: { fontSize: 14, marginTop: 4 },
+  username: { fontSize: 22, fontFamily: FontFamily.interSemiBold, color: '#333' },
+  email: { fontSize: 14, color: '#666', marginTop: 4 },
   section: { paddingHorizontal: 20, marginBottom: 20 },
   sectionTitle: { fontSize: 18, fontFamily: FontFamily.interSemiBold, color: Color.colorBlack, marginBottom: 12 },
   menuItem: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f5f5f5', borderRadius: 12, paddingVertical: 16, paddingHorizontal: 16, marginBottom: 8 },
@@ -361,12 +361,14 @@ const styles = StyleSheet.create({
   },
   tripCardTitle: {
     fontSize: 15,
+    color: Color.colorBlack,
     fontWeight: '600',
     fontFamily: FontFamily.interSemiBold,
     marginTop: 12,
   },
   tripCardSub: {
     fontSize: 12,
+    color: '#888',
     fontFamily: FontFamily.interRegular,
   },
 });
