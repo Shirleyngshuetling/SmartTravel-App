@@ -1509,10 +1509,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                           onPress={handleCardPress}
                         />
                       </View>
-                      <View style={styles.aiScoreBadge}>
-                        <Ionicons name="analytics" size={12} color="#ae3cff" />
-                        <Text style={styles.aiScoreText}>AI Match: {item.prediction.toFixed(1)}</Text>
-                      </View>
                     </View>
                   ))}
                 </ScrollView>
@@ -2006,24 +2002,6 @@ const styles = StyleSheet.create({
   },
   smartCardWrapper: {
     marginBottom: 8,
-  },
-  aiScoreBadge: {
-    backgroundColor: '#f5f0ff',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    borderWidth: 1,
-    borderColor: '#e0d4ff',
-  },
-  aiScoreText: {
-    color: '#ae3cff',
-    fontSize: 11,
-    fontWeight: '600',
-    fontFamily: FontFamily.interSemiBold,
   },
   loadingContainer: {
     flex: 1,
