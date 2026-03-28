@@ -16,6 +16,7 @@ import { useTripContext } from '../contexts/TripContext';
 import { useVisit } from '../contexts/VisitContext';
 import { FontFamily, Color } from '../GlobalStyles';
 import { useTranslation } from 'react-i18next';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 
 /**
  * Categorize plans into past, current, and future based on dates.
@@ -81,6 +82,7 @@ const CATEGORY_CONFIG = {
 };
 
 const TripListScreen = ({ navigation, route }) => {
+  const theme = useThemeColor();
   const { t } = useTranslation();
   const { category } = route.params;
   const { savedPlans, fetchUserPlans, isLoadingPlans, switchToPlan } = useTripContext();
@@ -231,8 +233,9 @@ const TripListScreen = ({ navigation, route }) => {
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
-        colors={['#ae3cff', Color.colorPlum]}
+        colors={[theme.primary, theme.light]}
       >
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerRow}>
             <TouchableOpacity
@@ -249,7 +252,7 @@ const TripListScreen = ({ navigation, route }) => {
 
       {isLoadingPlans ? (
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color={'#ae3cff'} />
+          <ActivityIndicator size="large" color={theme.primary} />
         </View>
       ) : plans.length === 0 ? (
         <View style={styles.centered}>
@@ -257,7 +260,7 @@ const TripListScreen = ({ navigation, route }) => {
           <Text style={[styles.emptyText, { color: '#666666' }]}>{config.emptyText}</Text>
           {category === 'future' && (
             <TouchableOpacity
-              style={[styles.createBtn, { backgroundColor: '#ae3cff' }]}
+              style={[styles.createBtn, { backgroundColor: theme.primary }]}
               onPress={() => navigation.navigate('WherePage')}
             >
               <Ionicons name="add" size={18} color={'#ffffff'} />

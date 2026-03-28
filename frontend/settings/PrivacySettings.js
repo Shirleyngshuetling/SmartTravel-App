@@ -4,10 +4,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useTranslation } from 'react-i18next';
 
 const PrivacySettings = ({ navigation }) => {
   const { t } = useTranslation();
+  const theme = useThemeColor();
 
   const [analytics, setAnalytics] = useState(true);
   const [personalizedAds, setPersonalizedAds] = useState(false);
@@ -20,7 +22,7 @@ const PrivacySettings = ({ navigation }) => {
       </View>
       <Switch
         trackColor={{ false: '#ddd', true: '#d9c4f0' }}
-        thumbColor={value ? '#ae3cff' : '#f4f3f4'}
+        thumbColor={value ? theme.primary : '#f4f3f4'}
         onValueChange={onValueChange}
         value={value}
       />
@@ -29,7 +31,8 @@ const PrivacySettings = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <LinearGradient style={styles.topBar} colors={['#ae3cff', Color.colorPlum]}>
+      <LinearGradient style={styles.topBar} colors={[theme.primary, theme.light]}>
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.headerContainer}>
           <TouchableOpacity onPress={() => navigation.goBack()}>
             <Ionicons name="arrow-back" size={24} color={Color.colorWhite} />
@@ -59,7 +62,7 @@ const PrivacySettings = ({ navigation }) => {
         <Text style={[styles.sectionLabel, { marginTop: 20 }]}>Your Data</Text>
         
         <TouchableOpacity style={styles.actionItem}>
-          <Ionicons name="download-outline" size={20} color="#6b4c9a" />
+          <Ionicons name="download-outline" size={20} color={theme.dark} />
           <Text style={styles.actionText}>{t('download_data')}</Text>
         </TouchableOpacity>
 

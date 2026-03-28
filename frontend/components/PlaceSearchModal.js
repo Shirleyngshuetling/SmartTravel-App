@@ -17,9 +17,11 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
+import { useThemeColor } from '../utils/themeUtils';
 
 const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   const { t } = useTranslation();
+  const theme = useThemeColor();
   
   // UI State
   const [showNoResults, setShowNoResults] = useState(false);
@@ -192,7 +194,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
           </TouchableOpacity>
           <Text style={styles.headerTitle}>{t('Plan_your_trip')}</Text>
           <TouchableOpacity onPress={handleReset} style={styles.iconButton}>
-            <Text style={styles.resetText}>{t('Reset')}</Text>
+            <Text style={[styles.resetText, { color: theme.primary }]}>{t('Reset')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -204,6 +206,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
               style={[
                 styles.categoryTab,
                 selectedCategory === category.name && styles.categoryTabActive,
+                selectedCategory === category.name && { backgroundColor: theme.primary, borderColor: theme.primary },
               ]}
               onPress={() => setSelectedCategory(category.name)}
             >
@@ -235,10 +238,10 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
                 {t('Try_adjusting_your_search_criteria.')}
               </Text>
               <TouchableOpacity 
-                style={styles.retryButton} 
+                style={[styles.retryButton, { backgroundColor: theme.bg, borderColor: theme.primary }]}
                 onPress={() => setShowNoResults(false)}
               >
-                <Text style={styles.retryButtonText}>{t('Edit_Search')}</Text>
+                <Text style={[styles.retryButtonText, { color: theme.primary }]}>{t('Edit_Search')}</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -246,7 +249,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
           {/* --- Location Input --- */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Ionicons name="location" size={24} color="#ae3cff" />
+              <Ionicons name="location" size={24} color={theme.primary} />
               <Text style={styles.sectionTitle}>{t('Where')}</Text>
             </View>
             
@@ -275,7 +278,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
           {/* --- Date Selection Section --- */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Ionicons name="calendar" size={24} color="#ae3cff" />
+              <Ionicons name="calendar" size={24} color={theme.primary} />
               <Text style={styles.sectionTitle}>
                 {selectedCategory === 'Houses' ? t('Check_in_Check_out') : t('When')}
               </Text>
@@ -327,7 +330,9 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
                       style={[
                         styles.dateCell,
                         selected && styles.dateCellSelected,
+                        selected && { backgroundColor: theme.primary },
                         inRange && !selected && styles.dateCellInRange,
+                        inRange && !selected && { backgroundColor: theme.bg },
                       ]}
                       onPress={() => handleDateSelect(date)}
                     >
@@ -349,7 +354,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
           {/* --- Guest Count Section --- */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Ionicons name="people" size={24} color="#ae3cff" />
+              <Ionicons name="people" size={24} color={theme.primary} />
               <Text style={styles.sectionTitle}>{t('Who')}</Text>
             </View>
 
@@ -405,6 +410,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
           <TouchableOpacity
             style={[
               styles.searchButton,
+              { backgroundColor: theme.primary },
               !isSearchValid() && styles.searchButtonDisabled
             ]}
             onPress={handleSearch}

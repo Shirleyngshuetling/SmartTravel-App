@@ -22,12 +22,13 @@ import {
     requestCalendarPermission,
     getOrCreateCalendar,
     getWritableCalendars,
-  hasAppManagedEvents,
-  removeAppManagedEventsByPlanId,
-  saveExportedEventIds,
+    hasAppManagedEvents,
+    removeAppManagedEventsByPlanId,
+    saveExportedEventIds,
     saveEventToCalendar,
     buildEventsFromDayAssignments,
-} from "../utils/calendarExport";
+    } from "../utils/calendarExport";
+import { useThemeColor } from '../utils/themeUtils';
 import { useTripContext } from "../contexts/TripContext";
 
 const HOURS = Array.from({length: 24 }, (_, i) => i); // all 24 hours for the hour scroll picker!
@@ -40,20 +41,21 @@ const pad = (n) => String(n).padStart(2, "0"); //zero pads a number to two digit
  */
 const TimePicker = ({hour, minute, onChange}) => {
     const [showPicker, setShowPicker] = useState(false);
+    const theme = useThemeColor();
     return (
         <View>
           <TouchableOpacity
-            style={styles.timeChip}
+            style={[styles.timeChip, { backgroundColor: theme.veryLight }]}
             onPress={() => setShowPicker((v) => !v)}
           >
-            <Ionicons name="time-outline" size={13} color="#ae3cff" />
-            <Text style={styles.timeChipText}>
+            <Ionicons name="time-outline" size={13} color={theme.primary} />
+            <Text style={[styles.timeChipText, { color: theme.primary }]}>
               {pad(hour)}:{pad(minute)}
             </Text>
             <Ionicons
               name={showPicker ? "chevron-up" : "chevron-down"}
               size={11}
-              color="#ae3cff"
+              color={theme.primary}
             />
           </TouchableOpacity>
     
@@ -67,7 +69,7 @@ const TimePicker = ({hour, minute, onChange}) => {
                 {HOURS.map((h) => (
                   <TouchableOpacity
                     key={h}
-                    style={[styles.timeOption, h === hour && styles.timeOptionActive]}
+                    style={[styles.timeOption, h === hour && styles.timeOptionActive, h === hour && { backgroundColor: theme.primary }]}
                     onPress={() => onChange(h, minute)}
                   >
                     <Text
@@ -88,6 +90,7 @@ const TimePicker = ({hour, minute, onChange}) => {
                     style={[
                       styles.minuteOption,
                       m === minute && styles.timeOptionActive,
+                      m === minute && { backgroundColor: theme.primary },
                     ]}
                     onPress={() => {
                       onChange(hour, m);
@@ -155,7 +158,7 @@ const TimePicker = ({hour, minute, onChange}) => {
             <View
               style={[
                 styles.progressFill,
-                { width: `${Math.round((current / total) * 100)}%` },
+                { width: `${Math.round((current / total) * 100)}%`, backgroundColor: theme.primary },
               ]}
             />
           </View>
@@ -205,7 +208,7 @@ const TimePicker = ({hour, minute, onChange}) => {
               try {
                 const newId = await Calendar.createCalendarAsync({
                   title: name,
-                  color: '#ae3cff',
+                  color: theme.primary,
                   entityType: Calendar.EntityTypes.EVENT,
                   sourceId: source.id,
                   source,
@@ -235,7 +238,7 @@ const TimePicker = ({hour, minute, onChange}) => {
           // Android — local type
           const newId = await Calendar.createCalendarAsync({
             title: name,
-            color: '#ae3cff',
+            color: theme.primary,
             entityType: Calendar.EntityTypes.EVENT,
             name,
             ownerAccount: 'personal',
@@ -261,6 +264,7 @@ const ItineraryCalendarExportModal = ({
     tripName,
     planId,
   }) => {
+    const theme = useThemeColor();
     const [events, setEvents] = useState([]); //the list of event objects, one per itinerary stop
     const [exporting, setExporting] = useState(false); // is the export currently running?
     const [progress, setProgress] = useState({ current: 0, total: 0 }); // tracks how many events have been saved (for the progress bar)
@@ -579,9 +583,9 @@ const ItineraryCalendarExportModal = ({
             </View>
    
             {/* Destination banner */}
-            <View style={styles.calendarHint}>
-              <Ionicons name="calendar" size={14} color="#ae3cff" />
-              <Text style={styles.calendarHintText}>
+            <View style={[styles.calendarHint, { backgroundColor: theme.veryLight }]}>
+              <Ionicons name="calendar" size={14} color={theme.primary} />
+              <Text style={[styles.calendarHintText, { color: theme.dark }]}>
                 Destination: <Text style={styles.calendarHintBold}>
                   {selectedCalendar ? selectedCalendar.title : "Auto-select"}
                 </Text>
@@ -593,7 +597,7 @@ const ItineraryCalendarExportModal = ({
               <View style={styles.calendarSelectHeader}>
                 <Text style={styles.calendarSelectTitle}>Choose calendar</Text>
                 <TouchableOpacity onPress={loadCalendarOptions} disabled={loadingCalendars}>
-                  <Text style={styles.refreshCalendarsText}>
+                  <Text style={[styles.refreshCalendarsText, { color: theme.primary }]}>
                     {loadingCalendars ? "Loading..." : "Refresh"}
                   </Text>
                 </TouchableOpacity>
@@ -614,27 +618,27 @@ const ItineraryCalendarExportModal = ({
                       return (
                         <TouchableOpacity
                           key={calendar.id}
-                          style={[styles.calendarChip, selected && styles.calendarChipActive]}
+                          style={[styles.calendarChip, selected && styles.calendarChipActive, selected && { borderColor: theme.primary, backgroundColor: theme.veryLight }]}
                           onPress={() => setSelectedCalendarId(calendar.id)}
                         >
                           <Text
-                            style={[styles.calendarChipTitle, selected && styles.calendarChipTitleActive]}
+                            style={[styles.calendarChipTitle, selected && styles.calendarChipTitleActive, selected && { color: theme.dark }]}
                             numberOfLines={1}
                           >
                             {calendar.title}
                           </Text>
                           <Text
-                            style={[styles.calendarChipMeta, selected && styles.calendarChipMetaActive]}
+                            style={[styles.calendarChipMeta, selected && styles.calendarChipMetaActive, selected && { color: theme.dark }]}
                             numberOfLines={1}
                           >
                             {calendar.ownerAccount || calendar.sourceName || 'Calendar'}
                           </Text>
                           {calendar.isGoogleLike ? (
-                            <Text style={[styles.calendarChipTag, selected && styles.calendarChipTagActive]}>
+                            <Text style={[styles.calendarChipTag, selected && styles.calendarChipTagActive, selected && { color: theme.dark }]}>
                               Google
                             </Text>
                           ) : calendar.isLocal ? (
-                            <Text style={[styles.calendarChipTag, selected && styles.calendarChipTagActive]}>
+                            <Text style={[styles.calendarChipTag, selected && styles.calendarChipTagActive, selected && { color: theme.dark }]}>
                               Local
                             </Text>
                           ) : null}
@@ -662,11 +666,11 @@ const ItineraryCalendarExportModal = ({
                 disabled={creatingCalendar}
               >
                 {creatingCalendar ? (
-                  <ActivityIndicator size="small" color="#ae3cff" />
+                  <ActivityIndicator size="small" color={theme.primary} />
                 ) : (
                   <>
-                    <Ionicons name="add-circle-outline" size={15} color="#ae3cff" />
-                    <Text style={styles.createLocalBtnText}>
+                    <Ionicons name="add-circle-outline" size={15} color={theme.primary} />
+                    <Text style={[styles.createLocalBtnText, { color: theme.primary }]}>
                       Create local "{tripName || 'My Trip'}" calendar
                     </Text>
                   </>
@@ -689,17 +693,17 @@ const ItineraryCalendarExportModal = ({
                 Object.entries(eventsByDay).map(([dayLabel, dayEvents], dayIdx) => (
                   <View key={dayLabel} style={styles.dayGroup}>
                     <View style={styles.dayHeader}>
-                      <View style={styles.dayBadge}>
-                        <Text style={styles.dayBadgeText}>Day {dayIdx + 1}</Text>
+                      <View style={[styles.dayBadge, { backgroundColor: theme.veryLight }]}>
+                        <Text style={[styles.dayBadgeText, { color: theme.primary }]}>Day {dayIdx + 1}</Text>
                       </View>
                       <Text style={styles.dayLabel}>{dayLabel}</Text>
                     </View>
    
                     {dayEvents.map((event) => (
                       <View key={event._index} style={styles.eventCard}>
-                        <View style={styles.eventAccent} />
+                        <View style={[styles.eventAccent, { backgroundColor: theme.primary }]} />
                         <View style={styles.eventIconWrap}>
-                          <Ionicons name="location" size={16} color="#ae3cff" />
+                          <Ionicons name="location" size={16} color={theme.primary} />
                         </View>
                         <View style={styles.eventContent}>
                           <Text style={styles.eventTitle} numberOfLines={1}>{event.title}</Text>
@@ -731,7 +735,7 @@ const ItineraryCalendarExportModal = ({
                 <ExportProgress current={progress.current} total={progress.total} />
               )}
               <TouchableOpacity
-                style={[styles.exportBtn, (exporting || loadingCalendars || !selectedCalendarId) && styles.exportBtnDisabled]}
+                style={[styles.exportBtn, { backgroundColor: theme.primary, shadowColor: theme.primary }, (exporting || loadingCalendars || !selectedCalendarId) && styles.exportBtnDisabled]}
                 onPress={handleExport}
                 disabled={exporting || loadingCalendars || !selectedCalendarId}
               >

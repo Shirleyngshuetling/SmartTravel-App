@@ -8,6 +8,7 @@ import { usePlaces } from '../contexts/PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
 import analyticsService from '../utils/AnalyticsService';
 import PlaceInsightsModal from './PlaceInsightsModal';
+import { useThemeColor } from '../utils/themeUtils';
 
 const AUTO_SCROLL_EDGE = 100;
 const AUTO_SCROLL_SPEED = 10;
@@ -15,6 +16,9 @@ const AUTO_SCROLL_INTERVAL = 16;
 const LONG_PRESS_MS = 300;
 const CLAMP_PADDING = 20;
 const BOTTOM_BAR_HEIGHT = 80;
+const REORDER_PREVIEW_TRIGGER_RATIO = 0.8;
+const FAST_DRAG_VELOCITY_ENTER = 1.45;
+const FAST_DRAG_VELOCITY_EXIT = 0.95;
 
 const toTimeDate = (hour, minute) => {
   const date = new Date();
@@ -207,6 +211,7 @@ const RoadmapDay = ({
   const { t } = useTranslation();
   const { dayAssignments, reorderPlaces, removePlaceFromTrip, calculateLegStats, updatePlaceNote, updatePlaceDwellTime, movePlace, convertDistance, dayStartTimes, updateDayStartTime } = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
+  const theme = useThemeColor();
   const rawPlaces = dayAssignments.days[dayIndex];
   const places = useMemo(() => rawPlaces || [], [rawPlaces]);
   const isActiveMode = mode === 'active';
@@ -239,7 +244,6 @@ const RoadmapDay = ({
 
   // Drag state
   const [draggedIndex, setDraggedIndex] = useState(null);
-  const [targetIndex, setTargetIndex] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [legStats, setLegStats] = useState({});
   const [isLoadingStats, setIsLoadingStats] = useState(false);
@@ -255,6 +259,10 @@ const RoadmapDay = ({
   const scrollOffsetAtDragStartRef = useRef(0);
   const lastGestureDyRef = useRef(0);
   const updateDragPositionRef = useRef(null);
+  const rowShiftValuesRef = useRef({});
+  const rowShiftTargetsRef = useRef({});
+  const targetIndexRef = useRef(null);
+  const fastDragModeRef = useRef(false);
 
   useEffect(() => {
     places.forEach(place => {
@@ -291,6 +299,7 @@ const RoadmapDay = ({
     () => places.find((place) => !isPlaceCompleted(place)) || null,
     [places, isPlaceCompleted]
   );
+  const placeOrderKey = useMemo(() => places.map((place) => place.id).join(','), [places]);
 
   useEffect(() => {
     const fetchLegStats = async () => {
@@ -440,11 +449,79 @@ const RoadmapDay = ({
   };
 
   // ── Drag-to-reorder ──
+  const getRowShiftValue = useCallback((index) => {
+    if (!rowShiftValuesRef.current[index]) {
+      rowShiftValuesRef.current[index] = new Animated.Value(0);
+      rowShiftTargetsRef.current[index] = 0;
+    }
+    return rowShiftValuesRef.current[index];
+  }, []);
+
+  const setTarget = useCallback((nextTarget) => {
+    targetIndexRef.current = nextTarget;
+  }, []);
+
+  const clearRowShifts = useCallback((animated = false) => {
+    const animations = [];
+    Object.keys(rowShiftValuesRef.current).forEach((key) => {
+      const value = rowShiftValuesRef.current[key];
+      if (!value) return;
+      rowShiftTargetsRef.current[key] = 0;
+      if (animated) {
+        animations.push(Animated.timing(value, { toValue: 0, duration: 110, useNativeDriver: false }));
+      } else {
+        value.setValue(0);
+      }
+    });
+    if (animated && animations.length) {
+      Animated.parallel(animations).start();
+    }
+  }, []);
+
+  const updateRowShiftPreview = useCallback((nextDraggedIndex, nextTargetIndex, options = {}) => {
+    const { animated = true, suppress = false } = options;
+
+    for (let index = 0; index < places.length; index += 1) {
+      const value = getRowShiftValue(index);
+      let shift = 0;
+
+      if (!suppress && nextDraggedIndex !== null && nextTargetIndex !== null && nextTargetIndex !== nextDraggedIndex) {
+        if (nextDraggedIndex < nextTargetIndex && index > nextDraggedIndex && index <= nextTargetIndex) {
+          shift = -SLOT_HEIGHT;
+        } else if (nextDraggedIndex > nextTargetIndex && index >= nextTargetIndex && index < nextDraggedIndex) {
+          shift = SLOT_HEIGHT;
+        }
+      }
+
+      if (rowShiftTargetsRef.current[index] === shift) {
+        continue;
+      }
+
+      rowShiftTargetsRef.current[index] = shift;
+      if (animated) {
+        Animated.spring(value, {
+          toValue: shift,
+          useNativeDriver: false,
+          tension: 190,
+          friction: 24,
+        }).start();
+      } else {
+        value.setValue(shift);
+      }
+    }
+  }, [getRowShiftValue, places.length, SLOT_HEIGHT]);
+
   const computeTarget = useCallback((dy) => {
     const currentIdx = dragIndexRef.current;
     if (currentIdx === null) return null;
-    return Math.max(0, Math.min(places.length - 1, currentIdx + Math.round(dy / SLOT_HEIGHT)));
-  }, [places.length]);
+    const triggerDistance = SLOT_HEIGHT * REORDER_PREVIEW_TRIGGER_RATIO;
+    const absDy = Math.abs(dy);
+    const steps = absDy < triggerDistance
+      ? 0
+      : 1 + Math.floor((absDy - triggerDistance) / SLOT_HEIGHT);
+    const delta = dy < 0 ? -steps : steps;
+    return Math.max(0, Math.min(places.length - 1, currentIdx + delta));
+  }, [places.length, SLOT_HEIGHT]);
 
   const updateDragPosition = useCallback((gestureDy) => {
     const scrollDelta = scrollOffsetRef.current - scrollOffsetAtDragStartRef.current;
@@ -461,8 +538,16 @@ const RoadmapDay = ({
     }
     draggedY.setValue(clampedTranslateY);
     const newTarget = computeTarget(effectiveDy);
-    setTargetIndex(prev => prev !== newTarget ? newTarget : prev);
-  }, [computeTarget, draggedY]);
+    const currentDraggedIndex = dragIndexRef.current;
+    const suppressPreview = fastDragModeRef.current;
+    if (currentDraggedIndex !== null) {
+      updateRowShiftPreview(currentDraggedIndex, newTarget, {
+        animated: !suppressPreview,
+        suppress: suppressPreview,
+      });
+    }
+    setTarget(newTarget);
+  }, [computeTarget, draggedY, setTarget, updateRowShiftPreview]);
 
   updateDragPositionRef.current = updateDragPosition;
 
@@ -504,9 +589,12 @@ const RoadmapDay = ({
       if (panRespondersRef.current[key]) { responders[key] = panRespondersRef.current[key]; return; }
       const resetDrag = () => {
         draggedY.stopAnimation(); draggedY.setValue(0);
+        clearRowShifts(false);
         dragIndexRef.current = null; longPressActiveRef.current = false;
+        targetIndexRef.current = null;
+        fastDragModeRef.current = false;
         if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
-        setDraggedIndex(null); setTargetIndex(null); setIsDragging(false);
+        setDraggedIndex(null); setTarget(null); setIsDragging(false);
         onDragStateChange?.(false); stopAutoScroll();
       };
       responders[key] = PanResponder.create({
@@ -521,9 +609,11 @@ const RoadmapDay = ({
             dragIndexRef.current = index;
             scrollOffsetAtDragStartRef.current = scrollOffsetRef.current;
             lastGestureDyRef.current = 0;
+            fastDragModeRef.current = false;
+            clearRowShifts(false);
             const cardView = cardRefs.current[`${dayIndex}-${place.id}-${index}`];
             if (cardView) cardView.measureInWindow((_x, y) => { cardStartScreenYRef.current = y; });
-            setDraggedIndex(index); setTargetIndex(index); setIsDragging(true);
+            setDraggedIndex(index); setTarget(index); setIsDragging(true);
             onDragStateChange?.(true); draggedY.setValue(0);
           }, LONG_PRESS_MS);
         },
@@ -534,6 +624,13 @@ const RoadmapDay = ({
           }
           lastGestureDyRef.current = gestureState.dy;
           lastMoveYRef.current = gestureState.moveY;
+          const speed = Math.abs(gestureState.vy || 0);
+          if (!fastDragModeRef.current && speed >= FAST_DRAG_VELOCITY_ENTER) {
+            fastDragModeRef.current = true;
+            updateRowShiftPreview(dragIndexRef.current, targetIndexRef.current, { animated: false, suppress: true });
+          } else if (fastDragModeRef.current && speed <= FAST_DRAG_VELOCITY_EXIT) {
+            fastDragModeRef.current = false;
+          }
           updateDragPositionRef.current?.(gestureState.dy);
           startAutoScroll(gestureState.moveY);
         },
@@ -547,6 +644,7 @@ const RoadmapDay = ({
           const currentIdx = dragIndexRef.current;
           const scrollDelta = scrollOffsetRef.current - scrollOffsetAtDragStartRef.current;
           const newIndex = computeTarget(gestureState.dy + scrollDelta);
+          updateRowShiftPreview(currentIdx, currentIdx, { animated: true, suppress: false });
           if (newIndex !== null && newIndex !== currentIdx) {
             analyticsService.trackManualReorder(places[currentIdx], dayIndex, currentIdx, newIndex);
             resetDrag(); reorderPlaces(dayIndex, currentIdx, newIndex);
@@ -560,24 +658,7 @@ const RoadmapDay = ({
     });
     panRespondersRef.current = responders;
     return responders;
-  }, [isActiveMode, places.map(p => p.id).join(','), dayIndex]);
-
-  const getDropIndicator = (index) => {
-    if (draggedIndex === null || targetIndex === null || targetIndex === draggedIndex) return false;
-    return index === targetIndex;
-  };
-
-  const shouldShiftDown = (index) => {
-    if (draggedIndex === null || targetIndex === null || targetIndex === draggedIndex) return false;
-    if (index === draggedIndex) return false;
-    if (draggedIndex < targetIndex) return index > draggedIndex && index <= targetIndex;
-    return index >= targetIndex && index < draggedIndex;
-  };
-
-  const getTargetLabel = () => {
-    if (targetIndex === null || draggedIndex === null || targetIndex === draggedIndex) return null;
-    return targetIndex + 1;
-  };
+  }, [clearRowShifts, computeTarget, dayIndex, isActiveMode, onDragStateChange, placeOrderKey, reorderPlaces, setTarget, startAutoScroll, stopAutoScroll, updateRowShiftPreview]);
 
   if (places.length === 0) {
     return (
@@ -587,21 +668,15 @@ const RoadmapDay = ({
         <Text style={styles.emptyText}>
           {isActiveMode ? t('noPlacesPlanned') : t('emptyDayText', { day: dayIndex + 1 })}
         </Text>
+        {onSwitchToTripbag && (
+          <TouchableOpacity style={styles.emptyAddBtn} onPress={onSwitchToTripbag} activeOpacity={0.7}>
+            <Ionicons name="add-circle-outline" size={20} color="#999" />
+            <Text style={styles.emptyAddBtnText}>Add place from Tripbag</Text>
+          </TouchableOpacity>
+        )}
       </View>
     );
   }
-
-  const dropLabel = getTargetLabel();
-
-  const renderDropIndicator = () => (
-    <View style={styles.dropIndicatorWrapper}>
-      <View style={styles.dropIndicatorBadge}>
-        <Text style={styles.dropIndicatorBadgeText}>{dropLabel}</Text>
-      </View>
-      <View style={styles.dropIndicatorLine} />
-      <Ionicons name="chevron-down" size={12} color="#333" style={styles.dropIndicatorChevron} />
-    </View>
-  );
 
   // ── Render card content (shared for iOS/Android) ──
   const renderCardInner = (place, index, isCompleted) => (
@@ -717,14 +792,19 @@ const RoadmapDay = ({
             const panKey = `${dayIndex}-${place.id}-${index}`;
             const responder = panResponders[panKey];
             const isBeingDragged = draggedIndex === index;
-            const showIndicator = getDropIndicator(index);
-            const shifting = shouldShiftDown(index);
+            const rowShiftY = getRowShiftValue(index);
             const isNoteExpanded = expandedNoteId === `${place.id}-${index}`;
             const isCompleted = isPlaceCompleted(place);
             return (
-              <View key={`${place.id}-${index}`} style={styles.itemWrapper}>
-                {showIndicator && renderDropIndicator()}
-
+              <Animated.View
+                key={`${place.id}-${index}`}
+                style={[
+                  styles.itemWrapper,
+                  { transform: [{ translateY: isBeingDragged ? draggedY : rowShiftY }] },
+                  isBeingDragged && { zIndex: 1000 },
+                  !isBeingDragged && isDragging && styles.placeCardDimmed,
+                ]}
+              >
                 <Animated.View
                   ref={(ref) => { cardRefs.current[panKey] = ref; }}
                   {...(Platform.OS !== 'android' && responder ? responder.panHandlers : {})}
@@ -733,9 +813,7 @@ const RoadmapDay = ({
                     isActiveMode && styles.placeCardActive,
                     isCompleted && styles.placeCardCompleted,
                     isBeingDragged && styles.placeCardDragging,
-                    isBeingDragged && { transform: [{ translateY: draggedY }, { scale: 1.05 }], zIndex: 1000 },
-                    !isBeingDragged && shifting && styles.placeCardShifted,
-                    !isBeingDragged && isDragging && !shifting && styles.placeCardDimmed,
+                    isBeingDragged && { transform: [{ scale: 1.05 }] },
                   ]}
                 >
                   {Platform.OS === 'android' ? (
@@ -777,7 +855,7 @@ const RoadmapDay = ({
                     <View style={styles.transportLineConnector}><View style={styles.dashedLine} /></View>
                     <View style={styles.transportContent}>
                       {isLoadingStats ? (
-                        <ActivityIndicator size="small" color="#ae3cff" style={{ paddingVertical: 6 }} />
+                        <ActivityIndicator size="small" color={theme.primary} style={{ paddingVertical: 6 }} />
                       ) : (() => {
                         const nextPlace = places[index + 1];
                         const stats = legStats[`${place.id}-${nextPlace.id}`];
@@ -804,7 +882,7 @@ const RoadmapDay = ({
                     </View>
                   </View>
                 )}
-              </View>
+              </Animated.View>
             );
           })}
 
@@ -1011,7 +1089,7 @@ const RoadmapDay = ({
                       <Text style={styles.moveModalDayCount}>
                         {dayPlaces.length} place{dayPlaces.length !== 1 ? 's' : ''}
                       </Text>
-                      {isCurrent && <Text style={styles.moveModalCurrentLabel}>Current</Text>}
+                      {isCurrent && <Text style={[styles.moveModalCurrentLabel, { color: theme.primary, backgroundColor: theme.veryLight }]}>Current</Text>}
                     </TouchableOpacity>
                   );
                 })}
@@ -1041,9 +1119,11 @@ const RoadmapDay = ({
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 32, backgroundColor: '#FFFFFF' },
 
-  emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', marginTop: 100 },
+  emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 80 },
   emptyTitle: { fontSize: 20, fontWeight: '700', color: '#333' },
-  emptyText: { color: '#888', marginTop: 8, textAlign: 'center', fontSize: 14 },
+  emptyText: { color: '#888', marginTop: 8, textAlign: 'center', fontSize: 14, paddingHorizontal: 40 },
+  emptyAddBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 24, borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed', borderRadius: 14, paddingVertical: 14, paddingHorizontal: 40, width: '80%' },
+  emptyAddBtnText: { fontSize: 15, fontWeight: '600', color: '#999' },
 
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   headerTitle: { fontSize: 17, fontWeight: '700', color: '#333' },
@@ -1069,7 +1149,6 @@ const styles = StyleSheet.create({
   placeCardActive: { borderColor: '#E8ECEA' },
   placeCardCompleted: { backgroundColor: '#F7FBF8', borderColor: '#D6E8DA' },
   placeCardDragging: { borderColor: '#333', backgroundColor: '#F8F8F8', shadowColor: "#000", shadowOffset: {width: 0, height: 10}, shadowOpacity: 0.18, shadowRadius: 20, elevation: 14 },
-  placeCardShifted: { opacity: 0.45, transform: [{ scale: 0.96 }] },
   placeCardDimmed: { opacity: 0.65 },
   cardTouchable: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   placeImage: { width: 64, height: 64, borderRadius: 12, backgroundColor: '#F0F0F0' },
@@ -1092,12 +1171,6 @@ const styles = StyleSheet.create({
   noteContainer: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 12, paddingVertical: 8, marginTop: 2, backgroundColor: '#FAFAFA', borderRadius: 12, borderWidth: 1, borderColor: '#F0F0F0' },
   noteText: { flex: 1, fontSize: 13, color: '#666', lineHeight: 18 },
   noteTextCollapsed: { },
-
-  dropIndicatorWrapper: { flexDirection: 'row', alignItems: 'center', marginVertical: 6, marginLeft: -20, zIndex: 500 },
-  dropIndicatorBadge: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#333', alignItems: 'center', justifyContent: 'center' },
-  dropIndicatorBadgeText: { fontSize: 9, fontWeight: '800', color: '#FFFFFF' },
-  dropIndicatorLine: { flex: 1, height: 2.5, backgroundColor: '#333', borderRadius: 2 },
-  dropIndicatorChevron: { marginLeft: -2 },
 
   // Transport row (compact)
   transportRow: { flexDirection: 'row', marginLeft: -20, marginVertical: 4, minHeight: 28 },

@@ -12,6 +12,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useTranslation } from 'react-i18next';
 import { useTripContext } from '../contexts/TripContext';
 
@@ -22,6 +23,9 @@ import { useTripContext } from '../contexts/TripContext';
 const ContactSupport = ({ navigation }) => {
   const { t } = useTranslation();
   const supportEmail = "nottscsteam12@gmail.com";
+  const theme = useThemeColor();
+  const [subject, setSubject] = useState('');
+  const [message, setMessage] = useState('');
 
   const handleOpenEmail = () => {
     // mailto: protocol opens the default email client
@@ -44,8 +48,9 @@ const ContactSupport = ({ navigation }) => {
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
-        colors={['#ae3cff', Color.colorPlum]}
+        colors={[theme.primary, theme.light]}
       >
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerContainer}>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -58,9 +63,9 @@ const ContactSupport = ({ navigation }) => {
       </LinearGradient>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Support Icon Decoration */}
-        <View style={styles.iconCircle}>
-          <Ionicons name="headset-outline" size={60} color="#ae3cff" />
+        <View style={[styles.emailBadge, { backgroundColor: theme.veryLight }]}>
+          <Ionicons name="mail" size={20} color={theme.dark} />
+          <Text style={[styles.emailText, { color: theme.dark }]}>{supportEmail}</Text>
         </View>
 
         <Text style={[styles.title, { color: '#333333' }]}>
@@ -77,14 +82,22 @@ const ContactSupport = ({ navigation }) => {
           <Text style={[styles.emailText, { color: '#333333' }]}>{supportEmail}</Text>
         </View>
 
-        {/* Action Button */}
-        <TouchableOpacity 
-          style={[styles.actionButton, { backgroundColor: '#ae3cff' }]} 
-          onPress={handleOpenEmail}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.actionButtonText}>{t('send_email_button') || 'Open Email App'}</Text>
-          <Ionicons name="open-outline" size={20} color={Color.colorWhite} />
+        <View style={styles.inputGroup}>
+          <Text style={styles.label}>{t('message') || 'Message'}</Text>
+          <TextInput
+            style={[styles.input, styles.textArea]}
+            placeholder={t('message_placeholder')}
+            multiline
+            numberOfLines={6}
+            value={message}
+            onChangeText={setMessage}
+            textAlignVertical="top"
+          />
+        </View>
+
+        <TouchableOpacity style={[styles.sendButton, { backgroundColor: theme.primary }]} onPress={handleSendEmail}>
+          <Text style={styles.sendButtonText}>{t('send_message') || 'Send Message'}</Text>
+          <Ionicons name="paper-plane" size={20} color={Color.colorWhite} />
         </TouchableOpacity>
 
         <Text style={[styles.footerNote, { color: '#888888' }]}>

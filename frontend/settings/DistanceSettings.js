@@ -10,6 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useTranslation } from 'react-i18next';
 import { useTripContext } from '../contexts/TripContext'; // Import the global context
 
@@ -31,6 +32,7 @@ const DistanceSettings = ({ navigation }) => {
    * code: The value stored in state (KM, MI, M)
    * icon: Ionicons name
    */
+  const theme = useThemeColor();
   const distanceUnits = [
     { 
       id: 1, 
@@ -74,8 +76,9 @@ const DistanceSettings = ({ navigation }) => {
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
-        colors={['#ae3cff', Color.colorPlum]}
+        colors={[theme.primary, theme.light]}
       >
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerContainer}>
             <TouchableOpacity
@@ -101,46 +104,41 @@ const DistanceSettings = ({ navigation }) => {
 
         {/* List of Units */}
         <View style={styles.unitList}>
-          {distanceUnits.map((unit) => {
-            const isSelected = distanceUnit === unit.code;
-            
-            return (
-              <TouchableOpacity
-                key={unit.id}
-                activeOpacity={0.7}
-                style={[
-                  styles.unitItem,
-                  isSelected && styles.unitItemSelected,
-                ]}
-                onPress={() => handleSelectUnit(unit.code)}
-              >
-                <View style={styles.unitLeft}>
-                  <View style={[
-                    styles.iconContainer,
-                    isSelected && styles.iconContainerSelected
-                  ]}>
-                    <Ionicons 
-                      name={unit.icon} 
-                      size={24} 
-                      color={isSelected ? '#ae3cff' : '#6b4c9a'} 
-                    />
-                  </View>
-                  <View style={styles.unitInfo}>
-                    <Text style={styles.unitName}>{unit.name}</Text>
-                    <Text style={styles.unitDescription}>{unit.description}</Text>
-                    <Text style={styles.unitExample}>{unit.example}</Text>
-                  </View>
+          {distanceUnits.map((unit) => (
+            <TouchableOpacity
+              key={unit.id}
+              style={[
+                styles.unitItem,
+                distanceUnit === unit.code && styles.unitItemSelected,
+                distanceUnit === unit.code && { backgroundColor: theme.veryLight, borderColor: theme.primary },
+              ]}
+              onPress={() => handleSelectUnit(unit.code)}
+            >
+              <View style={styles.unitLeft}>
+                <View style={[
+                  styles.iconContainer,
+                  distanceUnit === unit.code && styles.iconContainerSelected
+                ]}>
+                  <Ionicons
+                    name={unit.icon}
+                    size={24}
+                    color={distanceUnit === unit.code ? theme.primary : theme.dark}
+                  />
                 </View>
+                <View style={styles.unitInfo}>
+                  <Text style={styles.unitName}>{unit.name}</Text>
+                  <Text style={styles.unitDescription}>{unit.description}</Text>
+                  <Text style={styles.unitExample}>{unit.example}</Text>
+                </View>
+              </View>
 
-                {/* Right side Checkmark */}
-                <View style={styles.unitRight}>
-                  {isSelected && (
-                    <Ionicons name="checkmark-circle" size={28} color="#ae3cff" />
-                  )}
-                </View>
-              </TouchableOpacity>
-            );
-          })}
+              <View style={styles.unitRight}>
+                {distanceUnit === unit.code && (
+                  <Ionicons name="checkmark-circle" size={28} color={theme.primary} />
+                )}
+              </View>
+            </TouchableOpacity>
+          ))}
         </View>
 
         {/* Educational Info Footer */}
@@ -212,18 +210,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: '#f8f8f8',
-    borderRadius: 16, // Smoother corners
-    paddingVertical: 18,
+    borderRadius: 12,
+    paddingVertical: 20,
     paddingHorizontal: 16,
     marginBottom: 12,
     borderWidth: 2,
     borderColor: 'transparent',
-    // Slight shadow for depth
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
   },
   unitItemSelected: {
     backgroundColor: '#f3e8ff',
@@ -235,13 +227,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   iconContainer: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: '#e8dff5',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 14,
+    marginRight: 16,
   },
   iconContainerSelected: {
     backgroundColor: '#d9c4f0',
@@ -250,9 +242,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   unitName: {
-    fontSize: 16,
+    fontSize: 18,
     fontFamily: FontFamily.interSemiBold,
-    fontWeight: '700',
+    fontWeight: '600',
     color: Color.colorBlack,
     marginBottom: 2,
   },
@@ -263,10 +255,10 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   unitExample: {
-    fontSize: 11,
+    fontSize: 12,
     fontFamily: FontFamily.interRegular,
     color: '#999',
-    fontStyle: 'italic',
+    marginBottom: 2,
   },
   unitRight: {
     marginLeft: 12,
