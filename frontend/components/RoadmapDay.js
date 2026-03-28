@@ -339,6 +339,7 @@ const RoadmapDay = ({
         onPanResponderGrant: (_, gestureState) => {
           longPressActiveRef.current = false;
           cardStartScreenYRef.current = gestureState.y0;
+          if (isActiveMode) return;
           longPressTimerRef.current = setTimeout(() => {
             longPressActiveRef.current = true;
             dragIndexRef.current = index;
@@ -649,7 +650,7 @@ const RoadmapDay = ({
 
                   <View style={styles.actionSheetSeparator} />
 
-                  {isPlaceCompleted(actionSheetPlace) ? (
+                  {isActiveMode || isPlaceCompleted(actionSheetPlace) ? (
                     actionSheetPlace.notes ? (
                       <TouchableOpacity style={styles.actionSheetItem} onPress={() => handleActionAddNote(true)}>
                         <Ionicons name="document-text-outline" size={22} color="#333" />
