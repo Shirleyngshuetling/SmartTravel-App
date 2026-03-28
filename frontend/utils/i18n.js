@@ -296,6 +296,16 @@ i18n.use(initReactI18next).init({
         trip_completed: "Trip completed",
         reopen_edit_add_places: "Reopen to edit or add more places",
         reopen: "Reopen",
+        cancel: "Cancel",
+        confirm: "Confirm",
+        export_data_confirm: "Your data will be compiled and prepared for download. Proceed?",
+        export_data_success: "Your data is ready. Choose where to save it.",
+        export_data_error: "Failed to export data. Please try again.",
+        delete_account_warning: "This will permanently delete your account and all your data. This cannot be undone.",
+        enter_password_to_confirm: "Enter your password to confirm deletion.",
+        delete_account_success: "Your account has been permanently deleted.",
+        delete_account_error: "Failed to delete account. Please check your password and try again.",
+
       }
     },
     es: {
@@ -581,6 +591,15 @@ i18n.use(initReactI18next).init({
         trip_completed: "Viaje completado",
         reopen_edit_add_places: "Reabre para editar o agregar más lugares",
         reopen: "Reabre",
+        cancel: "Cancelar",
+        confirm: "Confirmar",
+        export_data_confirm: "Sus datos serán compilados para descargar. ¿Continuar?",
+        export_data_success: "Sus datos están listos. Elija dónde guardarlos.",
+        export_data_error: "Error al exportar datos. Por favor, inténtalo de nuevo.",
+        delete_account_warning: "Esto eliminará permanentemente tu cuenta y todos tus datos. Esta acción no se puede deshacer.",
+        enter_password_to_confirm: "Ingrese su contraseña para confirmar la eliminación.",
+        delete_account_success: "Tu cuenta ha sido eliminada permanentemente.",
+        delete_account_error: "Error al eliminar la cuenta. Verifique su contraseña e inténtelo de nuevo.",
       }
     },
     fr: {
@@ -866,6 +885,16 @@ i18n.use(initReactI18next).init({
         trip_completed: "Voyage terminé",
         reopen_edit_add_places: "Rouvrir pour éditer ou ajouter plus de lieux",
         reopen: "Rouvrir",
+        cancel: "Annuler",
+        confirm: "Confirmer",
+        export_data_confirm: "Vos données seront compilées pour téléchargement. Continuer ?",
+        export_data_success: "Vos données sont prêtes. Choisissez où les enregistrer.",
+        export_data_error: "Échec de l'exportation. Veuillez réessayer.",
+        delete_account_warning: "Ceci supprimera définitivement votre compte et toutes vos données. Action irréversible.",
+        enter_password_to_confirm: "Entrez votre mot de passe pour confirmer la suppression.",
+        delete_account_success: "Votre compte a été supprimé définitivement.",
+        delete_account_error: "Échec de la suppression. Vérifiez votre mot de passe et réessayez.",
+
       }
     },
     de: {
@@ -1151,6 +1180,15 @@ i18n.use(initReactI18next).init({
         trip_completed: "Reise abgeschlossen",
         reopen_edit_add_places: "Wieder öffnen, um zu bearbeiten oder weitere Orte hinzuzufügen",
         reopen: "Wieder öffnen",
+        cancel: "Abbrechen",
+        confirm: "Bestätigen",
+        export_data_confirm: "Ihre Daten werden für den Download kompiliert. Fortfahren?",
+        export_data_success: "Ihre Daten sind bereit. Wählen Sie den Speicherort.",
+        export_data_error: "Export fehlgeschlagen. Bitte versuchen Sie es erneut.",
+        delete_account_warning: "Ihr Konto und alle Daten werden dauerhaft gelöscht. Nicht rückgängig zu machen.",
+        enter_password_to_confirm: "Passwort eingeben, um Löschung zu bestätigen.",
+        delete_account_success: "Ihr Konto wurde dauerhaft gelöscht.",
+        delete_account_error: "Konto konnte nicht gelöscht werden. Passwort prüfen und erneut versuchen.",
 
       }
     },
@@ -1437,6 +1475,15 @@ i18n.use(initReactI18next).init({
         trip_completed: "Viaggio completato",
         reopen_edit_add_places: "Riapri per modificare o aggiungere altri luoghi",
         reopen: "Riapri",
+        cancel: "Annulla",
+        confirm: "Conferma",
+        export_data_confirm: "I tuoi dati verranno compilati per il download. Procedere?",
+        export_data_success: "I tuoi dati sono pronti. Scegli dove salvarli.",
+        export_data_error: "Errore durante l'esportazione. Riprovare.",
+        delete_account_warning: "Questo eliminerà definitivamente il tuo account e tutti i tuoi dati. Azione irreversibile.",
+        enter_password_to_confirm: "Inserisci la password per confermare l'eliminazione.",
+        delete_account_success: "Il tuo account è stato eliminato definitivamente.",
+        delete_account_error: "Eliminazione non riuscita. Controlla la password e riprova.",
 
       }
     },
@@ -1723,6 +1770,15 @@ i18n.use(initReactI18next).init({
         trip_completed: "اكتملت الرحلة",
         reopen_edit_add_places: "أعد الفتح للتحرير أو إضافة المزيد من الأماكن",
         reopen: "أعد الفتح",
+        cancel: "إلغاء",
+        confirm: "تأكيد",
+        export_data_confirm: "سيتم تجميع بياناتك للتنزيل. المتابعة؟",
+        export_data_success: "بياناتك جاهزة. اختر مكان حفظها.",
+        export_data_error: "فشل تصدير البيانات. يرجى المحاولة مرة أخرى.",
+        delete_account_warning: "سيؤدي هذا إلى حذف حسابك وبياناتك نهائيًا. لا يمكن التراجع عن هذا.",
+        enter_password_to_confirm: "أدخل كلمة المرور لتأكيد الحذف.",
+        delete_account_success: "تم حذف حسابك بشكل دائم.",
+        delete_account_error: "فشل حذف الحساب. يرجى التحقق من كلمة المرور والمحاولة مرة أخرى.",
       }
     },
     zh: {
@@ -2008,6 +2064,16 @@ i18n.use(initReactI18next).init({
         trip_completed: "行程已完成",
         reopen_edit_add_places: "重新打开以编辑或添加更多地点",
         reopen: "重新打开",
+        cancel: "取消",
+        confirm: "确认",
+        export_data_confirm: "您的数据将被整理以供下载。继续？",
+        export_data_success: "您的数据已准备好，请选择保存位置。",
+        export_data_error: "数据导出失败。请重试。",
+        delete_account_warning: "这将永久删除您的账户和所有数据，此操作无法撤销。",
+        enter_password_to_confirm: "请输入您的密码以确认删除。",
+        delete_account_success: "您的账户已被永久删除。",
+        delete_account_error: "删除账户失败。请检查密码后重试。",
+
       }
     }
   },
