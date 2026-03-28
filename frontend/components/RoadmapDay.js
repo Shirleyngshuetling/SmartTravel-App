@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, Animated, PanResponder, ActivityIndicator, Linking, Platform, Modal, TextInput, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { useTranslation } from 'react-i18next';
 import { useTripContext } from '../contexts/TripContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import { resolveImageUrl } from '../utils/imageUtils';
@@ -207,7 +208,8 @@ const RoadmapDay = ({
   onDragStateChange,
   onSwitchToTripbag,
 }) => {
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, calculateLegStats, updatePlaceNote, updatePlaceDwellTime, movePlace, dayStartTimes, updateDayStartTime } = useTripContext();
+  const { t } = useTranslation();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, calculateLegStats, updatePlaceNote, updatePlaceDwellTime, movePlace, convertDistance, dayStartTimes, updateDayStartTime } = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
   const theme = useThemeColor();
   const rawPlaces = dayAssignments.days[dayIndex];
@@ -322,13 +324,13 @@ const RoadmapDay = ({
 
   const handleOptimizeDay = async () => {
     if (places.length < 2) {
-      Alert.alert('Need More Places', 'Need at least 2 places to optimize route.');
+      Alert.alert(t('optimizeNeedPlacesTitle'), t('optimizeNeedPlacesMessage'));
       return;
     }
     analyticsService.trackAiSortUsed('optimize_day', dayIndex);
   };
 
-  const formatTime = (minutes) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60 > 0 ? minutes % 60 + 'm' : ''}`;
+  const formatTime = (minutes) => minutes < 60 ? t('min', { minutes }) : t('h', { hours: Math.floor(minutes / 60) }) + (minutes % 60 > 0 ? t('m', { minutes: minutes % 60 }) : '');
 
   // ── Action Sheet ──
   const openActionSheet = (place, index) => {
@@ -662,9 +664,9 @@ const RoadmapDay = ({
     return (
       <View style={styles.emptyContainer}>
         <Ionicons name="map-outline" size={48} color="#E0E0E0" style={{marginBottom: 16}} />
-        <Text style={styles.emptyTitle}>Your day is empty</Text>
+        <Text style={styles.emptyTitle}>{t('emptyDayTitle')}</Text>
         <Text style={styles.emptyText}>
-          {isActiveMode ? 'No places planned for this day yet.' : `Add places from your Tripbag to Day ${dayIndex + 1}`}
+          {isActiveMode ? t('noPlacesPlanned') : t('emptyDayText', { day: dayIndex + 1 })}
         </Text>
         {onSwitchToTripbag && (
           <TouchableOpacity style={styles.emptyAddBtn} onPress={onSwitchToTripbag} activeOpacity={0.7}>
@@ -766,13 +768,13 @@ const RoadmapDay = ({
             {isPlanningMode ? (
               <TouchableOpacity style={styles.headerBtn} onPress={handleOptimizeDay}>
                 <Ionicons name="sparkles" size={14} color="#333" />
-                <Text style={styles.headerBtnText}>Auto arrange</Text>
+                <Text style={styles.headerBtnText}>{t('autoArrange')}</Text>
               </TouchableOpacity>
             ) : (
               <View style={styles.nextStopBadge}>
                 <Ionicons name="navigate-outline" size={12} color="#333" />
                 <Text style={styles.nextStopText} numberOfLines={1}>
-                  {nextPlace ? `Next: ${nextPlace.name || nextPlace.title || 'Place'}` : 'Day complete'}
+                  {nextPlace ? `${t('next_place')} ${nextPlace.name || nextPlace.title || t('place')}` : t('day_complete')}
                 </Text>
               </View>
             )}
@@ -870,6 +872,7 @@ const RoadmapDay = ({
                               <Ionicons name="car" size={12} color={!isWalkBest ? "#333" : "#bbb"} />
                               <Text style={[styles.transportModeText, !isWalkBest && styles.transportModeTextBest]}>{formatTime(stats.driveTime)}</Text>
                             </View>
+                            <Text style={styles.distanceText}>{convertDistance(stats.distance)}</Text>
                             <TouchableOpacity style={styles.navigateBtn} onPress={() => { analyticsService.trackNavigateClick(place, nextPlace, dayIndex); openMapDirections(place.lat, place.lon, nextPlace.lat, nextPlace.lon); }}>
                               <Ionicons name="navigate-outline" size={12} color="#333" />
                             </TouchableOpacity>

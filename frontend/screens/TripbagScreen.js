@@ -181,14 +181,14 @@ const TripbagScreen = () => {
 
   const EmptyState = () => (
     <View style={styles.emptyContainer}>
-      <Ionicons name="bag-outline" size={80} color="#d0d0d0" />
-      <Text style={styles.emptyTitle}>{t('Your_Tripbag_is_empty')}</Text>
-      <Text style={styles.emptyText}>{t('Go_to_Explore_to_add_some_places')}</Text>
+      <Ionicons name="bag-outline" size={80} color={'#888888'} />
+      <Text style={[styles.emptyTitle, { color: '#333333' }]}>{t('Your_Tripbag_is_empty')}</Text>
+      <Text style={[styles.emptyText, { color: '#666666' }]}>{t('Go_to_Explore_to_add_some_places')}</Text>
     </View>
   );
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: '#ffffff' }]}>
       {/* Top Gradient Bar */}
       <LinearGradient
         style={styles.topBar}
@@ -215,9 +215,9 @@ const TripbagScreen = () => {
           <View style={styles.searchContainer}>
             <Ionicons name="search" size={18} color="#ccc" />
             <TextInput
-              style={styles.searchInput}
+              style={[styles.searchInput, { color: '#333333', backgroundColor: '#f8f8f8' }]}
               placeholder="Search your saved places"
-              placeholderTextColor="#ccc"
+              placeholderTextColor={'#888888'}
             />
           </View>
         </View>
@@ -240,10 +240,18 @@ const TripbagScreen = () => {
                 {filterTabs.map((tag) => (
                   <Pressable
                     key={tag}
-                    style={[styles.filterTab, effectiveFilter === tag && styles.activeFilterTab]}
+                    style={[
+                      styles.filterTab,
+                      { backgroundColor: '#f8f8f8' },
+                      effectiveFilter === tag && { backgroundColor: '#ae3cff' }
+                    ]}
                     onPress={() => setActiveFilter(tag)}
                   >
-                    <Text style={[styles.filterText, effectiveFilter === tag && styles.activeFilterText]}>
+                    <Text style={[
+                      styles.filterText,
+                      { color: '#666666' },
+                      effectiveFilter === tag && { color: themeColors.text.inverse }
+                    ]}>
                       {formatTabLabel(tag)}
                     </Text>
                   </Pressable>
@@ -336,7 +344,7 @@ const TripbagScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f5f5f5" },
+  container: { flex: 1 },
   topBar: { width: "100%", paddingBottom: 16 },
   safeArea: { alignItems: "center", justifyContent: "center", paddingTop: 6, paddingBottom: 12 },
   smarttravel: { fontSize: 20, fontFamily: "OceanTrace", color: Color.colorWhite, fontWeight: "500" },
@@ -345,20 +353,18 @@ const styles = StyleSheet.create({
   locationRow: { flexDirection: "row", alignItems: "center", width: '100%' },
   locationWithIcon: { flexDirection: "row", alignItems: "center", gap: 4 },
   locationText: { fontSize: 16, fontFamily: FontFamily.interSemiBold, fontWeight: "600", color: Color.colorLemonchiffon },
-  searchContainer: { backgroundColor: Color.colorWhite, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, flexDirection: "row", alignItems: "center", width: '100%', marginTop: 8 },
-  searchInput: { fontSize: 13, fontFamily: FontFamily.interRegular, color: Color.colorBlack, flex: 1, marginLeft: 8 },
+  searchContainer: { borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, flexDirection: "row", alignItems: "center", width: '100%', marginTop: 8 },
+  searchInput: { fontSize: 13, fontFamily: FontFamily.interRegular, flex: 1, marginLeft: 8 },
   contentContainer: { flex: 1 },
-  filterContainer: { paddingVertical: 12, backgroundColor: Color.colorWhite },
-  filterTab: { paddingBottom: 6, marginRight: 24, marginLeft: 10, alignItems: 'center', justifyContent: 'center', minWidth: 40 },
-  activeFilterTab: { borderBottomWidth: 2, borderBottomColor: Color.colorBlack },
-  filterText: { fontSize: 13, fontFamily: FontFamily.interMedium, color: "#999", textAlign: 'center' },
-  activeFilterText: { color: Color.colorBlack, fontWeight: "600" },
+  filterContainer: { paddingVertical: 12 },
+  filterTab: { paddingBottom: 6, marginRight: 24, marginLeft: 10, alignItems: 'center', justifyContent: 'center', minWidth: 40, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
+  filterText: { fontSize: 13, fontFamily: FontFamily.interMedium, textAlign: 'center' },
   scrollView: { flex: 1 },
   scrollContent: { paddingTop: 16, paddingBottom: 100 },
   otherPlacesContainer: { marginTop: 8 },
   emptyContainer: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 100, paddingHorizontal: 40 },
-  emptyTitle: { fontSize: 20, fontFamily: FontFamily.interSemiBold, color: Color.colorBlack, marginTop: 20, marginBottom: 8 },
-  emptyText: { fontSize: 14, fontFamily: FontFamily.interRegular, color: "#999", textAlign: "center", lineHeight: 20 },
+  emptyTitle: { fontSize: 20, fontFamily: FontFamily.interSemiBold, marginTop: 20, marginBottom: 8 },
+  emptyText: { fontSize: 14, fontFamily: FontFamily.interRegular, textAlign: "center", lineHeight: 20 },
   bottomSpacer: { height: 20 },
 });
 
