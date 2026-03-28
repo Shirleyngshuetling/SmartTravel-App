@@ -20,8 +20,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useThemeColor } from '../utils/themeUtils';
-import { usePlaces } from 'frontend/contexts/PlacesContext.js'; 
-import { useApiClient } from 'frontend/utils/apiClient.js';     
+import { usePlaces } from '../contexts/PlacesContext.js'; 
+import { useApiClient } from '../utils/apiClient.js';     
 
 /**
  * This is for showing only a single suggeston row which is rendered i the dropdown. 
@@ -78,8 +78,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
-  const [adults, setAdults] = useState(1);
-  const [children, setChildren] = useState(0);
+
 
   //autocomplete state
   const [suggestions, setSuggestions] = useState([]);
@@ -101,7 +100,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
 
   // List of quick-select cities
   const popularCities = [
-    t('London'), t('Nottingham'), t('Manchester'), t('Liverpool')
+    t('London'), t('Nottingham'), t('Manchester'), t('Liverpool'), t('Birmingham'), t('Edinburgh'), t('Bristol'), t('Glasglow'), t('Leeds'), t('Cardiff')
   ];
 
   /**
@@ -222,7 +221,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
 
     try {
       // should return array of place objects
-      const results = await apiFetch(`/api/destination/search?query=${encodeURIComponent(query)}`);
+      const results = await apiFetch(`/api/destination/search?query=${encodeURIComponent(query)}&category=${selectedCategory.toLowerCase()}`);
 
       if (lastQueryRef.current !== query) { //should discard responses, if user types something else
         return;
@@ -316,8 +315,6 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     const searchData = {
       category: selectedCategory,
       destination,
-      adults,
-      children,
     };
 
     if (selectedCategory === 'Houses') {
@@ -335,8 +332,6 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     setCheckIn('');
     setCheckOut('');
     setSelectedDate('');
-    setAdults(1);
-    setChildren(0);
     setShowNoResults(false);
     setSelectedCategory('Attractions');
     setSelectedPlace(null);
@@ -429,22 +424,50 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
             </View>
             
             <View style={styles.inputWrapper}>
+            
           
-            <View style={[styles.inputRow, inputFocused && { borderColor: theme.primary }]}>
-              <Ionicons name="search-outline"  />
-              <TextInput
-                onChangeText={handleDestinationChange}  // <- triggers debounced fetch
-                onFocus={handleInputFocus}              // <-shows relevant suggestions immediately
-                onBlur={handleInputBlur}               // <-hides dropdown with delay
-                
-              />
-              {isFetchingSuggestions && <ActivityIndicator />}  // ← spinner while loading
-              {destination.length > 0 && <ClearButton />}
-            </View>
+<View style={[styles.inputRow, inputFocused && { borderColor: theme.primary }]}>
+  <Ionicons name="search-outline" size={18} color={inputFocused ? theme.primary : '#aaa'} style={{ marginRight: 8 }} />
+  <TextInput
+    style={styles.input}
+    placeholder={t('Enter_destination')}
+    value={destination}
+    onChangeText={handleDestinationChange}
+    onFocus={handleInputFocus}
+    onBlur={handleInputBlur}
+    placeholderTextColor="#999"
+    autoCorrect={false}
+  />
+  {isFetchingSuggestions && (
+    <ActivityIndicator size="small" color={theme.primary} style={{ marginLeft: 8 }} />
+  )}
+  {destination.length > 0 && (
+    <TouchableOpacity onPress={() => { setDestination(''); setSelectedPlace(null); loadRelevantSuggestions(); }}>
+      <Ionicons name="close-circle" size={18} color="#bbb" />
+    </TouchableOpacity>
+  )}
+</View>
 
-            {/* the actual dropdown */}
-            {showSuggestions && <SuggestionCard  />}
-          </View>
+{/* the actual dropdown — maps over all the suggestions*/}
+{showSuggestions && suggestions.length > 0 && (
+  <View style={styles.suggestionsDropdown}>
+    <View style={styles.suggestionsHeader}>
+      <Ionicons name={destination.length >= 2 ? 'text-outline' : 'star-outline'} size={13} color="#aaa" />
+      <Text style={styles.suggestionsLabel}>
+        {destination.length >= 2 ? 'Suggestions' : t('Popular destinations')}
+      </Text>
+    </View>
+    {suggestions.map((item) => (
+      <SuggestionCard
+        key={item.id}
+        item={item}
+        onSelect={handleSuggestionSelect}
+        theme={theme}
+      />
+    ))}
+  </View>
+)}
+</View>
 
             <Text style={styles.subsectionTitle}>{t('Popular_destinations')}</Text>
             <View style={styles.cityGrid}>
@@ -452,7 +475,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
                 <TouchableOpacity
                   key={index}
                   style={styles.cityButton}
-                  onPress={() => setDestination(city)}
+                  onPress={() => handleDestinationChange(city)}
                 >
                   <Text style={styles.cityText}>{city}</Text>
                 </TouchableOpacity>
@@ -536,53 +559,6 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
             </View>
           </View>
 
-          {/* --- Guest Count Section --- */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Ionicons name="people" size={24} color={theme.primary} />
-              <Text style={styles.sectionTitle}>{t('Who')}</Text>
-            </View>
-
-            {/* Adults Counter */}
-            <View style={styles.guestRow}>
-              <Text style={styles.guestLabel}>{t('Adults')}</Text>
-              <View style={styles.counter}>
-                <TouchableOpacity
-                  style={styles.counterButton}
-                  onPress={() => setAdults(Math.max(1, adults - 1))}
-                >
-                  <Ionicons name="remove" size={24} color="#333" />
-                </TouchableOpacity>
-                <Text style={styles.counterValue}>{adults}</Text>
-                <TouchableOpacity
-                  style={styles.counterButton}
-                  onPress={() => setAdults(adults + 1)}
-                >
-                  <Ionicons name="add" size={24} color="#333" />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Children Counter */}
-            <View style={styles.guestRow}>
-              <Text style={styles.guestLabel}>{t('Children')}</Text>
-              <View style={styles.counter}>
-                <TouchableOpacity
-                  style={styles.counterButton}
-                  onPress={() => setChildren(Math.max(0, children - 1))}
-                >
-                  <Ionicons name="remove" size={24} color="#333" />
-                </TouchableOpacity>
-                <Text style={styles.counterValue}>{children}</Text>
-                <TouchableOpacity
-                  style={styles.counterButton}
-                  onPress={() => setChildren(children + 1)}
-                >
-                  <Ionicons name="add" size={24} color="#333" />
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
 
           {/* Spacer for bottom footer padding */}
           <View style={{ height: 100 }} />
@@ -602,9 +578,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
             disabled={!isSearchValid()}
           >
             <Ionicons name="search" size={20} color="#fff" />
-            <Text style={styles.searchButtonText}>
-              {t('Search')} {t(selectedCategory)}
-            </Text>
+            <Text style={styles.searchButtonText}>Search</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -658,14 +632,10 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
   sectionTitle: { fontSize: 18, fontWeight: '700', color: '#333', marginLeft: 12 },
   input: {
-    backgroundColor: '#f5f5f5',
-    borderRadius: 12,
-    padding: 16,
+    flex: 1,
     fontSize: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
     color: '#333',
+    padding: 0,
   },
   subsectionTitle: { fontSize: 14, fontWeight: '600', color: '#666', marginTop: 8, marginBottom: 12 },
   cityGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -740,6 +710,17 @@ const styles = StyleSheet.create({
   noResultsSubtitle: { fontSize: 15, color: '#666', textAlign: 'center', marginTop: 12, lineHeight: 22 },
   retryButton: { marginTop: 32, paddingVertical: 14, paddingHorizontal: 32, borderRadius: 12, backgroundColor: '#f0e6ff', borderWidth: 1, borderColor: '#ae3cff' },
   retryButtonText: { color: '#ae3cff', fontWeight: '700', fontSize: 16 },
+
+  inputWrapper:        { position: 'relative', zIndex: 10 },
+  inputRow:            { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f5f5f5', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 14, borderWidth: 1, borderColor: '#e0e0e0' },
+  suggestionsDropdown: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e8e8e8', marginTop: 6, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.10, shadowRadius: 12, elevation: 6, overflow: 'hidden' },
+  suggestionsHeader:   { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 6 },
+  suggestionsLabel:    { fontSize: 11, fontWeight: '600', color: '#aaa', textTransform: 'uppercase', letterSpacing: 0.5 },
+  suggestionCard:      { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: '#f5f5f5', gap: 12 },
+  suggestionIcon:      { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  suggestionText:      { flex: 1 },
+  suggestionMain:      { fontSize: 15, fontWeight: '600', color: '#222' },
+  suggestionSub:       { fontSize: 12, color: '#999', marginTop: 2 },
 });
 
 export default PlaceSearchModal;
