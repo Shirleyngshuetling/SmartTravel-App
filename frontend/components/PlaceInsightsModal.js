@@ -1188,6 +1188,7 @@ const PlaceInsightsModal = ({
                           horizontal
                           showsHorizontalScrollIndicator={false}
                           contentContainerStyle={s.engineRow}
+                          onTouchStart={() => { touchInCarouselRef.current = true; }}
                         >
                           {SEARCH_ENGINE_LIST.map((eng) => {
                             const active = selectedEngine === eng.key;
@@ -1211,6 +1212,7 @@ const PlaceInsightsModal = ({
                           horizontal
                           showsHorizontalScrollIndicator={false}
                           contentContainerStyle={s.catCardRow}
+                          onTouchStart={() => { touchInCarouselRef.current = true; }}
                         >
                           {CONTENT_CATEGORIES.map((cat) => {
                             const active = selectedCategory === cat;
@@ -1254,7 +1256,7 @@ const PlaceInsightsModal = ({
                       <View style={s.nearbySection}>
                         {/* Map */}
                         {placeLat && placeLon && (
-                          <View style={s.mapWrap}>
+                          <View style={s.mapWrap} onTouchStart={() => { touchInCarouselRef.current = true; }}>
                             <MapSection
                               recommendations={nearbyPlaces
                                 .filter((p) => p.lat && p.lon)
