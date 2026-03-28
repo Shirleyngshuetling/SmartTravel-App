@@ -101,8 +101,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
 
   // List of quick-select cities
   const popularCities = [
-    t('London'), t('Paris'), t('Tokyo'), 
-    t('New_York'), t('Barcelona'), t('Dubai')
+    t('London'), t('Nottingham'), t('Manchester'), t('Liverpool')
   ];
 
   /**
