@@ -495,7 +495,16 @@ const ScheduleScreen = () => {
             </>
           )}
 
-          <TouchableOpacity style={s.newPlanBtn} onPress={() => navigation.navigate("WherePage")}>
+          <TouchableOpacity
+            style={[s.newPlanBtn, isVisitActive && { opacity: 0.4 }]}
+            onPress={() => {
+              if (isVisitActive) {
+                Alert.alert('Visit in Progress', 'Stop your current visit before creating a new plan.');
+                return;
+              }
+              navigation.navigate("WherePage");
+            }}
+          >
             <Ionicons name="add" size={20} color="white" />
             <Text style={s.newPlanBtnText}>Create New Plan</Text>
           </TouchableOpacity>
@@ -562,7 +571,14 @@ const ScheduleScreen = () => {
             {/* Row 2: City name + date selector inline */}
             <View style={s.cityDateRow}>
               <Text style={[s.cityText, { color: textColor }]} numberOfLines={1}>{currentCity}</Text>
-              <TouchableOpacity onPress={() => setShowCalendar(true)} style={s.dateBtn}>
+              <TouchableOpacity
+                onPress={() => {
+                  if (isVisitActive || tripCompleted) return;
+                  setShowCalendar(true);
+                }}
+                style={[s.dateBtn, (isVisitActive || tripCompleted) && { opacity: 0.5 }]}
+                activeOpacity={isVisitActive || tripCompleted ? 1 : 0.2}
+              >
                 <Ionicons name="calendar-outline" size={13} color={subTextColor} />
                 <Text style={[s.dateText, { color: subTextColor }]}>
                   {startDate ? `${formatDate(startDate)} – ${formatDate(endDate)}` : "Set dates"}
@@ -590,14 +606,15 @@ const ScheduleScreen = () => {
         {isVisitActive ? (
           <View style={s.visitWarningBanner}>
             <View style={s.visitWarningLeft}>
-              <Ionicons name="walk" size={18} color="#ae3cff" />
+              <Ionicons name="lock-closed" size={18} color="#ae3cff" />
               <View style={{ marginLeft: 10, flex: 1 }}>
-                <Text style={s.visitWarningTitle}>Visit in progress</Text>
-                <Text style={s.visitWarningSubtext} numberOfLines={2}>You can still edit - changes sync to your visit automatically</Text>
+                <Text style={s.visitWarningTitle}>Editing locked — Visit in progress</Text>
+                <Text style={s.visitWarningSubtext} numberOfLines={2}>End day or Pause to stop early in Visit screen to edit</Text>
               </View>
             </View>
-            <TouchableOpacity onPress={() => navigation.navigate('Visit')} style={s.visitWarningIconBtn}>
+            <TouchableOpacity onPress={() => navigation.navigate('Visit')} style={s.visitWarningActionBtn}>
               <Ionicons name="open-outline" size={14} color="#ae3cff" />
+              <Text style={[s.visitWarningActionText, { color: '#ae3cff' }]}>Visit</Text>
             </TouchableOpacity>
           </View>
         ) : tripCompleted ? (
