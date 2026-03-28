@@ -276,7 +276,14 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     }, 300);
   }, [fetchAutocompleteSuggestions]);
 
-
+/**
+ * This shows the relevant suggestions immediately when the field is focused. 
+ */
+  const handleInputFocus = useCallback(() => {
+    setInputFocused(true);
+    if(!destination) loadRelevantSuggestions();
+    else setShowSuggestions(suggestions.length > 0);
+  }, [destination, suggestions, loadRelevantSuggestions]);
 
   /** Finalizes search and passes data to parent component */
   const handleSearch = () => {
