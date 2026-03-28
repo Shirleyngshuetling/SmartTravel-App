@@ -6,6 +6,8 @@ import {
 import {
   getUserProfileHandler,
   updateUserProfileHandler,
+  exportUserDataHandler,
+  deleteAccountHandler,
 } from "../controllers/userController.js";
 
 /**
@@ -19,5 +21,11 @@ router.get("/profile", authenticateToken, getUserProfileHandler);
 
 // PATCH /api/user/profile - Updates logged-in user's profile data
 router.patch("/profile", authenticateToken, updateUserProfileHandler);
+
+// GET /api/user/export-data - Returns all user data as JSON (GDPR Art. 20)
+router.get("/export-data", authenticateToken, exportUserDataHandler);
+
+// DELETE /api/user/account - Permanently deletes user account and all data (GDPR Art. 17)
+router.delete("/account", authenticateToken, deleteAccountHandler);
 
 export default router;
