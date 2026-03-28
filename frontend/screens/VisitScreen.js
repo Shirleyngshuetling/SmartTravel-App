@@ -4,7 +4,7 @@
  * Post-GO: Route/Places tabs, slidable bottom panel, navigation, POI radar, media pins
  */
 
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, SafeAreaView,
   Dimensions, StatusBar, Animated, PanResponder, Platform, Alert,
@@ -90,6 +90,7 @@ const VisitScreen = () => {
   const sheetHeight = useRef(BOTTOM_SHEET_MIN);
   const dwellAlertShownRef = useRef(null); // schedule_id of place we already alerted for
   const placeStartTimeRef = useRef(Date.now());
+  const activePlaceScheduleRef = useRef(null);
 
   // Elapsed timer
   useEffect(() => {
@@ -109,35 +110,57 @@ const VisitScreen = () => {
       : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
-  // Reset per-place timer when current place changes
-  useEffect(() => {
+  const handleMarkVisited = useCallback((scheduleId) => {
+    if (!scheduleId) return;
+    // Ensure the next POI always starts with a fresh dwell baseline.
+    activePlaceScheduleRef.current = null;
     placeStartTimeRef.current = Date.now();
     dwellAlertShownRef.current = null;
-  }, [currentPlaceIndex]);
+    markPlaceVisited(scheduleId);
+  }, [markPlaceVisited]);
 
   // Dwell time exceeded alert
   useEffect(() => {
-    if (!isVisitActive || isPaused) return;
+    if (!isVisitActive) {
+      activePlaceScheduleRef.current = null;
+      return;
+    }
+    if (isPaused) return;
+
     const place = dayPlaces[currentPlaceIndex];
     if (!place?.dwell_minutes || !place.schedule_id) return;
-    if (place.schedule_id && visitedPlaceIds[String(place.schedule_id)]) return; // already visited
+    const scheduleKey = String(place.schedule_id);
 
-    const interval = setInterval(() => {
-      const elapsed = (Date.now() - placeStartTimeRef.current) / 60000; // minutes
-      if (elapsed >= place.dwell_minutes && dwellAlertShownRef.current !== place.schedule_id) {
-        dwellAlertShownRef.current = place.schedule_id;
-        Alert.alert(
-          'Time Check',
-          `You've been at "${place.name || place.title || 'this place'}" for over ${formatDwell(place.dwell_minutes)}. Ready to move on?`,
-          [
-            { text: 'Stay longer', style: 'cancel' },
-            { text: 'Mark visited', onPress: () => markPlaceVisited(place.schedule_id) },
-          ]
-        );
-      }
-    }, 15000); // check every 15 seconds
-    return () => clearInterval(interval);
-  }, [isVisitActive, isPaused, currentPlaceIndex, dayPlaces, visitedPlaceIds]);
+    if (activePlaceScheduleRef.current !== scheduleKey) {
+      activePlaceScheduleRef.current = scheduleKey;
+      placeStartTimeRef.current = Date.now();
+      dwellAlertShownRef.current = null;
+    }
+
+    if (visitedPlaceIds[scheduleKey]) return; // already visited
+    if (dwellAlertShownRef.current === scheduleKey) return;
+
+    const dwellMs = Number(place.dwell_minutes) * 60 * 1000;
+    if (!Number.isFinite(dwellMs) || dwellMs <= 0) return;
+
+    const elapsedMs = Date.now() - placeStartTimeRef.current;
+    const remainingMs = Math.max(0, dwellMs - elapsedMs);
+
+    const timeout = setTimeout(() => {
+      if (dwellAlertShownRef.current === scheduleKey) return;
+      dwellAlertShownRef.current = scheduleKey;
+      Alert.alert(
+        'Time Check',
+        `You've been at "${place.name || place.title || 'this place'}" for over ${formatDwell(place.dwell_minutes)}. Ready to move on?`,
+        [
+          { text: 'Stay longer', style: 'cancel' },
+          { text: 'Mark visited', onPress: () => handleMarkVisited(place.schedule_id) },
+        ]
+      );
+    }, remainingMs);
+
+    return () => clearTimeout(timeout);
+  }, [isVisitActive, isPaused, currentPlaceIndex, dayPlaces, visitedPlaceIds, handleMarkVisited]);
 
   // Request location
   useEffect(() => {
@@ -818,7 +841,7 @@ const VisitScreen = () => {
                           `Mark "${place.name || place.title || 'this place'}" as visited?`,
                           [
                             { text: 'Cancel', style: 'cancel' },
-                            { text: 'Complete', onPress: () => markPlaceVisited(place.schedule_id) },
+                            { text: 'Complete', onPress: () => handleMarkVisited(place.schedule_id) },
                           ]
                         );
                       }
