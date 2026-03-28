@@ -21,6 +21,11 @@ CREATE TABLE users (
     age INTEGER,
     price_sensitivity INTEGER,          -- 1–5
 
+    preferred_language VARCHAR(10) DEFAULT 'en',
+    preferred_distance_unit VARCHAR(5) DEFAULT 'KM',
+    preferred_temperature_unit VARCHAR(5) DEFAULT 'C',
+    preferred_currency VARCHAR(5) DEFAULT 'USD',
+
     signup_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     last_login TIMESTAMP WITH TIME ZONE,
     is_active BOOLEAN DEFAULT TRUE,
