@@ -1509,10 +1509,6 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                           onPress={handleCardPress}
                         />
                       </View>
-                      <View style={styles.aiScoreBadge}>
-                        <Ionicons name="analytics" size={12} color="#ae3cff" />
-                        <Text style={styles.aiScoreText}>AI Match: {item.prediction.toFixed(1)}</Text>
-                      </View>
                     </View>
                   ))}
                 </ScrollView>
