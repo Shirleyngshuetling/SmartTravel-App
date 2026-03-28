@@ -4,10 +4,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useTranslation } from 'react-i18next';
 
 const LanguageSettings = ({ navigation }) => {
   const { t, i18n } = useTranslation();
+  const theme = useThemeColor();
 
   const languages = [
     { id: 1, name: 'English', sub: 'United States', code: 'en' },
@@ -28,7 +30,8 @@ const LanguageSettings = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <LinearGradient style={styles.topBar} locations={[0, 0.76]} colors={['#ae3cff', Color.colorPlum]}>
+      <LinearGradient style={styles.topBar} locations={[0, 0.76]} colors={[theme.primary, theme.light]}>
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerContainer}>
             <TouchableOpacity onPress={() => navigation.goBack()}>
@@ -51,8 +54,9 @@ const LanguageSettings = ({ navigation }) => {
             <TouchableOpacity 
               key={lang.id} 
               style={[
-                styles.item, 
-                isSelected && styles.itemSelected
+                styles.item,
+                isSelected && styles.itemSelected,
+                isSelected && { backgroundColor: theme.veryLight, borderColor: theme.primary }
               ]}
               onPress={() => handleLanguageChange(lang.code)}
             >
@@ -61,7 +65,7 @@ const LanguageSettings = ({ navigation }) => {
                 <Text style={styles.itemSub}>{lang.sub}</Text>
               </View>
               {isSelected && (
-                <Ionicons name="checkmark-circle" size={24} color="#ae3cff" />
+                <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
               )}
             </TouchableOpacity>
           );

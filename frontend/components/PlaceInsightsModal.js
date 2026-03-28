@@ -42,11 +42,16 @@ import { useApiClient } from '../utils/apiClient';
 import useCardTracker from '../hooks/useCardTracker';
 import { useTranslation } from 'react-i18next';
 import { deriveOpeningHoursState } from '../utils/openingHours';
+import { useThemeColor } from '../utils/themeUtils';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 const HERO_HEIGHT = 350;
-const SWIPE_THRESHOLD = 80; // minimum horizontal distance to trigger back gesture
+const SWIPE_THRESHOLD = 110; // minimum horizontal distance to trigger next-place swipe
+const SWIPE_ACTIVATION_X = 30; // initial horizontal distance required before taking over vertical scroll
+const SWIPE_ACTIVATION_Y = 18; // small vertical movement should keep normal scroll behavior
+const HORIZONTAL_INTENT_RATIO = 2.2; // horizontal must clearly dominate vertical before activating swipe
+const HORIZONTAL_FINISH_RATIO = 1.6; // require mostly-horizontal total gesture before completing swipe
 
 /* ─────────────── Category icon mapping for content cards ─────────────── */
 const CATEGORY_ICONS = {
@@ -146,6 +151,7 @@ const PlaceInsightsModal = ({
   placeData = {},
 }) => {
   const { apiFetch } = useApiClient();
+  const theme = useThemeColor();
   const { fetchPlaceDetails: fetchCachedPlaceDetails, getPlace, cachePlaces } = usePlaces();
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
@@ -290,6 +296,7 @@ const PlaceInsightsModal = ({
   // ── Raw touch handlers for horizontal swipe (bypasses ScrollView's gesture system) ──
   const touchStartRef = useRef({ x: 0, y: 0 });
   const swipingRef = useRef(false);
+  const gestureLockRef = useRef('none'); // 'none' | 'vertical' | 'horizontal'
   const touchInCarouselRef = useRef(false);
   const [scrollEnabled, setScrollEnabled] = useState(true);
 
@@ -300,6 +307,7 @@ const PlaceInsightsModal = ({
   const handleTouchStart = useCallback((e) => {
     touchStartRef.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
     swipingRef.current = false;
+    gestureLockRef.current = 'none';
   }, []);
 
   const handleTouchMove = useCallback((e) => {
@@ -307,29 +315,54 @@ const PlaceInsightsModal = ({
 
     const dx = e.nativeEvent.pageX - touchStartRef.current.x;
     const dy = e.nativeEvent.pageY - touchStartRef.current.y;
+    const absDx = Math.abs(dx);
+    const absDy = Math.abs(dy);
 
-    if (!swipingRef.current) {
-      // Only commit to left swipe if clearly horizontal and past 15px
-      if (dx >= 0 || Math.abs(dx) < 15 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-      if (similarPlacesRef.current.length === 0) return;
-      swipingRef.current = true;
-      setScrollEnabled(false);
+    if (gestureLockRef.current === 'none') {
+      if (absDx < 12 && absDy < 12) return;
+
+      // Early vertical lock so upward/downward scroll does not accidentally trigger card swipe.
+      if (absDy >= SWIPE_ACTIVATION_Y && absDy > absDx * 1.15) {
+        gestureLockRef.current = 'vertical';
+        return;
+      }
+
+      // Only commit to left swipe when horizontal intent is very clear.
+      if (
+        dx < 0
+        && absDx >= SWIPE_ACTIVATION_X
+        && absDx > absDy * HORIZONTAL_INTENT_RATIO
+        && similarPlacesRef.current.length > 0
+      ) {
+        gestureLockRef.current = 'horizontal';
+        swipingRef.current = true;
+        setScrollEnabled(false);
+      }
     }
 
-    if (swipingRef.current) {
-      // Only allow leftward drag (negative dx), clamp to 0
-      swipeAnim.setValue(Math.min(0, dx));
+    if (gestureLockRef.current !== 'horizontal' || !swipingRef.current) {
+      return;
     }
+
+    // Only allow leftward drag (negative dx), clamp to 0
+    swipeAnim.setValue(Math.min(0, dx));
   }, [swipeAnim]);
 
   const handleTouchEnd = useCallback((e) => {
     setScrollEnabled(true);
-    if (!swipingRef.current) return;
+    const wasSwiping = swipingRef.current;
     swipingRef.current = false;
+    gestureLockRef.current = 'none';
+    if (!wasSwiping) return;
 
     const dx = e.nativeEvent.pageX - touchStartRef.current.x;
+    const dy = e.nativeEvent.pageY - touchStartRef.current.y;
 
-    if (dx < -SWIPE_THRESHOLD && getNextSimilarPlace()) {
+    if (
+      dx < -SWIPE_THRESHOLD
+      && Math.abs(dx) > Math.abs(dy) * HORIZONTAL_FINISH_RATIO
+      && getNextSimilarPlace()
+    ) {
       // Slide current card off to the left, then swap content and reset
       Animated.timing(swipeAnim, {
         toValue: -SCREEN_WIDTH, duration: 200, useNativeDriver: true,
@@ -342,6 +375,18 @@ const PlaceInsightsModal = ({
         toValue: 0, useNativeDriver: true, tension: 100, friction: 10,
       }).start();
     }
+  }, [swipeAnim]);
+
+  const handleTouchCancel = useCallback(() => {
+    setScrollEnabled(true);
+    swipingRef.current = false;
+    gestureLockRef.current = 'none';
+    Animated.spring(swipeAnim, {
+      toValue: 0,
+      useNativeDriver: true,
+      tension: 100,
+      friction: 10,
+    }).start();
   }, [swipeAnim]);
 
   // Reset internal nav state when modal opens/closes or placeId prop changes
@@ -854,6 +899,7 @@ const PlaceInsightsModal = ({
             onTouchStart={handleTouchStart}
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchCancel}
           >
             <ScrollView
               ref={scrollRef}
@@ -966,14 +1012,14 @@ const PlaceInsightsModal = ({
               <View style={s.infoCard} onLayout={(e) => { infoCardY.current = e.nativeEvent.layout.y; }}>
                 {loading ? (
                   <View style={s.loadingWrap}>
-                    <ActivityIndicator size="large" color="#ae3cff" />
+                    <ActivityIndicator size="large" color={theme.primary} />
                     <Text style={s.loadingLabel}>Generating insights...</Text>
                   </View>
                 ) : error ? (
                   <View style={s.errorWrap}>
                     <Ionicons name="alert-circle-outline" size={40} color="#FF6B6B" />
                     <Text style={s.errorLabel}>{error}</Text>
-                    <TouchableOpacity style={s.retryBtn} onPress={fetchInsights}>
+                    <TouchableOpacity style={[s.retryBtn, { backgroundColor: theme.primary }]} onPress={fetchInsights}>
                       <Text style={s.retryLabel}>Try Again</Text>
                     </TouchableOpacity>
                   </View>
@@ -1106,7 +1152,7 @@ const PlaceInsightsModal = ({
                         disabled={(postVisitRating === 0 && preVisitInterest === 0) || feedbackSubmitting}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       >
-                        <Text style={[s.clearRatingText, postVisitRating === 0 && preVisitInterest === 0 && s.clearRatingTextDisabled]}>
+                        <Text style={[s.clearRatingText, { color: theme.primary }, postVisitRating === 0 && preVisitInterest === 0 && s.clearRatingTextDisabled]}>
                           Clear rating
                         </Text>
                       </TouchableOpacity>
@@ -1127,7 +1173,7 @@ const PlaceInsightsModal = ({
                       {/* Post-visit rating */}
                       <View style={s.feedbackRow}>
                         <View style={s.feedbackLabelWrap}>
-                          <Ionicons name="checkmark-circle-outline" size={16} color="#ae3cff" />
+                          <Ionicons name="checkmark-circle-outline" size={16} color={theme.primary} />
                           <Text style={s.feedbackInlineLabel}>Post-visit Rating</Text>
                         </View>
                         <StarRating
@@ -1139,8 +1185,8 @@ const PlaceInsightsModal = ({
 
                       {feedbackSubmitting && (
                         <View style={s.autoSaveRow}>
-                          <ActivityIndicator size="small" color="#ae3cff" />
-                          <Text style={s.autoSaveText}>Saving...</Text>
+                          <ActivityIndicator size="small" color={theme.primary} />
+                          <Text style={[s.autoSaveText, { color: theme.primary }]}>Saving...</Text>
                         </View>
                       )}
                     </View>
@@ -1149,28 +1195,57 @@ const PlaceInsightsModal = ({
 
                     {/* ════ TAB TOGGLE (scroll-to anchors) ════ */}
                     <View style={s.tabRow}>
-                      <TouchableOpacity
-                        style={s.tabItem}
-                        onPress={() => {
-                          setFunctionTab('nearby');
-                          scrollRef.current?.scrollTo({ y: Math.max(0, nearbySectionY.current - 60), animated: true });
-                        }}
-                      >
-                        <Text style={s.tabLabel}>
-                          Nearby
-                        </Text>
-                      </TouchableOpacity>
-                      {alsoSavedPlaces.length > 0 && (
-                        <TouchableOpacity
-                          style={s.tabItem}
-                          onPress={() => {
-                            scrollRef.current?.scrollTo({ y: Math.max(0, alsoSavedSectionY.current - 60), animated: true });
-                          }}
-                        >
-                          <Text style={s.tabLabel}>
-                            Also Saved
-                          </Text>
-                        </TouchableOpacity>
+                      {alsoSavedPlaces.length > 0 ? (
+                        <>
+                          <TouchableOpacity
+                            style={s.tabItem}
+                            onPress={() => {
+                              setFunctionTab('nearby');
+                              scrollRef.current?.scrollTo({ y: Math.max(0, nearbySectionY.current - 60), animated: true });
+                            }}
+                          >
+                            <Text style={s.tabLabel}>
+                              Nearby
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={s.tabItem}
+                            onPress={() => {
+                              scrollRef.current?.scrollTo({ y: Math.max(0, alsoSavedSectionY.current - 60), animated: true });
+                            }}
+                          >
+                            <Text style={s.tabLabel}>
+                              Also Saved
+                            </Text>
+                          </TouchableOpacity>
+                        </>
+                      ) : (
+                        <>
+                          <TouchableOpacity
+                            style={s.tabItem}
+                            onPress={() => {
+                              setFunctionTab('search');
+                              scrollRef.current?.scrollTo({ y: Math.max(0, searchSectionY.current - 60), animated: true });
+                            }}
+                          >
+                            <Text style={s.tabLabel}>
+                              Online Search
+                            </Text>
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                              style={s.tabItem}
+                              onPress={() => {
+                                setFunctionTab('nearby');
+                                scrollRef.current?.scrollTo({ y: Math.max(0, nearbySectionY.current - 60), animated: true });
+                              }}
+                            >
+                              <Text style={s.tabLabel}>
+                                Nearby
+                              </Text>
+                            </TouchableOpacity>
+                        </>
+                  
                       )}
                     </View>
 
@@ -1186,13 +1261,14 @@ const PlaceInsightsModal = ({
                           horizontal
                           showsHorizontalScrollIndicator={false}
                           contentContainerStyle={s.engineRow}
+                          onTouchStart={() => { touchInCarouselRef.current = true; }}
                         >
                           {SEARCH_ENGINE_LIST.map((eng) => {
                             const active = selectedEngine === eng.key;
                             return (
                               <TouchableOpacity
                                 key={eng.key}
-                                style={[s.engineBtn, active && s.engineBtnActive]}
+                                style={[s.engineBtn, active && [s.engineBtnActive, { borderColor: theme.primary, backgroundColor: '#fff' }]]}
                                 onPress={() => setSelectedEngine(eng.key)}
                               >
                                 <Ionicons name={eng.icon} size={18} color={active ? eng.color : '#999'} />
@@ -1209,21 +1285,22 @@ const PlaceInsightsModal = ({
                           horizontal
                           showsHorizontalScrollIndicator={false}
                           contentContainerStyle={s.catCardRow}
+                          onTouchStart={() => { touchInCarouselRef.current = true; }}
                         >
                           {CONTENT_CATEGORIES.map((cat) => {
                             const active = selectedCategory === cat;
                             return (
                               <TouchableOpacity
                                 key={cat}
-                                style={[s.catCard, active && s.catCardActive]}
+                                style={[s.catCard, active && [s.catCardActive, { borderColor: theme.primary }]]}
                                 onPress={() => setSelectedCategory(cat)}
                               >
                                 <Ionicons
                                   name={CATEGORY_ICONS[cat] || 'search-outline'}
                                   size={28}
-                                  color={active ? '#ae3cff' : '#888'}
+                                  color={active ? theme.primary : '#888'}
                                 />
-                                <Text style={[s.catCardLabel, active && s.catCardLabelActive]}>
+                                <Text style={[s.catCardLabel, active && [s.catCardLabelActive, { color: theme.primary}]]}>
                                   {cat}
                                 </Text>
                               </TouchableOpacity>
@@ -1233,7 +1310,7 @@ const PlaceInsightsModal = ({
 
                         {/* Search action */}
                         <TouchableOpacity
-                          style={s.searchActionBtn}
+                          style={[s.searchActionBtn, { backgroundColor: theme.primary }]}
                           onPress={() => openExternalSearch(selectedEngine, activePlaceName, selectedCategory)}
                         >
                           <Ionicons name="open-outline" size={16} color="#fff" />
@@ -1252,7 +1329,7 @@ const PlaceInsightsModal = ({
                       <View style={s.nearbySection}>
                         {/* Map */}
                         {placeLat && placeLon && (
-                          <View style={s.mapWrap}>
+                          <View style={s.mapWrap} onTouchStart={() => { touchInCarouselRef.current = true; }}>
                             <MapSection
                               recommendations={nearbyPlaces
                                 .filter((p) => p.lat && p.lon)
@@ -1299,7 +1376,7 @@ const PlaceInsightsModal = ({
                         {/* Nearby place list */}
                         {loadingNearby ? (
                           <View style={s.nearbyLoadingWrap}>
-                            <ActivityIndicator size="small" color="#ae3cff" />
+                            <ActivityIndicator size="small" color={theme.primary} />
                             <Text style={s.loadingLabel}>Finding nearby places...</Text>
                           </View>
                         ) : nearbyPlaces.length > 0 ? (
@@ -1327,7 +1404,7 @@ const PlaceInsightsModal = ({
                           <View style={s.nearbySection}>
                             {loadingAlsoSaved ? (
                               <View style={s.nearbyLoadingWrap}>
-                                <ActivityIndicator size="small" color="#ae3cff" />
+                                <ActivityIndicator size="small" color={theme.primary} />
                                 <Text style={s.loadingLabel}>Finding related places...</Text>
                               </View>
                             ) : (
@@ -1352,7 +1429,7 @@ const PlaceInsightsModal = ({
 
             {/* ── Floating scroll-to-top button ── */}
             {showScrollTop && <TouchableOpacity
-              style={s.scrollTopBtn}
+              style={[s.scrollTopBtn, { backgroundColor: theme.primary }]}
               onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >

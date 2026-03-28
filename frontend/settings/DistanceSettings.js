@@ -10,6 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -22,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 const DistanceSettings = ({ navigation }) => {
   // Available distance units
   const { t } = useTranslation();
+  const theme = useThemeColor();
   const distanceUnits = [
     { 
       id: 1, 
@@ -68,8 +70,9 @@ const DistanceSettings = ({ navigation }) => {
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
-        colors={['#ae3cff', Color.colorPlum]}
+        colors={[theme.primary, theme.light]}
       >
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerContainer}>
             <TouchableOpacity
@@ -102,6 +105,7 @@ const DistanceSettings = ({ navigation }) => {
               style={[
                 styles.unitItem,
                 selectedUnit === unit.code && styles.unitItemSelected,
+                selectedUnit === unit.code && { backgroundColor: theme.veryLight, borderColor: theme.primary },
               ]}
               onPress={() => handleSelectUnit(unit.code)}
             >
@@ -113,7 +117,7 @@ const DistanceSettings = ({ navigation }) => {
                   <Ionicons 
                     name={unit.icon} 
                     size={24} 
-                    color={selectedUnit === unit.code ? '#ae3cff' : '#6b4c9a'} 
+                    color={selectedUnit === unit.code ? theme.primary : theme.dark}
                   />
                 </View>
                 <View style={styles.unitInfo}>
@@ -125,7 +129,7 @@ const DistanceSettings = ({ navigation }) => {
 
               <View style={styles.unitRight}>
                 {selectedUnit === unit.code && (
-                  <Ionicons name="checkmark-circle" size={28} color="#ae3cff" />
+                  <Ionicons name="checkmark-circle" size={28} color={theme.primary} />
                 )}
               </View>
             </TouchableOpacity>

@@ -1205,6 +1205,59 @@ export const TripProvider = ({ children }) => {
     return { needsDateSelection: false };
   }, [startDate, endDate, updatePlanDates]);
 
+  // Remove a day by index - moves its places to unscheduled, shrinks end date
+  const removeDay = useCallback(async (dayIndex) => {
+    if (!startDate || !endDate) return;
+    const dayCount = dayAssignments.days.length;
+    if (dayCount <= 1) {
+      console.warn('[REMOVE_DAY] Cannot remove the last day');
+      return;
+    }
+    if (dayIndex < 0 || dayIndex >= dayCount) return;
+
+    // Move places from removed day to unscheduled
+    const removedPlaces = dayAssignments.days[dayIndex] || [];
+    const removedScheduleIds = removedPlaces.filter(p => p.schedule_id).map(p => p.schedule_id);
+
+    setDayAssignments(prev => {
+      const newDays = [...prev.days];
+      const movedPlaces = newDays.splice(dayIndex, 1)[0] || [];
+      return {
+        unscheduled: [...prev.unscheduled, ...movedPlaces.map(p => { const { schedule_id, ...rest } = p; return rest; })],
+        days: newDays,
+      };
+    });
+
+    // Shrink end date by 1 day
+    const newEndDate = new Date(endDate);
+    newEndDate.setDate(newEndDate.getDate() - 1);
+    try {
+      await updatePlanDates(startDate, newEndDate);
+    } catch (e) {
+      console.error('[REMOVE_DAY] Failed to update dates:', e);
+    }
+
+    // Delete removed schedule entries from backend
+    for (const sid of removedScheduleIds) {
+      try {
+        await apiFetch(`${API_BASE_URL}/api/travelplan/schedule/${sid}`, { method: 'DELETE' });
+      } catch (e) {
+        console.error('[REMOVE_DAY] Failed to delete schedule entry:', sid, e);
+      }
+    }
+  }, [startDate, endDate, dayAssignments, updatePlanDates, apiFetch]);
+
+  // Swap two days (used for drag-reorder)
+  const swapDays = useCallback((fromIndex, toIndex) => {
+    setDayAssignments(prev => {
+      const newDays = [...prev.days];
+      if (fromIndex < 0 || fromIndex >= newDays.length || toIndex < 0 || toIndex >= newDays.length) return prev;
+      const [moved] = newDays.splice(fromIndex, 1);
+      newDays.splice(toIndex, 0, moved);
+      return { ...prev, days: newDays };
+    });
+  }, []);
+
   /**
    * Update the scheduled_time for a place in a specific day (local state only).
    * @param {number} dayIndex - The day index (0-based)
@@ -1555,6 +1608,8 @@ export const TripProvider = ({ children }) => {
     aiAutoArrange,
     aiOptimizeDay,
     addDay,
+    removeDay,
+    swapDays,
     sortDay,
     calculateLegStats,
     saveTripToBackend,
