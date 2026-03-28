@@ -276,6 +276,16 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     }, 300);
   }, [fetchAutocompleteSuggestions]);
 
+  /**
+   * This is called when the user taps a suggestion card.
+   */
+  const handleSuggestionSelect = useCallback((item) => {
+    setDestination(item.name);
+    setSelectedPlace(item);
+    setShowingSuggestions(false);
+    Keyboard.dismiss();
+  }, []);
+
 /**
  * This shows the relevant suggestions immediately when the field is focused. 
  */
@@ -284,6 +294,15 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     if(!destination) loadRelevantSuggestions();
     else setShowSuggestions(suggestions.length > 0);
   }, [destination, suggestions, loadRelevantSuggestions]);
+
+
+  const handleInputBlur = useCallback(() => {
+    setInputFocused(false);
+    // small delay so tap on suggestion registers before dropdown hides
+    setTimeout(() => setShowSuggestions(false), 150);
+  }, []);
+
+  
 
   /** Finalizes search and passes data to parent component */
   const handleSearch = () => {
