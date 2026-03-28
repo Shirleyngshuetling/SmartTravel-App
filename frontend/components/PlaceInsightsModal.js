@@ -150,6 +150,7 @@ const PlaceInsightsModal = ({
   onNavigateToPlace,
   placeData = {},
 }) => {
+  const { t } = useTranslation();
   const { apiFetch } = useApiClient();
   const theme = useThemeColor();
   const { fetchPlaceDetails: fetchCachedPlaceDetails, getPlace, cachePlaces } = usePlaces();
@@ -967,7 +968,7 @@ const PlaceInsightsModal = ({
       postVisitDirty.current = false;
     } catch (err) {
       console.error('Error clearing rating:', err);
-      Alert.alert('Error', 'Failed to clear rating. Please try again.');
+      Alert.alert(t('error'), t('failed_clear_rating'));
     } finally {
       setFeedbackSubmitting(false);
     }
@@ -977,10 +978,10 @@ const PlaceInsightsModal = ({
   const handleToggleLike = async () => {
     if (isLiked) {
       const success = await removeFromTripbag(activePlaceId);
-      if (!success) Alert.alert('Error', 'Failed to remove from tripbag');
+      if (!success) Alert.alert(t('error'), t('failed_remove_tripbag'));
     } else {
       const success = await addToTripbag(activePlaceId, activeData);
-      if (!success) Alert.alert('Error', 'Failed to add to tripbag');
+      if (!success) Alert.alert(t('error'), t('failed_add_tripbag'));
     }
   };
 

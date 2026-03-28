@@ -30,6 +30,7 @@ import {
     } from "../utils/calendarExport";
 import { useThemeColor } from '../utils/themeUtils';
 import { useTripContext } from "../contexts/TripContext";
+import { useTranslation } from 'react-i18next';
 
 const HOURS = Array.from({length: 24 }, (_, i) => i); // all 24 hours for the hour scroll picker!
 const MINUTES = [0,15,30,45]; //-> makes the code easier as it will be in quatre of an hour rather than unique times. someone can change that if they want haha!
@@ -286,6 +287,7 @@ const ItineraryCalendarExportModal = ({
     tripName,
     planId,
   }) => {
+    const { t } = useTranslation();
     const theme = useThemeColor();
     const [events, setEvents] = useState([]); //the list of event objects, one per itinerary stop
     const [exporting, setExporting] = useState(false); // is the export currently running?
@@ -416,7 +418,7 @@ const ItineraryCalendarExportModal = ({
       const newId = await createLocalCalendar(name, theme.primary);
  
       if (!newId) {
-        Alert.alert('Error', "Couldn't create the calendar. Please try again.");
+        Alert.alert(t('error'), t('couldnt_create_calendar'));
         return;
       }
  
@@ -434,7 +436,7 @@ const ItineraryCalendarExportModal = ({
       setSelectedCalendarId(newId);
     } catch (err) {
       console.error('[CalendarExportModal] handleCreateLocalCalendar error:', err);
-      Alert.alert('Error', 'Something went wrong creating the calendar.');
+      Alert.alert(t('error'), t('something_went_wrong_calendar'));
     } finally {
       setCreatingCalendar(false);
     }
@@ -451,7 +453,7 @@ const ItineraryCalendarExportModal = ({
      */
     const handleExport = async () => {
       if (events.length === 0) { //No events, so length would be 0, so nothing to export, return.
-        Alert.alert("Nothing to export");
+        Alert.alert(t('nothing_to_export'));
         return;
       }
       
@@ -465,7 +467,7 @@ const ItineraryCalendarExportModal = ({
        
     
         if (!granted) {
-          Alert.alert("Calendar Access Denied", "Please allow calendar access in your device settings.");
+          Alert.alert(t('calendar_access_denied'), t('allow_calendar_access_settings'));
           setExporting(false);
           return;
         }
@@ -490,10 +492,7 @@ const ItineraryCalendarExportModal = ({
         
     
         if (!calendarId) { //error handling!
-          Alert.alert(
-            "Calendar Error",
-            "No writable calendar was found on this device. Please enable an iCloud/Google/local calendar account and try again."
-          );
+          Alert.alert(t('calendar_error'), t('no_writable_calendar'));
           setExporting(false);
           return;
         }
@@ -549,22 +548,22 @@ const ItineraryCalendarExportModal = ({
       if (failed === 0) {
         // A little delay so the user sees 100% on the progress bar before the alert!
         setTimeout(() => {
-          const action = replacedByPlanId ? 'updated in' : 'added to';
+          const action = t(replacedByPlanId ? 'updated_in' : 'added_to');
           Alert.alert(
-            replacedByPlanId ? 'Calendar Updated!' : 'Added to Calendar!',
-            `${saved} stop${saved !== 1 ? 's' : ''} ${action} your "${tripName}" calendar. Open your calendar app to see them.`,
-            [{ text: 'Thank you!', onPress: onClose }]
+            t(replacedByPlanId ? 'calendar_updated' : 'added_to_calendar'),
+            t('calendar_stops_message', { saved, s: saved !== 1 ? 's' : '', action, tripName }),
+            [{ text: t('thank_you'), onPress: onClose }]
           );
         }, 400);
       } else {
         Alert.alert(
-          'Partially Saved',
-          `${saved} stops saved, ${failed} failed. You can re-export to retry the missing ones.`
+          t('partially_saved'),
+          t('partial_save_message', { saved, failed })
         );
       }
     } catch (err) {
       console.error('[CalendarExportModal] Export error:', err);
-      Alert.alert('Export Failed', err.message || 'Something went wrong. :( Please try again!');
+      Alert.alert(t('export_failed'), err.message || t('export_error_message'));
    } finally {
       setExporting(false);
     }

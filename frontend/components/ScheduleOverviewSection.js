@@ -127,16 +127,16 @@ const ScheduleOverviewSection = ({
 
   const handleDeleteDay = (dayIndex) => {
     if (dayAssignments.days.length <= 1) {
-      Alert.alert("Cannot Delete", "You must have at least one day.");
+      Alert.alert(t('cannot_delete'), t('must_have_one_day'));
       return;
     }
     const placeCount = dayAssignments.days[dayIndex]?.length || 0;
     const msg = placeCount > 0
-      ? `Delete Day ${dayIndex + 1}? Its ${placeCount} place${placeCount > 1 ? 's' : ''} will move to Unscheduled.`
-      : `Delete Day ${dayIndex + 1}?`;
-    Alert.alert("Delete Day", msg, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => removeDay(dayIndex) },
+      ? t('delete_day_with_places', { day: dayIndex + 1, count: placeCount, s: placeCount > 1 ? 's' : '' })
+      : t('delete_day_simple', { day: dayIndex + 1 });
+    Alert.alert(t('delete_day'), msg, [
+      { text: t('cancel'), style: "cancel" },
+      { text: t('delete'), style: "destructive", onPress: () => removeDay(dayIndex) },
     ]);
   };
 
