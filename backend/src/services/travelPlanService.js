@@ -565,13 +565,12 @@ export async function updateTravelPlan(planId, updates) {
 
                     const entryRes = await client.query(
                         `INSERT INTO schedule_entries (
-                            day_id, tripbag_id, place_id, sequence_order, notes, dwell_minutes, is_completed, completed_at
+                            day_id, place_id, sequence_order, notes, dwell_minutes, is_completed, completed_at
                         )
-                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                        VALUES ($1, $2, $3, $4, $5, $6, $7)
                         RETURNING *`,
                         [
                             tripDay.day_id,
-                            entry.tripbag_id || null,
                             entry.place_id,
                             entry.sequence_order,
                             entry.notes || null,

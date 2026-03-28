@@ -681,11 +681,13 @@ const RoadmapDay = ({
             )}
           </View>
           <View style={styles.headerActions}>
-            <DayStartPicker
-              hour={dayStartTimes[dayIndex]?.hour ?? 9}
-              minute={dayStartTimes[dayIndex]?.minute ?? 0}
-              onChange={(h, m) => updateDayStartTime(dayIndex, h, m)}
-            />
+            {isPlanningMode && (
+              <DayStartPicker
+                hour={dayStartTimes[dayIndex]?.hour ?? 9}
+                minute={dayStartTimes[dayIndex]?.minute ?? 0}
+                onChange={(h, m) => updateDayStartTime(dayIndex, h, m)}
+              />
+            )}
             {isPlanningMode ? (
               <TouchableOpacity style={styles.headerBtn} onPress={handleOptimizeDay}>
                 <Ionicons name="sparkles" size={14} color="#333" />
