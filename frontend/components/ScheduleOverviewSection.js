@@ -13,6 +13,9 @@ const AUTO_SCROLL_EDGE = 80;
 const AUTO_SCROLL_SPEED = 8;
 const AUTO_SCROLL_INTERVAL = 16;
 const CLAMP_PADDING = 16;
+const REORDER_PREVIEW_TRIGGER_RATIO = 0.8;
+const FAST_DRAG_VELOCITY_ENTER = 1.45;
+const FAST_DRAG_VELOCITY_EXIT = 0.95;
 
 const ScheduleOverviewSection = ({
   mode = 'planning',
@@ -39,7 +42,6 @@ const ScheduleOverviewSection = ({
 
   // ── Drag state ──
   const [draggedIndex, setDraggedIndex] = useState(null);
-  const [targetIndex, setTargetIndex] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const draggedY = useRef(new Animated.Value(0)).current;
 
@@ -50,6 +52,10 @@ const ScheduleOverviewSection = ({
   const scrollOffsetAtDragStartRef = useRef(0);
   const lastGestureDyRef = useRef(0);
   const updateDragPositionRef = useRef(null);
+  const rowShiftValuesRef = useRef({});
+  const rowShiftTargetsRef = useRef({});
+  const targetIndexRef = useRef(null);
+  const fastDragModeRef = useRef(false);
   const dragIndexRef = useRef(null);
   const longPressTimerRef = useRef(null);
   const longPressActiveRef = useRef(false);
@@ -134,11 +140,79 @@ const ScheduleOverviewSection = ({
   };
 
   // ── Drag-to-reorder ──
+  const getRowShiftValue = useCallback((index) => {
+    if (!rowShiftValuesRef.current[index]) {
+      rowShiftValuesRef.current[index] = new Animated.Value(0);
+      rowShiftTargetsRef.current[index] = 0;
+    }
+    return rowShiftValuesRef.current[index];
+  }, []);
+
+  const setTarget = useCallback((nextTarget) => {
+    targetIndexRef.current = nextTarget;
+  }, []);
+
+  const clearRowShifts = useCallback((animated = false) => {
+    const animations = [];
+    Object.keys(rowShiftValuesRef.current).forEach((key) => {
+      const value = rowShiftValuesRef.current[key];
+      if (!value) return;
+      rowShiftTargetsRef.current[key] = 0;
+      if (animated) {
+        animations.push(Animated.timing(value, { toValue: 0, duration: 110, useNativeDriver: false }));
+      } else {
+        value.setValue(0);
+      }
+    });
+    if (animated && animations.length) {
+      Animated.parallel(animations).start();
+    }
+  }, []);
+
+  const updateRowShiftPreview = useCallback((nextDraggedIndex, nextTargetIndex, options = {}) => {
+    const { animated = true, suppress = false } = options;
+
+    for (let index = 0; index < dayCount; index += 1) {
+      const value = getRowShiftValue(index);
+      let shift = 0;
+
+      if (!suppress && nextDraggedIndex !== null && nextTargetIndex !== null && nextTargetIndex !== nextDraggedIndex) {
+        if (nextDraggedIndex < nextTargetIndex && index > nextDraggedIndex && index <= nextTargetIndex) {
+          shift = -Math.max(dayRowHeightRef.current || DAY_ROW_HEIGHT, 1);
+        } else if (nextDraggedIndex > nextTargetIndex && index >= nextTargetIndex && index < nextDraggedIndex) {
+          shift = Math.max(dayRowHeightRef.current || DAY_ROW_HEIGHT, 1);
+        }
+      }
+
+      if (rowShiftTargetsRef.current[index] === shift) {
+        continue;
+      }
+
+      rowShiftTargetsRef.current[index] = shift;
+      if (animated) {
+        Animated.spring(value, {
+          toValue: shift,
+          useNativeDriver: false,
+          tension: 190,
+          friction: 24,
+        }).start();
+      } else {
+        value.setValue(shift);
+      }
+    }
+  }, [dayCount, getRowShiftValue]);
+
   const computeTarget = useCallback((dy) => {
     const currentIdx = dragIndexRef.current;
     if (currentIdx === null) return null;
     const rowHeight = Math.max(dayRowHeightRef.current || DAY_ROW_HEIGHT, 1);
-    return Math.max(0, Math.min(dayCount - 1, currentIdx + Math.trunc(dy / rowHeight)));
+    const triggerDistance = rowHeight * REORDER_PREVIEW_TRIGGER_RATIO;
+    const absDy = Math.abs(dy);
+    const steps = absDy < triggerDistance
+      ? 0
+      : 1 + Math.floor((absDy - triggerDistance) / rowHeight);
+    const delta = dy < 0 ? -steps : steps;
+    return Math.max(0, Math.min(dayCount - 1, currentIdx + delta));
   }, [dayCount]);
 
   const updateDragPosition = useCallback((gestureDy) => {
@@ -156,8 +230,16 @@ const ScheduleOverviewSection = ({
     }
     draggedY.setValue(clampedTranslateY);
     const newTarget = computeTarget(effectiveDy);
-    setTargetIndex(prev => prev !== newTarget ? newTarget : prev);
-  }, [computeTarget, draggedY]);
+    const currentDraggedIndex = dragIndexRef.current;
+    const suppressPreview = fastDragModeRef.current;
+    if (currentDraggedIndex !== null) {
+      updateRowShiftPreview(currentDraggedIndex, newTarget, {
+        animated: !suppressPreview,
+        suppress: suppressPreview,
+      });
+    }
+    setTarget(newTarget);
+  }, [computeTarget, draggedY, setTarget, updateRowShiftPreview]);
 
   updateDragPositionRef.current = updateDragPosition;
 
@@ -191,9 +273,12 @@ const ScheduleOverviewSection = ({
 
       const resetDrag = () => {
         draggedY.stopAnimation(); draggedY.setValue(0);
+        clearRowShifts(false);
         dragIndexRef.current = null; longPressActiveRef.current = false;
+        targetIndexRef.current = null;
+        fastDragModeRef.current = false;
         if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
-        setDraggedIndex(null); setTargetIndex(null); setIsDragging(false);
+        setDraggedIndex(null); setTarget(null); setIsDragging(false);
         stopAutoScroll();
       };
 
@@ -208,9 +293,11 @@ const ScheduleOverviewSection = ({
             dragIndexRef.current = index;
             scrollOffsetAtDragStartRef.current = scrollOffsetRef.current;
             lastGestureDyRef.current = 0;
+            fastDragModeRef.current = false;
+            clearRowShifts(false);
             const cardView = cardRefs.current[`day-${index}`];
             if (cardView) cardView.measureInWindow((_x, y) => { cardStartScreenYRef.current = y; });
-            setDraggedIndex(index); setTargetIndex(index); setIsDragging(true);
+            setDraggedIndex(index); setTarget(index); setIsDragging(true);
             draggedY.setValue(0);
           }, LONG_PRESS_MS);
         },
@@ -222,6 +309,13 @@ const ScheduleOverviewSection = ({
             return;
           }
           lastGestureDyRef.current = gestureState.dy;
+          const speed = Math.abs(gestureState.vy || 0);
+          if (!fastDragModeRef.current && speed >= FAST_DRAG_VELOCITY_ENTER) {
+            fastDragModeRef.current = true;
+            updateRowShiftPreview(dragIndexRef.current, targetIndexRef.current, { animated: false, suppress: true });
+          } else if (fastDragModeRef.current && speed <= FAST_DRAG_VELOCITY_EXIT) {
+            fastDragModeRef.current = false;
+          }
           updateDragPositionRef.current?.(gestureState.dy);
           startAutoScroll(gestureState.moveY);
         },
@@ -237,6 +331,7 @@ const ScheduleOverviewSection = ({
           const currentIdx = dragIndexRef.current;
           const scrollDelta = scrollOffsetRef.current - scrollOffsetAtDragStartRef.current;
           const newIndex = computeTarget(gestureState.dy + scrollDelta);
+          updateRowShiftPreview(currentIdx, currentIdx, { animated: true, suppress: false });
           if (newIndex !== null && newIndex !== currentIdx) {
             resetDrag();
             swapDays(currentIdx, newIndex);
@@ -250,13 +345,7 @@ const ScheduleOverviewSection = ({
     });
     panRespondersRef.current = responders;
     return responders;
-  }, [dayCount, swapDays, stopAutoScroll, startAutoScroll]);
-
-  const getDropCue = (index) => {
-    if (draggedIndex === null || targetIndex === null || targetIndex === draggedIndex) return false;
-    if (index !== targetIndex) return false;
-    return targetIndex > draggedIndex ? 'after' : 'before';
-  };
+  }, [clearRowShifts, computeTarget, dayCount, setTarget, startAutoScroll, stopAutoScroll, swapDays, updateRowShiftPreview]);
 
   // ── Active mode UI ──
   if (isActiveMode) {
@@ -415,18 +504,10 @@ const ScheduleOverviewSection = ({
           const panKey = `day-${index}`;
           const responder = panResponders[panKey];
           const isBeingDragged = draggedIndex === index;
-          const dropCue = getDropCue(index);
+          const rowShiftY = getRowShiftValue(index);
 
           return (
             <View key={`day${index}`}>
-              {dropCue === 'before' && (
-                <View style={styles.dropIndicator}>
-                  <View style={styles.dropLine} />
-                  <View style={styles.dropBadge}>
-                    <Text style={styles.dropBadgeText}>Drop here</Text>
-                  </View>
-                </View>
-              )}
               <Animated.View
                 ref={(ref) => { cardRefs.current[panKey] = ref; }}
                 onLayout={(e) => {
@@ -441,6 +522,7 @@ const ScheduleOverviewSection = ({
                   selectedPlaceId && styles.targetDayRow,
                   isBeingDragged && styles.draggedDayRow,
                   isBeingDragged && { transform: [{ translateY: draggedY }] },
+                  !isBeingDragged && { transform: [{ translateY: rowShiftY }] },
                 ]}
                 {...(responder ? responder.panHandlers : {})}
               >
@@ -476,14 +558,6 @@ const ScheduleOverviewSection = ({
                   </TouchableOpacity>
                 )}
               </Animated.View>
-              {dropCue === 'after' && (
-                <View style={styles.dropIndicator}>
-                  <View style={styles.dropLine} />
-                  <View style={styles.dropBadge}>
-                    <Text style={styles.dropBadgeText}>Drop here</Text>
-                  </View>
-                </View>
-              )}
             </View>
           );
         })}
@@ -566,12 +640,6 @@ const styles = StyleSheet.create({
 
   // Small delete button in bottom-right corner
   deleteDayBtn: { position: 'absolute', bottom: 8, right: 0, padding: 2 },
-
-  // Drop indicator for drag reorder
-  dropIndicator: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 2, zIndex: 50 },
-  dropLine: { flex: 1, height: 3, backgroundColor: '#333', borderRadius: 2 },
-  dropBadge: { backgroundColor: '#333', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
-  dropBadgeText: { color: '#fff', fontSize: 10, fontWeight: '700', letterSpacing: 0.2 },
 
   exportBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#F5F5F5', borderRadius: 14, paddingVertical: 12, marginTop: 20 },
   exportBtnText: { fontSize: 13, fontWeight: '700', color: '#333' }
