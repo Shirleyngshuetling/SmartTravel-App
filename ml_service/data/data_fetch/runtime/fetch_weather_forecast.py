@@ -40,6 +40,12 @@ if not OPENWEATHER_KEY:
 # Common city list
 CITIES = ["London", "Manchester", "Birmingham", "Edinburgh", "Glasgow", "Paris", "Berlin", "Madrid"]
 
+# ==========================================================
+# Cache for Open-Meteo monthly averages
+# Key: (city_lower, month) -> (weather, temp)
+# ==========================================================
+_openmeteo_cache: dict[tuple[str, int], tuple[Optional[str], Optional[float]]] = {}
+
 
 # ==========================================================
 # Short-term Forecast: OpenWeather 5-day / 3-hour API
@@ -99,6 +105,9 @@ def get_openweather_forecast(city: str, travel_date: datetime) -> Tuple[Optional
 def get_openmeteo_average(city: str, month: int) -> Tuple[Optional[str], Optional[float]]:
     """Fetch monthly climate averages from Open-Meteo (ERA5 archive).
 
+    Uses in-memory caching to avoid repeated API calls for the same
+    city/month combination during a session.
+
     Parameters
     ----------
     city : str
@@ -113,6 +122,11 @@ def get_openmeteo_average(city: str, month: int) -> Tuple[Optional[str], Optiona
         ``(None, None)`` on failure.
     """
     import calendar
+
+    # Check cache first
+    cache_key = (city.lower(), month)
+    if cache_key in _openmeteo_cache:
+        return _openmeteo_cache[cache_key]
 
     geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={city}"
     try:
@@ -156,6 +170,9 @@ def get_openmeteo_average(city: str, month: int) -> Tuple[Optional[str], Optiona
 
         avg_temp = sum(temps) / len(temps)
         weather = "Clear" if avg_temp > 20 else "Clouds"
+
+        # Cache the result
+        _openmeteo_cache[cache_key] = (weather, avg_temp)
 
         return weather, avg_temp
 

@@ -327,7 +327,7 @@ def save_model(
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
-def main():
+def main(args=None):
     parser = argparse.ArgumentParser(
         description="Train XGBoost behavioural model for late-fusion ensemble."
     )
@@ -341,7 +341,7 @@ def main():
     parser.add_argument("--early_stopping_rounds", type=int, default=20)
     parser.add_argument("--test_size", type=float, default=0.2)
     parser.add_argument("--seed", type=int, default=42)
-    args = parser.parse_args()
+    args = parser.parse_args(args)
 
     logger.info("=" * 60)
     logger.info("XGBOOST BEHAVIORAL MODEL TRAINING")

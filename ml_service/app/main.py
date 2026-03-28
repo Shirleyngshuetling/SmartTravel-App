@@ -8,12 +8,15 @@ Provides AI-driven recommendations and place info to the main backend.
 [SUCCESS] Integrates with trained DeepFM model
 """
 
+import os
 import sys
 import re
 from pathlib import Path
 from datetime import datetime, timedelta
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query, Body
+from apscheduler.schedulers.background import BackgroundScheduler
+from runner.pipeline_runner import AggregationRunner, TrainingRunner
 from pydantic import BaseModel
 import pandas as pd
 from geopy.distance import geodesic
@@ -57,6 +60,11 @@ DATA_DIR = PROJECT_ROOT / "data" / "processed"
 predictor = None      # EnsemblePredictor (DeepFM + XGBoost)
 deepfm_only = None    # Standalone DeepFM fallback
 
+# [BACKGROUND] ML pipeline runners
+_aggregation_runner = AggregationRunner()
+_training_runner = TrainingRunner()
+_scheduler: BackgroundScheduler | None = None
+
 # [CONFIG] Number of extra randomly-sampled POIs appended to the recommended feed
 # for exploration / serendipity.  Set to 0 to disable.
 DEFAULT_RANDOM_SAMPLE_COUNT = 5
@@ -69,21 +77,70 @@ DEFAULT_RANDOM_SAMPLE_COUNT = 5
 THOMPSON_EPSILON = 0.3
 
 
+def _get_optimal_alpha() -> float:
+    """Load optimal alpha from tuning results CSV."""
+    default_alpha = 0.85
+    try:
+        results_path = DATA_DIR / "alpha_tuning_results.csv"
+        if results_path.exists():
+            results_df = pd.read_csv(results_path)
+            if not results_df.empty:
+                best_row = results_df.loc[results_df["mean_ndcg"].idxmax()]
+                alpha = float(best_row["alpha"])
+                print(f"[ALPHA] Using optimal alpha={alpha:.4f} from tuning")
+                return alpha
+    except Exception as e:
+        print(f"[ALPHA] Could not load alpha tuning results: {e}")
+    return default_alpha
+
+
+def _reload_predictor() -> None:
+    """Reinitialise the in-memory predictor after a retraining run."""
+    global predictor, deepfm_only
+    
+    alpha = _get_optimal_alpha()
+    
+    try:
+        predictor = EnsemblePredictor(alpha=alpha)
+        deepfm_only = None
+        print(f"[PIPELINE] Predictor reloaded with alpha={alpha:.4f}")
+    except FileNotFoundError as e:
+        deepfm_only = DeepFMPredictor()
+        predictor = None
+        print(f"[PIPELINE] Fallback to DeepFM after reload ({e}).")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """FastAPI lifespan handler - loads ensemble model singleton and places data on startup."""
-    global predictor, deepfm_only
+    global predictor, deepfm_only, _scheduler
+    
+    alpha = _get_optimal_alpha()
+    
     try:
-        predictor = EnsemblePredictor(alpha=0.85)
-        print("[SUCCESS] SmartTravel Ensemble (DeepFM + XGBoost) loaded and ready.")
+        predictor = EnsemblePredictor(alpha=alpha)
+        print(f"[SUCCESS] SmartTravel Ensemble (DeepFM + XGBoost) loaded with alpha={alpha:.4f}")
     except FileNotFoundError as e:
         print(f"[WARN] XGBoost model not available ({e}). Falling back to DeepFM only.")
         deepfm_only = DeepFMPredictor()
         predictor = None
         print("[SUCCESS] SmartTravel DeepFM model loaded (no ensemble).")
     load_places()
+
+    _training_runner.set_reload_callback(_reload_predictor)
+    agg_mins = int(os.getenv("AGGREGATION_INTERVAL_MINUTES", "20"))
+    train_mins = int(os.getenv("TRAINING_INTERVAL_MINUTES", "60"))
+    _scheduler = BackgroundScheduler()
+    _scheduler.add_job(_aggregation_runner.trigger, "interval", minutes=agg_mins,
+                       id="feature_aggregation", replace_existing=True)
+    _scheduler.add_job(_training_runner.trigger, "interval", minutes=train_mins,
+                       id="model_training", replace_existing=True)
+    _scheduler.start()
+    print(f"[PIPELINE] Scheduler started — aggregation every {agg_mins}min | training every {train_mins}min")
+
     yield
-    # Cleanup on shutdown (if needed)
+
+    _scheduler.shutdown(wait=False)
     print("[INFO] Shutting down ML service...")
 
 
@@ -987,9 +1044,17 @@ def get_recommended(
         weather, temp = "Clear", 16.0
 
     # --- Events ---
+    # For date ranges, fetch events across all days with proportional limits.
+    # e.g., 50 events / 10 days = 5 events per day, then combine top results.
     try:
-        events = fetch_events_with_fallback(city, effective_travel_date)
-    except Exception:
+        events = fetch_events_with_fallback(
+            city=city,
+            travel_date=effective_travel_date,
+            travel_end_date=travel_end_date if is_date_range else None,
+            event_limit=50  # Total events across all days
+        )
+    except Exception as e:
+        print(f"[WARN] Event fetching failed: {e}")
         events = pd.DataFrame()
 
     # --- Build FULL CONTEXT (DeepFM Compatible) ---
@@ -1818,6 +1883,40 @@ def trigger_aggregation(data: dict = Body({})):
 
 
 # ==========================================================
+#  ML PIPELINE — background runner endpoints
+# ==========================================================
+
+@app.post("/api/ml/aggregation/trigger")
+def trigger_aggregation_job():
+    """Manually trigger feature aggregation for all users (runs in background)."""
+    started = _aggregation_runner.trigger()
+    if not started:
+        raise HTTPException(status_code=409, detail="Aggregation already running")
+    return {"status": "started"}
+
+
+@app.get("/api/ml/aggregation/status")
+def aggregation_job_status():
+    """Return current status of the background aggregation job."""
+    return _aggregation_runner.get_status()
+
+
+@app.post("/api/ml/training/trigger")
+def trigger_training_job():
+    """Manually trigger the full retraining pipeline (runs in background)."""
+    started = _training_runner.trigger()
+    if not started:
+        raise HTTPException(status_code=409, detail="Training already running")
+    return {"status": "started"}
+
+
+@app.get("/api/ml/training/status")
+def training_job_status():
+    """Return current status of the background training job."""
+    return _training_runner.get_status()
+
+
+# ==========================================================
 #  WEATHER-ALERT RECOMMENDATIONS
 # ==========================================================
 
@@ -1911,6 +2010,14 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
 
     now = datetime.now()
     alerts = []
+    # Track place IDs already recommended so each alert shows different places
+    used_place_ids = set()
+
+    # Build lookup for place details from candidates (shared across alerts)
+    place_lookup = {
+        str(row["osm_id"]): row
+        for _, row in candidates.iterrows()
+    }
 
     # Scan each day for significant weather
     current = start
@@ -1944,12 +2051,18 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
             day_name = current.strftime("%A")
             label = get_weather_alert_label(weather, day_name, temp)
 
+            # Exclude places already used by previous alerts
+            day_candidates = candidates[~candidates["osm_id"].astype(str).isin(used_place_ids)]
+            if day_candidates.empty:
+                # All places used up — fall back to full candidates
+                day_candidates = candidates
+
             # Run model with this weather context
             try:
                 if predictor is not None:
                     results = predictor.rank_candidates(
                         user_info=user_info,
-                        candidates_df=candidates,
+                        candidates_df=day_candidates,
                         behavioral={},
                         context=context,
                         poi_ctr_lookup={},
@@ -1959,7 +2072,7 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
                 elif deepfm_only is not None:
                     results = deepfm_only.rank_candidates(
                         user_info=user_info,
-                        candidates_df=candidates,
+                        candidates_df=day_candidates,
                         context=context,
                         top_k=6,
                         compute_tag_matching=False,
@@ -1971,11 +2084,9 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
                 results = []
 
             if results:
-                # Build lookup for place details from candidates
-                place_lookup = {
-                    str(row["osm_id"]): row
-                    for _, row in candidates.iterrows()
-                }
+                chosen = results[:6]
+                for r in chosen:
+                    used_place_ids.add(str(r["place_id"]))
                 alerts.append({
                     "date": date_str,
                     "day_name": day_name,
@@ -1989,7 +2100,7 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
                             "category": place_lookup.get(str(r["place_id"]), {}).get("category", r.get("category", "")),
                             "prediction": r["prediction"],
                         }
-                        for r in results[:6]
+                        for r in chosen
                     ],
                 })
 

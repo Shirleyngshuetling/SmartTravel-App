@@ -542,6 +542,8 @@ export const TripProvider = ({ children }) => {
           image: entry.image_urls ? { uri: resolveImageUrl(entry.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
           category: entry.category,
           schedule_id: entry.schedule_id,
+          is_completed: entry.is_completed || false,
+          completed_at: entry.completed_at || null,
           notes: entry.notes,
           scheduled_time: entry.scheduled_time || null, // local-only, not persisted
           dwell_minutes: entry.dwell_minutes || null,
@@ -1299,10 +1301,12 @@ export const TripProvider = ({ children }) => {
         entries.push({
           day_number: dayIndex + 1,
           place_id: place.place_id || place.id,
+          schedule_id: place.schedule_id || null,
           sequence_order: sequenceIndex + 1,
           notes: place.notes || null,
           dwell_minutes: place.dwell_minutes || null,
-          start_time: startTimeStr
+          start_time: startTimeStr,
+          tripbag_id: place.tripbag_id || null
         });
       });
     });
