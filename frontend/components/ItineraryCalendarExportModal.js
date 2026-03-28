@@ -152,13 +152,15 @@ const TimePicker = ({hour, minute, onChange}) => {
     /**
      * This exports the progress of the user (small progress bar and label shown while events are being saved one by one)
      */
-    const ExportProgress = ({ current, total }) => ( //current = number of events so far, total = number of events to save
+    const ExportProgress = ({ current, total, theme }) => { //current = number of events so far, total = number of events to save
+      const percent = total > 0 ? Math.round((current / total) * 100) : 0;
+      return (
         <View style={styles.progressContainer}>
           <View style={styles.progressBar}>
             <View
               style={[
                 styles.progressFill,
-                { width: `${Math.round((current / total) * 100)}%`, backgroundColor: theme.primary },
+                { width: `${percent}%`, backgroundColor: theme.primary },
               ]}
             />
           </View>
@@ -167,18 +169,30 @@ const TimePicker = ({hour, minute, onChange}) => {
           </Text>
         </View>
       );
+    };
 
-      const createLocalCalendar = async (name) => {
+      const createLocalCalendar = async (name, color = '#ae3cff') => {
         try {
           if (Platform.OS === 'ios') {
             // Find a source that allows calendar creation.
             // The default calendar's source (e.g. Exchange/managed) may not permit it,
             // so we enumerate all sources and prefer local/iCloud CalDAV sources.
             const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
-            const sources = calendars.map((c) => c.source).filter(Boolean);
+            const calendarSources = calendars.map((c) => c.source).filter(Boolean);
+
+            let apiSources = [];
+            if (typeof Calendar.getSourcesAsync === 'function') {
+              try {
+                apiSources = await Calendar.getSourcesAsync();
+              } catch (err) {
+                console.warn('[CalendarExportModal] Failed to load iOS sources via API:', err?.message || err);
+              }
+            }
 
             // Deduplicate sources by id
-            const uniqueSources = [...new Map(sources.map((s) => [s.id, s])).values()];
+            const uniqueSources = [...new Map([...apiSources, ...calendarSources]
+              .filter((s) => s?.id)
+              .map((s) => [s.id, s])).values()];
 
             // Try the default calendar's source first
             let chosenSource = null;
@@ -195,26 +209,34 @@ const TimePicker = ({hour, minute, onChange}) => {
             const fallbackSources = uniqueSources
               .filter((s) => s.id !== chosenSource?.id)
               .sort((a, b) => {
-                const aLocal = a.isLocalAccount || a.type === 'LOCAL' ? 0 : 1;
-                const bLocal = b.isLocalAccount || b.type === 'LOCAL' ? 0 : 1;
-                return aLocal - bLocal;
+                const rank = (source) => {
+                  const type = String(source.type || '').toUpperCase();
+                  const sourceName = String(source.name || '').toLowerCase();
+                  if (source.isLocalAccount || type === 'LOCAL') return 0;
+                  if (type === 'CALDAV' || sourceName.includes('icloud')) return 1;
+                  return 2;
+                };
+                return rank(a) - rank(b);
               });
 
             const sourcesToTry = chosenSource
               ? [chosenSource, ...fallbackSources]
               : fallbackSources;
 
+            if (sourcesToTry.length === 0) {
+              console.error('[CalendarExportModal] No usable iOS calendar sources found');
+              return null;
+            }
+
             for (const source of sourcesToTry) {
               try {
                 const newId = await Calendar.createCalendarAsync({
                   title: name,
-                  color: theme.primary,
+                  color,
                   entityType: Calendar.EntityTypes.EVENT,
                   sourceId: source.id,
                   source,
                   name,
-                  ownerAccount: 'personal',
-                  accessLevel: Calendar.CalendarAccessLevel.OWNER,
                 });
 
                 // Verify the calendar actually persisted — some iOS sources
@@ -223,10 +245,10 @@ const TimePicker = ({hour, minute, onChange}) => {
                 const persisted = allCals.some((c) => c.id === newId);
                 if (persisted) return newId;
 
-                console.warn(`[CalendarExportModal] Source "${source.name}" returned id but calendar did not persist`);
+                console.warn(`[CalendarExportModal] Source "${source.name || source.type || source.id}" returned id but calendar did not persist`);
                 // try next source
               } catch (err) {
-                console.warn(`[CalendarExportModal] Source "${source.name}" rejected creation:`, err?.message || err);
+                console.warn(`[CalendarExportModal] Source "${source.name || source.type || source.id}" rejected creation:`, err?.message || err);
                 // try next source
               }
             }
@@ -238,7 +260,7 @@ const TimePicker = ({hour, minute, onChange}) => {
           // Android — local type
           const newId = await Calendar.createCalendarAsync({
             title: name,
-            color: theme.primary,
+            color,
             entityType: Calendar.EntityTypes.EVENT,
             name,
             ownerAccount: 'personal',
@@ -391,7 +413,7 @@ const ItineraryCalendarExportModal = ({
     setCreatingCalendar(true);
     try {
       const name = tripName || 'My Trip';
-      const newId = await createLocalCalendar(name);
+      const newId = await createLocalCalendar(name, theme.primary);
  
       if (!newId) {
         Alert.alert('Error', "Couldn't create the calendar. Please try again.");
@@ -732,7 +754,7 @@ const ItineraryCalendarExportModal = ({
             {/* Footer */}
             <View style={styles.footer}>
               {exporting && (
-                <ExportProgress current={progress.current} total={progress.total} />
+                <ExportProgress current={progress.current} total={progress.total} theme={theme} />
               )}
               <TouchableOpacity
                 style={[styles.exportBtn, { backgroundColor: theme.primary, shadowColor: theme.primary }, (exporting || loadingCalendars || !selectedCalendarId) && styles.exportBtnDisabled]}
