@@ -98,10 +98,10 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
 
   const handleAddAll = () => {
     Alert.alert(
-      "Add All Places",
-      `Add all ${favoritePlaces.length} places to your schedule?`,
+      t('add_all_places'),
+      t('add_all_places_confirm', { count: favoritePlaces.length }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t('cancel'), style: "cancel" },
         { text: "Add All", onPress: () => {
           favoritePlaces.forEach((place, i) => {
             setTimeout(() => onAddPlace(place), i * 50);
@@ -224,8 +224,8 @@ const ScheduleScreen = () => {
 
   const handleReopenTrip = async () => {
     if (!activePlan?.backendId) return;
-    Alert.alert('Reopen Trip', 'This will reset all completion progress. You can then edit and revisit your trip.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('reopen_trip'), t('reopen_trip_message'), [
+      { text: t('cancel'), style: 'cancel' },
       {
         text: 'Reopen',
         onPress: async () => {
@@ -391,8 +391,8 @@ const ScheduleScreen = () => {
   const handleConfirmDate = async () => {
     if (selectedStartDate && selectedEndDate) {
       try { await updatePlanDates(selectedStartDate, selectedEndDate); setShowCalendar(false); }
-      catch { Alert.alert("Failed", "Try again."); }
-    } else { Alert.alert("Select Dates", "Please select both start and end dates."); }
+      catch { Alert.alert(t('failed'), t('try_again')); }
+    } else { Alert.alert(t('select_dates'), t('please_select_start_end_dates')); }
   };
   const formatDate = (date) => date ? date.toLocaleDateString("en-US", { day: "numeric", month: "short" }) : "";
 
@@ -439,12 +439,12 @@ const ScheduleScreen = () => {
   const handleSelectPlan = (planId) => { switchToPlan(planId); setShowPlanList(false); };
   const handleOverviewAutoArrange = async () => {
     if (dayAssignments.unscheduled.length === 0) {
-      Alert.alert("Nothing to Schedule", "Add places from Tripbag first.");
+      Alert.alert(t('nothing_to_schedule'), t('add_from_tripbag_first'));
       return;
     }
     analyticsService.trackAiSortUsed("auto_arrange");
     await aiAutoArrange();
-    Alert.alert("AI Complete", "Your places have been organized.");
+    Alert.alert(t('ai_complete'), t('your_places_organized'));
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -521,7 +521,7 @@ const ScheduleScreen = () => {
             style={[s.newPlanBtn, isVisitActive && { opacity: 0.4 }]}
             onPress={() => {
               if (isVisitActive) {
-                Alert.alert('Visit in Progress', 'Stop your current visit before creating a new plan.');
+                Alert.alert(t('visit_in_progress'), t('stop_visit_before_new_plan'));
                 return;
               }
               navigation.navigate("WherePage");
@@ -696,7 +696,7 @@ const ScheduleScreen = () => {
                   {scheduleMode === "planning" && !tripCompleted && (
                     <TouchableOpacity style={s.addDayBtn} onPress={async () => {
                         const result = await addDay();
-                        if (result?.needsDateSelection) Alert.alert("Select Dates First", "Please select dates before adding days.", [{ text: "Select Dates", onPress: () => setShowCalendar(true) }, { text: "Cancel", style: "cancel" }]);
+                        if (result?.needsDateSelection) Alert.alert(t('select_dates_first_title'), t('select_dates_before_adding_days'), [{ text: t('select_dates'), onPress: () => setShowCalendar(true) }, { text: t('cancel'), style: "cancel" }]);
                     }}>
                       <Ionicons name="add" size={16} color="#888" />
                     </TouchableOpacity>

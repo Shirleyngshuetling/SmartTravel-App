@@ -3,11 +3,13 @@ import { View, Text, StyleSheet, TextInput, TouchableOpacity, Alert, ActivityInd
 import { Ionicons } from '@expo/vector-icons';
 import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useAuth } from '../contexts/AuthContext';
+import { useTranslation } from 'react-i18next';
 import Constants from 'expo-constants';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 const ChangeEmail = ({ navigation }) => {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const theme = useThemeColor();
   const [currentPassword, setCurrentPassword] = useState('');
@@ -16,7 +18,7 @@ const ChangeEmail = ({ navigation }) => {
 
   const handleUpdateEmail = async () => {
     if (!currentPassword || !newEmail) {
-      Alert.alert('Error', 'Please fill in all fields.');
+      Alert.alert(t('error'), t('fill_in_all_fields'));
       return;
     }
 
@@ -33,14 +35,14 @@ const ChangeEmail = ({ navigation }) => {
       });
 
       if (response.ok) {
-        Alert.alert('Success', 'Email updated successfully!');
+        Alert.alert(t('success'), t('email_updated'));
         navigation.goBack();
       } else {
         const data = await response.json();
-        Alert.alert('Error', data.message || 'Failed to update email.');
+        Alert.alert(t('error'), data.message || t('failed_to_update_email'));
       }
     } catch (err) {
-      Alert.alert('Error', 'Could not connect to server.');
+      Alert.alert(t('error'), t('could_not_connect_server'));
     } finally {
       setLoading(false);
     }
