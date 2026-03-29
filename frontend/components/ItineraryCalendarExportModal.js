@@ -31,6 +31,7 @@ import {
 import { useThemeColor } from '../utils/themeUtils';
 import { useTripContext } from "../contexts/TripContext";
 import { useTranslation } from 'react-i18next';
+import analyticsService from '../utils/AnalyticsService';
 
 const HOURS = Array.from({length: 24 }, (_, i) => i); // all 24 hours for the hour scroll picker!
 const MINUTES = [0,15,30,45]; //-> makes the code easier as it will be in quatre of an hour rather than unique times. someone can change that if they want haha!
@@ -539,6 +540,8 @@ const ItineraryCalendarExportModal = ({
 
         if (saved > 0) {
           setIsUpdateMode(true);
+          const numDays = dayAssignments?.days?.length || 0;
+          analyticsService.trackCalendarExport(saved, numDays);
         }
     
         
