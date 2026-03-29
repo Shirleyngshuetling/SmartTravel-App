@@ -473,6 +473,19 @@ def aggregate_user(
     has_exported_calendar = 0
     visit_navigate_click_count = 0
 
+    # -- Reopen boundaries: { plan_id: latest_reopened_ts } --
+    reopen_boundaries: Dict[str, Any] = {}
+    for ev in events:
+        if ev.get("event") == "plan_reopened":
+            pid = ev.get("plan_id")
+            if pid:
+                ts = ev.get("ts")
+                if pid not in reopen_boundaries or ts > reopen_boundaries[pid]:
+                    reopen_boundaries[pid] = ts
+
+    # -- Day-end dedup buffer: { (plan_id, day_index): event } keyed by highest session number --
+    day_end_events: Dict[tuple, dict] = {}
+
     # -- New feature accumulators --
     one_week_ago = now - timedelta(days=7)
     last_week_clicks: int = 0
@@ -606,24 +619,27 @@ def aggregate_user(
                 elif rating_type == "post_visit":
                     post_visit_ratings.append(float(rating))
 
-        # --- Visit execution events ---
-        elif event_type == "poi_completed":
-            total_pois_completed += 1
-            if entity_tag:
-                cat_stats[entity_tag]["clicks"] += 1  # counts as engagement, not add (irreversible action)
+        # --- Visit execution events (with reopen filtering + day-end dedup) ---
+        elif event_type in ("poi_completed", "visit_day_complete", "visit_day_end_early"):
+            # Skip events that predate the latest plan reopen
+            ev_plan_id = ev.get("plan_id") or ""
+            reopen_ts = reopen_boundaries.get(ev_plan_id)
+            if reopen_ts and event_ts and event_ts < reopen_ts:
+                continue  # this event belongs to a pre-reopen epoch
 
-        elif event_type == "visit_day_complete":
-            total_visit_sessions += 1
-            total_count = metrics.get("total_count", 0)
-            if total_count > 0:
-                visit_session_completion_ratios.append(1.0)
+            if event_type == "poi_completed":
+                total_pois_completed += 1
+                if entity_tag:
+                    cat_stats[entity_tag]["clicks"] += 1
 
-        elif event_type == "visit_day_end_early":
-            total_visit_sessions += 1
-            completion_ratio = metrics.get("completion_ratio", 0.0)
-            visit_session_completion_ratios.append(float(completion_ratio))
-            # Skipped POIs get a mild negative signal in their categories
-            # (handled via the skipped_place_ids in training label derivation)
+            elif event_type in ("visit_day_complete", "visit_day_end_early"):
+                # Dedup by (plan_id, day_index): keep highest visit_session_number
+                day_idx = metrics.get("day_index")
+                session_num = metrics.get("visit_session_number", 0)
+                dedup_key = (ev_plan_id, day_idx)
+                existing = day_end_events.get(dedup_key)
+                if existing is None or session_num > (existing.get("metrics") or {}).get("visit_session_number", 0):
+                    day_end_events[dedup_key] = ev
 
         elif event_type == "visit_navigate_click":
             visit_navigate_click_count += 1
@@ -720,6 +736,17 @@ def aggregate_user(
         if event_type in {"tripbag_remove", "itinerary_remove"} and features:
             for f in features:
                 wants_removes[f] = wants_removes.get(f, 0) + 1
+
+    # -- Phase 2: Aggregate deduped day-end events --
+    total_visit_sessions = len(day_end_events)
+    for (_pid, _didx), de_ev in day_end_events.items():
+        de_type = de_ev.get("event", "")
+        de_metrics = de_ev.get("metrics") or {}
+        if de_type == "visit_day_complete":
+            if de_metrics.get("total_count", 0) > 0:
+                visit_session_completion_ratios.append(1.0)
+        elif de_type == "visit_day_end_early":
+            visit_session_completion_ratios.append(float(de_metrics.get("completion_ratio", 0.0)))
 
     # ---------------------------------------------------------------------------
     # Compute preferred_categories with Evidence-Based Scoring
