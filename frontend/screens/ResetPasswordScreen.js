@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, TextInput, Alert, ActivityIndicator } from 'react-native';
 import Constants from 'expo-constants';
+import { useTranslation } from 'react-i18next';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 const ResetPasswordScreen = ({ navigation, route }) => {
+  const { t } = useTranslation();
   const { email } = route.params; // email passed from OTP page
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -13,7 +15,7 @@ const ResetPasswordScreen = ({ navigation, route }) => {
 
   const handleResetPassword = async () => {
     if (newPassword !== confirmPassword) {
-      Alert.alert('Error', 'Passwords do not match.');
+      Alert.alert(t('error'), t('passwords_do_not_match'));
       return;
     }
 
@@ -26,14 +28,14 @@ const ResetPasswordScreen = ({ navigation, route }) => {
       });
 
       if (response.ok) {
-        Alert.alert('Success', 'Password updated in Database!', [
+        Alert.alert(t('success'), t('password_updated'), [
           { text: 'Login', onPress: () => navigation.navigate('RealLogin') }
         ]);
       } else {
-        Alert.alert('Error', 'Failed to update password.');
+        Alert.alert(t('error'), t('failed_to_update_password'));
       }
     } catch (error) {
-      Alert.alert('Error', 'Server unreachable');
+      Alert.alert(t('error'), t('server_unreachable'));
     } finally { setLoading(false); }
   };
   

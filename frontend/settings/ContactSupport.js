@@ -6,7 +6,7 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
+  Linking,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,17 +20,21 @@ const ContactSupport = ({ navigation }) => {
   const theme = useThemeColor();
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
-  const supportEmail = "support@smarttravel.com";
+  const supportEmail = "nottscsteam12@gmail.com";
 
-  const handleSendEmail = () => {
-    if (!subject || !message) {
-      Alert.alert("Error", "Please fill in both subject and message.");
-      return;
-    }
-    // Logic to integrate with MailComposer or API would go here
-    console.log(`Sending to ${supportEmail}: ${subject}`);
-    Alert.alert("Success", "Your message has been sent to our support team.");
-    navigation.goBack();
+  const handleOpenEmail = () => {
+    // mailto: protocol opens the default email client
+    const url = `mailto:${supportEmail}?subject=${subject}&body=${message}`;
+    
+    Linking.canOpenURL(url)
+      .then((supported) => {
+        if (supported) {
+          Linking.openURL(url);
+        } else {
+          alert(t('email_not_supported') || "Could not open email app.");
+        }
+      })
+      .catch((err) => console.error('An error occurred', err));
   };
 
   return (
@@ -85,7 +89,7 @@ const ContactSupport = ({ navigation }) => {
           />
         </View>
 
-        <TouchableOpacity style={[styles.sendButton, { backgroundColor: theme.primary }]} onPress={handleSendEmail}>
+        <TouchableOpacity style={[styles.sendButton, { backgroundColor: theme.primary }]} onPress={handleOpenEmail}>
           <Text style={styles.sendButtonText}>Send Message</Text>
           <Ionicons name="paper-plane" size={20} color={Color.colorWhite} />
         </TouchableOpacity>

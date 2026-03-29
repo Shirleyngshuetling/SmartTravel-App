@@ -6,10 +6,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
 import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useTranslation } from 'react-i18next';
+import { useApiClient } from '../utils/apiClient';
+import Constants from 'expo-constants';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 const LanguageSettings = ({ navigation }) => {
   const { t, i18n } = useTranslation();
   const theme = useThemeColor();
+  const { apiFetch } = useApiClient();
 
   const languages = [
     { id: 1, name: 'English', sub: 'United States', code: 'en' },
@@ -26,6 +31,10 @@ const LanguageSettings = ({ navigation }) => {
 
   const handleLanguageChange = (code) => {
     i18n.changeLanguage(code);
+    apiFetch(`${API_BASE_URL}/api/user/profile`, {
+      method: 'PATCH',
+      body: JSON.stringify({ preferred_language: code }),
+    }).catch((err) => console.warn('Failed to save language preference:', err.message));
   };
 
   return (

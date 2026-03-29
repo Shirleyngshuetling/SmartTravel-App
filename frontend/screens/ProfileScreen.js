@@ -55,7 +55,6 @@ const ProfileScreen = ({ navigation }) => {
     { id: 4, title: t('language'), icon: 'language-outline', screen: 'LanguageSettings' },
     { id: 5, title: t('distance_units'), icon: 'resize-outline', screen: 'DistanceSettings' },
     { id: 6, title: t('temperature_units'), icon: 'thermometer-outline', screen: 'TemperatureSettings' },
-    { id: 7, title: t('appearance'), icon: 'color-palette-outline', screen: null },
     { id: 8, title: t('currency'), icon: 'cash-outline', screen: 'CurrencySettings' },
   ];
 
@@ -255,7 +254,7 @@ const ProfileScreen = ({ navigation }) => {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.tripCard}
+             style={styles.tripCard}
             activeOpacity={0.7}
             onPress={() => navigation.navigate('TripList', { category: 'future' })}
           >
@@ -362,8 +361,8 @@ const styles = StyleSheet.create({
   },
   tripCardTitle: {
     fontSize: 15,
-    fontWeight: '600',
     color: Color.colorBlack,
+    fontWeight: '600',
     fontFamily: FontFamily.interSemiBold,
     marginTop: 12,
   },

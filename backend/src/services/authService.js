@@ -1,3 +1,4 @@
+import bcrypt from "bcrypt";
 import pool from "../clients/pgClient.js";
 import getMongo from "../clients/mongoClient.js";
 
@@ -78,4 +79,24 @@ export async function loginUser(username, password) {
   }
 
   return res.rows[0];
+}
+
+/**
+ * Verifies a user's password by user_id.
+ * @param {string} userId - User identifier
+ * @param {string} password - Plain text password to verify
+ * @returns {Promise<boolean>}
+ */
+export async function verifyUserPasswordById(userId, password) {
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `SELECT password_hash FROM users WHERE user_id = $1`,
+      [userId]
+    );
+    if (res.rows.length === 0) return false;
+    return bcrypt.compare(password, res.rows[0].password_hash);
+  } finally {
+    client.release();
+  }
 }
