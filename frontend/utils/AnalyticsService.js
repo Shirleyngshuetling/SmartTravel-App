@@ -836,25 +836,26 @@ class AnalyticsService {
   // ---------------------------------------------------------------------------
   // 16. visit_day_complete  (user ends a visit day with all POIs completed)
   // ---------------------------------------------------------------------------
-  trackVisitComplete(dayIndex, totalCount, elapsedMs) {
+  trackVisitComplete(dayIndex, totalCount, elapsedMs, sessionNumber = 1) {
     const event = this.buildEvent('visit_day_complete', {
       entity: { type: 'page', id: 'visit', name: 'Visit' },
       metrics: {
         day_index: dayIndex,
         total_count: totalCount,
         elapsed_ms: elapsedMs,
+        visit_session_number: sessionNumber,
       },
       page: 'visit',
     });
     this.addEvent(event);
     this.stats.visit_day_complete++;
-    console.log(`Visit complete: Day ${dayIndex + 1}, ${totalCount} POIs, ${elapsedMs}ms`);
+    console.log(`Visit complete: Day ${dayIndex + 1}, ${totalCount} POIs, ${elapsedMs}ms, session ${sessionNumber}`);
   }
 
   // ---------------------------------------------------------------------------
   // 17. visit_day_end_early  (user ends day with incomplete POIs via long press)
   // ---------------------------------------------------------------------------
-  trackVisitEndEarly(dayIndex, completedCount, totalCount, completedPlaceIds, skippedPlaceIds, elapsedMs) {
+  trackVisitEndEarly(dayIndex, completedCount, totalCount, completedPlaceIds, skippedPlaceIds, elapsedMs, sessionNumber = 1) {
     const event = this.buildEvent('visit_day_end_early', {
       entity: { type: 'page', id: 'visit', name: 'Visit' },
       metrics: {
@@ -865,12 +866,13 @@ class AnalyticsService {
         completed_place_ids: completedPlaceIds,
         skipped_place_ids: skippedPlaceIds,
         elapsed_ms: elapsedMs,
+        visit_session_number: sessionNumber,
       },
       page: 'visit',
     });
     this.addEvent(event);
     this.stats.visit_day_end_early++;
-    console.log(`Visit end early: Day ${dayIndex + 1}, ${completedCount}/${totalCount} POIs`);
+    console.log(`Visit end early: Day ${dayIndex + 1}, ${completedCount}/${totalCount} POIs, session ${sessionNumber}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -954,16 +956,53 @@ class AnalyticsService {
   }
 
   // ---------------------------------------------------------------------------
+  // 23. trip_ended  (user explicitly ends trip via End Trip button)
+  // ---------------------------------------------------------------------------
+  trackTripEnded(planId, stats) {
+    const event = this.buildEvent('trip_ended', {
+      entity: { type: 'plan', id: String(planId), name: 'Plan' },
+      metrics: {
+        total_pois: stats?.total_pois || 0,
+        completed_pois: stats?.completed_pois || 0,
+        completion_ratio: stats?.total_pois > 0 ? stats.completed_pois / stats.total_pois : 0,
+        total_days: stats?.total_days || 0,
+        days_completed_fully: stats?.days_completed_fully || 0,
+        days_ended_early: stats?.days_ended_early || 0,
+      },
+      page: 'schedule',
+    });
+    event.plan_id = planId ? String(planId) : null;
+    this.addEvent(event);
+    console.log(`Trip ended: plan=${planId}, ${stats?.completed_pois}/${stats?.total_pois} POIs`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 24. plan_reopened  (user reopens a completed plan)
+  // ---------------------------------------------------------------------------
+  trackPlanReopened(planId) {
+    const event = this.buildEvent('plan_reopened', {
+      entity: { type: 'plan', id: String(planId), name: 'Plan' },
+      page: 'schedule',
+    });
+    event.plan_id = planId ? String(planId) : null;
+    this.addEvent(event);
+    console.log(`Plan reopened: plan=${planId}`);
+  }
+
+  // ---------------------------------------------------------------------------
   // Event queue
   // ---------------------------------------------------------------------------
   addEvent(event) {
-    // Deduplicate: skip if same event type + entity id (+ rating_type if present) within 2s window
+    // Deduplicate: skip if same event type + entity id (+ rating_type/day_index if present) within 2s window
     const now = Date.now();
     const entityId = event.entity?.id || '';
     const ratingType = event.metrics?.rating_type || '';
-    const dedupKey = ratingType
-      ? `${event.event}:${entityId}:${ratingType}`
-      : `${event.event}:${entityId}`;
+    const dayIndex = event.metrics?.day_index;
+    const sessionNum = event.metrics?.visit_session_number;
+    let dedupKey = `${event.event}:${entityId}`;
+    if (ratingType) dedupKey += `:${ratingType}`;
+    if (dayIndex != null) dedupKey += `:d${dayIndex}`;
+    if (sessionNum != null) dedupKey += `:s${sessionNum}`;
     const DEDUP_WINDOW = 2000;
 
     // Prune expired entries
