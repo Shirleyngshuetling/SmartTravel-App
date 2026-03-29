@@ -1,11 +1,13 @@
 /**
  * AnalyticsService - User behaviour tracking across all screens
  *
- * Tracks 17 event types aligned with the MongoDB user_events schema:
+ * Tracks 24 event types aligned with the MongoDB user_events schema:
  *   card_impression, card_dwell, card_click, modal_dwell,
  *   marker_click, tripbag_add, tripbag_remove, filter_click, scroll_depth,
  *   navigate_click, arrange_click, itinerary_add, itinerary_remove,
- *   ai_sort_used, manual_reorder, roadmap_dwell, feedback_submitted
+ *   ai_sort_used, manual_reorder, roadmap_dwell, feedback_submitted,
+ *   visit_complete, visit_end_early, poi_completed, media_pin_drop,
+ *   media_pin_share, visit_navigate, calendar_export
  *
  * Features: batch reporting, session management, offline queue.
  * @module utils/AnalyticsService
@@ -68,6 +70,13 @@ class AnalyticsService {
       manual_reorder: 0,
       roadmap_dwell: 0,
       feedback_submitted: 0,
+      visit_complete: 0,
+      visit_end_early: 0,
+      poi_completed: 0,
+      media_pin_drop: 0,
+      media_pin_share: 0,
+      visit_navigate: 0,
+      calendar_export: 0,
       sent: 0,
       failed: 0,
       pending: 0,
@@ -825,6 +834,126 @@ class AnalyticsService {
   }
 
   // ---------------------------------------------------------------------------
+  // 16. visit_complete  (user ends a visit day with all POIs completed)
+  // ---------------------------------------------------------------------------
+  trackVisitComplete(dayIndex, totalCount, elapsedMs) {
+    const event = this.buildEvent('visit_complete', {
+      entity: { type: 'page', id: 'visit', name: 'Visit' },
+      metrics: {
+        day_index: dayIndex,
+        total_count: totalCount,
+        elapsed_ms: elapsedMs,
+      },
+      page: 'visit',
+    });
+    this.addEvent(event);
+    this.stats.visit_complete++;
+    console.log(`Visit complete: Day ${dayIndex + 1}, ${totalCount} POIs, ${elapsedMs}ms`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 17. visit_end_early  (user ends day with incomplete POIs via long press)
+  // ---------------------------------------------------------------------------
+  trackVisitEndEarly(dayIndex, completedCount, totalCount, completedPlaceIds, skippedPlaceIds, elapsedMs) {
+    const event = this.buildEvent('visit_end_early', {
+      entity: { type: 'page', id: 'visit', name: 'Visit' },
+      metrics: {
+        day_index: dayIndex,
+        completed_count: completedCount,
+        total_count: totalCount,
+        completion_ratio: totalCount > 0 ? completedCount / totalCount : 0,
+        completed_place_ids: completedPlaceIds,
+        skipped_place_ids: skippedPlaceIds,
+        elapsed_ms: elapsedMs,
+      },
+      page: 'visit',
+    });
+    this.addEvent(event);
+    this.stats.visit_end_early++;
+    console.log(`Visit end early: Day ${dayIndex + 1}, ${completedCount}/${totalCount} POIs`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 18. poi_completed  (user marks a POI as visited during visit mode)
+  // ---------------------------------------------------------------------------
+  trackPoiCompleted(placeData, dayIndex, elapsedSinceVisitStartMs, wasDwellPrompted = false) {
+    const event = this.buildEvent('poi_completed', {
+      entity: this._buildEntity(placeData),
+      metrics: {
+        day_index: dayIndex,
+        elapsed_since_visit_start_ms: elapsedSinceVisitStartMs,
+        was_dwell_prompted: wasDwellPrompted,
+      },
+      page: 'visit',
+    });
+    this.addEvent(event);
+    this.stats.poi_completed++;
+    console.log(`POI completed: ${placeData.name || placeData.title || placeData.id}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 19. media_pin_drop  (user saves a media pin at a location)
+  // ---------------------------------------------------------------------------
+  trackMediaPinDrop(placeData, mood, hasNote, hasPhoto) {
+    const event = this.buildEvent('media_pin_drop', {
+      entity: placeData ? this._buildEntity(placeData) : { type: 'page', id: 'visit', name: 'Visit' },
+      metrics: {
+        mood: mood || '',
+        has_note: !!hasNote,
+        has_photo: !!hasPhoto,
+      },
+      page: 'visit',
+    });
+    this.addEvent(event);
+    this.stats.media_pin_drop++;
+    console.log(`Media pin drop: mood=${mood}, note=${!!hasNote}, photo=${!!hasPhoto}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 20. media_pin_share  (user shares collected pins)
+  // ---------------------------------------------------------------------------
+  trackMediaPinShare(pinCount) {
+    const event = this.buildEvent('media_pin_share', {
+      entity: { type: 'page', id: 'visit', name: 'Visit' },
+      metrics: { pin_count: pinCount },
+      page: 'visit',
+    });
+    this.addEvent(event);
+    this.stats.media_pin_share++;
+    console.log(`Media pin share: ${pinCount} pins`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 21. visit_navigate  (user taps Navigate to POI during visit mode)
+  // ---------------------------------------------------------------------------
+  trackVisitNavigate(placeData) {
+    const event = this.buildEvent('visit_navigate', {
+      entity: placeData ? this._buildEntity(placeData) : { type: 'page', id: 'visit', name: 'Visit' },
+      page: 'visit',
+    });
+    this.addEvent(event);
+    this.stats.visit_navigate++;
+    console.log(`Visit navigate: ${placeData?.name || placeData?.title || placeData?.id || 'unknown'}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 22. calendar_export  (user exports itinerary to device calendar)
+  // ---------------------------------------------------------------------------
+  trackCalendarExport(numEventsExported, numDays) {
+    const event = this.buildEvent('calendar_export', {
+      entity: { type: 'page', id: 'schedule', name: 'Schedule' },
+      metrics: {
+        num_events_exported: numEventsExported,
+        num_days: numDays,
+      },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.calendar_export++;
+    console.log(`Calendar export: ${numEventsExported} events, ${numDays} days`);
+  }
+
+  // ---------------------------------------------------------------------------
   // Event queue
   // ---------------------------------------------------------------------------
   addEvent(event) {
@@ -934,6 +1063,9 @@ class AnalyticsService {
       itinerary_add: 0, itinerary_remove: 0,
       ai_sort_used: 0, manual_reorder: 0,
       roadmap_dwell: 0, feedback_submitted: 0,
+      visit_complete: 0, visit_end_early: 0, poi_completed: 0,
+      media_pin_drop: 0, media_pin_share: 0, visit_navigate: 0,
+      calendar_export: 0,
       sent: 0, failed: 0, pending: 0,
     };
     this.eventQueue = [];
