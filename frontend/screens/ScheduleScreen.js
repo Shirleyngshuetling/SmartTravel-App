@@ -448,24 +448,31 @@ const ScheduleScreen = () => {
     }
   }, [scheduleMode, currentPage]);
 
+  const getTripbagTargetDayIndex = () => {
+    const sourceTab = tripbagSourceTabRef.current;
+    if (!sourceTab || sourceTab === 'Overview' || !sourceTab.startsWith('Day ')) return null;
+
+    const dayIdx = parseInt(sourceTab.split(' ')[1], 10) - 1;
+    if (Number.isNaN(dayIdx) || dayIdx < 0 || dayIdx >= dayAssignments.days.length) return null;
+
+    return dayIdx;
+  };
+
   const handleAddTripbagPlace = (place) => {
     const duplicatedPlace = { ...place, id: `${place.id}_copy_${Date.now()}` };
-    const sourceTab = tripbagSourceTabRef.current;
-    if (sourceTab && sourceTab !== 'Overview' && sourceTab.startsWith('Day ')) {
-      const dayIdx = parseInt(sourceTab.split(' ')[1]) - 1;
-      if (dayIdx >= 0 && dayIdx < dayAssignments.days.length) {
-        addPlaceToTrip(duplicatedPlace);
-        movePlace(duplicatedPlace.id, 'unscheduled', `day${dayIdx}`);
-        return;
-      }
+    const dayIdx = getTripbagTargetDayIndex();
+
+    if (dayIdx != null) {
+      addPlaceToTrip(duplicatedPlace);
+      analyticsService.trackItineraryAdd(duplicatedPlace, dayIdx);
+      movePlace(duplicatedPlace.id, 'unscheduled', `day${dayIdx}`);
+      return;
     }
+
     addPlaceToTrip(duplicatedPlace);
   };
-  const tripbagTargetLabel = (() => {
-    const src = tripbagSourceTabRef.current;
-    if (src && src !== 'Overview' && src.startsWith('Day ')) return src;
-    return null;
-  })();
+  const tripbagTargetDayIndex = getTripbagTargetDayIndex();
+  const tripbagTargetLabel = tripbagTargetDayIndex != null ? `Day ${tripbagTargetDayIndex + 1}` : null;
   const handleSelectPlan = (planId) => { switchToPlan(planId); setShowPlanList(false); };
   const handleOverviewAutoArrange = async () => {
     if (dayAssignments.unscheduled.length === 0) {

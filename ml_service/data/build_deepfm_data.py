@@ -74,15 +74,20 @@ HIGH_DWELL_THRESHOLD_MS = 10_000  # 10 seconds
 LOW_DWELL_THRESHOLD_MS = 2_000    # 2 seconds
 
 LABEL_SCORES = {
-    "explicit_rating": None,       # use actual value
-    "itinerary_navigate": 5.0,        # itnerary_add + schedule_navigate_click
-    "tripbag_add": 4.5,             # tripbag_add only
-    "itinerary_add": 4.5,           # itinerary_add only
-    "click_high_dwell": 4.0,        # card_click + modal_dwell
-    "click_only": 3.5,              # card_click only
-    "impression_low_dwell": 2.5,    # card_impression + dwell
-    "tripbag_remove": 1.5,          # tripbag_removed only
-    "no_interaction": 2.0,          # show in rec logs but no interaction
+    "explicit_rating": None,         # use actual submitted rating value
+    "poi_completed_pin": 5.0,        # poi_completed + media_pin_drop
+    "poi_completed_navigate": 5.0,   # poi_completed + visit_navigate_click
+    "poi_completed": 4.8,            # poi_completed only
+    "itinerary_navigate": 4.3,       # itinerary_add + schedule_navigate_click
+    "itinerary_add": 4.0,            # itinerary_add only
+    "tripbag_add": 3.8,              # tripbag_add only
+    "click_high_dwell": 3.5,         # card_click + modal_dwell
+    "click_only": 3.0,               # card_click only
+    "impression_low_dwell": 2.5,     # card_impression + low dwell
+    "visit_skipped": 1.8,            # skipped in visit_day_end_early
+    "itinerary_remove": 1.6,         # itinerary_remove as final state
+    "tripbag_remove": 1.5,           # tripbag_remove only
+    "no_interaction": 2.0,           # shown/no strong interaction
 }
 
 # Signal-bearing event types (excludes filter_click, scroll_depth, etc.)
@@ -109,7 +114,7 @@ _CARD_KEY_MAP = {
 
 # CSV column order – must match what deepfm_train.py expects
 CSV_COLUMNS = [
-    "user_id", "poi_id", "osm_id",
+    "user_id", "plan_id", "poi_id", "osm_id",
     "age", "price_sensitivity",
     "poi_name", "poi_category", "poi_city",
     "poi_popularity_score", "poi_distance_to_center", "poi_density",
@@ -127,6 +132,13 @@ CSV_COLUMNS = [
     "poi_tags", "poi_tag_weights",
     "poi_cuisines", "poi_cuisine_weights",
 ]
+
+
+def _normalize_plan_id(raw_plan_id) -> str:
+    """Normalize nullable plan IDs to a stable string key."""
+    if raw_plan_id in (None, ""):
+        return ""
+    return str(raw_plan_id)
 
 
 # ===================================================================
@@ -312,12 +324,16 @@ def load_poi_quality_lookup() -> dict:
 # ===================================================================
 
 def fetch_feature_store_snapshot(db) -> dict:
-    """Return ``{(user_id, plan_id|None): {learned_*_wants, learned_*_weights}}``."""
+    """Return feature_store snapshots keyed by ``(user_id, plan_id|None)``."""
     fs = db["feature_store"]
     result = {}
     for doc in fs.find({}):
-        uid = doc["user_id"]
-        pid = doc.get("plan_id")
+        uid = str(doc.get("user_id", ""))
+        if not uid:
+            continue
+
+        raw_pid = doc.get("plan_id")
+        pid = str(raw_pid) if raw_pid not in (None, "") else None
         key = (uid, pid)
 
         if doc["type"] == "user_features":
@@ -326,6 +342,7 @@ def fetch_feature_store_snapshot(db) -> dict:
                 "learned_general_weights": doc.get("learned_general_weights", ""),
                 "learned_plan_wants": "",
                 "learned_plan_weights": "",
+                "travel_plan_onboarding_wants": "",
             }
         elif doc["type"] == "plan_features":
             result[key] = {
@@ -333,15 +350,16 @@ def fetch_feature_store_snapshot(db) -> dict:
                 "learned_general_weights": "",
                 "learned_plan_wants": doc.get("learned_plan_wants", ""),
                 "learned_plan_weights": doc.get("learned_plan_weights", ""),
+                "travel_plan_onboarding_wants": doc.get("travel_plan_onboarding_wants", ""),
             }
     logger.info("Loaded %d feature_store documents", len(result))
     return result
 
 
 def fetch_all_user_events_by_place(db) -> dict:
-    """Fetch all signal-bearing ``user_events`` grouped by (user_id, place_id).
+    """Fetch all signal-bearing ``user_events`` grouped by (user_id, place_id, plan_id).
 
-    Returns ``{(user_id, place_id): {events: [...], plan_id, poi_meta}}``.
+    Returns ``{(user_id, place_id, plan_id): {events: [...], plan_id, poi_meta}}``.
     """
     col = db["user_events"]
     cursor = col.find(
@@ -364,27 +382,24 @@ def fetch_all_user_events_by_place(db) -> dict:
         if not uid or not pid:
             continue
 
-        key = (uid, str(pid))
+        ev_plan_id = _normalize_plan_id(ev.get("plan_id"))
+        key = (uid, str(pid), ev_plan_id)
         if key not in groups:
             groups[key] = {
                 "events": [],
-                "plan_id": ev.get("plan_id"),
+                "plan_id": ev_plan_id,
                 "poi_meta": {},
             }
 
         groups[key]["events"].append(ev)
         count += 1
 
-        # Track most recent non-null plan_id
-        if ev.get("plan_id"):
-            groups[key]["plan_id"] = ev["plan_id"]
-
         # Enrich poi_meta from event entity fields
         for field in ("poi_tags", "poi_cuisines", "poi_popularity", "poi_city", "category", "name"):
             if entity.get(field):
                 groups[key]["poi_meta"][field] = entity[field]
 
-    logger.info("Grouped %d events into %d (user, place) pairs", count, len(groups))
+    logger.info("Grouped %d events into %d (user, place, plan) triples", count, len(groups))
 
     # -- Second pass: inject visit_day_end_early into each skipped POI's group --
     # The event has entity.id='visit', so it only lands in the (uid, 'visit') group.
@@ -410,8 +425,7 @@ def fetch_all_user_events_by_place(db) -> dict:
         if not uid:
             continue
 
-        ev_plan_id_raw = ev.get("plan_id", "")
-        ev_plan_id = str(ev_plan_id_raw) if ev_plan_id_raw not in (None, "") else ""
+        ev_plan_id = _normalize_plan_id(ev.get("plan_id", ""))
         ev_ts = ev.get("ts")
 
         # Skip events predating a plan reopen
@@ -428,11 +442,9 @@ def fetch_all_user_events_by_place(db) -> dict:
             if not spid_str:
                 continue
 
-            key = (uid, spid_str)
+            key = (uid, spid_str, ev_plan_id)
             if key not in groups:
                 groups[key] = {"events": [], "plan_id": ev_plan_id, "poi_meta": {}}
-            elif ev_plan_id and not groups[key].get("plan_id"):
-                groups[key]["plan_id"] = ev_plan_id
 
             # Stamp entity.id with the skipped POI id so downstream label derivation
             # can reliably map this event to the target POI group.
@@ -452,7 +464,7 @@ def fetch_all_user_events_by_place(db) -> dict:
 def fetch_shown_not_interacted(db, interacted_pairs: set) -> list:
     """Mine ``recommendation_logs`` for implicit negatives.
 
-    For each recommended item that the user never interacted with,
+    For each recommended item that the user never interacted with in that plan,
     emit a row with ``feedback_rating=2.0``.
     """
     col = db["recommendation_logs"]
@@ -471,19 +483,20 @@ def fetch_shown_not_interacted(db, interacted_pairs: set) -> list:
         uid = rec.get("user_id", "")
         if not uid:
             continue
+        rec_plan_id = _normalize_plan_id(rec.get("plan_id"))
 
         for item in rec.get("items") or []:
             pid = str(item.get("place_id", ""))
             if not pid:
                 continue
-            if (uid, pid) in interacted_pairs:
+            if (uid, pid, rec_plan_id) in interacted_pairs:
                 continue  # already has a behavioural label
 
             negatives.append({
                 "user_id": uid,
                 "place_id": pid,
-                "plan_id": rec.get("plan_id"),
-                "feedback_rating": 2.0,
+                "plan_id": rec_plan_id,
+                "feedback_rating": LABEL_SCORES["no_interaction"],
                 "label_source": "no_interaction",
                 "context": rec.get("context") or {},
                 "user_features_snapshot": rec.get("user_features") or {},
@@ -582,6 +595,13 @@ def derive_label_from_events(events: list, place_id: str | None = None) -> tuple
     for ev in events:
         by_type[ev.get("event", "")].append(ev)
 
+    def _latest_ts(ev_list: list):
+        """Return latest timestamp among events or None."""
+        ts_values = [e.get("ts") for e in ev_list if e.get("ts") is not None]
+        if not ts_values:
+            return None
+        return max(ts_values)
+
     max_card_dwell = 0
     for ev in by_type.get("card_dwell", []):
         dwell = (ev.get("metrics") or {}).get("dwell_ms", 0)
@@ -616,44 +636,8 @@ def derive_label_from_events(events: list, place_id: str | None = None) -> tuple
             details["explicit_rating"] = float(rating)
             return float(rating), "explicit_rating", details, context
 
-    # Priority 2: poi_completed + media_pin_drop (visited AND emotionally engaged)
-    if by_type.get("poi_completed") and by_type.get("media_pin_drop"):
-        return 5.0, "poi_completed_pin", details, context
-
-    # Priority 3: poi_completed + visit_navigate_click (visited AND navigated)
-    if by_type.get("poi_completed") and by_type.get("visit_navigate_click"):
-        return 5.0, "poi_completed_navigate", details, context
-
-    # Priority 4: poi_completed (ground-truth visit confirmation)
-    if by_type.get("poi_completed"):
-        return 4.8, "poi_completed", details, context
-
-    # Priority 5: itinerary_add + schedule_navigate_click
-    if by_type.get("itinerary_add") and by_type.get("schedule_navigate_click"):
-        return 4.3, "itinerary_navigate", details, context
-
-    # Priority 6: itinerary_add only
-    if by_type.get("itinerary_add"):
-        return 4.0, "itinerary_add", details, context
-
-    # Priority 7: tripbag_add
-    if by_type.get("tripbag_add"):
-        return 3.8, "tripbag_add", details, context
-
-    # Priority 8: card_click + high modal_dwell (>10s)
-    if by_type.get("card_click") and max_modal_dwell > HIGH_DWELL_THRESHOLD_MS:
-        return 3.5, "click_high_dwell", details, context
-
-    # Priority 9: card_click only
-    if by_type.get("card_click"):
-        return 3.0, "click_only", details, context
-
-    # Priority 10: card_impression + low dwell (<2s)
-    if by_type.get("card_impression") and max_card_dwell < LOW_DWELL_THRESHOLD_MS:
-        return 2.5, "impression_low_dwell", details, context
-
-    # Priority 11: skipped in visit_day_end_early (planned but abandoned)
-    # Check if this POI was in a skipped_place_ids list of a visit_day_end_early event
+    # Build place-specific skipped signal from visit_day_end_early metrics.
+    # This event is injected into each skipped POI group upstream.
     target_place_id = ""
     if place_id not in (None, ""):
         target_place_id = str(place_id)
@@ -664,6 +648,7 @@ def derive_label_from_events(events: list, place_id: str | None = None) -> tuple
                 target_place_id = str(eid)
                 break
 
+    skipped_events = []
     for ev in by_type.get("visit_day_end_early", []):
         raw_skipped = (ev.get("metrics") or {}).get("skipped_place_ids", [])
         if not isinstance(raw_skipped, (list, tuple, set)):
@@ -675,14 +660,86 @@ def derive_label_from_events(events: list, place_id: str | None = None) -> tuple
             if spid not in (None, "")
         }
         if target_place_id and target_place_id in skipped:
-            return 1.8, "visit_skipped", details, context
+            skipped_events.append(ev)
 
-    # Priority 12: tripbag_remove (explicit negative)
-    if by_type.get("tripbag_remove"):
-        return 1.5, "tripbag_remove", details, context
+    latest_poi_completed_ts = _latest_ts(by_type.get("poi_completed", []))
+    latest_skipped_ts = _latest_ts(skipped_events)
+    latest_tripbag_add_ts = _latest_ts(by_type.get("tripbag_add", []))
+    latest_tripbag_remove_ts = _latest_ts(by_type.get("tripbag_remove", []))
+    latest_itinerary_add_ts = _latest_ts(by_type.get("itinerary_add", []))
+    latest_itinerary_remove_ts = _latest_ts(by_type.get("itinerary_remove", []))
 
+    has_completion = latest_poi_completed_ts is not None
+    has_skipped = latest_skipped_ts is not None
+
+    # Resolve terminal visit outcomes by recency so skipped can override stale positives.
+    if has_completion and (not has_skipped or latest_poi_completed_ts >= latest_skipped_ts):
+        if by_type.get("media_pin_drop"):
+            return LABEL_SCORES["poi_completed_pin"], "poi_completed_pin", details, context
+        if by_type.get("visit_navigate_click"):
+            return LABEL_SCORES["poi_completed_navigate"], "poi_completed_navigate", details, context
+        return LABEL_SCORES["poi_completed"], "poi_completed", details, context
+
+    if has_skipped and (not has_completion or latest_skipped_ts > latest_poi_completed_ts):
+        return LABEL_SCORES["visit_skipped"], "visit_skipped", details, context
+
+    tripbag_active = bool(by_type.get("tripbag_add")) and (
+        latest_tripbag_remove_ts is None
+        or (
+            latest_tripbag_add_ts is not None
+            and latest_tripbag_add_ts > latest_tripbag_remove_ts
+        )
+    )
+    tripbag_removed_final = bool(by_type.get("tripbag_remove")) and (
+        latest_tripbag_add_ts is None
+        or (
+            latest_tripbag_remove_ts is not None
+            and latest_tripbag_remove_ts >= latest_tripbag_add_ts
+        )
+    )
+
+    itinerary_active = bool(by_type.get("itinerary_add")) and (
+        latest_itinerary_remove_ts is None
+        or (
+            latest_itinerary_add_ts is not None
+            and latest_itinerary_add_ts > latest_itinerary_remove_ts
+        )
+    )
+    itinerary_removed_final = bool(by_type.get("itinerary_remove")) and (
+        latest_itinerary_add_ts is None
+        or (
+            latest_itinerary_remove_ts is not None
+            and latest_itinerary_remove_ts >= latest_itinerary_add_ts
+        )
+    )
+
+    # Final-state removals should override older intent signals.
+    if itinerary_removed_final:
+        return LABEL_SCORES["itinerary_remove"], "itinerary_remove", details, context
+
+    if tripbag_removed_final:
+        return LABEL_SCORES["tripbag_remove"], "tripbag_remove", details, context
+
+    # Positive intent and engagement, only when not cancelled later.
+    if itinerary_active and by_type.get("schedule_navigate_click"):
+        return LABEL_SCORES["itinerary_navigate"], "itinerary_navigate", details, context
+
+    if itinerary_active:
+        return LABEL_SCORES["itinerary_add"], "itinerary_add", details, context
+
+    if tripbag_active:
+        return LABEL_SCORES["tripbag_add"], "tripbag_add", details, context
+
+    if by_type.get("card_click") and max_modal_dwell > HIGH_DWELL_THRESHOLD_MS:
+        return LABEL_SCORES["click_high_dwell"], "click_high_dwell", details, context
+
+    if by_type.get("card_click"):
+        return LABEL_SCORES["click_only"], "click_only", details, context
+
+    if by_type.get("card_impression") and max_card_dwell < LOW_DWELL_THRESHOLD_MS:
+        return LABEL_SCORES["impression_low_dwell"], "impression_low_dwell", details, context
     # Default: some impression/dwell but no strong interaction
-    return 2.0, "no_interaction", details, context
+    return LABEL_SCORES["no_interaction"], "no_interaction", details, context
 
 
 # ===================================================================
@@ -792,15 +849,18 @@ def _build_row(
     # --- POI quality features (from CSV lookup) ---
     quality = poi_quality.get(place_id, _POI_QUALITY_DEFAULTS)
 
-    # --- Onboarding wants ---
-    plan_id_str = str(plan_id) if plan_id else None
-    onboarding_wants = ""
-    if plan_id_str and plan_id_str in plan_onboarding:
-        onboarding_wants = plan_onboarding[plan_id_str]
-
     # --- Learned preferences from feature_store ---
+    plan_id_str = _normalize_plan_id(plan_id)
     general_fs = feature_store.get((user_id, None), {})
     plan_fs = feature_store.get((user_id, plan_id_str), {}) if plan_id_str else {}
+
+    # --- Onboarding wants ---
+    # Prefer canonical travel_plans expansion, then fall back to plan_features snapshot.
+    onboarding_wants = ""
+    if plan_id_str and plan_id_str in plan_onboarding and plan_onboarding[plan_id_str]:
+        onboarding_wants = plan_onboarding[plan_id_str]
+    elif plan_fs.get("travel_plan_onboarding_wants"):
+        onboarding_wants = plan_fs.get("travel_plan_onboarding_wants", "")
 
     learned_general_wants = general_fs.get("learned_general_wants", "")
     learned_general_weights = general_fs.get("learned_general_weights", "")
@@ -834,6 +894,7 @@ def _build_row(
 
     row = {
         "user_id": user_id,
+        "plan_id": plan_id_str,
         "poi_id": place_id,
         "osm_id": place_id,
         "age": age,
@@ -920,7 +981,7 @@ def main(args=None):
     feature_store = fetch_feature_store_snapshot(db)
 
     # ------------------------------------------------------------------
-    # Step 3: Fetch and group all user_events by (user_id, place_id)
+    # Step 3: Fetch and group all user_events by (user_id, place_id, plan_id)
     # ------------------------------------------------------------------
     logger.info("\n--- Step 3: Fetching user_events ---")
     event_groups = fetch_all_user_events_by_place(db)
@@ -947,7 +1008,11 @@ def main(args=None):
     interacted_pairs = set()
     label_counts = defaultdict(int)
 
-    for (uid, pid), group in event_groups.items():
+    plan_contexts = defaultdict(set)
+    for uid, pid, plan_id in event_groups.keys():
+        plan_contexts[(uid, pid)].add(plan_id)
+
+    for (uid, pid, plan_id), group in event_groups.items():
         if user_whitelist and uid not in user_whitelist:
             continue
 
@@ -970,10 +1035,11 @@ def main(args=None):
                 "poi_cuisine_weights": "",
             }
 
-        plan_id = group.get("plan_id")
+        plan_id = _normalize_plan_id(group.get("plan_id"))
 
-        # Explicit rating takes priority
-        if (uid, pid) in explicit_ratings:
+        # Explicit ratings without plan_id should not overwrite conflicting
+        # multi-plan behaviours for the same user+POI.
+        if (uid, pid) in explicit_ratings and len(plan_contexts[(uid, pid)]) == 1:
             label_info = explicit_ratings[(uid, pid)]
             context = _best_context(group["events"])
             interaction_details = {}
@@ -984,7 +1050,7 @@ def main(args=None):
             )
             label_info = {"feedback_rating": rating, "label_source": source}
 
-        interacted_pairs.add((uid, pid))
+        interacted_pairs.add((uid, pid, plan_id))
         label_counts[label_info["label_source"]] += 1
 
         # Get event timestamp from most recent event
@@ -1013,8 +1079,8 @@ def main(args=None):
 
     # Also process explicit ratings not covered by events
     for (uid, pid), rating_info in explicit_ratings.items():
-        if (uid, pid) in interacted_pairs:
-            continue  # already handled above
+        if (uid, pid, "") in interacted_pairs:
+            continue  # already handled by null-plan events
         if user_whitelist and uid not in user_whitelist:
             continue
 
@@ -1026,13 +1092,13 @@ def main(args=None):
         if poi_data is None:
             continue  # can't build row without POI data for ratings-only
 
-        interacted_pairs.add((uid, pid))
+        interacted_pairs.add((uid, pid, ""))
         label_counts[rating_info["label_source"]] += 1
 
         row = _build_row(
             user_id=uid,
             place_id=pid,
-            plan_id=None,
+            plan_id="",
             user_prof=user_prof,
             poi_data=poi_data,
             poi_quality=poi_quality,
@@ -1054,6 +1120,7 @@ def main(args=None):
     for neg in negatives:
         uid = neg["user_id"]
         pid = neg["place_id"]
+        plan_id = _normalize_plan_id(neg.get("plan_id"))
 
         if user_whitelist and uid not in user_whitelist:
             continue
@@ -1086,7 +1153,7 @@ def main(args=None):
         row = _build_row(
             user_id=uid,
             place_id=pid,
-            plan_id=neg.get("plan_id"),
+            plan_id=plan_id,
             user_prof=user_prof,
             poi_data=poi_data,
             poi_quality=poi_quality,
@@ -1127,6 +1194,7 @@ def main(args=None):
 
     # Fill NaN for string columns
     str_cols = [
+        "plan_id",
         "poi_name", "poi_category", "poi_city",
         "season", "time_of_day", "weather_condition", "timestamp",
         "travel_plan_onboarding_wants",
@@ -1156,7 +1224,7 @@ def main(args=None):
         else:
             # Deduplicate real data first so the ratio is based on unique rows
             real_before = len(real_df)
-            real_df = real_df.drop_duplicates(subset=["user_id", "osm_id"], keep="first")
+            real_df = real_df.drop_duplicates(subset=["user_id", "osm_id", "plan_id"], keep="first")
             real_after = len(real_df)
             if real_before != real_after:
                 logger.info(
@@ -1165,6 +1233,8 @@ def main(args=None):
                 )
 
             synth_df = pd.read_csv(SYNTHETIC_PATH)
+            if "plan_id" not in synth_df.columns:
+                synth_df["plan_id"] = ""
             n_synth = min(len(synth_df), int(len(real_df) * args.synthetic_ratio))
 
             if n_synth > 0:
@@ -1175,13 +1245,13 @@ def main(args=None):
 
                 # Deduplicate after merge: keep first occurrence (real data placed first)
                 combined_before = len(real_df)
-                real_df = real_df.drop_duplicates(subset=["user_id", "osm_id"], keep="first")
+                real_df = real_df.drop_duplicates(subset=["user_id", "osm_id", "plan_id"], keep="first")
                 logger.info(
                     "Merged %d real + %d synthetic → %d total (after dedup, %d duplicates removed)",
                     real_after, n_synth, len(real_df), combined_before - len(real_df),
                 )
 
-    real_df = real_df.drop_duplicates(subset=["user_id", "osm_id"], keep="first")
+    real_df = real_df.drop_duplicates(subset=["user_id", "osm_id", "plan_id"], keep="first")
 
     # ------------------------------------------------------------------
     # Step 8: Save
