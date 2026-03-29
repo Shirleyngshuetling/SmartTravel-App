@@ -31,6 +31,15 @@ const LoginScreen = ({ navigation }) => {
 
   const LOGIN_API_URL = `${API_BASE_URL}/api/auth/login`;
 
+  const handleBackPress = () => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+      return;
+    }
+
+    navigation.navigate('Login');
+  };
+
   const handleLoginSubmit = async () => {
     if (!username.trim() || !password.trim()) {
       Alert.alert('Error', 'Please fill in all fields');
@@ -124,7 +133,7 @@ const LoginScreen = ({ navigation }) => {
             keyboardShouldPersistTaps="handled"
           >
             <View style={styles.topBar}>
-              <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+              <TouchableOpacity onPress={handleBackPress} style={styles.backButton}>
                 <Ionicons name="chevron-back" size={28} color="#000" />
               </TouchableOpacity>
             </View>
