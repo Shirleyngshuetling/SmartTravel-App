@@ -168,7 +168,7 @@ const TripListScreen = ({ navigation, route }) => {
     return (
       <View key={plan.id}>
         <TouchableOpacity
-          style={[styles.planCard, { backgroundColor: '#f8f8f8' }]}
+          style={styles.planCard}
           activeOpacity={0.7}
           onPress={() => handleSelectPlan(plan)}
         >
@@ -181,18 +181,18 @@ const TripListScreen = ({ navigation, route }) => {
             {renderPlanIcon(plan, 22)}
           </View>
           <View style={styles.planInfo}>
-            <Text style={[styles.planName, { color: '#333333' }]} numberOfLines={1}>
+            <Text style={styles.planName} numberOfLines={1}>
               {plan.name}
             </Text>
-            <Text style={[styles.planCity, { color: '#666666' }]}>{plan.city}</Text>
-            <Text style={[styles.planDate, { color: '#888888' }]}>{formatDateRange(plan)}</Text>
+            <Text style={styles.planCity}>{plan.city}</Text>
+            <Text style={styles.planDate}>{formatDateRange(plan)}</Text>
           </View>
           {isExpired && (
             <View style={styles.expiredBadge}>
               <Text style={styles.expiredBadgeText}>Not visited</Text>
             </View>
           )}
-          <Ionicons name="chevron-forward" size={20} color={'#888888'} />
+          <Ionicons name="chevron-forward" size={20} color="#ccc" />
         </TouchableOpacity>
 
         {hasFootprints && (
@@ -229,7 +229,7 @@ const TripListScreen = ({ navigation, route }) => {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: '#ffffff' }]}>
+    <View style={styles.container}>
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
@@ -256,8 +256,8 @@ const TripListScreen = ({ navigation, route }) => {
         </View>
       ) : plans.length === 0 ? (
         <View style={styles.centered}>
-          <Ionicons name={config.icon} size={56} color={'#888888'} />
-          <Text style={[styles.emptyText, { color: '#666666' }]}>{config.emptyText}</Text>
+          <Ionicons name={config.icon} size={56} color="#ddd" />
+          <Text style={styles.emptyText}>{config.emptyText}</Text>
           {category === 'future' && (
             <TouchableOpacity
               style={[styles.createBtn, { backgroundColor: theme.primary }]}
@@ -317,7 +317,7 @@ const TripListScreen = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: '#fff' },
   topBar: { width: '100%', paddingBottom: 12 },
   safeArea: { paddingTop: 6, paddingBottom: 10 },
   headerRow: {
@@ -348,12 +348,14 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
+    color: '#999',
     fontFamily: FontFamily.interMedium,
     marginTop: 16,
   },
   createBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#ae3cff',
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 20,
@@ -371,11 +373,13 @@ const styles = StyleSheet.create({
   planCard: {
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: 'white',
     borderRadius: 16,
     paddingVertical: 16,
     paddingHorizontal: 16,
     marginBottom: 12,
     borderWidth: 1,
+    borderColor: '#F0F0F0',
   },
   planIcon: {
     width: 44,
@@ -389,13 +393,16 @@ const styles = StyleSheet.create({
   planName: {
     fontSize: 16,
     fontWeight: '600',
+    color: '#333',
   },
   planCity: {
     fontSize: 13,
+    color: '#888',
     marginTop: 4,
   },
   planDate: {
     fontSize: 12,
+    color: '#999',
     marginTop: 2,
   },
 

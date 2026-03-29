@@ -8,11 +8,15 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
  * @param {number} size - Icon size
  * @param {string} [colorOverride] - Optional colour override (uses plan.iconColor by default)
  */
-export function renderPlanIcon(plan, size, colorOverride) {
-  const name = plan.icon || 'airplane';
-  const color = colorOverride ?? plan.iconColor ?? '#ae3cff';
+export function renderPlanIcon(plan = {}, size = 22, colorOverride) {
+  const safePlan = (plan && typeof plan === 'object') ? plan : {};
+  const name =
+    typeof safePlan.icon === 'string' && safePlan.icon.trim().length > 0
+      ? safePlan.icon
+      : 'airplane';
+  const color = colorOverride ?? safePlan.iconColor ?? '#ae3cff';
 
-  if (plan.iconLib === 'MaterialCommunityIcons') {
+  if (safePlan.iconLib === 'MaterialCommunityIcons') {
     return <MaterialCommunityIcons name={name} size={size} color={color} />;
   }
   return <Ionicons name={name} size={size} color={color} />;
