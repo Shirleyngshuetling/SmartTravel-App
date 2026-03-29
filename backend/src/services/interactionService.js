@@ -225,6 +225,7 @@ const VALID_EVENTS = new Set([
     'ai_sort_used', 'manual_reorder', 'roadmap_dwell', 'feedback_submitted',
     'visit_day_complete', 'visit_day_end_early', 'poi_completed', 'media_pin_drop',
     'media_pin_share', 'visit_navigate_click', 'calendar_export',
+    'trip_ended', 'plan_reopened',
 ]);
 
 /**
@@ -239,6 +240,11 @@ export const recordUserEvent = async (raw) => {
     const toFiniteNumber = (value) => {
         const n = Number(value);
         return Number.isFinite(n) ? n : null;
+    };
+
+    const toBsonDouble = (value) => {
+        const n = Number(value);
+        return Number.isFinite(n) ? new Double(n) : null;
     };
 
     const toFiniteInt = (value) => {
@@ -335,6 +341,12 @@ export const recordUserEvent = async (raw) => {
             'pin_count',
             'num_events_exported',
             'num_days',
+            'visit_session_number',
+            'total_pois',
+            'completed_pois',
+            'total_days',
+            'days_completed_fully',
+            'days_ended_early',
         ];
         intMetricKeys.forEach((key) => {
             if (doc.metrics[key] == null) return;
@@ -343,13 +355,20 @@ export const recordUserEvent = async (raw) => {
             else doc.metrics[key] = value;
         });
 
-        const numberMetricKeys = ['milestone', 'rating', 'completion_ratio'];
+        const numberMetricKeys = ['rating', 'completion_ratio'];
         numberMetricKeys.forEach((key) => {
             if (doc.metrics[key] == null) return;
             const value = toFiniteNumber(doc.metrics[key]);
             if (value == null) delete doc.metrics[key];
             else doc.metrics[key] = value;
         });
+
+        // milestone is schema-typed as double only
+        if (doc.metrics.milestone != null) {
+            const value = toBsonDouble(doc.metrics.milestone);
+            if (value == null) delete doc.metrics.milestone;
+            else doc.metrics.milestone = value;
+        }
 
         const stringMetricKeys = [
             'filter_from',
@@ -394,7 +413,7 @@ export const recordUserEvent = async (raw) => {
     if (raw.context && typeof raw.context === 'object') {
         doc.context = {
             weather_condition: raw.context.weather_condition || null,
-            temperature:       typeof raw.context.temperature === 'number' ? raw.context.temperature : null,
+            temperature:       toBsonDouble(raw.context.temperature),
             season:            raw.context.season            || null,
             time_of_day:       raw.context.time_of_day       || null,
             hour:              typeof raw.context.hour === 'number' ? Math.floor(raw.context.hour) : null,
@@ -419,7 +438,7 @@ export const recordUserEvent = async (raw) => {
                 if (recLog?.context) {
                     doc.context = {
                         weather_condition: recLog.context.weather_condition  || null,
-                        temperature:       typeof recLog.context.temperature === 'number' ? recLog.context.temperature : null,
+                        temperature:       toBsonDouble(recLog.context.temperature),
                         season:            recLog.context.season             || null,
                         time_of_day:       recLog.context.time_of_day        || null,
                         hour:              typeof recLog.context.hour === 'number' ? Math.floor(recLog.context.hour) : null,

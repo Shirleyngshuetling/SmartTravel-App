@@ -84,7 +84,9 @@ db.createCollection("user_events", {
             "media_pin_drop",
             "media_pin_share",
             "visit_navigate_click",
-            "calendar_export"
+            "calendar_export",
+            "trip_ended",
+            "plan_reopened"
           ]
         },
         page: { bsonType: "string" },          // e.g. "explore", "tripbag", "roadmap"
@@ -125,7 +127,7 @@ db.createCollection("user_events", {
           properties: {
             dwell_ms:      { bsonType: ["int", "double"] },  // card_dwell / modal_dwell / roadmap_dwell
             followed_by_click: { bsonType: "bool" },          // card_dwell: true if user clicked the card before exit
-            milestone:     { bsonType: "double" },            // scroll_depth: 0.25/0.5/0.75/0.9
+            milestone:     { bsonType: ["int", "double"] },            // scroll_depth: 0.25/0.5/0.75/0.9
             depth_px:      { bsonType: ["int", "double"] }, // scroll_depth: absolute depth in pixels
             content_height_px: { bsonType: ["int", "double"] }, // scroll_depth: scrollable content height
             filter_from:   { bsonType: "string" },            // filter_click: previous filter
@@ -154,6 +156,12 @@ db.createCollection("user_events", {
             pin_count:     { bsonType: ["int", "double"] }, // media_pin_share: number of shared pins
             num_events_exported: { bsonType: ["int", "double"] }, // calendar_export: events exported
             num_days:      { bsonType: ["int", "double"] }, // calendar_export: days exported
+            visit_session_number: { bsonType: ["int", "double"] }, // visit_day_*: session number for dedup (1 = first attempt)
+            total_pois:    { bsonType: ["int", "double"] }, // trip_ended: total POIs in plan
+            completed_pois:{ bsonType: ["int", "double"] }, // trip_ended: completed POIs
+            total_days:    { bsonType: ["int", "double"] }, // trip_ended: total days in plan
+            days_completed_fully: { bsonType: ["int", "double"] }, // trip_ended: days with all POIs done
+            days_ended_early:     { bsonType: ["int", "double"] }, // trip_ended: days ended before all POIs
           }
         },
 
@@ -163,7 +171,7 @@ db.createCollection("user_events", {
           bsonType: "object",
           properties: {
             weather_condition: { bsonType: ["string", "null"] },  // "Clear", "Cloudy", "Rain", etc.
-            temperature:       { bsonType: ["double", "null"] },  // Celsius
+            temperature:       { bsonType: ["int", "double", "null"] },  // Celsius
             season:            { bsonType: ["string", "null"] },  // "winter", "spring", "summer", "autumn"
             time_of_day:       { bsonType: ["string", "null"] },  // "morning", "afternoon", "evening"
             hour:              { bsonType: ["int", "double", "null"] }, // 0-23
@@ -301,7 +309,7 @@ db.createCollection("recommendation_logs", {
             hour:              { bsonType: ["int", "double", "null"] },
             time_of_day:       { bsonType: ["string", "null"] },
             weather_condition: { bsonType: ["string", "null"] },
-            temperature:       { bsonType: ["double", "null"] },
+            temperature:       { bsonType: ["int", "double", "null"] },
             event_count:       { bsonType: ["int", "double", "null"] },
             event_rank:        { bsonType: ["int", "double", "null"] }
           }
