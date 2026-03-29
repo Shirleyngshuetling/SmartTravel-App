@@ -7,9 +7,11 @@ import {
   StyleSheet,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { FontFamily } from '../GlobalStyles';
 
 const TripDateRangeModal = ({ visible, onClose, onSelect, initialStartDate, initialEndDate }) => {
+  const { t, i18n } = useTranslation();
 
   const [selectedStart, setSelectedStart] = useState(initialStartDate);
   const [selectedEnd, setSelectedEnd] = useState(initialEndDate);
@@ -86,7 +88,20 @@ const TripDateRangeModal = ({ visible, onClose, onSelect, initialStartDate, init
     return null;
   };
 
-  const monthName = currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const getLocaleCode = () => {
+    const languageMap = {
+      en: 'en-US',
+      es: 'es-ES',
+      fr: 'fr-FR',
+      de: 'de-DE',
+      it: 'it-IT',
+      ar: 'ar-SA',
+      zh: 'zh-CN',
+    };
+    return languageMap[i18n.language] || 'en-US';
+  };
+
+  const monthName = currentMonth.toLocaleDateString(getLocaleCode(), { month: 'long', year: 'numeric' });
 
   return (
     <Modal
@@ -100,10 +115,7 @@ const TripDateRangeModal = ({ visible, onClose, onSelect, initialStartDate, init
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerLeft}>
-              <Text style={styles.title}>Select Travel Dates</Text>
-              {!selectedStart && !selectedEnd && (
-                <Text style={styles.subtitle}>Choose start and end dates for your trip</Text>
-              )}
+              <Text style={styles.title}>{t('select_travel_dates')}</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
               <Ionicons name="close" size={24} color="#666" />
@@ -178,7 +190,7 @@ const TripDateRangeModal = ({ visible, onClose, onSelect, initialStartDate, init
               style={styles.confirmButton}
               onPress={handleConfirm}
             >
-              <Text style={styles.confirmButtonText}>Confirm Dates</Text>
+              <Text style={styles.confirmButtonText}>{t('confirm_dates')}</Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
