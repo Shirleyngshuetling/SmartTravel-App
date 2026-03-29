@@ -775,6 +775,20 @@ def train_multilabel(args):
         metrics=["mse"],
     )
 
+    # DeepCTR uses sklearn's mean_squared_error during each training step.
+    # On a final 1-sample batch, internal squeeze() can produce a scalar
+    # prediction; this wrapper keeps both inputs at least 1D.
+    def _safe_batch_mse(y_true, y_pred):
+        y_true_arr = np.atleast_1d(np.asarray(y_true))
+        y_pred_arr = np.atleast_1d(np.asarray(y_pred))
+        return mean_squared_error(y_true_arr, y_pred_arr)
+
+    model.metrics["mse"] = _safe_batch_mse
+
+    # Ensure writable contiguous arrays before torch.from_numpy in DeepCTR.
+    y_train = train_df[target].to_numpy(dtype=np.float32, copy=True)
+    y_val = test_df[target].to_numpy(dtype=np.float32, copy=True)
+
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
         optimizer, mode='min', factor=0.5, patience=10
     )
@@ -838,11 +852,11 @@ def train_multilabel(args):
     for epoch in range(500):  # Max 50 epochs
         history = model.fit(
             train_model_input,
-            train_df[target].values,
+            y_train,
             batch_size=args.batch_size,
             epochs=1,
             verbose=1,
-            validation_data=(test_model_input, test_df[target].values)
+            validation_data=(test_model_input, y_val)
         )
         
         # Get CURRENT epoch values (ONCE!)
@@ -1160,7 +1174,7 @@ if __name__ == "__main__":
     parser.add_argument('--dnn_dropout', type=float, default=0.0596, help='DNN dropout rate.')
     parser.add_argument('--l2_reg_embedding', type=float, default=0.000058, help='L2 regularization for embeddings.')
     parser.add_argument('--l2_reg_dnn', type=float, default=0.001048, help='L2 regularization for DNN.')
-    parser.add_argument('--batch_size', type=int, default=64, help='Batch size for training.')
+    parser.add_argument('--batch_size', type=int, default=128, help='Batch size for training.')
     parser.add_argument(
         '--drop_match_features',
         action='store_true',
