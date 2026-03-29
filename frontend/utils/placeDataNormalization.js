@@ -1,8 +1,25 @@
+const flattenToStringArray = (value) => {
+  if (typeof value === 'string' || typeof value === 'number') {
+    return [String(value)];
+  }
+
+  if (Array.isArray(value)) {
+    return value.flatMap(flattenToStringArray);
+  }
+
+  if (value && typeof value === 'object') {
+    return Object.values(value).flatMap(flattenToStringArray);
+  }
+
+  return [];
+};
+
 export const normalizeLabelArray = (value) => {
   if (!Array.isArray(value)) return [];
 
   return value
-    .map((item) => String(item).trim())
+    .flatMap(flattenToStringArray)
+    .map((item) => item.trim())
     .filter(Boolean);
 };
 
@@ -45,12 +62,20 @@ export const normalizeOllamaInsights = (insights) => {
 
   const result = { ...insights };
 
-  if (Array.isArray(result.dynamic_tags)) {
-    result.dynamic_tags = result.dynamic_tags.map(normalizeOllamaLabel);
+  if (result.dynamic_tags && typeof result.dynamic_tags === 'object') {
+    const normalizedTags = flattenToStringArray(result.dynamic_tags)
+      .map(normalizeOllamaLabel)
+      .filter(Boolean);
+
+    result.dynamic_tags = normalizedTags;
   }
 
-  if (Array.isArray(result.pro_tips)) {
-    result.pro_tips = result.pro_tips.map(normalizeOllamaText);
+  if (result.pro_tips && typeof result.pro_tips === 'object') {
+    const normalizedTips = flattenToStringArray(result.pro_tips)
+      .map(normalizeOllamaText)
+      .filter(Boolean);
+
+    result.pro_tips = normalizedTips;
   }
 
   if (result.short_description) {
