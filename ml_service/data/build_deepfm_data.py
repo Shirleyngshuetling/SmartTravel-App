@@ -385,6 +385,67 @@ def fetch_all_user_events_by_place(db) -> dict:
                 groups[key]["poi_meta"][field] = entity[field]
 
     logger.info("Grouped %d events into %d (user, place) pairs", count, len(groups))
+
+    # -- Second pass: inject visit_day_end_early into each skipped POI's group --
+    # The event has entity.id='visit', so it only lands in the (uid, 'visit') group.
+    # We need each skipped POI to see it for label derivation (1.8 = skipped).
+    # Also filter by plan_reopened boundaries so pre-reopen skips don't persist.
+    reopen_boundaries: dict = {}
+    for ev in col.find({"event": "plan_reopened"}, {"entity.id": 1, "plan_id": 1, "ts": 1}):
+        pid = ev.get("plan_id") or (ev.get("entity") or {}).get("id")
+        if pid:
+            pid = str(pid)
+            ts = ev.get("ts")
+            if ts is None:
+                continue
+            if pid not in reopen_boundaries or ts > reopen_boundaries[pid]:
+                reopen_boundaries[pid] = ts
+
+    skipped_inject_count = 0
+    for ev in col.find(
+        {"event": "visit_day_end_early", "metrics.skipped_place_ids": {"$exists": True}},
+        {"user_id": 1, "plan_id": 1, "event": 1, "ts": 1, "entity": 1, "metrics": 1, "context": 1},
+    ):
+        uid = ev.get("user_id", "")
+        if not uid:
+            continue
+
+        ev_plan_id_raw = ev.get("plan_id", "")
+        ev_plan_id = str(ev_plan_id_raw) if ev_plan_id_raw not in (None, "") else ""
+        ev_ts = ev.get("ts")
+
+        # Skip events predating a plan reopen
+        reopen_ts = reopen_boundaries.get(ev_plan_id) if ev_plan_id else None
+        if reopen_ts and ev_ts and ev_ts < reopen_ts:
+            continue
+
+        skipped_ids = (ev.get("metrics") or {}).get("skipped_place_ids", [])
+        if not isinstance(skipped_ids, (list, tuple, set)):
+            skipped_ids = [skipped_ids]
+
+        for spid in skipped_ids:
+            spid_str = str(spid) if spid is not None else ""
+            if not spid_str:
+                continue
+
+            key = (uid, spid_str)
+            if key not in groups:
+                groups[key] = {"events": [], "plan_id": ev_plan_id, "poi_meta": {}}
+            elif ev_plan_id and not groups[key].get("plan_id"):
+                groups[key]["plan_id"] = ev_plan_id
+
+            # Stamp entity.id with the skipped POI id so downstream label derivation
+            # can reliably map this event to the target POI group.
+            injected_ev = dict(ev)
+            injected_entity = dict(ev.get("entity") or {})
+            injected_entity["id"] = spid_str
+            injected_ev["entity"] = injected_entity
+            groups[key]["events"].append(injected_ev)
+            skipped_inject_count += 1
+
+    if skipped_inject_count:
+        logger.info("Injected visit_day_end_early into %d skipped-POI groups", skipped_inject_count)
+
     return groups
 
 
@@ -512,7 +573,7 @@ def _determine_time_of_day(hour: int) -> str:
     return "evening"
 
 
-def derive_label_from_events(events: list) -> tuple:
+def derive_label_from_events(events: list, place_id: str | None = None) -> tuple:
     """Derive a training label from a group of events for one (user, place) pair.
 
     Returns ``(feedback_rating, label_source, interaction_details, context)``.
@@ -593,15 +654,27 @@ def derive_label_from_events(events: list) -> tuple:
 
     # Priority 11: skipped in visit_day_end_early (planned but abandoned)
     # Check if this POI was in a skipped_place_ids list of a visit_day_end_early event
-    for ev in by_type.get("visit_day_end_early", []):
-        skipped = (ev.get("metrics") or {}).get("skipped_place_ids", [])
-        entity_id = ""
+    target_place_id = ""
+    if place_id not in (None, ""):
+        target_place_id = str(place_id)
+    else:
         for e in events:
             eid = (e.get("entity") or {}).get("id", "")
-            if eid:
-                entity_id = eid
+            if eid not in (None, ""):
+                target_place_id = str(eid)
                 break
-        if entity_id and entity_id in skipped:
+
+    for ev in by_type.get("visit_day_end_early", []):
+        raw_skipped = (ev.get("metrics") or {}).get("skipped_place_ids", [])
+        if not isinstance(raw_skipped, (list, tuple, set)):
+            raw_skipped = [raw_skipped]
+
+        skipped = {
+            str(spid)
+            for spid in raw_skipped
+            if spid not in (None, "")
+        }
+        if target_place_id and target_place_id in skipped:
             return 1.8, "visit_skipped", details, context
 
     # Priority 12: tripbag_remove (explicit negative)
@@ -906,7 +979,8 @@ def main(args=None):
             interaction_details = {}
         else:
             rating, source, interaction_details, context = derive_label_from_events(
-                group["events"]
+                group["events"],
+                place_id=pid,
             )
             label_info = {"feedback_rating": rating, "label_source": source}
 
