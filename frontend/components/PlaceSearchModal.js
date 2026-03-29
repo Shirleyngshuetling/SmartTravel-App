@@ -17,50 +17,53 @@ import {
   Keyboard,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import { useTranslation } from 'react-i18next';
 import { useThemeColor } from '../utils/themeUtils';
-import { usePlaces } from '../contexts/PlacesContext.js'; 
-import { useApiClient } from '../utils/apiClient.js';     
+import { usePlaces } from '../contexts/PlacesContext.js';
+import { useApiClient } from '../utils/apiClient.js';
 import { useTripContext } from '../contexts/TripContext.js';
 import mockRecommendationsData from '../mockData/recommendationsResponse.json';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 /**
  * This is for showing only a single suggeston row which is rendered i the dropdown. 
  * It should show the icon, primary name, and secondary description (i.e. city)
  */
-const SuggestionCard = ({item, onSelect, theme}) => (
+const SuggestionCard = ({ item, onSelect, theme }) => (
   <TouchableOpacity
-    style ={styles.suggestionCard}
+    style={styles.suggestionCard}
     onPress={() => onSelect(item)}
     activeOpacity={0.7}
-    >
-    
+  >
+
     {/* this will show a star icon for cache his (if the place has been viewed previously, pin for fresh results*/}
-    <View style ={[
-      styles.suggestionIcon, 
-      { backgroundColor: item._fromCache ?  theme.primary + '22' : '#f0f0f0'}
+    <View style={[
+      styles.suggestionIcon,
+      { backgroundColor: item._fromCache ? theme.primary + '22' : '#f0f0f0' }
     ]}>
       <Ionicons
         name={item._fromCache ? 'star' : 'location-outline'}
         size={16}
         color={item._fromCache ? theme.primary : '#999'}
-        />
+      />
     </View>
 
     <View style={styles.suggestionText}>
-      <Text style ={styles.suggestionMain} numberOfLines={1}>
+      <Text style={styles.suggestionMain} numberOfLines={1}>
         {item.name}{/*Place name*/}
       </Text>
       {/*Secondary name - city - only shown when it is present*/}
-      {(item.city) ? ( 
-        <Text style ={styles.suggestionSub} numberOfLines={1}>
+      {(item.city) ? (
+        <Text style={styles.suggestionSub} numberOfLines={1}>
           {[item.city, item.country].filter(Boolean).join(', ')}
-        </Text> 
+        </Text>
       ) : null}
     </View>
-    <Ionicons name ="arrow-forward-outline" size = {16} color ="#ccc"/>
+    <Ionicons name="arrow-forward-outline" size={16} color="#ccc" />
 
-    </TouchableOpacity>
+  </TouchableOpacity>
 );
 
 const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
@@ -69,13 +72,13 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   const { getPlace, cachePlaces } = usePlaces();
   const { apiFetch } = useApiClient();
   const { currentCity } = useTripContext();
-  
+
   // UI State
   const [showNoResults, setShowNoResults] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('Attractions');
   const [searchQuery, setSearchQuery] = useState('');
 
-  
+
   // Form State
   const [selectedPlace, setSelectedPlace] = useState(null); // full place object chosen from dropdown
 
@@ -98,9 +101,9 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     { name: 'Pub', label: t('Pub'), icon: 'beer' },
     { name: 'Attractions', label: t('Attractions'), icon: 'compass' },
     { name: 'Museum', label: t('Museum'), icon: 'library' },
-    { name: 'Parks', label: t('Park'),icon: 'leaf' },
+    { name: 'Parks', label: t('Park'), icon: 'leaf' },
     { name: 'Hotels', label: t('Hotels'), icon: 'bed' },
-    { name: 'Arts', label: t('Arts'),icon: 'color-palette' },
+    { name: 'Arts', label: t('Arts'), icon: 'color-palette' },
   ];
 
   // List of quick fill words
@@ -123,13 +126,13 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     }));
     setSuggestions(mock);
     setShowSuggestions(true);
-  }, [currentCity]); 
+  }, [currentCity]);
 
   /**
    * This should fetch search suggestions from the backend...
    */
   const fetchAutocompleteSuggestions = useCallback(async (query) => {
-    if(!query || query.trim().length <2) {
+    if (!query || query.trim().length < 2) {
       loadRelevantSuggestions();
       return;
     }
@@ -141,7 +144,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     try {
       // should return array of place objects - searches for POI in the current city
       const results = await apiFetch(
-        `/api/destination/search?query=${encodeURIComponent(query)}&city=${encodeURIComponent(currentCity)}`
+        `${API_BASE_URL}/api/destination/search?query=${encodeURIComponent(query)}&city=${encodeURIComponent(currentCity)}`
       );
 
 
@@ -170,36 +173,36 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
       setSuggestions(mapped);
       setShowSuggestions(true);
     } catch (err) {
-        const lowerQuery = query.toLowerCase();
-        const mockResults = (mockRecommendationsData.recommendations || [])
-          .filter(p =>
-            (p.title ?? p.name ?? '').toLowerCase().includes(lowerQuery) ||
-            (p.category ?? '').toLowerCase().includes(lowerQuery)
-          )
-          .slice(0, 8)
-          .map((p, i) => ({
-            id: String(p.id ?? i),
-            name: p.title ?? p.name,
-            city: p.location ?? p.city ?? currentCity,
-            _fromCache: false,
-          }));
-    
-        setSuggestions(mockResults.length > 0 ? mockResults : []);
-        setShowSuggestions(mockResults.length > 0);
-      } finally {
-        setIsFetchingSuggestions(false);
-      }
-    }, [apiFetch, currentCity, loadRelevantSuggestions]);
+      const lowerQuery = query.toLowerCase();
+      const mockResults = (mockRecommendationsData.recommendations || [])
+        .filter(p =>
+          (p.title ?? p.name ?? '').toLowerCase().includes(lowerQuery) ||
+          (p.category ?? '').toLowerCase().includes(lowerQuery)
+        )
+        .slice(0, 8)
+        .map((p, i) => ({
+          id: String(p.id ?? i),
+          name: p.title ?? p.name,
+          city: p.location ?? p.city ?? currentCity,
+          _fromCache: false,
+        }));
+
+      setSuggestions(mockResults.length > 0 ? mockResults : []);
+      setShowSuggestions(mockResults.length > 0);
+    } finally {
+      setIsFetchingSuggestions(false);
+    }
+  }, [apiFetch, currentCity, loadRelevantSuggestions]);
 
   /**
    * This should use the debounce ref from early as it is wired to the TextInput's onChangeText.
    * It will then wait 300ms after the user stops typing before hitting the backend (no overwhelming)
    */
-  const handleQueryChange = useCallback ((text) => {
+  const handleQueryChange = useCallback((text) => {
     setSearchQuery(text);
     setSelectedPlace(null); //user is editing - clear confirmed selection from the search results
 
-    if(debounceRef.current) clearTimeout(debounceRef.current);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       fetchAutocompleteSuggestions(text);
     }, 300);
@@ -215,12 +218,12 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     Keyboard.dismiss();
   }, []);
 
-/**
- * This shows the relevant suggestions immediately when the field is focused. 
- */
+  /**
+   * This shows the relevant suggestions immediately when the field is focused. 
+   */
   const handleInputFocus = useCallback(() => {
     setInputFocused(true);
-    if(!searchQuery) loadRelevantSuggestions();
+    if (!searchQuery) loadRelevantSuggestions();
     else setShowSuggestions(suggestions.length > 0);
   }, [searchQuery, suggestions, loadRelevantSuggestions]);
 
@@ -232,27 +235,27 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   }, []);
 
   //cleans up debounce on unmount
-  useEffect(() => () => {if (debounceRef.current) clearTimeout(debounceRef.current);
+  useEffect(() => () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
   }, []);
 
-  
+
 
   /** Finalizes search and passes data to parent component */
   const handleSearch = async () => {
     try {
-      const results = await apiFetch(`/api/destination/search?query=${encodeURIComponent(searchQuery)}&city=${encodeURIComponent(currentCity)}`);
-  
+      const results = await apiFetch(`${API_BASE_URL}/api/destination/search?query=${encodeURIComponent(searchQuery)}&city=${encodeURIComponent(currentCity)}`);
       if (!results || results.length === 0) throw new Error('no results');
-  
+
       setShowNoResults(false);
-  
+
       onSearch({
         category: selectedCategory,
         destination: currentCity,
         query: searchQuery,
         results, //  pass results to parent
       });
-  
+
     } catch (err) {
       const lowerQuery = searchQuery.toLowerCase();
       const mockResults = (mockRecommendationsData.recommendations || [])
@@ -296,7 +299,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
         {/* --- Header --- */}
         <View style={styles.header}>
           <TouchableOpacity onPress={onClose} style={styles.iconButton}>
-            <Ionicons name="close" size={28} color="#333"  />
+            <Ionicons name="close" size={28} color="#333" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>{t('Plan your trip')}</Text>
           <TouchableOpacity onPress={handleReset} style={styles.iconButton}>
@@ -306,39 +309,39 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
 
         {/* --- Category Tabs --- */}
         <View style={styles.categoryWrapper}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.categoryContainer}
-           
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.categoryContainer}
+
           >
-          {categories.map((category) => (
-            
-            <TouchableOpacity
-              key={category.name}
-              style={[
-                styles.categoryTab,
-                selectedCategory === category.name && styles.categoryTabActive,
-                selectedCategory === category.name && { backgroundColor: theme.primary, borderColor: theme.primary },
-              ]}
-              onPress={() => setSelectedCategory(category.name)}
-            >
-              <Ionicons
-                name={category.icon}
-                size={18}
-                color={selectedCategory === category.name ? '#fff' : '#666'}
-              />
-              <Text
+            {categories.map((category) => (
+
+              <TouchableOpacity
+                key={category.name}
                 style={[
-                  styles.categoryText,
-                  selectedCategory === category.name && styles.categoryTextActive,
+                  styles.categoryTab,
+                  selectedCategory === category.name && styles.categoryTabActive,
+                  selectedCategory === category.name && { backgroundColor: theme.primary, borderColor: theme.primary },
                 ]}
+                onPress={() => setSelectedCategory(category.name)}
               >
-                {category.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+                <Ionicons
+                  name={category.icon}
+                  size={18}
+                  color={selectedCategory === category.name ? '#fff' : '#666'}
+                />
+                <Text
+                  style={[
+                    styles.categoryText,
+                    selectedCategory === category.name && styles.categoryTextActive,
+                  ]}
+                >
+                  {category.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
@@ -351,7 +354,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
                 {t('We couldn\'t find anything that meets your search criteria')} {t(selectedCategory).toLowerCase()} {t('in')} "{searchQuery}"{'\n'}
                 {t('Try adjusting your search criteria :)')}
               </Text>
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={[styles.retryButton, { backgroundColor: theme.bg, borderColor: theme.primary }]}
                 onPress={() => setShowNoResults(false)}
               >
@@ -360,8 +363,8 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
             </View>
           ) : (
             <>
-          {/* --- Search Input --- */}
-          <View style={styles.section}>
+              {/* --- Search Input --- */}
+              <View style={styles.section}>
                 <View style={styles.sectionHeader}>
                   <Ionicons name="search" size={24} color={theme.primary} />
                   <View style={{ marginLeft: 12 }}>
@@ -372,68 +375,68 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
                     </Text>
                   </View>
                 </View>
-            
-            <View style={styles.inputWrapper}>
-              <View style={[styles.inputRow, inputFocused && { borderColor: theme.primary }]}>
-                <Ionicons name="search-outline" size={20} color={inputFocused ? theme.primary : '#aaa'} style={{ marginRight: 5 }} />
-                <TextInput
-                  style={styles.input}
-                  placeholder={t('e.g. "Cute Cafe", "Mcdonalds", etc...')}
-                  value={searchQuery}
-                  onChangeText={handleQueryChange}
-                  onFocus={handleInputFocus}
-                  onBlur={handleInputBlur}
-                  placeholderTextColor="#999"
-                  autoCorrect={false}
-                />
-                {isFetchingSuggestions && (
-                  <ActivityIndicator size="small" color={theme.primary} style={{ marginLeft: 8 }} />
-                )}
-                {searchQuery.length > 0 && (
-                  <TouchableOpacity onPress={() => { setSearchQuery(''); setSelectedPlace(null); loadRelevantSuggestions(); }}>
-                    <Ionicons name="close-circle" size={18} color="#bbb" />
-                  </TouchableOpacity>
-                )}
-              </View>
 
-              {/* the actual dropdown — maps over all the suggestions*/}
-              {showSuggestions && suggestions.length > 0 && (
-                <View style={styles.suggestionsDropdown}>
-                  <View style={styles.suggestionsHeader}>
-                    <Ionicons name={searchQuery.length >= 2 ? 'text-outline' : 'star-outline'} size={13} color="#aaa" />
-                    <Text style={styles.suggestionsLabel}>
-                      {searchQuery.length >= 2 ? 'Suggestions' : t('Quick searches')}
-                    </Text>
-                  </View>
-                  {suggestions.map((item) => (
-                    <SuggestionCard
-                      key={item.id}
-                      item={item}
-                      onSelect={handleSuggestionSelect}
-                      theme={theme}
+                <View style={styles.inputWrapper}>
+                  <View style={[styles.inputRow, inputFocused && { borderColor: theme.primary }]}>
+                    <Ionicons name="search-outline" size={20} color={inputFocused ? theme.primary : '#aaa'} style={{ marginRight: 5 }} />
+                    <TextInput
+                      style={styles.input}
+                      placeholder={t('e.g. "Cute Cafe", "Mcdonalds", etc...')}
+                      value={searchQuery}
+                      onChangeText={handleQueryChange}
+                      onFocus={handleInputFocus}
+                      onBlur={handleInputBlur}
+                      placeholderTextColor="#999"
+                      autoCorrect={false}
                     />
+                    {isFetchingSuggestions && (
+                      <ActivityIndicator size="small" color={theme.primary} style={{ marginLeft: 8 }} />
+                    )}
+                    {searchQuery.length > 0 && (
+                      <TouchableOpacity onPress={() => { setSearchQuery(''); setSelectedPlace(null); loadRelevantSuggestions(); }}>
+                        <Ionicons name="close-circle" size={18} color="#bbb" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {/* the actual dropdown — maps over all the suggestions*/}
+                  {showSuggestions && suggestions.length > 0 && (
+                    <View style={styles.suggestionsDropdown}>
+                      <View style={styles.suggestionsHeader}>
+                        <Ionicons name={searchQuery.length >= 2 ? 'text-outline' : 'star-outline'} size={13} color="#aaa" />
+                        <Text style={styles.suggestionsLabel}>
+                          {searchQuery.length >= 2 ? 'Suggestions' : t('Quick searches')}
+                        </Text>
+                      </View>
+                      {suggestions.map((item) => (
+                        <SuggestionCard
+                          key={item.id}
+                          item={item}
+                          onSelect={handleSuggestionSelect}
+                          theme={theme}
+                        />
+                      ))}
+                    </View>
+                  )}
+                </View>
+
+                <Text style={styles.subsectionTitle}>Quick Searches</Text>
+                <View style={styles.cityGrid}>
+                  {quickSearches.map((term, index) => (
+                    <TouchableOpacity
+                      key={index}
+                      style={styles.cityButton}
+                      onPress={() => handleQueryChange(term)}
+                    >
+                      <Text style={styles.cityText}>{term}</Text>
+                    </TouchableOpacity>
                   ))}
                 </View>
-              )}
               </View>
 
-            <Text style={styles.subsectionTitle}>Quick Searches</Text>
-            <View style={styles.cityGrid}>
-              {quickSearches.map((term, index) => (
-                <TouchableOpacity
-                  key={index}
-                  style={styles.cityButton}
-                  onPress={() => handleQueryChange(term)}
-                >
-                  <Text style={styles.cityText}>{term}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-
-          {/* Spacer for bottom footer padding */}
-          <View style={{ height: 100 }} />
-          </>
+              {/* Spacer for bottom footer padding */}
+              <View style={{ height: 100 }} />
+            </>
           )}
         </ScrollView>
 
@@ -477,7 +480,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f9f9f9',
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
-    paddingVertical: 10,        
+    paddingVertical: 10,
   },
   categoryContainer: {
     flexDirection: 'row',
@@ -538,16 +541,16 @@ const styles = StyleSheet.create({
   retryButton: { marginTop: 32, paddingVertical: 14, paddingHorizontal: 32, borderRadius: 12, backgroundColor: '#f0e6ff', borderWidth: 1, borderColor: '#ae3cff' },
   retryButtonText: { color: '#ae3cff', fontWeight: '700', fontSize: 16 },
 
-  inputWrapper:        { position: 'relative', zIndex: 10 },
-  inputRow:            { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f5f5f5', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 14, borderWidth: 1, borderColor: '#e0e0e0' },
+  inputWrapper: { position: 'relative', zIndex: 10 },
+  inputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f5f5f5', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 14, borderWidth: 1, borderColor: '#e0e0e0' },
   suggestionsDropdown: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e8e8e8', marginTop: 6, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.10, shadowRadius: 12, elevation: 6, overflow: 'hidden' },
-  suggestionsHeader:   { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 6 },
-  suggestionsLabel:    { fontSize: 11, fontWeight: '600', color: '#aaa', textTransform: 'uppercase', letterSpacing: 0.5 },
-  suggestionCard:      { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: '#f5f5f5', gap: 12 },
-  suggestionIcon:      { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  suggestionText:      { flex: 1 },
-  suggestionMain:      { fontSize: 15, fontWeight: '600', color: '#222' },
-  suggestionSub:       { fontSize: 12, color: '#999', marginTop: 2 },
+  suggestionsHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 6 },
+  suggestionsLabel: { fontSize: 11, fontWeight: '600', color: '#aaa', textTransform: 'uppercase', letterSpacing: 0.5 },
+  suggestionCard: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: '#f5f5f5', gap: 12 },
+  suggestionIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  suggestionText: { flex: 1 },
+  suggestionMain: { fontSize: 15, fontWeight: '600', color: '#222' },
+  suggestionSub: { fontSize: 12, color: '#999', marginTop: 2 },
 });
 
 export default PlaceSearchModal;
