@@ -77,7 +77,14 @@ db.createCollection("user_events", {
             "ai_sort_used",
             "manual_reorder",
             "roadmap_dwell",
-            "feedback_submitted"
+            "feedback_submitted",
+            "visit_complete",
+            "visit_end_early",
+            "poi_completed",
+            "media_pin_drop",
+            "media_pin_share",
+            "visit_navigate",
+            "calendar_export"
           ]
         },
         page: { bsonType: "string" },          // e.g. "explore", "tripbag", "roadmap"
@@ -488,6 +495,15 @@ db.createCollection("feature_store", {
         navigate_rate:             { bsonType: "double",          description: "navigate_count / total_events" },
         planning_intensity_ratio:  { bsonType: "double",          description: "(manual_reorder_count + ai_sort_count) / net tripbag items" },
         ctr_last_session:          { bsonType: "double",          description: "Click-through rate in the most recent session" },
+
+        // Visit execution features (from VisitScreen interactions)
+        total_pois_completed:      { bsonType: ["int", "double"], description: "Count of poi_completed events — ground-truth visits" },
+        avg_completion_ratio:      { bsonType: "double",          description: "Mean completion ratio across visit sessions (completed/planned)" },
+        total_visit_sessions:      { bsonType: ["int", "double"], description: "Count of visit_complete + visit_end_early events" },
+        total_media_pins:          { bsonType: ["int", "double"], description: "Count of media_pin_drop events — emotional engagement" },
+        total_pin_shares:          { bsonType: ["int", "double"], description: "Count of media_pin_share events — social validation" },
+        has_exported_calendar:     { bsonType: ["int", "double"], description: "1 if user has exported calendar, 0 otherwise" },
+        visit_navigate_count:      { bsonType: ["int", "double"], description: "Count of visit_navigate events — real-world navigation" },
 
         // Beta-Binomial posterior parameters (true α/β for Thompson Sampling)
         wants_beta_alpha:          { bsonType: "object", additionalProperties: true, description: "{ wants_feature: α } — accumulated positive evidence per learned preference (excl. prior)" },
