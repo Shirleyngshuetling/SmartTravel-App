@@ -422,10 +422,6 @@ const VisitScreen = () => {
             );
           }
 
-          // Save media pins to context before ending
-          if (mediaPins.length > 0 && activePlan?.backendId) {
-            mediaPins.forEach(pin => addMediaPin(activePlan.backendId, { ...pin, dayIndex: activeDayIndex }));
-          }
           endVisit(activePlan?.backendId, dayAssignments.days.length);
           setMediaPins([]);
         },
@@ -536,6 +532,9 @@ const VisitScreen = () => {
     };
     analyticsService.trackMediaPinDrop(currentPlace, mediaMood, !!mediaNoteText.trim(), !!mediaPhoto);
     setMediaPins(prev => [...prev, pin]);
+    if (activePlan?.backendId) {
+      addMediaPin(activePlan.backendId, { ...pin, dayIndex: activeDayIndex });
+    }
     setShowMediaModal(false);
   };
 
