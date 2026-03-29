@@ -342,7 +342,7 @@ export const searchDestinations = async (query) => {
     let res;
     try {
         res = await client.query(
-            `SELECT id, place_name, city_id, description, category, address, place_rating
+            `SELECT place_id, place_name, city_id
              FROM places_of_interest
              WHERE LOWER(place_name) LIKE LOWER($1)
              LIMIT 20`,
