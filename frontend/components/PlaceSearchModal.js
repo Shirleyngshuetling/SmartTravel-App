@@ -150,7 +150,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
       }
 
       //normalise each result into the shape SuggestionCard should expect...
-      const mapped = places.map((place) => ({
+      const mapped = (results || []).map((place) => ({
         id: String(place.id ?? place.place_id),
         place_id: place.id ?? place.place_id,
         name: place.place_name ?? place.name,
@@ -161,6 +161,11 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
         image: place.image || null,
         _fromCache: false,
       }));
+
+      if (mapped.length === 0) {
+        loadRelevantSuggestions();
+        return;
+      }
 
       //This checks which ones are already in the cahce and they will need to be marked
       const enriched = mapped.map((item) => {
@@ -186,8 +191,8 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
    * This should use the debounce ref from early as it is wired to the TextInput's onChangeText.
    * It will then wait 300ms after the user stops typing before hitting the backend (no overwhelming)
    */
-  const handleDestinationChange = useCallback ((text) => {
-    setDestination(text);
+  const handleQueryChange = useCallback ((text) => {
+    setSearchQuery(text);
     setSelectedPlace(null); //user is editing - clear confirmed selection from the search results
 
     if(debounceRef.current) clearTimeout(debounceRef.current);
@@ -200,7 +205,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
    * This is called when the user taps a suggestion card.
    */
   const handleSuggestionSelect = useCallback((item) => {
-    setDestination(item.name);
+    setSearchQuery(item.name);
     setSelectedPlace(item);
     setShowSuggestions(false);
     Keyboard.dismiss();
@@ -290,6 +295,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          style={{height: 60}}
           contentContainerStyle={styles.categoryContainer}
            
           >
@@ -328,7 +334,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
               <Ionicons name="search-outline" size={80} color="#ccc" />
               <Text style={styles.noResultsTitle}>{t('No results found')}</Text>
               <Text style={styles.noResultsSubtitle}>
-                {t('We couldn\'t find anything that meets your search criteria')} {t(selectedCategory).toLowerCase()} {t('in')} "{destination}" {t('for_your_selected_dates.')}{'\n'}
+                {t('We couldn\'t find anything that meets your search criteria')} {t(selectedCategory).toLowerCase()} {t('in')} "{searchQuery}" {t('for_your_selected_dates.')}{'\n'}
                 {t('Try adjusting your search criteria :)')}
               </Text>
               <TouchableOpacity 
@@ -359,7 +365,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
                 <TextInput
                   style={styles.input}
                   placeholder={t('e.g. "Cute Cafe", "Mcdonalds", etc...')}
-                  value={destination}
+                  value={searchQuery}
                   onChangeText={handleQueryChange}
                   onFocus={handleInputFocus}
                   onBlur={handleInputBlur}
@@ -369,8 +375,8 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
                 {isFetchingSuggestions && (
                   <ActivityIndicator size="small" color={theme.primary} style={{ marginLeft: 8 }} />
                 )}
-                {destination.length > 0 && (
-                  <TouchableOpacity onPress={() => { setDestination(''); setSelectedPlace(null); loadRelevantSuggestions(); }}>
+                {searchQuery.length > 0 && (
+                  <TouchableOpacity onPress={() => { setSearchQuery(''); setSelectedPlace(null); loadRelevantSuggestions(); }}>
                     <Ionicons name="close-circle" size={18} color="#bbb" />
                   </TouchableOpacity>
                 )}
@@ -380,7 +386,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
               {showSuggestions && suggestions.length > 0 && (
                 <View style={styles.suggestionsDropdown}>
                   <View style={styles.suggestionsHeader}>
-                    <Ionicons name={destination.length >= 2 ? 'text-outline' : 'star-outline'} size={13} color="#aaa" />
+                    <Ionicons name={searchQuery.length >= 2 ? 'text-outline' : 'star-outline'} size={13} color="#aaa" />
                     <Text style={styles.suggestionsLabel}>
                       {searchQuery.length >= 2 ? 'Suggestions' : t('Quick searches')}
                     </Text>
@@ -399,11 +405,11 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
 
             <Text style={styles.subsectionTitle}>Quick Searches</Text>
             <View style={styles.cityGrid}>
-              {popularCities.map((term, index) => (
+              {quickSearches.map((term, index) => (
                 <TouchableOpacity
                   key={index}
                   style={styles.cityButton}
-                  onPress={() => handleDestinationChange(term)}
+                  onPress={() => handleQueryChange(term)}
                 >
                   <Text style={styles.cityText}>{term}</Text>
                 </TouchableOpacity>
@@ -454,15 +460,26 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 20, fontWeight: '700', color: '#333' },
   resetText: { fontSize: 16, color: '#ae3cff', fontWeight: '600' },
   categoryContainer: {
-    flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 10,
-    backgroundColor: '#f9f9f9', borderBottomWidth: 1, borderBottomColor: '#eee', gap: 8,
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: '#f9f9f9',
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+    gap: 8,
+    alignItems: 'center',   
   },
   categoryTab: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    paddingVertical: 8,           
-    paddingHorizontal: 12,        
-    borderRadius: 10, backgroundColor: '#fff',
-    borderWidth: 1, borderColor: '#e0e0e0', gap: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    gap: 5,
   },
   categoryTabActive: { backgroundColor: '#ae3cff', borderColor: '#ae3cff' },
   categoryText: { fontSize: 14, fontWeight: '600', color: '#666' },
