@@ -93,13 +93,21 @@ EVENT_WEIGHTS: Dict[str, float] = {
     "card_dwell":          0.3,   # passive — base weight (see CARD_DWELL_CLICK_WEIGHT)
     "modal_dwell":         0.5,
     "card_impression":     0.1,   # very passive
-    "marker_click":        0.8,
-    "tripbag_add":         1.5,   # strong positive
-    "tripbag_remove":     -1.5,   # negative signal
+    "marker_click":        0.3,
+    "tripbag_add":         1.2,   # positive
+    "tripbag_remove":     -1.2,   # negative signal
     "navigate_click":      1.5,   # strong intent
-    "itinerary_add":       2.0,   # strong positive
-    "itinerary_remove":   -2.0,
+    "itinerary_add":       1.6,   # mild positive
+    "itinerary_remove":   -1.6,
     "feedback_submitted":  1.5,   # explicit signal
+    # Visit execution signals (from VisitScreen)
+    "poi_completed":       2.5,   # ground truth — user physically visited
+    "visit_navigate":      1.8,   # real-world navigation (stronger than explore navigate)
+    "media_pin_drop":      1.3,   # emotional engagement at location
+    "media_pin_share":     1.8,   # social validation = high satisfaction
+    "calendar_export":     1.2,   # plan commitment (applies to all POIs in plan)
+    "visit_complete":      0.3,   # day-level completion (not POI-specific)
+    "visit_end_early":     -1.0,   # handled specially — incomplete transaction
 }
 
 # Dwell-quality signal weights: dwell followed by a click is a stronger
@@ -134,13 +142,19 @@ HIGH_INTENT_THRESHOLD = 0.65  # Score above which we require hard actions
 MIN_HARD_ACTION_RATIO = 0.5 # At least 50% of points from hard actions for >0.65
 
 # Event classification by intent strength
-HARD_INTENT_EVENTS = {"tripbag_add", "navigate_click", "itinerary_add", "feedback_submitted"}
-SOFT_INTENT_EVENTS = {"card_click", "card_dwell", "modal_dwell", "card_impression", "marker_click"}
+HARD_INTENT_EVENTS = {
+    "tripbag_add", "navigate_click", "itinerary_add", "feedback_submitted",
+    "poi_completed", "visit_navigate", "media_pin_drop", "media_pin_share",
+    "calendar_export",
+}
+SOFT_INTENT_EVENTS = {
+    "card_click", "card_dwell", "modal_dwell", "card_impression", "marker_click",
+}
 
 # Post-commitment events that should be excluded from intent ratio calculation
 # These events happen AFTER a POI has been added to tripbag (post-commitment actions)
 # They contribute to total score but are ignored when checking hard-intent threshold
-IGNORE_INTENT_EVENTS = {"roadmap_dwell", "ai_sort_used", "manual_reorder"}
+IGNORE_INTENT_EVENTS = {"roadmap_dwell", "ai_sort_used", "manual_reorder", "visit_complete", "visit_end_early"}
 
 # 3. Impression Dampening: Penalize frequently ignored tags
 MIN_IMPRESSIONS_FOR_PENALTY = 5  # Only penalize if seen at least this many times
@@ -179,16 +193,23 @@ BETA_ALPHA_INCREMENTS: Dict[str, float] = {
     "card_click":          1.0,
     "card_dwell":          0.3,
     "modal_dwell":         0.5,
-    "marker_click":        0.8,
-    "tripbag_add":         1.5,
+    "marker_click":        0.3,
+    "tripbag_add":         1.2,
     "navigate_click":      1.5,
-    "itinerary_add":       2.0,
+    "itinerary_add":       1.6,
     # feedback_submitted is handled dynamically — weight depends on the rating value
+    # Visit execution signals
+    "poi_completed":       2.5,   # ground truth visit — strong positive evidence
+    "visit_navigate":      1.8,   # real-world navigation intent
+    "media_pin_drop":      1.3,   # emotional engagement at location
+    "media_pin_share":     1.8,   # social sharing = satisfaction
 }
 BETA_BETA_INCREMENTS: Dict[str, float] = {
     "card_impression":     0.1,   # saw it, did nothing
-    "tripbag_remove":      1.5,   # actively removed
-    "itinerary_remove":    2.0,   # dropped from schedule
+    "tripbag_remove":      1.2,   # actively removed
+    "itinerary_remove":    1.6,   # dropped from schedule
+    "visit_end_early":     1.0,   # incomplete visit session (negative outcome)
+    
 }
 
 
@@ -443,6 +464,15 @@ def aggregate_user(
 
     session_ids = set()
 
+    # -- Visit execution accumulators --
+    total_pois_completed = 0
+    visit_session_completion_ratios: List[float] = []  # completion ratios from visit_complete/visit_end_early
+    total_visit_sessions = 0
+    total_media_pins = 0
+    total_pin_shares = 0
+    has_exported_calendar = 0
+    visit_navigate_count = 0
+
     # -- New feature accumulators --
     one_week_ago = now - timedelta(days=7)
     last_week_clicks: int = 0
@@ -576,6 +606,37 @@ def aggregate_user(
                 elif rating_type == "post_visit":
                     post_visit_ratings.append(float(rating))
 
+        # --- Visit execution events ---
+        elif event_type == "poi_completed":
+            total_pois_completed += 1
+            if entity_tag:
+                cat_stats[entity_tag]["clicks"] += 1  # counts as engagement, not add (irreversible action)
+
+        elif event_type == "visit_complete":
+            total_visit_sessions += 1
+            total_count = metrics.get("total_count", 0)
+            if total_count > 0:
+                visit_session_completion_ratios.append(1.0)
+
+        elif event_type == "visit_end_early":
+            total_visit_sessions += 1
+            completion_ratio = metrics.get("completion_ratio", 0.0)
+            visit_session_completion_ratios.append(float(completion_ratio))
+            # Skipped POIs get a mild negative signal in their categories
+            # (handled via the skipped_place_ids in training label derivation)
+
+        elif event_type == "visit_navigate":
+            visit_navigate_count += 1
+
+        elif event_type == "media_pin_drop":
+            total_media_pins += 1
+
+        elif event_type == "media_pin_share":
+            total_pin_shares += 1
+
+        elif event_type == "calendar_export":
+            has_exported_calendar = 1
+
         # --- Accumulate wants_* scores (with time decay) ---
         weight = EVENT_WEIGHTS.get(event_type, 0.0)
         # Dwell-quality signal: use higher weight when dwell was followed by click
@@ -622,7 +683,8 @@ def aggregate_user(
         
         # Track engagements (active interactions)
         if event_type in {"card_click", "tripbag_add", "tripbag_remove",
-                          "itinerary_add", "itinerary_remove", "navigate_click"} and features:
+                          "itinerary_add", "itinerary_remove", "navigate_click",
+                          "poi_completed", "visit_navigate", "media_pin_drop"} and features:
             for f in features:
                 wants_engagements[f] = wants_engagements.get(f, 0) + 1
 
@@ -907,6 +969,17 @@ def aggregate_user(
         "navigate_rate":             round(navigate_rate, 4),
         "planning_intensity_ratio":  round(planning_intensity_ratio, 4),
         "ctr_last_session":          round(ctr_last_session, 4),
+
+        # Visit execution features
+        "total_pois_completed":  total_pois_completed,
+        "avg_completion_ratio":  round(
+            sum(visit_session_completion_ratios) / len(visit_session_completion_ratios), 4
+        ) if visit_session_completion_ratios else 0.0,
+        "total_visit_sessions":  total_visit_sessions,
+        "total_media_pins":      total_media_pins,
+        "total_pin_shares":      total_pin_shares,
+        "has_exported_calendar": has_exported_calendar,
+        "visit_navigate_count":  visit_navigate_count,
     }
 
     # user_age is optional — only include when at least one event had it
