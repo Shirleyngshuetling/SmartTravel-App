@@ -255,8 +255,15 @@ const PlaceInsightsModal = ({
     } else {
       imgs = [rawImage];
     }
-    console.log('[Carousel] rawImage type:', Array.isArray(rawImage) ? 'array' : typeof rawImage, '| placeImages count:', imgs.length, '| urls:', imgs);
-    return imgs;
+    // Normalize each item to a string URI; filter out nulls and objects
+    const normalized = imgs.map((img) => {
+      if (!img) return null;
+      if (typeof img === 'string') return img;
+      if (typeof img === 'object' && typeof img.uri === 'string') return img.uri;
+      return null;
+    }).filter(Boolean);
+    console.log('[Carousel] rawImage type:', Array.isArray(rawImage) ? 'array' : typeof rawImage, '| placeImages count:', normalized.length, '| urls:', normalized);
+    return normalized;
   }, [rawImage]);
   const cachedActivePlace = getPlace(activePlaceId);
   const placeRating = activeData.rating || details?.rating || null;

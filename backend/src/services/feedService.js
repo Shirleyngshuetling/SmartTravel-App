@@ -103,6 +103,13 @@ export async function getRecommendedFeed({ user_id, city, travel_date, travel_en
     navigate_rate:            null,
     planning_intensity_ratio: null,
     ctr_last_session:         null,
+    total_pois_completed:     null,
+    avg_completion_ratio:     null,
+    total_visit_sessions:     null,
+    total_media_pins:         null,
+    total_pin_shares:         null,
+    has_exported_calendar:    null,
+    visit_navigate_click_count: null,
   };
   try {
     const fs = mongo.collection("feature_store");
@@ -151,6 +158,13 @@ export async function getRecommendedFeed({ user_id, city, travel_date, travel_en
         navigate_rate:            val('navigate_rate'),
         planning_intensity_ratio: val('planning_intensity_ratio'),
         ctr_last_session:         val('ctr_last_session'),
+        total_pois_completed:     num('total_pois_completed'),
+        avg_completion_ratio:     val('avg_completion_ratio'),
+        total_visit_sessions:     num('total_visit_sessions'),
+        total_media_pins:         num('total_media_pins'),
+        total_pin_shares:         num('total_pin_shares'),
+        has_exported_calendar:    num('has_exported_calendar'),
+        visit_navigate_click_count: num('visit_navigate_click_count'),
         // From user doc: general preference signals attached when plan features are in use
         ...(planFeatDoc && {
           learned_general_wants:   userFeatDoc['learned_general_wants']   ?? null,
@@ -292,6 +306,13 @@ export async function getRecommendedFeed({ user_id, city, travel_date, travel_en
         navigate_rate:            behavioralFeatures.navigate_rate,
         planning_intensity_ratio: behavioralFeatures.planning_intensity_ratio,
         ctr_last_session:         behavioralFeatures.ctr_last_session,
+        total_pois_completed:     behavioralFeatures.total_pois_completed,
+        avg_completion_ratio:     behavioralFeatures.avg_completion_ratio,
+        total_visit_sessions:     behavioralFeatures.total_visit_sessions,
+        total_media_pins:         behavioralFeatures.total_media_pins,
+        total_pin_shares:         behavioralFeatures.total_pin_shares,
+        has_exported_calendar:    behavioralFeatures.has_exported_calendar,
+        visit_navigate_click_count: behavioralFeatures.visit_navigate_click_count,
       },
       context: mlResponse.context_used || mlResponse.context || {},
       items,

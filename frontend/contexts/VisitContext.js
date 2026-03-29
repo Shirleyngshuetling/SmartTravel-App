@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useCallback, useRef } from 
 import { Share } from 'react-native';
 import Constants from 'expo-constants';
 import { useApiClient } from '../utils/apiClient';
+import analyticsService from '../utils/AnalyticsService';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
@@ -35,6 +36,10 @@ export const VisitProvider = ({ children }) => {
   // ── Media pins (loaded from DB) ──
   // { [planId]: [ {pin_id, note, mood, photo_data, place_id, place_name, day_index, lat, lon, created_at} ] }
   const [mediaPinsMap, setMediaPinsMap] = useState({});
+
+  // ── Day session counts (for dedup: how many times each plan-day has been started) ──
+  // key format: "<planId>:<dayIndex>"
+  const [daySessionCounts, setDaySessionCounts] = useState({});
 
   // ── UI state for summary screens ──
   const [dayEndSummary, setDayEndSummary] = useState(null);
@@ -90,15 +95,22 @@ export const VisitProvider = ({ children }) => {
     ]);
   }, [loadPlanCompletion, loadPlanMediaPins]);
 
+  const getDaySessionKey = useCallback((dayIndex, planId = null) => {
+    const planKey = planId ? String(planId) : 'no_plan';
+    return `${planKey}:${dayIndex}`;
+  }, []);
+
   // ─── Start a visit day ───
-  const startVisit = useCallback((dayIndex) => {
+  const startVisit = useCallback((dayIndex, planId = null) => {
     setActiveDayIndex(dayIndex);
     setIsVisitActive(true);
     setIsPaused(false);
     setVisitStartTime(new Date());
     setDayEndSummary(null);
     setTripEndSummary(null);
-  }, []);
+    const dayKey = getDaySessionKey(dayIndex, planId);
+    setDaySessionCounts(prev => ({ ...prev, [dayKey]: (prev[dayKey] || 0) + 1 }));
+  }, [getDaySessionKey]);
 
   const pauseVisit = useCallback(() => setIsPaused(true), []);
   const resumeVisit = useCallback(() => setIsPaused(false), []);
@@ -154,6 +166,15 @@ export const VisitProvider = ({ children }) => {
 
   const dismissDayEnd = useCallback(() => setDayEndSummary(null), []);
   const dismissTripEnd = useCallback(() => { setTripEndSummary(null); setDayEndSummary(null); }, []);
+
+  // ─── End Trip explicitly (all days ended but not all POIs complete) ───
+  const endTrip = useCallback((planId, completionStats) => {
+    if (!planId) return;
+    const planKey = String(planId);
+    setCompletedPlanIds(prev => ({ ...prev, [planKey]: true }));
+    setTripEndSummary({ planId, ...completionStats });
+    analyticsService.trackTripEnded(planId, completionStats);
+  }, []);
 
   // ─── Media Pins (persist to DB) ───
   const addMediaPin = useCallback(async (planId, pin) => {
@@ -215,6 +236,11 @@ export const VisitProvider = ({ children }) => {
     return !!completedDays[dayIdx];
   }, [completedDays]);
 
+  const getDaySessionCount = useCallback((dayIdx, planId = null) => {
+    const dayKey = getDaySessionKey(dayIdx, planId);
+    return daySessionCounts[dayKey] || 0;
+  }, [daySessionCounts, getDaySessionKey]);
+
   // ─── Reopen a completed plan (reset all completions in DB + local state) ───
   const reopenPlan = useCallback(async (planId) => {
     if (!planId) return;
@@ -228,9 +254,11 @@ export const VisitProvider = ({ children }) => {
         return next;
       });
       setVisitedPlaceIds({});
+      setDaySessionCounts({});
       setDayEndSummary(null);
       setTripEndSummary(null);
       loadedPlanRef.current = null;
+      analyticsService.trackPlanReopened(planId);
     } catch (err) {
       console.log('[VisitContext] Failed to reopen plan:', err.message);
     }
@@ -255,6 +283,7 @@ export const VisitProvider = ({ children }) => {
     const message = `✈️ My trip: ${planName}\n\n${lines.join('\n')}\n\nShared from SmartTravel`;
     try {
       await Share.share({ message });
+      analyticsService.trackMediaPinShare(pins.length);
     } catch {}
   }, []);
 
@@ -267,12 +296,14 @@ export const VisitProvider = ({ children }) => {
       visitedPlaceIds,
       completedDays,
       completedPlanIds,
+      daySessionCounts,
       dayEndSummary,
       tripEndSummary,
       startVisit,
       pauseVisit,
       resumeVisit,
       endVisit,
+      endTrip,
       dismissDayEnd,
       dismissTripEnd,
       markPlaceVisited,
@@ -281,6 +312,7 @@ export const VisitProvider = ({ children }) => {
       getMediaPins,
       isPlanCompleted,
       isDayCompleted,
+      getDaySessionCount,
       resetForNewPlan,
       reopenPlan,
       shareMediaPins,

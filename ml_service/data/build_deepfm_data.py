@@ -75,7 +75,7 @@ LOW_DWELL_THRESHOLD_MS = 2_000    # 2 seconds
 
 LABEL_SCORES = {
     "explicit_rating": None,       # use actual value
-    "tripbag_navigate": 5.0,        # tripbag_add + navigate_click
+    "itinerary_navigate": 5.0,        # itnerary_add + schedule_navigate_click
     "tripbag_add": 4.5,             # tripbag_add only
     "itinerary_add": 4.5,           # itinerary_add only
     "click_high_dwell": 4.0,        # card_click + modal_dwell
@@ -88,8 +88,11 @@ LABEL_SCORES = {
 # Signal-bearing event types (excludes filter_click, scroll_depth, etc.)
 SIGNAL_EVENTS = {
     "card_impression", "card_dwell", "card_click", "modal_dwell",
-    "marker_click", "tripbag_add", "tripbag_remove", "navigate_click",
+    "marker_click", "tripbag_add", "tripbag_remove", "schedule_navigate_click",
     "itinerary_add", "itinerary_remove", "feedback_submitted",
+    # Visit execution signals
+    "poi_completed", "visit_navigate_click", "media_pin_drop", "media_pin_share",
+    "visit_day_complete", "visit_day_end_early", "calendar_export",
 }
 
 # Swipe card column → SWIPE_CARD_TAGS key mapping
@@ -382,6 +385,67 @@ def fetch_all_user_events_by_place(db) -> dict:
                 groups[key]["poi_meta"][field] = entity[field]
 
     logger.info("Grouped %d events into %d (user, place) pairs", count, len(groups))
+
+    # -- Second pass: inject visit_day_end_early into each skipped POI's group --
+    # The event has entity.id='visit', so it only lands in the (uid, 'visit') group.
+    # We need each skipped POI to see it for label derivation (1.8 = skipped).
+    # Also filter by plan_reopened boundaries so pre-reopen skips don't persist.
+    reopen_boundaries: dict = {}
+    for ev in col.find({"event": "plan_reopened"}, {"entity.id": 1, "plan_id": 1, "ts": 1}):
+        pid = ev.get("plan_id") or (ev.get("entity") or {}).get("id")
+        if pid:
+            pid = str(pid)
+            ts = ev.get("ts")
+            if ts is None:
+                continue
+            if pid not in reopen_boundaries or ts > reopen_boundaries[pid]:
+                reopen_boundaries[pid] = ts
+
+    skipped_inject_count = 0
+    for ev in col.find(
+        {"event": "visit_day_end_early", "metrics.skipped_place_ids": {"$exists": True}},
+        {"user_id": 1, "plan_id": 1, "event": 1, "ts": 1, "entity": 1, "metrics": 1, "context": 1},
+    ):
+        uid = ev.get("user_id", "")
+        if not uid:
+            continue
+
+        ev_plan_id_raw = ev.get("plan_id", "")
+        ev_plan_id = str(ev_plan_id_raw) if ev_plan_id_raw not in (None, "") else ""
+        ev_ts = ev.get("ts")
+
+        # Skip events predating a plan reopen
+        reopen_ts = reopen_boundaries.get(ev_plan_id) if ev_plan_id else None
+        if reopen_ts and ev_ts and ev_ts < reopen_ts:
+            continue
+
+        skipped_ids = (ev.get("metrics") or {}).get("skipped_place_ids", [])
+        if not isinstance(skipped_ids, (list, tuple, set)):
+            skipped_ids = [skipped_ids]
+
+        for spid in skipped_ids:
+            spid_str = str(spid) if spid is not None else ""
+            if not spid_str:
+                continue
+
+            key = (uid, spid_str)
+            if key not in groups:
+                groups[key] = {"events": [], "plan_id": ev_plan_id, "poi_meta": {}}
+            elif ev_plan_id and not groups[key].get("plan_id"):
+                groups[key]["plan_id"] = ev_plan_id
+
+            # Stamp entity.id with the skipped POI id so downstream label derivation
+            # can reliably map this event to the target POI group.
+            injected_ev = dict(ev)
+            injected_entity = dict(ev.get("entity") or {})
+            injected_entity["id"] = spid_str
+            injected_ev["entity"] = injected_entity
+            groups[key]["events"].append(injected_ev)
+            skipped_inject_count += 1
+
+    if skipped_inject_count:
+        logger.info("Injected visit_day_end_early into %d skipped-POI groups", skipped_inject_count)
+
     return groups
 
 
@@ -509,7 +573,7 @@ def _determine_time_of_day(hour: int) -> str:
     return "evening"
 
 
-def derive_label_from_events(events: list) -> tuple:
+def derive_label_from_events(events: list, place_id: str | None = None) -> tuple:
     """Derive a training label from a group of events for one (user, place) pair.
 
     Returns ``(feedback_rating, label_source, interaction_details, context)``.
@@ -536,7 +600,10 @@ def derive_label_from_events(events: list) -> tuple:
         "modal_dwell_ms": max_modal_dwell,
         "added_to_tripbag": bool(by_type.get("tripbag_add")),
         "removed_from_tripbag": bool(by_type.get("tripbag_remove")),
-        "navigated": bool(by_type.get("navigate_click")),
+        "navigated": bool(by_type.get("schedule_navigate_click")),
+        "poi_completed": bool(by_type.get("poi_completed")),
+        "visit_navigate_clickd": bool(by_type.get("visit_navigate_click")),
+        "media_pin_dropped": bool(by_type.get("media_pin_drop")),
         "explicit_rating": None,
     }
 
@@ -549,31 +616,68 @@ def derive_label_from_events(events: list) -> tuple:
             details["explicit_rating"] = float(rating)
             return float(rating), "explicit_rating", details, context
 
-    # Priority 2: tripbag_add + navigate_click
-    if by_type.get("tripbag_add") and by_type.get("navigate_click"):
-        return 5.0, "tripbag_navigate", details, context
+    # Priority 2: poi_completed + media_pin_drop (visited AND emotionally engaged)
+    if by_type.get("poi_completed") and by_type.get("media_pin_drop"):
+        return 5.0, "poi_completed_pin", details, context
 
-    # Priority 3: tripbag_add only
-    if by_type.get("tripbag_add"):
-        return 4.5, "tripbag_add", details, context
+    # Priority 3: poi_completed + visit_navigate_click (visited AND navigated)
+    if by_type.get("poi_completed") and by_type.get("visit_navigate_click"):
+        return 5.0, "poi_completed_navigate", details, context
 
-    # Priority 4: itinerary_add
+    # Priority 4: poi_completed (ground-truth visit confirmation)
+    if by_type.get("poi_completed"):
+        return 4.8, "poi_completed", details, context
+
+    # Priority 5: itinerary_add + schedule_navigate_click
+    if by_type.get("itinerary_add") and by_type.get("schedule_navigate_click"):
+        return 4.3, "itinerary_navigate", details, context
+
+    # Priority 6: itinerary_add only
     if by_type.get("itinerary_add"):
-        return 4.5, "itinerary_add", details, context
+        return 4.0, "itinerary_add", details, context
 
-    # Priority 5: card_click + high modal_dwell (>10s)
+    # Priority 7: tripbag_add
+    if by_type.get("tripbag_add"):
+        return 3.8, "tripbag_add", details, context
+
+    # Priority 8: card_click + high modal_dwell (>10s)
     if by_type.get("card_click") and max_modal_dwell > HIGH_DWELL_THRESHOLD_MS:
-        return 4.0, "click_high_dwell", details, context
+        return 3.5, "click_high_dwell", details, context
 
-    # Priority 6: card_click only
+    # Priority 9: card_click only
     if by_type.get("card_click"):
-        return 3.5, "click_only", details, context
+        return 3.0, "click_only", details, context
 
-    # Priority 7: card_impression + low dwell (<2s)
+    # Priority 10: card_impression + low dwell (<2s)
     if by_type.get("card_impression") and max_card_dwell < LOW_DWELL_THRESHOLD_MS:
         return 2.5, "impression_low_dwell", details, context
 
-    # Priority 8: tripbag_remove (explicit negative)
+    # Priority 11: skipped in visit_day_end_early (planned but abandoned)
+    # Check if this POI was in a skipped_place_ids list of a visit_day_end_early event
+    target_place_id = ""
+    if place_id not in (None, ""):
+        target_place_id = str(place_id)
+    else:
+        for e in events:
+            eid = (e.get("entity") or {}).get("id", "")
+            if eid not in (None, ""):
+                target_place_id = str(eid)
+                break
+
+    for ev in by_type.get("visit_day_end_early", []):
+        raw_skipped = (ev.get("metrics") or {}).get("skipped_place_ids", [])
+        if not isinstance(raw_skipped, (list, tuple, set)):
+            raw_skipped = [raw_skipped]
+
+        skipped = {
+            str(spid)
+            for spid in raw_skipped
+            if spid not in (None, "")
+        }
+        if target_place_id and target_place_id in skipped:
+            return 1.8, "visit_skipped", details, context
+
+    # Priority 12: tripbag_remove (explicit negative)
     if by_type.get("tripbag_remove"):
         return 1.5, "tripbag_remove", details, context
 
@@ -875,7 +979,8 @@ def main(args=None):
             interaction_details = {}
         else:
             rating, source, interaction_details, context = derive_label_from_events(
-                group["events"]
+                group["events"],
+                place_id=pid,
             )
             label_info = {"feedback_rating": rating, "label_source": source}
 
