@@ -793,8 +793,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const handleSearch = (searchData) => {
     console.log('Search data:', searchData);
     // Update city if destination was selected
-    if (searchData.destination) {
-      selectCity(searchData.destination);
+    if (searchData.query) {
+      console.log('POI search:', searchData.query, 'in', searchData.destination);
     }
     // You can add more logic here to filter by dates, guests, etc.
   };
