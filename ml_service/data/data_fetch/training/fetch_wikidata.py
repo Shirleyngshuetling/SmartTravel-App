@@ -102,9 +102,18 @@ def fetch_wikidata_entity(wikidata_id: str, max_retries: int = 15) -> Optional[D
             response = requests.get(WIKIDATA_API, params=params, headers=headers, timeout=15)
 
             if response.status_code == 429:
+                retry_after = response.headers.get("Retry-After")
+                if retry_after is not None:
+                    try:
+                        wait_time = float(retry_after)
+                    except ValueError:
+                        wait_time = 2 ** attempt
+                    print(f"  [WARNING] Rate limited (429) for {wikidata_id}, Retry-After: {retry_after}s (attempt {attempt + 1}/{max_retries})")
+                else:
+                    wait_time = 2 ** attempt
+                    print(f"  [WARNING] Rate limited (429) for {wikidata_id}, no Retry-After header, waiting {wait_time}s (attempt {attempt + 1}/{max_retries})")
+
                 if attempt < max_retries - 1:
-                    wait_time = 2 ** attempt  # 1, 2, 4 seconds
-                    print(f"  [WARNING] Rate limited (429) for {wikidata_id}, retrying in {wait_time}s (attempt {attempt + 1}/{max_retries})")
                     time.sleep(wait_time)
                     continue
                 else:
@@ -319,7 +328,7 @@ def get_wikipedia_pageviews(wikipedia_url: str) -> Optional[int]:
         url = f"{PAGEVIEWS_API}/{wiki_domain}.wikipedia/all-access/user/{article_title}/daily/{start_date.strftime('%Y%m%d')}/{end_date.strftime('%Y%m%d')}"
         
         headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/100.0.4896.127 Safari/537.36"
+            "User-Agent": "CoolBot/0.0 (https://example.org/coolbot/; ethan.williamson.2006@gmial.com) generic-library/0.0"
         }
         response = requests.get(url, headers=headers, timeout=10)
         response.raise_for_status()
