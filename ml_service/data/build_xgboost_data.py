@@ -73,7 +73,7 @@ SIGNAL_EVENTS = {
 }
 
 
-def _derive_label(events: list) -> float:
+def _derive_label(events: list, place_id: str | None = None) -> float:
     """Derive a feedback score from raw events for one (user, place) pair.
 
     Label scale matches DeepFM's build_deepfm_data.py:
@@ -131,9 +131,30 @@ def _derive_label(events: list) -> float:
         return 3.0
 
     # Check if this POI was skipped during an early visit end
+    # After injection fix, visit_day_end_early events land in per-POI groups.
+    # Verify the specific POI is in the skipped list.
+    target_place_id = ""
+    if place_id not in (None, ""):
+        target_place_id = str(place_id)
+    else:
+        # Fallback for callers that only pass raw events.
+        for e in events:
+            eid = (e.get("entity") or {}).get("id", "")
+            if eid not in (None, "", "visit"):
+                target_place_id = str(eid)
+                break
+
     for ev in by_type.get("visit_day_end_early", []):
-        skipped = (ev.get("metrics") or {}).get("skipped_place_ids", [])
-        if skipped:
+        raw_skipped = (ev.get("metrics") or {}).get("skipped_place_ids", [])
+        if not isinstance(raw_skipped, (list, tuple, set)):
+            raw_skipped = [raw_skipped]
+
+        skipped = {
+            str(spid)
+            for spid in raw_skipped
+            if spid not in (None, "")
+        }
+        if target_place_id and target_place_id in skipped:
             return 1.8
 
     if by_type.get("tripbag_remove"):
@@ -188,6 +209,60 @@ def _build_interaction_lookup(db) -> dict:
         "Built interaction lookup: %d events across %d (user, place, window) triples",
         count, len(lookup),
     )
+
+    # -- Second pass: inject visit_day_end_early into each skipped POI's group --
+    # The event has entity.id='visit', so it only lands in the (uid, 'visit', window) group.
+    # We need each skipped POI to see it for label derivation (1.8 = skipped).
+    # Also filter by plan_reopened boundaries.
+    reopen_boundaries: dict = {}
+    for ev in col.find({"event": "plan_reopened"}, {"entity.id": 1, "plan_id": 1, "ts": 1}):
+        pid = ev.get("plan_id") or (ev.get("entity") or {}).get("id")
+        if pid:
+            pid = str(pid)
+            ts = ev.get("ts")
+            if ts is None:
+                continue
+            if pid not in reopen_boundaries or ts > reopen_boundaries[pid]:
+                reopen_boundaries[pid] = ts
+
+    skipped_inject_count = 0
+    for ev in col.find(
+        {"event": "visit_day_end_early", "metrics.skipped_place_ids": {"$exists": True}},
+        {"user_id": 1, "plan_id": 1, "event": 1, "ts": 1, "entity": 1, "metrics": 1},
+    ):
+        uid = ev.get("user_id", "")
+        if not uid:
+            continue
+
+        ev_plan_id_raw = ev.get("plan_id", "")
+        ev_plan_id = str(ev_plan_id_raw) if ev_plan_id_raw not in (None, "") else ""
+        ev_ts = ev.get("ts")
+        reopen_ts = reopen_boundaries.get(ev_plan_id) if ev_plan_id else None
+        if reopen_ts and ev_ts and ev_ts < reopen_ts:
+            continue
+        window = _ts_to_window(ev_ts)
+        skipped_ids = (ev.get("metrics") or {}).get("skipped_place_ids", [])
+        if not isinstance(skipped_ids, (list, tuple, set)):
+            skipped_ids = [skipped_ids]
+
+        for spid in skipped_ids:
+            spid_str = str(spid) if spid is not None else ""
+            if not spid_str:
+                continue
+
+            key = (uid, spid_str, window)
+
+            # Stamp entity.id with target POI so label derivation can match reliably.
+            injected_ev = dict(ev)
+            injected_entity = dict(ev.get("entity") or {})
+            injected_entity["id"] = spid_str
+            injected_ev["entity"] = injected_entity
+            lookup[key].append(injected_ev)
+            skipped_inject_count += 1
+
+    if skipped_inject_count:
+        logger.info("Injected visit_day_end_early into %d skipped-POI groups", skipped_inject_count)
+
     return dict(lookup)
 
 
@@ -488,7 +563,7 @@ def build_xgboost_dataset(output_path: str | Path, limit: int | None = None) -> 
 
 
 
-            label = _derive_label(events) if events else 2.0
+            label = _derive_label(events, place_id=pid) if events else 2.0
 
             # Bin for logging
             label_counts[f"{label:.1f}"] += 1
