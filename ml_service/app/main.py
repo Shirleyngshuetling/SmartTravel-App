@@ -47,7 +47,7 @@ from app.feature_aggregator import (
 )
 from app.taxonomy import (
     SWIPE_CARD_TAGS, normalise_category, CATEGORY_TO_WANTS,
-    VALID_WANTS_FEATURES, EVENT_CATEGORY_TO_POI_TAGS,
+    VALID_WANTS_FEATURES, EVENT_CATEGORY_TO_POI_TAGS, DEFAULT_CITY,
 )
 from database.db_connect import get_mongo_db, get_postgres_conn
 
@@ -1440,7 +1440,7 @@ def get_recommendation_score(
     except ValueError:
         date_obj = datetime.now()
 
-    place_city = p.iloc[0].get("city", "London")
+    place_city = p.iloc[0].get("city", DEFAULT_CITY)
     season = determine_season(date_obj)
     hour = datetime.now().hour
     time_of_day = determine_time_of_day(hour)

@@ -1,5 +1,6 @@
 import pandas as pd
 import numpy as np
+import sys
 from pathlib import Path
 from typing import Dict, List, Set, Tuple
 from sklearn.neighbors import BallTree
@@ -45,19 +46,14 @@ INPUT_WIKIDATA = PROCESSED_DIR / "overpass_wikidata_pois.csv"
 INPUT_RAW = PROCESSED_DIR / "overpass_pois_raw.csv"
 OUTPUT_FILE = PROCESSED_DIR / "merged_data.csv"
 
+ML_SERVICE_DIR = Path(__file__).resolve().parents[3]
+if str(ML_SERVICE_DIR) not in sys.path:
+    sys.path.insert(0, str(ML_SERVICE_DIR))
+
+from app.taxonomy import UK_CITY_CENTERS
+
 # City centers (from Nominatim API data)
-CITY_CENTERS = {
-    "Nottingham": {"lat": 52.9547832, "lon": -1.1581086},
-    "London": {"lat": 51.5074456, "lon": -0.1277653},
-    "Manchester": {"lat": 53.480759, "lon": -2.242631},
-    "Birmingham": {"lat": 52.486243, "lon": -1.890401},
-    "Edinburgh": {"lat": 55.953251, "lon": -3.188267},
-    "Bristol": {"lat": 51.454514, "lon": -2.587910},
-    "Glasgow": {"lat": 55.864239, "lon": -4.251806},
-    "Liverpool": {"lat": 53.408371, "lon": -2.991573},
-    "Leeds": {"lat": 53.799732, "lon": -1.549226},
-    "Cardiff": {"lat": 51.481583, "lon": -3.179090}
-}
+CITY_CENTERS = {city: dict(coords) for city, coords in UK_CITY_CENTERS.items()}
 
 # No semantic mapping needed - use OSM category types directly
 # This ensures POI tag_* features match user wants_* features

@@ -15,6 +15,7 @@ or Pandas DataFrames compatible with the rest of the pipeline.
 
 import os
 import time
+import sys
 import requests
 import pandas as pd
 from datetime import datetime, timedelta
@@ -29,6 +30,12 @@ BASE_DIR = Path(__file__).resolve().parents[2]  # mlservice/data/
 PROCESSED_DIR = BASE_DIR / "processed"
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
+ML_SERVICE_DIR = Path(__file__).resolve().parents[3]
+if str(ML_SERVICE_DIR) not in sys.path:
+    sys.path.insert(0, str(ML_SERVICE_DIR))
+
+from app.taxonomy import UK_CITY_NAMES
+
 # ==========================================================
 # API setup
 # ==========================================================
@@ -37,8 +44,8 @@ OPENWEATHER_KEY = os.getenv("OPENWEATHER_API_KEY")
 if not OPENWEATHER_KEY:
     raise ValueError("[ERROR] OPENWEATHER_API_KEY not set. Please add it to your .env file!")
 
-# Common city list
-CITIES = ["London", "Manchester", "Birmingham", "Edinburgh", "Glasgow", "Paris", "Berlin", "Madrid"]
+# Common city list (aligned with taxonomy single source of truth)
+CITIES = list(UK_CITY_NAMES)
 
 # ==========================================================
 # Cache for Open-Meteo monthly averages

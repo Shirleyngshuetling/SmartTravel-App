@@ -18,6 +18,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useThemeColor } from '../utils/themeUtils';
+import CITIES from '../utils/cities';
 
 const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   const { t } = useTranslation();
@@ -43,10 +44,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   ];
 
   // List of quick-select cities
-  const popularCities = [
-    t('London'), t('Paris'), t('Tokyo'), 
-    t('New_York'), t('Barcelona'), t('Dubai')
-  ];
+  const popularCities = CITIES.map((city) => t(city.key));
 
   /**
    * Generates an array of Date objects for the next 30 days
