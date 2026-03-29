@@ -7,7 +7,7 @@ import { Double } from 'mongodb';
 // Hard-intent events that warrant immediate feature re-aggregation for ML model
 const HARD_INTENT_EVENTS = new Set([
   'tripbag_add',
-  'navigate_click',
+  'schedule_navigate_click',
   'itinerary_add',
   'feedback_submitted',
   'modal_dwell',
@@ -221,10 +221,10 @@ export const recordViewDetails = async (rec_id, user_id, session_id, event, enti
 const VALID_EVENTS = new Set([
     'card_impression', 'card_dwell', 'card_click', 'modal_dwell',
     'marker_click', 'tripbag_add', 'tripbag_remove', 'filter_click', 'scroll_depth',
-    'navigate_click', 'arrange_click', 'itinerary_add', 'itinerary_remove',
+    'schedule_navigate_click', 'arrange_click', 'itinerary_add', 'itinerary_remove',
     'ai_sort_used', 'manual_reorder', 'roadmap_dwell', 'feedback_submitted',
-    'visit_complete', 'visit_end_early', 'poi_completed', 'media_pin_drop',
-    'media_pin_share', 'visit_navigate', 'calendar_export',
+    'visit_day_complete', 'visit_day_end_early', 'poi_completed', 'media_pin_drop',
+    'media_pin_share', 'visit_navigate_click', 'calendar_export',
 ]);
 
 /**
