@@ -65,11 +65,11 @@ LOW_DWELL_THRESHOLD_MS = 2_000
 
 SIGNAL_EVENTS = {
     "card_impression", "card_dwell", "card_click", "modal_dwell",
-    "marker_click", "tripbag_add", "tripbag_remove", "navigate_click",
+    "marker_click", "tripbag_add", "tripbag_remove", "schedule_navigate_click",
     "itinerary_add", "itinerary_remove", "feedback_submitted",
     # Visit execution signals
-    "poi_completed", "visit_navigate", "media_pin_drop", "media_pin_share",
-    "visit_complete", "visit_end_early", "calendar_export",
+    "poi_completed", "visit_navigate_click", "media_pin_drop", "media_pin_share",
+    "visit_day_complete", "visit_day_end_early", "calendar_export",
 }
 
 
@@ -77,16 +77,16 @@ def _derive_label(events: list) -> float:
     """Derive a feedback score from raw events for one (user, place) pair.
 
     Label scale matches DeepFM's build_deepfm_data.py:
-        5.0 - poi_completed + media_pin_drop / visit_navigate (confirmed visit + strong engagement)
+        5.0 - poi_completed + media_pin_drop / visit_navigate_click (confirmed visit + strong engagement)
         4.8 - poi_completed (ground-truth visit)
-        4.3 - itinerary_add + navigate_click (strong pre-visit intent)
+        4.3 - itinerary_add + schedule_navigate_click (strong pre-visit intent)
         4.0 - itinerary (planning intent)
         3.8 - tripbag_add (save to wishlist)
         3.5 - card_click + high modal dwell (>10 s)
         3.0 - card_click only
         2.5 - impression + low dwell (<2 s)
         2.0 - shown but no interaction (implicit negative)
-        1.8 - skipped in visit_end_early (planned but abandoned)
+        1.8 - skipped in visit_day_end_early (planned but abandoned)
         1.5 - tripbag_remove (explicit negative)
     """
     by_type: dict[str, list] = defaultdict(list)
@@ -114,12 +114,12 @@ def _derive_label(events: list) -> float:
     # Visit execution signals (ground truth)
     if by_type.get("poi_completed") and by_type.get("media_pin_drop"):
         return 5.0
-    if by_type.get("poi_completed") and by_type.get("visit_navigate"):
+    if by_type.get("poi_completed") and by_type.get("visit_navigate_click"):
         return 5.0
     if by_type.get("poi_completed"):
         return 4.8
 
-    if by_type.get("itinerary_add") and by_type.get("navigate_click"):
+    if by_type.get("itinerary_add") and by_type.get("schedule_navigate_click"):
         return 4.3
     if by_type.get("itinerary_add"):
         return 4.0
@@ -131,7 +131,7 @@ def _derive_label(events: list) -> float:
         return 3.0
 
     # Check if this POI was skipped during an early visit end
-    for ev in by_type.get("visit_end_early", []):
+    for ev in by_type.get("visit_day_end_early", []):
         skipped = (ev.get("metrics") or {}).get("skipped_place_ids", [])
         if skipped:
             return 1.8
@@ -312,7 +312,7 @@ _BEHAVIORAL_KEYS = [
     "total_media_pins",
     "total_pin_shares",
     "has_exported_calendar",
-    "visit_navigate_count",
+    "visit_navigate_click_count",
 ]
 
 # DeepFM features extracted from recommendation_logs (user_features, context, items)

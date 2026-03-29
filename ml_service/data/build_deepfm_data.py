@@ -75,7 +75,7 @@ LOW_DWELL_THRESHOLD_MS = 2_000    # 2 seconds
 
 LABEL_SCORES = {
     "explicit_rating": None,       # use actual value
-    "itinerary_navigate": 5.0,        # itnerary_add + navigate_click
+    "itinerary_navigate": 5.0,        # itnerary_add + schedule_navigate_click
     "tripbag_add": 4.5,             # tripbag_add only
     "itinerary_add": 4.5,           # itinerary_add only
     "click_high_dwell": 4.0,        # card_click + modal_dwell
@@ -88,11 +88,11 @@ LABEL_SCORES = {
 # Signal-bearing event types (excludes filter_click, scroll_depth, etc.)
 SIGNAL_EVENTS = {
     "card_impression", "card_dwell", "card_click", "modal_dwell",
-    "marker_click", "tripbag_add", "tripbag_remove", "navigate_click",
+    "marker_click", "tripbag_add", "tripbag_remove", "schedule_navigate_click",
     "itinerary_add", "itinerary_remove", "feedback_submitted",
     # Visit execution signals
-    "poi_completed", "visit_navigate", "media_pin_drop", "media_pin_share",
-    "visit_complete", "visit_end_early", "calendar_export",
+    "poi_completed", "visit_navigate_click", "media_pin_drop", "media_pin_share",
+    "visit_day_complete", "visit_day_end_early", "calendar_export",
 }
 
 # Swipe card column → SWIPE_CARD_TAGS key mapping
@@ -539,9 +539,9 @@ def derive_label_from_events(events: list) -> tuple:
         "modal_dwell_ms": max_modal_dwell,
         "added_to_tripbag": bool(by_type.get("tripbag_add")),
         "removed_from_tripbag": bool(by_type.get("tripbag_remove")),
-        "navigated": bool(by_type.get("navigate_click")),
+        "navigated": bool(by_type.get("schedule_navigate_click")),
         "poi_completed": bool(by_type.get("poi_completed")),
-        "visit_navigated": bool(by_type.get("visit_navigate")),
+        "visit_navigate_clickd": bool(by_type.get("visit_navigate_click")),
         "media_pin_dropped": bool(by_type.get("media_pin_drop")),
         "explicit_rating": None,
     }
@@ -559,16 +559,16 @@ def derive_label_from_events(events: list) -> tuple:
     if by_type.get("poi_completed") and by_type.get("media_pin_drop"):
         return 5.0, "poi_completed_pin", details, context
 
-    # Priority 3: poi_completed + visit_navigate (visited AND navigated)
-    if by_type.get("poi_completed") and by_type.get("visit_navigate"):
+    # Priority 3: poi_completed + visit_navigate_click (visited AND navigated)
+    if by_type.get("poi_completed") and by_type.get("visit_navigate_click"):
         return 5.0, "poi_completed_navigate", details, context
 
     # Priority 4: poi_completed (ground-truth visit confirmation)
     if by_type.get("poi_completed"):
         return 4.8, "poi_completed", details, context
 
-    # Priority 5: itinerary_add + navigate_click
-    if by_type.get("itinerary_add") and by_type.get("navigate_click"):
+    # Priority 5: itinerary_add + schedule_navigate_click
+    if by_type.get("itinerary_add") and by_type.get("schedule_navigate_click"):
         return 4.3, "itinerary_navigate", details, context
 
     # Priority 6: itinerary_add only
@@ -591,9 +591,9 @@ def derive_label_from_events(events: list) -> tuple:
     if by_type.get("card_impression") and max_card_dwell < LOW_DWELL_THRESHOLD_MS:
         return 2.5, "impression_low_dwell", details, context
 
-    # Priority 11: skipped in visit_end_early (planned but abandoned)
-    # Check if this POI was in a skipped_place_ids list of a visit_end_early event
-    for ev in by_type.get("visit_end_early", []):
+    # Priority 11: skipped in visit_day_end_early (planned but abandoned)
+    # Check if this POI was in a skipped_place_ids list of a visit_day_end_early event
+    for ev in by_type.get("visit_day_end_early", []):
         skipped = (ev.get("metrics") or {}).get("skipped_place_ids", [])
         entity_id = ""
         for e in events:

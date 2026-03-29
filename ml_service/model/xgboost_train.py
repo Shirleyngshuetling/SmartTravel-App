@@ -96,7 +96,7 @@ USER_BEHAVIORAL_FEATURES = [
     "total_media_pins",
     "total_pin_shares",
     "has_exported_calendar",
-    "visit_navigate_count",
+    "visit_navigate_click_count",
 ]
 
 # Per-category features (relative to the recommended POI's category)
