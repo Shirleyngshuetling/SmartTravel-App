@@ -126,6 +126,8 @@ db.createCollection("user_events", {
             dwell_ms:      { bsonType: ["int", "double"] },  // card_dwell / modal_dwell / roadmap_dwell
             followed_by_click: { bsonType: "bool" },          // card_dwell: true if user clicked the card before exit
             milestone:     { bsonType: "double" },            // scroll_depth: 0.25/0.5/0.75/0.9
+            depth_px:      { bsonType: ["int", "double"] }, // scroll_depth: absolute depth in pixels
+            content_height_px: { bsonType: ["int", "double"] }, // scroll_depth: scrollable content height
             filter_from:   { bsonType: "string" },            // filter_click: previous filter
             filter_to:     { bsonType: "string" },            // filter_click: new filter
             rating:        { bsonType: ["int", "double"] },   // feedback_submitted: 1-5 star rating
@@ -133,11 +135,25 @@ db.createCollection("user_events", {
             day_index:     { bsonType: ["int", "double"] },   // itinerary_add/remove/manual_reorder
             from_index:    { bsonType: ["int", "double"] },   // manual_reorder: original position
             to_index:      { bsonType: ["int", "double"] },   // manual_reorder: new position
+            total_count:   { bsonType: ["int", "double"] },   // visit_day_*: planned POI count
+            completed_count: { bsonType: ["int", "double"] }, // visit_day_end_early: completed POI count
+            completion_ratio: { bsonType: ["int", "double"] }, // visit_day_end_early: completed_count / total_count
+            elapsed_ms:    { bsonType: ["int", "double"] },   // visit_day_*: elapsed visit duration
+            elapsed_since_visit_start_ms: { bsonType: ["int", "double"] }, // poi_completed timing
+            was_dwell_prompted: { bsonType: "bool" },          // poi_completed: completed via dwell prompt
             place_ids:     { bsonType: "array" },             // arrange_click: selected place IDs
+            completed_place_ids: { bsonType: "array" },       // visit_day_end_early: completed place IDs
+            skipped_place_ids: { bsonType: "array" },         // visit_day_end_early: skipped place IDs
             sort_mode:     { bsonType: "string" },            // ai_sort_used: "auto_arrange" | "optimize_day"
             origin_id:     { bsonType: "string" },            // schedule_navigate_click: origin place ID
             destination_id:{ bsonType: "string" },            // schedule_navigate_click: destination place ID
-            feedback_tags:        { bsonType: "array" },             // feedback_submitted: selected tags
+            feedback_tags: { bsonType: "array" },             // feedback_submitted: selected tags
+            mood:          { bsonType: "string" },            // media_pin_drop: selected mood
+            has_note:      { bsonType: "bool" },              // media_pin_drop: note attached
+            has_photo:     { bsonType: "bool" },              // media_pin_drop: photo attached
+            pin_count:     { bsonType: ["int", "double"] }, // media_pin_share: number of shared pins
+            num_events_exported: { bsonType: ["int", "double"] }, // calendar_export: events exported
+            num_days:      { bsonType: ["int", "double"] }, // calendar_export: days exported
           }
         },
 
