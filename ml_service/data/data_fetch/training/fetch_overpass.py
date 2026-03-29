@@ -585,7 +585,7 @@ def save_progress(new_pois: List[Dict[str, Any]], output_file: Path, is_first: b
 
 def main():
     """Main execution function."""
-    output_file = OUTPUT_DIR / "overpass_pois_raw3.csv"
+    output_file = OUTPUT_DIR / "overpass_pois_raw.csv"
     is_first_save = True
     total_pois_saved = 0
     

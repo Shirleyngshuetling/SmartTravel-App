@@ -40,7 +40,7 @@ WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 PAGEVIEWS_API = "https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article"
 
 # Rate limiting
-REQUEST_DELAY = 0.5  # seconds between requests
+REQUEST_DELAY = 2  # seconds between requests
 
 
 # ==========================================================
@@ -75,13 +75,14 @@ def extract_wikidata_id(wikidata_value: str) -> Optional[str]:
     return None
 
 
-def fetch_wikidata_entity(wikidata_id: str) -> Optional[Dict[str, Any]]:
+def fetch_wikidata_entity(wikidata_id: str, max_retries: int = 15) -> Optional[Dict[str, Any]]:
     """
-    Fetch Wikidata entity data using the MediaWiki API.
-    
+    Fetch Wikidata entity data using the MediaWiki API with exponential backoff on 429 errors.
+
     Args:
         wikidata_id: Wikidata ID (e.g., 'Q123')
-        
+        max_retries: Maximum number of retry attempts on 429 errors
+
     Returns:
         Entity data dictionary or None on error
     """
@@ -91,25 +92,37 @@ def fetch_wikidata_entity(wikidata_id: str) -> Optional[Dict[str, Any]]:
         "format": "json",
         "props": "claims|sitelinks|labels|descriptions"
     }
-    
+
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/100.0.4896.127 Safari/537.36"
     }
-    
-    try:
-        response = requests.get(WIKIDATA_API, params=params, headers=headers, timeout=15)
-        response.raise_for_status()
-        data = response.json()
-        
-        entities = data.get("entities", {})
-        if wikidata_id in entities:
-            return entities[wikidata_id]
-        
-        return None
-        
-    except Exception as e:
-        print(f"  [WARNING] Error fetching Wikidata for {wikidata_id}: {e}")
-        return None
+
+    for attempt in range(max_retries):
+        try:
+            response = requests.get(WIKIDATA_API, params=params, headers=headers, timeout=15)
+
+            if response.status_code == 429:
+                if attempt < max_retries - 1:
+                    wait_time = 2 ** attempt  # 1, 2, 4 seconds
+                    print(f"  [WARNING] Rate limited (429) for {wikidata_id}, retrying in {wait_time}s (attempt {attempt + 1}/{max_retries})")
+                    time.sleep(wait_time)
+                    continue
+                else:
+                    print(f"  [WARNING] Rate limited (429) for {wikidata_id} after {max_retries} retries")
+                    return None
+
+            response.raise_for_status()
+            data = response.json()
+
+            entities = data.get("entities", {})
+            if wikidata_id in entities:
+                return entities[wikidata_id]
+
+            return None
+
+        except Exception as e:
+            print(f"  [WARNING] Error fetching Wikidata for {wikidata_id}: {e}")
+            return None
 
 
 def extract_instance_of(entity: Dict[str, Any]) -> List[str]:
