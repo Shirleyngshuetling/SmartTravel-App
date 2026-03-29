@@ -244,6 +244,32 @@ const ScheduleScreen = () => {
     ]);
   };
 
+  const handleEndTrip = () => {
+    if (!activePlan?.backendId) return;
+    const days = dayAssignments.days;
+    const totalPois = days.reduce((sum, d) => sum + d.length, 0);
+    const completedPois = days.reduce((sum, d) => sum + d.filter(p => p.schedule_id && completedPlaceIds[String(p.schedule_id)]).length, 0);
+    const daysCompletedFully = days.filter((d, idx) => d.length > 0 && d.every(p => p.schedule_id && completedPlaceIds[String(p.schedule_id)])).length;
+    const daysEndedEarly = days.filter((d, idx) => completedDays[idx] && !(d.length > 0 && d.every(p => p.schedule_id && completedPlaceIds[String(p.schedule_id)]))).length;
+
+    Alert.alert('End Trip', 'Are you sure you want to end this trip? The schedule will be locked.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'End Trip',
+        style: 'destructive',
+        onPress: () => {
+          endTrip(activePlan.backendId, {
+            total_pois: totalPois,
+            completed_pois: completedPois,
+            total_days: days.length,
+            days_completed_fully: daysCompletedFully,
+            days_ended_early: daysEndedEarly,
+          });
+        },
+      },
+    ]);
+  };
+
   useEffect(() => {
     mapHeightAnim.addListener(({ value }) => {
       currentMapHeight.current = value;
