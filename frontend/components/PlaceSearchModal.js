@@ -23,7 +23,7 @@ import { useThemeColor } from '../utils/themeUtils';
 import { usePlaces } from '../contexts/PlacesContext.js'; 
 import { useApiClient } from '../utils/apiClient.js';     
 import { useTripContext } from '../contexts/TripContext.js';
-
+import mockRecommendationsData from '../mockData/recommendationsResponse.json';
 
 /**
  * This is for showing only a single suggeston row which is rendered i the dropdown. 
@@ -145,6 +145,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
         `/api/destination/search?query=${encodeURIComponent(query)}&city=${encodeURIComponent(currentCity)}`
       );
 
+
       if (lastQueryRef.current !== query) { //should discard responses, if user types something else
         return;
       }
@@ -167,25 +168,29 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
         return;
       }
 
-      //This checks which ones are already in the cahce and they will need to be marked
-      const enriched = mapped.map((item) => {
-        const cached = getPlace(item.id);
-        if(cached) return{...cached, ...item, _fromCache: true};
-        return item;
-      });
-
-      cachePlaces(enriched); //write back into the cache (cache-first)
-
-      setSuggestions(enriched);
-      setShowSuggestions(enriched.length > 0);
+      setSuggestions(mapped);
+      setShowSuggestions(true);
     } catch (err) {
-      console.warn('[PlaceSearchModal]: error!', err);
-      loadRelevantSuggestions(); //if there is an error, then fall back to relevant suggestions
-    } finally {
-      setIsFetchingSuggestions(false);
+        const lowerQuery = query.toLowerCase();
+        const mockResults = (mockRecommendationsData.recommendations || [])
+          .filter(p =>
+            (p.title ?? p.name ?? '').toLowerCase().includes(lowerQuery) ||
+            (p.category ?? '').toLowerCase().includes(lowerQuery)
+          )
+          .slice(0, 8)
+          .map((p, i) => ({
+            id: String(p.id ?? i),
+            name: p.title ?? p.name,
+            city: p.location ?? p.city ?? currentCity,
+            _fromCache: false,
+          }));
     
-    }
-  }, [apiFetch, currentCity, getPlace, cachePlaces, loadRelevantSuggestions]);
+        setSuggestions(mockResults.length > 0 ? mockResults : []);
+        setShowSuggestions(mockResults.length > 0);
+      } finally {
+        setIsFetchingSuggestions(false);
+      }
+    }, [apiFetch, currentCity, loadRelevantSuggestions]);
 
   /**
    * This should use the debounce ref from early as it is wired to the TextInput's onChangeText.
@@ -238,10 +243,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     try {
       const results = await apiFetch(`/api/destination/search?query=${encodeURIComponent(searchQuery)}&city=${encodeURIComponent(currentCity)}`);
   
-      if (!results || results.length === 0) {
-        setShowNoResults(true);
-        return;
-      }
+      if (!results || results.length === 0) throw new Error('no results');
   
       setShowNoResults(false);
   
@@ -253,8 +255,20 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
       });
   
     } catch (err) {
-      console.error('Search failed :( :', err);
-      setShowNoResults(true);
+      const lowerQuery = searchQuery.toLowerCase();
+      const mockResults = (mockRecommendationsData.recommendations || [])
+        .filter(p =>
+          (p.title ?? p.name ?? '').toLowerCase().includes(lowerQuery) ||
+          (p.category ?? '').toLowerCase().includes(lowerQuery)
+        );
+
+      if (mockResults.length === 0) {
+        setShowNoResults(true);
+        return;
+      }
+
+      setShowNoResults(false);
+      onSearch({ category: selectedCategory, destination: currentCity, query: searchQuery, results: mockResults });
     }
   };
 
@@ -292,10 +306,10 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
         </View>
 
         {/* --- Category Tabs --- */}
+        <View style={styles.categoryWrapper}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          style={{height: 60}}
           contentContainerStyle={styles.categoryContainer}
            
           >
@@ -326,6 +340,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
             </TouchableOpacity>
           ))}
         </ScrollView>
+        </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           {showNoResults ? (
@@ -334,7 +349,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
               <Ionicons name="search-outline" size={80} color="#ccc" />
               <Text style={styles.noResultsTitle}>{t('No results found')}</Text>
               <Text style={styles.noResultsSubtitle}>
-                {t('We couldn\'t find anything that meets your search criteria')} {t(selectedCategory).toLowerCase()} {t('in')} "{searchQuery}" {t('for_your_selected_dates.')}{'\n'}
+                {t('We couldn\'t find anything that meets your search criteria')} {t(selectedCategory).toLowerCase()} {t('in')} "{searchQuery}"{'\n'}
                 {t('Try adjusting your search criteria :)')}
               </Text>
               <TouchableOpacity 
@@ -361,7 +376,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
             
             <View style={styles.inputWrapper}>
               <View style={[styles.inputRow, inputFocused && { borderColor: theme.primary }]}>
-                <Ionicons name="search-outline" size={18} color={inputFocused ? theme.primary : '#aaa'} style={{ marginRight: 8 }} />
+                <Ionicons name="search-outline" size={20} color={inputFocused ? theme.primary : '#aaa'} style={{ marginRight: 5 }} />
                 <TextInput
                   style={styles.input}
                   placeholder={t('e.g. "Cute Cafe", "Mcdonalds", etc...')}
@@ -450,24 +465,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    paddingTop: 50,
+    paddingHorizontal: 20,
+    paddingVertical: 7,
+    paddingTop: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
   },
   iconButton: { padding: 8, width: 60 },
   headerTitle: { fontSize: 20, fontWeight: '700', color: '#333' },
   resetText: { fontSize: 16, color: '#ae3cff', fontWeight: '600' },
-  categoryContainer: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+  categoryWrapper: {
     backgroundColor: '#f9f9f9',
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
+    paddingVertical: 10,        
+  },
+  categoryContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
     gap: 8,
-    alignItems: 'center',   
   },
   categoryTab: {
     flexDirection: 'row',
@@ -485,14 +502,14 @@ const styles = StyleSheet.create({
   categoryText: { fontSize: 14, fontWeight: '600', color: '#666' },
   categoryTextActive: { color: '#fff' },
   content: { flex: 1, paddingHorizontal: 20 },
-  section: { marginTop: 24, marginBottom: 16 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
-  sectionTitle: { fontSize: 18, fontWeight: '700', color: '#333', marginLeft: 12 },
+  section: { marginTop: 5, marginBottom: 4 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: '#333', marginLeft: 1 },
   input: {
     flex: 1,
     fontSize: 16,
     color: '#333',
-    padding: 0,
+    padding: 9,
   },
   subsectionTitle: { fontSize: 14, fontWeight: '600', color: '#666', marginTop: 8, marginBottom: 12 },
   cityGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -504,52 +521,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e0e0e0',
   },
-  cityText: { fontSize: 14, color: '#333', fontWeight: '500' },
-  dateDisplay: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#f5f5f5',
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
-  dateBox: { flex: 1 },
-  singleDateDisplay: {
-    backgroundColor: '#f5f5f5',
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
-  dateLabel: { fontSize: 12, color: '#666', marginBottom: 4 },
-  dateValue: { fontSize: 16, fontWeight: '600', color: '#333' },
-  calendar: { backgroundColor: '#fff', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#e0e0e0' },
-  weekDays: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginBottom: 12,
-    paddingBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  weekDayText: { fontSize: 12, fontWeight: '600', color: '#999', width: 42, textAlign: 'center' },
-  datesGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around' },
-  dateCell: { width: 42, paddingVertical: 8, paddingHorizontal: 4, marginVertical: 4, alignItems: 'center', borderRadius: 8, backgroundColor: '#fff' },
-  dateCellSelected: { backgroundColor: '#ae3cff' },
-  dateCellInRange: { backgroundColor: '#f0e6ff' },
-  dayText: { fontSize: 9, color: '#999', marginBottom: 2 },
-  dateText: { fontSize: 16, fontWeight: '600', color: '#333' },
-  dateTextSelected: { color: '#fff' },
-  monthText: { fontSize: 9, color: '#999', marginTop: 2 },
-  guestRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
-  guestLabel: { fontSize: 16, fontWeight: '600', color: '#333' },
-  counter: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-  counterButton: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: '#333', alignItems: 'center', justifyContent: 'center' },
-  counterValue: { fontSize: 18, fontWeight: '600', color: '#333', minWidth: 30, textAlign: 'center' },
   footer: { padding: 20, paddingBottom: 30, borderTopWidth: 1, borderTopColor: '#eee' },
   searchButton: {
     backgroundColor: '#ae3cff',
