@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,6 +12,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
 import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useTranslation } from 'react-i18next';
+import { useTripContext } from '../contexts/TripContext';
+import { useApiClient } from '../utils/apiClient';
+import Constants from 'expo-constants';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 /**
  * Currency Settings screen component for selecting preferred currency
@@ -33,17 +37,15 @@ const CurrencySettings = ({ navigation }) => {
     { id: 5, code: 'CNY', name: 'Chinese Yuan', symbol: '¥', flag: '🇨🇳' },
   ];
 
-  // State to track selected currency (default: USD)
-  const [selectedCurrency, setSelectedCurrency] = useState('USD');
+  const { currencyUnit, setCurrencyUnit } = useTripContext();
+  const { apiFetch } = useApiClient();
 
-  /**
-   * Handles currency selection
-   * @param {string} currencyCode - Selected currency code
-   */
   const handleSelectCurrency = (currencyCode) => {
-    setSelectedCurrency(currencyCode);
-    // Here you can also save to AsyncStorage or context for app-wide use
-    console.log(`Selected currency: ${currencyCode}`);
+    setCurrencyUnit(currencyCode);
+    apiFetch(`${API_BASE_URL}/api/user/profile`, {
+      method: 'PATCH',
+      body: JSON.stringify({ preferred_currency: currencyCode }),
+    }).catch((err) => console.warn('Failed to save currency preference:', err.message));
   };
 
   return (
@@ -86,8 +88,8 @@ const CurrencySettings = ({ navigation }) => {
               key={currency.id}
               style={[
                 styles.currencyItem,
-                selectedCurrency === currency.code && styles.currencyItemSelected,
-                selectedCurrency === currency.code && { backgroundColor: theme.veryLight, borderColor: theme.primary },
+                currencyUnit === currency.code && styles.currencyItemSelected,
+                currencyUnit === currency.code && { backgroundColor: theme.veryLight, borderColor: theme.primary },
               ]}
               onPress={() => handleSelectCurrency(currency.code)}
             >
@@ -101,7 +103,7 @@ const CurrencySettings = ({ navigation }) => {
 
               <View style={styles.currencyRight}>
                 <Text style={styles.currencySymbol}>{currency.symbol}</Text>
-                {selectedCurrency === currency.code && (
+                {currencyUnit === currency.code && (
                   <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
                 )}
               </View>

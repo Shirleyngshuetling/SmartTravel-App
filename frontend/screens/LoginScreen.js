@@ -16,11 +16,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { useAuth } from '../contexts/AuthContext';
+import { useTripContext } from '../contexts/TripContext';
+import { useTranslation } from 'react-i18next';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.132.193.150:5000';
 
 const LoginScreen = ({ navigation }) => {
   const { login } = useAuth();
+  const { setTemperatureUnit, setDistanceUnit, setCurrencyUnit } = useTripContext();
+  const { i18n } = useTranslation();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -51,9 +55,15 @@ const LoginScreen = ({ navigation }) => {
       const data = await response.json();
 
       if (response.ok) {
-        // SUCCESS: The server returned a JWT token and user info
         // Store user data in AuthContext
         await login(data.user, data.token);
+
+        // Apply saved preferences
+        const prefs = data.user;
+        if (prefs.preferred_language) i18n.changeLanguage(prefs.preferred_language);
+        if (prefs.preferred_temperature_unit) setTemperatureUnit(prefs.preferred_temperature_unit);
+        if (prefs.preferred_distance_unit) setDistanceUnit(prefs.preferred_distance_unit);
+        if (prefs.preferred_currency) setCurrencyUnit(prefs.preferred_currency);
 
         // Check if user has existing travel plans using the fresh token
         let destination = 'StartPage';

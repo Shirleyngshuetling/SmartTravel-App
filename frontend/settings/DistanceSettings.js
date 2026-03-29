@@ -12,7 +12,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
 import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useTranslation } from 'react-i18next';
-import { useTripContext } from '../contexts/TripContext'; // Import the global context
+import { useTripContext } from '../contexts/TripContext';
+import { useApiClient } from '../utils/apiClient';
+import Constants from 'expo-constants';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 /**
  * Distance Settings screen component
@@ -23,9 +27,8 @@ import { useTripContext } from '../contexts/TripContext'; // Import the global c
 const DistanceSettings = ({ navigation }) => {
   const { t } = useTranslation();
   
-  // Pull the global state from TripContext
-  // This ensures the selection persists when moving between screens
   const { distanceUnit, setDistanceUnit } = useTripContext();
+  const { apiFetch } = useApiClient();
 
   /**
    * Available distance units configuration
@@ -66,8 +69,10 @@ const DistanceSettings = ({ navigation }) => {
    */
   const handleSelectUnit = (unitCode) => {
     setDistanceUnit(unitCode);
-    console.log(`Global distance unit updated to: ${unitCode}`);
-    // Optional: Add Haptic feedback or a Toast message here
+    apiFetch(`${API_BASE_URL}/api/user/profile`, {
+      method: 'PATCH',
+      body: JSON.stringify({ preferred_distance_unit: unitCode }),
+    }).catch((err) => console.warn('Failed to save distance preference:', err.message));
   };
 
   return (
