@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
 import { deriveOpeningHoursState } from '../utils/openingHours';
 import { useTranslation } from 'react-i18next';
+import { useTripContext } from '../contexts/TripContext';
 
 
 const IMAGE_HEIGHT = 160;
@@ -49,6 +50,7 @@ export default function ExploreRecommendationCard({
   showPrice = true,
 }) {
   const [imageError, setImageError] = useState(false);
+  const { convertPrice } = useTripContext();
 
   useEffect(() => {
     setImageError(false);
@@ -75,25 +77,7 @@ export default function ExploreRecommendationCard({
     );
   };
 
-  /**
-   * Formats price range for display
-   * @param {string} priceRange - Price range (e.g., "10-20")
-   * @returns {string|null} Formatted price string
-   */
-  const formatPrice = (priceRange) => {
-    if (!priceRange || priceRange === 'None' || priceRange === 'NULL') {
-      return null;
-    }
-    
-    // Handle "10-20" format
-    if (priceRange.includes('-')) {
-      const [min, max] = priceRange.split('-');
-      return `£${min}-£${max}`;
-    }
-    
-    // Handle single price
-    return `£${priceRange}`;
-  };
+  const formatPrice = (priceRange) => convertPrice(priceRange);
 
   /**
    * Renders information line with label, time, and optional price
