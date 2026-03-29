@@ -20,6 +20,11 @@ const FAST_DRAG_VELOCITY_EXIT = 0.95;
 const ScheduleOverviewSection = ({
   mode = 'planning',
   completedPlaceIds = {},
+  completedDays = {},
+  isVisitActive = false,
+  isPlanCompleted = false,
+  onEndTripPress,
+  onReopenTripPress,
   onChangeTab,
   onSwitchToTripbag,
   onExportPress,
@@ -66,6 +71,9 @@ const ScheduleOverviewSection = ({
   const dayRowHeightRef = useRef(DAY_ROW_HEIGHT);
 
   const dayCount = dayAssignments.days.length;
+  const allDaysEnded = dayCount > 0 && dayAssignments.days.every((_, idx) => completedDays[idx]);
+  const allPoisComplete = totalPlacesCount > 0 && completedPlacesCount === totalPlacesCount;
+  const shouldShowEndTrip = allDaysEnded && !allPoisComplete && !isVisitActive && !isPlanCompleted && !!onEndTripPress;
 
   const getPlaceImage = (place) => {
     const details = getPlace(place.place_id || place.id);
@@ -397,6 +405,22 @@ const ScheduleOverviewSection = ({
             );
           })}
 
+          {/* End Trip: visible when all days ended but not all POIs complete */}
+          {shouldShowEndTrip && (
+            <TouchableOpacity style={styles.endTripBtn} onPress={onEndTripPress}>
+              <Ionicons name="flag-outline" size={16} color="#fff" />
+              <Text style={styles.endTripBtnText}>End Trip</Text>
+            </TouchableOpacity>
+          )}
+
+          {/* Reopen Trip: visible when plan is completed */}
+          {isPlanCompleted && onReopenTripPress && (
+            <TouchableOpacity style={styles.reopenTripBtn} onPress={onReopenTripPress}>
+              <Ionicons name="refresh-outline" size={16} color="#388E3C" />
+              <Text style={styles.reopenTripBtnText}>Reopen Trip</Text>
+            </TouchableOpacity>
+          )}
+
           <TouchableOpacity style={styles.exportBtn} onPress={onExportPress}>
             <Ionicons name="download-outline" size={16} color="#333" />
             <Text style={styles.exportBtnText}>Export</Text>
@@ -562,6 +586,13 @@ const ScheduleOverviewSection = ({
           );
         })}
 
+        {shouldShowEndTrip && (
+          <TouchableOpacity style={styles.endTripBtn} onPress={onEndTripPress}>
+            <Ionicons name="flag-outline" size={16} color="#fff" />
+            <Text style={styles.endTripBtnText}>End Trip</Text>
+          </TouchableOpacity>
+        )}
+
         <TouchableOpacity style={styles.exportBtn} onPress={onExportPress}>
           <Ionicons name="download-outline" size={16} color="#333" />
           <Text style={styles.exportBtnText}>{t('export')}</Text>
@@ -642,7 +673,11 @@ const styles = StyleSheet.create({
   deleteDayBtn: { position: 'absolute', bottom: 8, right: 0, padding: 2 },
 
   exportBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#F5F5F5', borderRadius: 14, paddingVertical: 12, marginTop: 20 },
-  exportBtnText: { fontSize: 13, fontWeight: '700', color: '#333' }
+  exportBtnText: { fontSize: 13, fontWeight: '700', color: '#333' },
+  endTripBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#D32F2F', borderRadius: 14, paddingVertical: 14, marginTop: 20 },
+  endTripBtnText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+  reopenTripBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#E8F5E9', borderRadius: 14, paddingVertical: 14, marginTop: 12 },
+  reopenTripBtnText: { fontSize: 14, fontWeight: '700', color: '#388E3C' },
 });
 
 export default ScheduleOverviewSection;
