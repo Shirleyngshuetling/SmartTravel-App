@@ -1,11 +1,13 @@
 /**
  * AnalyticsService - User behaviour tracking across all screens
  *
- * Tracks 17 event types aligned with the MongoDB user_events schema:
+ * Tracks 24 event types aligned with the MongoDB user_events schema:
  *   card_impression, card_dwell, card_click, modal_dwell,
  *   marker_click, tripbag_add, tripbag_remove, filter_click, scroll_depth,
- *   navigate_click, arrange_click, itinerary_add, itinerary_remove,
- *   ai_sort_used, manual_reorder, roadmap_dwell, feedback_submitted
+ *   schedule_navigate_click, arrange_click, itinerary_add, itinerary_remove,
+ *   ai_sort_used, manual_reorder, roadmap_dwell, feedback_submitted,
+ *   visit_day_complete, visit_day_end_early, poi_completed, media_pin_drop,
+ *   media_pin_share, visit_navigate_click, calendar_export
  *
  * Features: batch reporting, session management, offline queue.
  * @module utils/AnalyticsService
@@ -60,7 +62,7 @@ class AnalyticsService {
       tripbag_remove: 0,
       filter_click: 0,
       scroll_depth: 0,
-      navigate_click: 0,
+      schedule_navigate_click: 0,
       arrange_click: 0,
       itinerary_add: 0,
       itinerary_remove: 0,
@@ -68,6 +70,13 @@ class AnalyticsService {
       manual_reorder: 0,
       roadmap_dwell: 0,
       feedback_submitted: 0,
+      visit_day_complete: 0,
+      visit_day_end_early: 0,
+      poi_completed: 0,
+      media_pin_drop: 0,
+      media_pin_share: 0,
+      visit_navigate_click: 0,
+      calendar_export: 0,
       sent: 0,
       failed: 0,
       pending: 0,
@@ -678,10 +687,10 @@ class AnalyticsService {
   }
 
   // ---------------------------------------------------------------------------
-  // 8. navigate_click  (user taps "Navigate" between two places on Roadmap)
+  // 8. schedule_navigate_click  (user taps "Navigate" between two places on Roadmap)
   // ---------------------------------------------------------------------------
   trackNavigateClick(originPlace, destinationPlace, dayIndex) {
-    const event = this.buildEvent('navigate_click', {
+    const event = this.buildEvent('schedule_navigate_click', {
       entity: this._buildEntity(destinationPlace),
       metrics: {
         origin_id: String(originPlace.id),
@@ -691,7 +700,7 @@ class AnalyticsService {
       page: 'roadmap',
     });
     this.addEvent(event);
-    this.stats.navigate_click++;
+    this.stats.schedule_navigate_click++;
     console.log(`Navigate: ${originPlace.name || originPlace.id} → ${destinationPlace.name || destinationPlace.id}`);
   }
 
@@ -825,16 +834,175 @@ class AnalyticsService {
   }
 
   // ---------------------------------------------------------------------------
+  // 16. visit_day_complete  (user ends a visit day with all POIs completed)
+  // ---------------------------------------------------------------------------
+  trackVisitComplete(dayIndex, totalCount, elapsedMs, sessionNumber = 1) {
+    const event = this.buildEvent('visit_day_complete', {
+      entity: { type: 'page', id: 'visit', name: 'Visit' },
+      metrics: {
+        day_index: dayIndex,
+        total_count: totalCount,
+        elapsed_ms: elapsedMs,
+        visit_session_number: sessionNumber,
+      },
+      page: 'visit',
+    });
+    this.addEvent(event);
+    this.stats.visit_day_complete++;
+    console.log(`Visit complete: Day ${dayIndex + 1}, ${totalCount} POIs, ${elapsedMs}ms, session ${sessionNumber}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 17. visit_day_end_early  (user ends day with incomplete POIs via long press)
+  // ---------------------------------------------------------------------------
+  trackVisitEndEarly(dayIndex, completedCount, totalCount, completedPlaceIds, skippedPlaceIds, elapsedMs, sessionNumber = 1) {
+    const event = this.buildEvent('visit_day_end_early', {
+      entity: { type: 'page', id: 'visit', name: 'Visit' },
+      metrics: {
+        day_index: dayIndex,
+        completed_count: completedCount,
+        total_count: totalCount,
+        completion_ratio: totalCount > 0 ? completedCount / totalCount : 0,
+        completed_place_ids: completedPlaceIds,
+        skipped_place_ids: skippedPlaceIds,
+        elapsed_ms: elapsedMs,
+        visit_session_number: sessionNumber,
+      },
+      page: 'visit',
+    });
+    this.addEvent(event);
+    this.stats.visit_day_end_early++;
+    console.log(`Visit end early: Day ${dayIndex + 1}, ${completedCount}/${totalCount} POIs, session ${sessionNumber}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 18. poi_completed  (user marks a POI as visited during visit mode)
+  // ---------------------------------------------------------------------------
+  trackPoiCompleted(placeData, dayIndex, elapsedSinceVisitStartMs, wasDwellPrompted = false) {
+    const event = this.buildEvent('poi_completed', {
+      entity: this._buildEntity(placeData),
+      metrics: {
+        day_index: dayIndex,
+        elapsed_since_visit_start_ms: elapsedSinceVisitStartMs,
+        was_dwell_prompted: wasDwellPrompted,
+      },
+      page: 'visit',
+    });
+    this.addEvent(event);
+    this.stats.poi_completed++;
+    console.log(`POI completed: ${placeData.name || placeData.title || placeData.id}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 19. media_pin_drop  (user saves a media pin at a location)
+  // ---------------------------------------------------------------------------
+  trackMediaPinDrop(placeData, mood, hasNote, hasPhoto) {
+    const event = this.buildEvent('media_pin_drop', {
+      entity: placeData ? this._buildEntity(placeData) : { type: 'page', id: 'visit', name: 'Visit' },
+      metrics: {
+        mood: mood || '',
+        has_note: !!hasNote,
+        has_photo: !!hasPhoto,
+      },
+      page: 'visit',
+    });
+    this.addEvent(event);
+    this.stats.media_pin_drop++;
+    console.log(`Media pin drop: mood=${mood}, note=${!!hasNote}, photo=${!!hasPhoto}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 20. media_pin_share  (user shares collected pins)
+  // ---------------------------------------------------------------------------
+  trackMediaPinShare(pinCount) {
+    const event = this.buildEvent('media_pin_share', {
+      entity: { type: 'page', id: 'visit', name: 'Visit' },
+      metrics: { pin_count: pinCount },
+      page: 'visit',
+    });
+    this.addEvent(event);
+    this.stats.media_pin_share++;
+    console.log(`Media pin share: ${pinCount} pins`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 21. visit_navigate_click  (user taps Navigate to POI during visit mode)
+  // ---------------------------------------------------------------------------
+  trackVisitNavigate(placeData) {
+    const event = this.buildEvent('visit_navigate_click', {
+      entity: placeData ? this._buildEntity(placeData) : { type: 'page', id: 'visit', name: 'Visit' },
+      page: 'visit',
+    });
+    this.addEvent(event);
+    this.stats.visit_navigate_click++;
+    console.log(`Visit navigate: ${placeData?.name || placeData?.title || placeData?.id || 'unknown'}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 22. calendar_export  (user exports itinerary to device calendar)
+  // ---------------------------------------------------------------------------
+  trackCalendarExport(numEventsExported, numDays) {
+    const event = this.buildEvent('calendar_export', {
+      entity: { type: 'page', id: 'schedule', name: 'Schedule' },
+      metrics: {
+        num_events_exported: numEventsExported,
+        num_days: numDays,
+      },
+      page: 'roadmap',
+    });
+    this.addEvent(event);
+    this.stats.calendar_export++;
+    console.log(`Calendar export: ${numEventsExported} events, ${numDays} days`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 23. trip_ended  (user explicitly ends trip via End Trip button)
+  // ---------------------------------------------------------------------------
+  trackTripEnded(planId, stats) {
+    const event = this.buildEvent('trip_ended', {
+      entity: { type: 'plan', id: String(planId), name: 'Plan' },
+      metrics: {
+        total_pois: stats?.total_pois || 0,
+        completed_pois: stats?.completed_pois || 0,
+        completion_ratio: stats?.total_pois > 0 ? stats.completed_pois / stats.total_pois : 0,
+        total_days: stats?.total_days || 0,
+        days_completed_fully: stats?.days_completed_fully || 0,
+        days_ended_early: stats?.days_ended_early || 0,
+      },
+      page: 'schedule',
+    });
+    event.plan_id = planId ? String(planId) : null;
+    this.addEvent(event);
+    console.log(`Trip ended: plan=${planId}, ${stats?.completed_pois}/${stats?.total_pois} POIs`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 24. plan_reopened  (user reopens a completed plan)
+  // ---------------------------------------------------------------------------
+  trackPlanReopened(planId) {
+    const event = this.buildEvent('plan_reopened', {
+      entity: { type: 'plan', id: String(planId), name: 'Plan' },
+      page: 'schedule',
+    });
+    event.plan_id = planId ? String(planId) : null;
+    this.addEvent(event);
+    console.log(`Plan reopened: plan=${planId}`);
+  }
+
+  // ---------------------------------------------------------------------------
   // Event queue
   // ---------------------------------------------------------------------------
   addEvent(event) {
-    // Deduplicate: skip if same event type + entity id (+ rating_type if present) within 2s window
+    // Deduplicate: skip if same event type + entity id (+ rating_type/day_index if present) within 2s window
     const now = Date.now();
     const entityId = event.entity?.id || '';
     const ratingType = event.metrics?.rating_type || '';
-    const dedupKey = ratingType
-      ? `${event.event}:${entityId}:${ratingType}`
-      : `${event.event}:${entityId}`;
+    const dayIndex = event.metrics?.day_index;
+    const sessionNum = event.metrics?.visit_session_number;
+    let dedupKey = `${event.event}:${entityId}`;
+    if (ratingType) dedupKey += `:${ratingType}`;
+    if (dayIndex != null) dedupKey += `:d${dayIndex}`;
+    if (sessionNum != null) dedupKey += `:s${sessionNum}`;
     const DEDUP_WINDOW = 2000;
 
     // Prune expired entries
@@ -930,10 +1098,13 @@ class AnalyticsService {
       card_click: 0, modal_dwell: 0,
       marker_click: 0, tripbag_add: 0, tripbag_remove: 0,
       filter_click: 0, scroll_depth: 0,
-      navigate_click: 0, arrange_click: 0,
+      schedule_navigate_click: 0, arrange_click: 0,
       itinerary_add: 0, itinerary_remove: 0,
       ai_sort_used: 0, manual_reorder: 0,
       roadmap_dwell: 0, feedback_submitted: 0,
+      visit_day_complete: 0, visit_day_end_early: 0, poi_completed: 0,
+      media_pin_drop: 0, media_pin_share: 0, visit_navigate_click: 0,
+      calendar_export: 0,
       sent: 0, failed: 0, pending: 0,
     };
     this.eventQueue = [];
