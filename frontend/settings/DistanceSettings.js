@@ -38,7 +38,7 @@ const DistanceSettings = ({ navigation }) => {
       id: 1, 
       code: 'KM', 
       name: t('kilometers'), 
-      description: t('metric_system_km'),
+      description: t('metric_system'),
       icon: 'speedometer-outline',
       example: '1 km = 1,000 meters'
     },
@@ -46,7 +46,7 @@ const DistanceSettings = ({ navigation }) => {
       id: 2, 
       code: 'MI', 
       name: t('miles'), 
-      description: t('imperial_system_mi'),
+      description: t('imperial_system'),
       icon: 'car-outline',
       example: '1 mile = 1.609 kilometers'
     },
