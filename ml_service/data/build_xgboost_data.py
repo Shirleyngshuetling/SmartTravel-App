@@ -76,22 +76,32 @@ SIGNAL_EVENTS = {
 def _derive_label(events: list, place_id: str | None = None) -> float:
     """Derive a feedback score from raw events for one (user, place) pair.
 
-    Label scale matches DeepFM's build_deepfm_data.py:
-        5.0 - poi_completed + media_pin_drop / visit_navigate_click (confirmed visit + strong engagement)
-        4.8 - poi_completed (ground-truth visit)
-        4.3 - itinerary_add + schedule_navigate_click (strong pre-visit intent)
-        4.0 - itinerary (planning intent)
-        3.8 - tripbag_add (save to wishlist)
+    Label scale matches DeepFM's build_deepfm_data.py and resolves
+    conflicting signals by recency/final state (not score-only ordering).
+
+        explicit_rating from feedback_submitted metrics.rating
+        5.0 - poi_completed + media_pin_drop / visit_navigate_click
+        4.8 - poi_completed
+        1.8 - visit_skipped from visit_day_end_early
+        1.6 - itinerary_remove (final state)
+        1.5 - tripbag_remove (final state)
+        4.3 - itinerary_add + schedule_navigate_click (active)
+        4.0 - itinerary_add (active)
+        3.8 - tripbag_add (active)
         3.5 - card_click + high modal dwell (>10 s)
         3.0 - card_click only
         2.5 - impression + low dwell (<2 s)
-        2.0 - shown but no interaction (implicit negative)
-        1.8 - skipped in visit_day_end_early (planned but abandoned)
-        1.5 - tripbag_remove (explicit negative)
+        2.0 - shown but no meaningful interaction
     """
     by_type: dict[str, list] = defaultdict(list)
     for ev in events:
         by_type[ev.get("event", "")].append(ev)
+
+    def _latest_ts(ev_list: list):
+        ts_values = [e.get("ts") for e in ev_list if e.get("ts") is not None]
+        if not ts_values:
+            return None
+        return max(ts_values)
 
     # Explicit rating takes top priority
     for ev in by_type.get("feedback_submitted", []):
@@ -111,39 +121,19 @@ def _derive_label(events: list, place_id: str | None = None) -> float:
         if d and d > max_card_dwell:
             max_card_dwell = d
 
-    # Visit execution signals (ground truth)
-    if by_type.get("poi_completed") and by_type.get("media_pin_drop"):
-        return 5.0
-    if by_type.get("poi_completed") and by_type.get("visit_navigate_click"):
-        return 5.0
-    if by_type.get("poi_completed"):
-        return 4.8
-
-    if by_type.get("itinerary_add") and by_type.get("schedule_navigate_click"):
-        return 4.3
-    if by_type.get("itinerary_add"):
-        return 4.0
-    if by_type.get("tripbag_add"):
-        return 3.8
-    if by_type.get("card_click") and max_modal_dwell > HIGH_DWELL_THRESHOLD_MS:
-        return 3.5
-    if by_type.get("card_click"):
-        return 3.0
-
-    # Check if this POI was skipped during an early visit end
-    # After injection fix, visit_day_end_early events land in per-POI groups.
-    # Verify the specific POI is in the skipped list.
+    # Build place-specific skipped signal from visit_day_end_early metrics.
+    # This event is injected into each skipped POI group upstream.
     target_place_id = ""
     if place_id not in (None, ""):
         target_place_id = str(place_id)
     else:
-        # Fallback for callers that only pass raw events.
         for e in events:
             eid = (e.get("entity") or {}).get("id", "")
-            if eid not in (None, "", "visit"):
+            if eid not in (None, ""):
                 target_place_id = str(eid)
                 break
 
+    skipped_events = []
     for ev in by_type.get("visit_day_end_early", []):
         raw_skipped = (ev.get("metrics") or {}).get("skipped_place_ids", [])
         if not isinstance(raw_skipped, (list, tuple, set)):
@@ -155,10 +145,80 @@ def _derive_label(events: list, place_id: str | None = None) -> float:
             if spid not in (None, "")
         }
         if target_place_id and target_place_id in skipped:
-            return 1.8
+            skipped_events.append(ev)
 
-    if by_type.get("tripbag_remove"):
+    latest_poi_completed_ts = _latest_ts(by_type.get("poi_completed", []))
+    latest_skipped_ts = _latest_ts(skipped_events)
+    latest_tripbag_add_ts = _latest_ts(by_type.get("tripbag_add", []))
+    latest_tripbag_remove_ts = _latest_ts(by_type.get("tripbag_remove", []))
+    latest_itinerary_add_ts = _latest_ts(by_type.get("itinerary_add", []))
+    latest_itinerary_remove_ts = _latest_ts(by_type.get("itinerary_remove", []))
+
+    has_completion = latest_poi_completed_ts is not None
+    has_skipped = latest_skipped_ts is not None
+
+    # Resolve terminal visit outcomes by recency so skipped can override stale positives.
+    if has_completion and (not has_skipped or latest_poi_completed_ts >= latest_skipped_ts):
+        if by_type.get("media_pin_drop"):
+            return 5.0
+        if by_type.get("visit_navigate_click"):
+            return 5.0
+        return 4.8
+
+    if has_skipped and (not has_completion or latest_skipped_ts > latest_poi_completed_ts):
+        return 1.8
+
+    tripbag_active = bool(by_type.get("tripbag_add")) and (
+        latest_tripbag_remove_ts is None
+        or (
+            latest_tripbag_add_ts is not None
+            and latest_tripbag_add_ts > latest_tripbag_remove_ts
+        )
+    )
+    tripbag_removed_final = bool(by_type.get("tripbag_remove")) and (
+        latest_tripbag_add_ts is None
+        or (
+            latest_tripbag_remove_ts is not None
+            and latest_tripbag_remove_ts >= latest_tripbag_add_ts
+        )
+    )
+
+    itinerary_active = bool(by_type.get("itinerary_add")) and (
+        latest_itinerary_remove_ts is None
+        or (
+            latest_itinerary_add_ts is not None
+            and latest_itinerary_add_ts > latest_itinerary_remove_ts
+        )
+    )
+    itinerary_removed_final = bool(by_type.get("itinerary_remove")) and (
+        latest_itinerary_add_ts is None
+        or (
+            latest_itinerary_remove_ts is not None
+            and latest_itinerary_remove_ts >= latest_itinerary_add_ts
+        )
+    )
+
+    if itinerary_removed_final:
+        return 1.6
+
+    if tripbag_removed_final:
         return 1.5
+
+    if itinerary_active and by_type.get("schedule_navigate_click"):
+        return 4.3
+
+    if itinerary_active:
+        return 4.0
+
+    if tripbag_active:
+        return 3.8
+
+    if by_type.get("card_click") and max_modal_dwell > HIGH_DWELL_THRESHOLD_MS:
+        return 3.5
+
+    if by_type.get("card_click"):
+        return 3.0
+
     if by_type.get("card_impression") and max_card_dwell < LOW_DWELL_THRESHOLD_MS:
         return 2.5
 
