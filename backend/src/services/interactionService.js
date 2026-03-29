@@ -223,6 +223,8 @@ const VALID_EVENTS = new Set([
     'marker_click', 'tripbag_add', 'tripbag_remove', 'filter_click', 'scroll_depth',
     'navigate_click', 'arrange_click', 'itinerary_add', 'itinerary_remove',
     'ai_sort_used', 'manual_reorder', 'roadmap_dwell', 'feedback_submitted',
+    'visit_complete', 'visit_end_early', 'poi_completed', 'media_pin_drop',
+    'media_pin_share', 'visit_navigate', 'calendar_export',
 ]);
 
 /**
