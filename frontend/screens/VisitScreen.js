@@ -69,7 +69,7 @@ const VisitScreen = () => {
     markPlaceVisited, setActiveDayIndex,
     addMediaPin, getMediaPins, dayEndSummary, tripEndSummary,
     dismissDayEnd, dismissTripEnd, shareMediaPins, isDayCompleted, isPlanCompleted,
-    loadVisitData, reopenPlan,
+    loadVisitData, reopenPlan, getDaySessionCount,
   } = useVisit();
 
   const [selectedDayIndex, setSelectedDayIndex] = useState(0);
@@ -392,7 +392,7 @@ const VisitScreen = () => {
       );
       return;
     }
-    startVisit(selectedDayIndex);
+    startVisit(selectedDayIndex, activePlan?.backendId || null);
     sheetHeight.current = BOTTOM_SHEET_MID;
     Animated.spring(sheetAnim, { toValue: BOTTOM_SHEET_MID, useNativeDriver: false }).start();
   };
@@ -409,8 +409,9 @@ const VisitScreen = () => {
           const visited = dayPlaces.filter(p => p.schedule_id && visitedPlaceIds[String(p.schedule_id)]);
           const visitedAll = dayPlaces.length > 0 && visited.length === dayPlaces.length;
 
+          const sessionNumber = getDaySessionCount(activeDayIndex, activePlan?.backendId || null) || 1;
           if (visitedAll) {
-            analyticsService.trackVisitComplete(activeDayIndex, dayPlaces.length, elapsedMs);
+            analyticsService.trackVisitComplete(activeDayIndex, dayPlaces.length, elapsedMs, sessionNumber);
           } else {
             const completedIds = visited.map(p => String(p.place_id || p.id));
             const skippedIds = dayPlaces
@@ -418,7 +419,7 @@ const VisitScreen = () => {
               .map(p => String(p.place_id || p.id));
             analyticsService.trackVisitEndEarly(
               activeDayIndex, visited.length, dayPlaces.length,
-              completedIds, skippedIds, elapsedMs,
+              completedIds, skippedIds, elapsedMs, sessionNumber,
             );
           }
 
