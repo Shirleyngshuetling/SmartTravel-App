@@ -14,9 +14,9 @@ rather than collapsed into a single row.
 
 Data sources
 ------------
-- MongoDB ``recommendation_logs``  – behavioural feature snapshots + recommended items
-- MongoDB ``user_events``          – post-recommendation interactions (for label derivation)
-- MongoDB ``poi_behavioral_stats`` – global POI CTR
+- MongoDB ``recommendation_logs``  - behavioural feature snapshots + recommended items
+- MongoDB ``user_events``          - post-recommendation interactions (for label derivation)
+- MongoDB ``poi_behavioral_stats`` - global POI CTR
 
 Output
 ------
@@ -67,6 +67,9 @@ SIGNAL_EVENTS = {
     "card_impression", "card_dwell", "card_click", "modal_dwell",
     "marker_click", "tripbag_add", "tripbag_remove", "navigate_click",
     "itinerary_add", "itinerary_remove", "feedback_submitted",
+    # Visit execution signals
+    "poi_completed", "visit_navigate", "media_pin_drop", "media_pin_share",
+    "visit_complete", "visit_end_early", "calendar_export",
 }
 
 
@@ -74,13 +77,17 @@ def _derive_label(events: list) -> float:
     """Derive a feedback score from raw events for one (user, place) pair.
 
     Label scale matches DeepFM's build_deepfm_data.py:
-        5.0 – tripbag_add + navigate_click
-        4.5 – tripbag_add / itinerary_add
-        4.0 – card_click + high modal dwell (>10 s)
-        3.5 – card_click only
-        2.5 – impression + low dwell (<2 s)
-        2.0 – shown but no interaction (implicit negative)
-        1.5 – tripbag_remove (explicit negative)
+        5.0 - poi_completed + media_pin_drop / visit_navigate (confirmed visit + strong engagement)
+        4.8 - poi_completed (ground-truth visit)
+        4.3 - itinerary_add + navigate_click (strong pre-visit intent)
+        4.0 - itinerary (planning intent)
+        3.8 - tripbag_add (save to wishlist)
+        3.5 - card_click + high modal dwell (>10 s)
+        3.0 - card_click only
+        2.5 - impression + low dwell (<2 s)
+        2.0 - shown but no interaction (implicit negative)
+        1.8 - skipped in visit_end_early (planned but abandoned)
+        1.5 - tripbag_remove (explicit negative)
     """
     by_type: dict[str, list] = defaultdict(list)
     for ev in events:
@@ -104,16 +111,31 @@ def _derive_label(events: list) -> float:
         if d and d > max_card_dwell:
             max_card_dwell = d
 
-    if by_type.get("tripbag_add") and by_type.get("navigate_click"):
+    # Visit execution signals (ground truth)
+    if by_type.get("poi_completed") and by_type.get("media_pin_drop"):
         return 5.0
-    if by_type.get("tripbag_add"):
-        return 4.5
+    if by_type.get("poi_completed") and by_type.get("visit_navigate"):
+        return 5.0
+    if by_type.get("poi_completed"):
+        return 4.8
+
+    if by_type.get("itinerary_add") and by_type.get("navigate_click"):
+        return 4.3
     if by_type.get("itinerary_add"):
-        return 4.5
-    if by_type.get("card_click") and max_modal_dwell > HIGH_DWELL_THRESHOLD_MS:
         return 4.0
-    if by_type.get("card_click"):
+    if by_type.get("tripbag_add"):
+        return 3.8
+    if by_type.get("card_click") and max_modal_dwell > HIGH_DWELL_THRESHOLD_MS:
         return 3.5
+    if by_type.get("card_click"):
+        return 3.0
+
+    # Check if this POI was skipped during an early visit end
+    for ev in by_type.get("visit_end_early", []):
+        skipped = (ev.get("metrics") or {}).get("skipped_place_ids", [])
+        if skipped:
+            return 1.8
+
     if by_type.get("tripbag_remove"):
         return 1.5
     if by_type.get("card_impression") and max_card_dwell < LOW_DWELL_THRESHOLD_MS:
@@ -283,6 +305,14 @@ _BEHAVIORAL_KEYS = [
     "navigate_rate",
     "planning_intensity_ratio",
     "ctr_last_session",
+    # Visit execution features
+    "total_pois_completed",
+    "avg_completion_ratio",
+    "total_visit_sessions",
+    "total_media_pins",
+    "total_pin_shares",
+    "has_exported_calendar",
+    "visit_navigate_count",
 ]
 
 # DeepFM features extracted from recommendation_logs (user_features, context, items)
