@@ -215,7 +215,7 @@ export const recordViewDetails = async (rec_id, user_id, session_id, event, enti
 
 // ---------------------------------------------------------------------------
 // User behaviour events → MongoDB `user_events` collection
-// Matches the JSON schema defined in init_mongo.js (17 event types).
+// Matches the JSON schema defined in init_mongo.js (24 event types).
 // ---------------------------------------------------------------------------
 
 const VALID_EVENTS = new Set([
@@ -236,6 +236,21 @@ const VALID_EVENTS = new Set([
  * @returns {Promise<void>}
  */
 export const recordUserEvent = async (raw) => {
+    const toFiniteNumber = (value) => {
+        const n = Number(value);
+        return Number.isFinite(n) ? n : null;
+    };
+
+    const toFiniteInt = (value) => {
+        const n = Number(value);
+        return Number.isFinite(n) ? Math.floor(n) : null;
+    };
+
+    const normalizeStringArray = (value) => {
+        if (!Array.isArray(value)) return null;
+        return value.map((v) => String(v).trim()).filter(Boolean);
+    };
+
     // --- Validate required top-level fields ---
     if (!raw.user_id || !raw.session_id || !raw.event || !raw.page) {
         throw new Error('Missing required fields: user_id, session_id, event, page');
@@ -302,23 +317,65 @@ export const recordUserEvent = async (raw) => {
     }
 
     // metrics (optional, varies by event type)
-    if (raw.metrics) {
-        doc.metrics = {};
-        if (raw.metrics.dwell_ms != null)      doc.metrics.dwell_ms      = Math.floor(raw.metrics.dwell_ms);
-        if (raw.metrics.followed_by_click != null) doc.metrics.followed_by_click = !!raw.metrics.followed_by_click;
-        if (raw.metrics.milestone != null)     doc.metrics.milestone     = Number(raw.metrics.milestone);
-        if (raw.metrics.filter_from != null)   doc.metrics.filter_from   = raw.metrics.filter_from;
-        if (raw.metrics.filter_to != null)     doc.metrics.filter_to     = raw.metrics.filter_to;
-        if (raw.metrics.rating != null)        doc.metrics.rating        = Number(raw.metrics.rating);
-        if (raw.metrics.rating_type != null)   doc.metrics.rating_type   = String(raw.metrics.rating_type);
-        if (raw.metrics.day_index != null)     doc.metrics.day_index     = Math.floor(raw.metrics.day_index);
-        if (raw.metrics.from_index != null)    doc.metrics.from_index    = Math.floor(raw.metrics.from_index);
-        if (raw.metrics.to_index != null)      doc.metrics.to_index      = Math.floor(raw.metrics.to_index);
-        if (raw.metrics.place_ids != null)     doc.metrics.place_ids     = raw.metrics.place_ids;
-        if (raw.metrics.sort_mode != null)     doc.metrics.sort_mode     = String(raw.metrics.sort_mode);
-        if (raw.metrics.origin_id != null)     doc.metrics.origin_id     = String(raw.metrics.origin_id);
-        if (raw.metrics.destination_id != null) doc.metrics.destination_id = String(raw.metrics.destination_id);
-        if (raw.metrics.feedback_tags != null) doc.metrics.feedback_tags = raw.metrics.feedback_tags;
+    if (raw.metrics && typeof raw.metrics === 'object' && !Array.isArray(raw.metrics)) {
+        // Preserve known and future metric keys, then coerce typed fields.
+        doc.metrics = { ...raw.metrics };
+
+        const intMetricKeys = [
+            'dwell_ms',
+            'day_index',
+            'from_index',
+            'to_index',
+            'depth_px',
+            'content_height_px',
+            'total_count',
+            'elapsed_ms',
+            'completed_count',
+            'elapsed_since_visit_start_ms',
+            'pin_count',
+            'num_events_exported',
+            'num_days',
+        ];
+        intMetricKeys.forEach((key) => {
+            if (doc.metrics[key] == null) return;
+            const value = toFiniteInt(doc.metrics[key]);
+            if (value == null) delete doc.metrics[key];
+            else doc.metrics[key] = value;
+        });
+
+        const numberMetricKeys = ['milestone', 'rating', 'completion_ratio'];
+        numberMetricKeys.forEach((key) => {
+            if (doc.metrics[key] == null) return;
+            const value = toFiniteNumber(doc.metrics[key]);
+            if (value == null) delete doc.metrics[key];
+            else doc.metrics[key] = value;
+        });
+
+        const stringMetricKeys = [
+            'filter_from',
+            'filter_to',
+            'rating_type',
+            'sort_mode',
+            'origin_id',
+            'destination_id',
+            'mood',
+        ];
+        stringMetricKeys.forEach((key) => {
+            if (doc.metrics[key] != null) doc.metrics[key] = String(doc.metrics[key]);
+        });
+
+        const boolMetricKeys = ['followed_by_click', 'was_dwell_prompted', 'has_note', 'has_photo'];
+        boolMetricKeys.forEach((key) => {
+            if (doc.metrics[key] != null) doc.metrics[key] = !!doc.metrics[key];
+        });
+
+        const arrayMetricKeys = ['place_ids', 'feedback_tags', 'completed_place_ids', 'skipped_place_ids'];
+        arrayMetricKeys.forEach((key) => {
+            if (doc.metrics[key] == null) return;
+            const value = normalizeStringArray(doc.metrics[key]);
+            if (!value) delete doc.metrics[key];
+            else doc.metrics[key] = value;
+        });
     }
 
     // device (optional)
