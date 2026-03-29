@@ -6,17 +6,19 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
+import { useTranslation } from 'react-i18next';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 const ForgotPasswordScreen = ({ navigation, route }) => {
+  const { t } = useTranslation();
 const [email, setEmail] = useState(route.params?.email || '');
   const [isLoading, setIsLoading] = useState(false);
 
   const OTP_API_URL = `${API_BASE_URL}/api/otp/send_recovery_email`;
 
   const handleSendOTP = async () => {
-    if (!email) { Alert.alert('Error', 'Enter email'); return; }
+    if (!email) { Alert.alert(t('error'), t('enter_email')); return; }
 
     setIsLoading(true);
     const generatedOtp = Math.floor(1000 + Math.random() * 9000).toString();
@@ -31,9 +33,9 @@ const [email, setEmail] = useState(route.params?.email || '');
       if (response.ok) {
         navigation.navigate('OTPVerificationPage', { email: email, otp: generatedOtp });
       } else {
-        Alert.alert('Error', 'Email not sent');
+        Alert.alert(t('error'), t('email_not_sent'));
       }
-    } catch (error) { Alert.alert('Error', 'OTP Server down'); }
+    } catch (error) { Alert.alert(t('error'), t('otp_server_down')); }
     finally { setIsLoading(false); }
 };
 

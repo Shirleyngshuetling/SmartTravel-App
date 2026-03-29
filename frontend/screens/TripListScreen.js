@@ -95,6 +95,21 @@ const TripListScreen = ({ navigation, route }) => {
   } = useVisit();
   const [plans, setPlans] = useState([]);
 
+  const CATEGORY_CONFIG = {
+    current: {
+      icon: 'navigate-outline',
+      emptyText: t('no_trips_in_progress'),
+    },
+    future: {
+      icon: 'calendar-outline',
+      emptyText: t('no_upcoming_trips'),
+    },
+    past: {
+      icon: 'checkmark-done-outline',
+      emptyText: t('no_past_trips'),
+    },
+  };
+
   useEffect(() => {
     fetchUserPlans();
   }, []);
@@ -130,7 +145,7 @@ const TripListScreen = ({ navigation, route }) => {
       : t('past_trips', 'Past Trips');
 
   const formatDateRange = (plan) => {
-    if (!plan.startDate && !plan.endDate) return 'No dates set';
+    if (!plan.startDate && !plan.endDate) return t('no_dates_set');
     const opts = { day: 'numeric', month: 'short', year: 'numeric' };
     const start = plan.startDate
       ? new Date(plan.startDate).toLocaleDateString('en-US', opts)
@@ -248,8 +263,8 @@ const TripListScreen = ({ navigation, route }) => {
               style={[styles.createBtn, { backgroundColor: theme.primary }]}
               onPress={() => navigation.navigate('WherePage')}
             >
-              <Ionicons name="add" size={18} color="#fff" />
-              <Text style={styles.createBtnText}>Create a Plan</Text>
+              <Ionicons name="add" size={18} color={'#ffffff'} />
+              <Text style={styles.createBtnText}>{t('create_a_plan')}</Text>
             </TouchableOpacity>
           )}
         </View>

@@ -82,7 +82,8 @@ export const loginUserHandler = async (req, res) => {
     // Query database for the user with the given username
     // Only select active users (is_active=TRUE)
     const result = await client.query(
-      `SELECT user_id, username, password_hash
+      `SELECT user_id, username, password_hash,
+              preferred_language, preferred_distance_unit, preferred_temperature_unit, preferred_currency
        FROM users
        WHERE username = $1 AND is_active = TRUE`,
       [username.trim()],
@@ -114,7 +115,14 @@ export const loginUserHandler = async (req, res) => {
     res.json({
       message: "Login successful",
       token,
-      user: { user_id: user.user_id, username: user.username },
+      user: {
+        user_id: user.user_id,
+        username: user.username,
+        preferred_language: user.preferred_language,
+        preferred_distance_unit: user.preferred_distance_unit,
+        preferred_temperature_unit: user.preferred_temperature_unit,
+        preferred_currency: user.preferred_currency,
+      },
     });
   } catch (err) {
     logger.error("Login error", { error: err.message });

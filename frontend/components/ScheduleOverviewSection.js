@@ -91,9 +91,9 @@ const ScheduleOverviewSection = ({
   };
 
   const handleDeletePlace = (place) => {
-    Alert.alert("Remove Place", `Remove ${place.name || 'this place'} from unscheduled?`, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Remove", style: "destructive", onPress: () => {
+    Alert.alert(t('removePlaceTitle'), t('removePlaceMessage', { placeName: place.name || t('defaultPlaceName') }), [
+      { text: t('cancel'), style: "cancel" },
+      { text: t('remove'), style: "destructive", onPress: () => {
           removePlaceFromTrip(place.id, 'unscheduled');
           setSelectedPlaceId(null);
       }}
@@ -126,16 +126,16 @@ const ScheduleOverviewSection = ({
 
   const handleDeleteDay = (dayIndex) => {
     if (dayAssignments.days.length <= 1) {
-      Alert.alert("Cannot Delete", "You must have at least one day.");
+      Alert.alert(t('cannot_delete'), t('must_have_one_day'));
       return;
     }
     const placeCount = dayAssignments.days[dayIndex]?.length || 0;
     const msg = placeCount > 0
-      ? `Delete Day ${dayIndex + 1}? Its ${placeCount} place${placeCount > 1 ? 's' : ''} will move to Unscheduled.`
-      : `Delete Day ${dayIndex + 1}?`;
-    Alert.alert("Delete Day", msg, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => removeDay(dayIndex) },
+      ? t('delete_day_with_places', { day: dayIndex + 1, count: placeCount, s: placeCount > 1 ? 's' : '' })
+      : t('delete_day_simple', { day: dayIndex + 1 });
+    Alert.alert(t('delete_day'), msg, [
+      { text: t('cancel'), style: "cancel" },
+      { text: t('delete'), style: "destructive", onPress: () => removeDay(dayIndex) },
     ]);
   };
 
@@ -413,12 +413,12 @@ const ScheduleOverviewSection = ({
       <View style={styles.reelContainer}>
         <View style={styles.reelHeader}>
             <View style={styles.reelTitleRow}>
-              <Text style={styles.reelTitle}>Unscheduled Places</Text>
+              <Text style={styles.reelTitle}>{t('unscheduledPlaces')}</Text>
               <View style={styles.badge}><Text style={styles.badgeText}>{dayAssignments.unscheduled.length}</Text></View>
               {onAutoArrangePress && (
                 <TouchableOpacity style={styles.autoArrangeBtn} onPress={onAutoArrangePress}>
                   <Ionicons name="sparkles" size={12} color="#333" />
-                  <Text style={styles.autoArrangeBtnText}>Auto Arrange</Text>
+                  <Text style={styles.autoArrangeBtnText}>{t('autoArrange')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -435,7 +435,7 @@ const ScheduleOverviewSection = ({
                    <View style={styles.emptyIconCircle}>
                      <Ionicons name="bag-add-outline" size={24} color="#999" />
                    </View>
-                   <Text style={styles.emptyReelText}>Tap day to assign</Text>
+                   <Text style={styles.emptyReelText}>{t('tapDayToAssign')}</Text>
                </TouchableOpacity>
            ) : (
                dayAssignments.unscheduled.map((place, idx) => {
@@ -463,8 +463,8 @@ const ScheduleOverviewSection = ({
                             {isSelected && <View style={styles.selectedRing} />}
                         </View>
                         <View style={styles.cardTextContent}>
-                             <Text style={styles.cardTitle} numberOfLines={1}>{place.name || place.title || "Place"}</Text>
-                             <Text style={styles.cardSub} numberOfLines={1}>{place.category || place.displayCategory || "Point of Interest"}</Text>
+                             <Text style={styles.cardTitle} numberOfLines={1}>{place.name || place.title || t('defaultPlaceName')}</Text>
+                             <Text style={styles.cardSub} numberOfLines={1}>{place.category || place.displayCategory || t('pointOfInterest')}</Text>
                         </View>
                    </TouchableOpacity>
                  );
@@ -472,7 +472,7 @@ const ScheduleOverviewSection = ({
            )}
         </ScrollView>
         {selectedPlaceId && (
-            <Text style={styles.instructionText}>Tap a Day below to assign</Text>
+            <Text style={styles.instructionText}>{t('tapDayBelowToAssign')}</Text>
         )}
       </View>
 
@@ -496,10 +496,10 @@ const ScheduleOverviewSection = ({
       >
         {dayAssignments.days.map((places, index) => {
           const placeCount = places.length;
-          const placeName = places[0]?.name || places[0]?.title || 'Place';
-          const subtitle = placeCount > 0
-              ? `${placeCount} stop${placeCount > 1 ? 's' : ''} · ${placeName.substring(0,15)}...`
-              : "Tap to plan this day"
+          const placeName = places[0]?.name || places[0]?.title || t('defaultPlaceName');
+          const subtitle = placeCount > 0 
+              ? t('stops', { count: placeCount, s: placeCount > 1 ? 's' : '', placeName: placeName.substring(0,15) + '...' }) 
+              : t('tapToPlanThisDay')
 
           const panKey = `day-${index}`;
           const responder = panResponders[panKey];
@@ -527,14 +527,14 @@ const ScheduleOverviewSection = ({
                 {...(responder ? responder.panHandlers : {})}
               >
                 <View style={styles.dayInfo}>
-                  <Text style={styles.dayLabel}>Day {index + 1}</Text>
+                  <Text style={styles.dayLabel}>{t('dayLabel', { day: index + 1 })}</Text>
                   <Text style={styles.daySubLabel}>{subtitle}</Text>
                 </View>
 
                 <View style={styles.rightSection}>
                     {selectedPlaceId ? (
                         <View style={styles.assignBadge}>
-                            <Text style={styles.assignText}>Assign</Text>
+                            <Text style={styles.assignText}>{t('Assign')}</Text>
                             <Ionicons name="arrow-down-circle" size={14} color="#333" />
                         </View>
                     ) : (
@@ -564,7 +564,7 @@ const ScheduleOverviewSection = ({
 
         <TouchableOpacity style={styles.exportBtn} onPress={onExportPress}>
           <Ionicons name="download-outline" size={16} color="#333" />
-          <Text style={styles.exportBtnText}>Export</Text>
+          <Text style={styles.exportBtnText}>{t('export')}</Text>
         </TouchableOpacity>
       </ScrollView>
     </View>

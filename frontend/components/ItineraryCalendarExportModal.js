@@ -30,6 +30,7 @@ import {
     } from "../utils/calendarExport";
 import { useThemeColor } from '../utils/themeUtils';
 import { useTripContext } from "../contexts/TripContext";
+import { useTranslation } from 'react-i18next';
 
 const HOURS = Array.from({length: 24 }, (_, i) => i); // all 24 hours for the hour scroll picker!
 const MINUTES = [0,15,30,45]; //-> makes the code easier as it will be in quatre of an hour rather than unique times. someone can change that if they want haha!
@@ -152,13 +153,15 @@ const TimePicker = ({hour, minute, onChange}) => {
     /**
      * This exports the progress of the user (small progress bar and label shown while events are being saved one by one)
      */
-    const ExportProgress = ({ current, total }) => ( //current = number of events so far, total = number of events to save
+    const ExportProgress = ({ current, total, theme }) => { //current = number of events so far, total = number of events to save
+      const percent = total > 0 ? Math.round((current / total) * 100) : 0;
+      return (
         <View style={styles.progressContainer}>
           <View style={styles.progressBar}>
             <View
               style={[
                 styles.progressFill,
-                { width: `${Math.round((current / total) * 100)}%`, backgroundColor: theme.primary },
+                { width: `${percent}%`, backgroundColor: theme.primary },
               ]}
             />
           </View>
@@ -167,18 +170,30 @@ const TimePicker = ({hour, minute, onChange}) => {
           </Text>
         </View>
       );
+    };
 
-      const createLocalCalendar = async (name) => {
+      const createLocalCalendar = async (name, color = '#ae3cff') => {
         try {
           if (Platform.OS === 'ios') {
             // Find a source that allows calendar creation.
             // The default calendar's source (e.g. Exchange/managed) may not permit it,
             // so we enumerate all sources and prefer local/iCloud CalDAV sources.
             const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
-            const sources = calendars.map((c) => c.source).filter(Boolean);
+            const calendarSources = calendars.map((c) => c.source).filter(Boolean);
+
+            let apiSources = [];
+            if (typeof Calendar.getSourcesAsync === 'function') {
+              try {
+                apiSources = await Calendar.getSourcesAsync();
+              } catch (err) {
+                console.warn('[CalendarExportModal] Failed to load iOS sources via API:', err?.message || err);
+              }
+            }
 
             // Deduplicate sources by id
-            const uniqueSources = [...new Map(sources.map((s) => [s.id, s])).values()];
+            const uniqueSources = [...new Map([...apiSources, ...calendarSources]
+              .filter((s) => s?.id)
+              .map((s) => [s.id, s])).values()];
 
             // Try the default calendar's source first
             let chosenSource = null;
@@ -195,26 +210,34 @@ const TimePicker = ({hour, minute, onChange}) => {
             const fallbackSources = uniqueSources
               .filter((s) => s.id !== chosenSource?.id)
               .sort((a, b) => {
-                const aLocal = a.isLocalAccount || a.type === 'LOCAL' ? 0 : 1;
-                const bLocal = b.isLocalAccount || b.type === 'LOCAL' ? 0 : 1;
-                return aLocal - bLocal;
+                const rank = (source) => {
+                  const type = String(source.type || '').toUpperCase();
+                  const sourceName = String(source.name || '').toLowerCase();
+                  if (source.isLocalAccount || type === 'LOCAL') return 0;
+                  if (type === 'CALDAV' || sourceName.includes('icloud')) return 1;
+                  return 2;
+                };
+                return rank(a) - rank(b);
               });
 
             const sourcesToTry = chosenSource
               ? [chosenSource, ...fallbackSources]
               : fallbackSources;
 
+            if (sourcesToTry.length === 0) {
+              console.error('[CalendarExportModal] No usable iOS calendar sources found');
+              return null;
+            }
+
             for (const source of sourcesToTry) {
               try {
                 const newId = await Calendar.createCalendarAsync({
                   title: name,
-                  color: theme.primary,
+                  color,
                   entityType: Calendar.EntityTypes.EVENT,
                   sourceId: source.id,
                   source,
                   name,
-                  ownerAccount: 'personal',
-                  accessLevel: Calendar.CalendarAccessLevel.OWNER,
                 });
 
                 // Verify the calendar actually persisted — some iOS sources
@@ -223,10 +246,10 @@ const TimePicker = ({hour, minute, onChange}) => {
                 const persisted = allCals.some((c) => c.id === newId);
                 if (persisted) return newId;
 
-                console.warn(`[CalendarExportModal] Source "${source.name}" returned id but calendar did not persist`);
+                console.warn(`[CalendarExportModal] Source "${source.name || source.type || source.id}" returned id but calendar did not persist`);
                 // try next source
               } catch (err) {
-                console.warn(`[CalendarExportModal] Source "${source.name}" rejected creation:`, err?.message || err);
+                console.warn(`[CalendarExportModal] Source "${source.name || source.type || source.id}" rejected creation:`, err?.message || err);
                 // try next source
               }
             }
@@ -238,7 +261,7 @@ const TimePicker = ({hour, minute, onChange}) => {
           // Android — local type
           const newId = await Calendar.createCalendarAsync({
             title: name,
-            color: theme.primary,
+            color,
             entityType: Calendar.EntityTypes.EVENT,
             name,
             ownerAccount: 'personal',
@@ -264,6 +287,7 @@ const ItineraryCalendarExportModal = ({
     tripName,
     planId,
   }) => {
+    const { t } = useTranslation();
     const theme = useThemeColor();
     const [events, setEvents] = useState([]); //the list of event objects, one per itinerary stop
     const [exporting, setExporting] = useState(false); // is the export currently running?
@@ -391,10 +415,10 @@ const ItineraryCalendarExportModal = ({
     setCreatingCalendar(true);
     try {
       const name = tripName || 'My Trip';
-      const newId = await createLocalCalendar(name);
+      const newId = await createLocalCalendar(name, theme.primary);
  
       if (!newId) {
-        Alert.alert('Error', "Couldn't create the calendar. Please try again.");
+        Alert.alert(t('error'), t('couldnt_create_calendar'));
         return;
       }
  
@@ -412,7 +436,7 @@ const ItineraryCalendarExportModal = ({
       setSelectedCalendarId(newId);
     } catch (err) {
       console.error('[CalendarExportModal] handleCreateLocalCalendar error:', err);
-      Alert.alert('Error', 'Something went wrong creating the calendar.');
+      Alert.alert(t('error'), t('something_went_wrong_calendar'));
     } finally {
       setCreatingCalendar(false);
     }
@@ -429,7 +453,7 @@ const ItineraryCalendarExportModal = ({
      */
     const handleExport = async () => {
       if (events.length === 0) { //No events, so length would be 0, so nothing to export, return.
-        Alert.alert("Nothing to export");
+        Alert.alert(t('nothing_to_export'));
         return;
       }
       
@@ -443,7 +467,7 @@ const ItineraryCalendarExportModal = ({
        
     
         if (!granted) {
-          Alert.alert("Calendar Access Denied", "Please allow calendar access in your device settings.");
+          Alert.alert(t('calendar_access_denied'), t('allow_calendar_access_settings'));
           setExporting(false);
           return;
         }
@@ -468,10 +492,7 @@ const ItineraryCalendarExportModal = ({
         
     
         if (!calendarId) { //error handling!
-          Alert.alert(
-            "Calendar Error",
-            "No writable calendar was found on this device. Please enable an iCloud/Google/local calendar account and try again."
-          );
+          Alert.alert(t('calendar_error'), t('no_writable_calendar'));
           setExporting(false);
           return;
         }
@@ -527,22 +548,22 @@ const ItineraryCalendarExportModal = ({
       if (failed === 0) {
         // A little delay so the user sees 100% on the progress bar before the alert!
         setTimeout(() => {
-          const action = replacedByPlanId ? 'updated in' : 'added to';
+          const action = t(replacedByPlanId ? 'updated_in' : 'added_to');
           Alert.alert(
-            replacedByPlanId ? 'Calendar Updated!' : 'Added to Calendar!',
-            `${saved} stop${saved !== 1 ? 's' : ''} ${action} your "${tripName}" calendar. Open your calendar app to see them.`,
-            [{ text: 'Thank you!', onPress: onClose }]
+            t(replacedByPlanId ? 'calendar_updated' : 'added_to_calendar'),
+            t('calendar_stops_message', { saved, s: saved !== 1 ? 's' : '', action, tripName }),
+            [{ text: t('thank_you'), onPress: onClose }]
           );
         }, 400);
       } else {
         Alert.alert(
-          'Partially Saved',
-          `${saved} stops saved, ${failed} failed. You can re-export to retry the missing ones.`
+          t('partially_saved'),
+          t('partial_save_message', { saved, failed })
         );
       }
     } catch (err) {
       console.error('[CalendarExportModal] Export error:', err);
-      Alert.alert('Export Failed', err.message || 'Something went wrong. :( Please try again!');
+      Alert.alert(t('export_failed'), err.message || t('export_error_message'));
    } finally {
       setExporting(false);
     }
@@ -732,7 +753,7 @@ const ItineraryCalendarExportModal = ({
             {/* Footer */}
             <View style={styles.footer}>
               {exporting && (
-                <ExportProgress current={progress.current} total={progress.total} />
+                <ExportProgress current={progress.current} total={progress.total} theme={theme} />
               )}
               <TouchableOpacity
                 style={[styles.exportBtn, { backgroundColor: theme.primary, shadowColor: theme.primary }, (exporting || loadingCalendars || !selectedCalendarId) && styles.exportBtnDisabled]}

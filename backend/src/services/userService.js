@@ -14,7 +14,9 @@ export async function getUserProfile(userId) {
     try {
         //Query the user by their ID
         res = await client.query(
-            `SELECT user_id, username, full_name, age, email, signup_date, created_at, updated_at, last_login, is_active
+            `SELECT user_id, username, full_name, age, email, signup_date,
+                    preferred_language, preferred_distance_unit, preferred_temperature_unit, preferred_currency,
+                    created_at, updated_at, last_login, is_active
             FROM users
             WHERE user_id = $1` ,
             [userId]
@@ -54,7 +56,9 @@ export async function updateUserProfile(userId, updates) {
         UPDATE users
         SET ${fields.join(", ")}, updated_at = NOW()
         WHERE user_id = $${idx}
-        RETURNING user_id, username, full_name, age, email, signup_date, preferred_city_id, created_at, updated_at, last_login, is_active, profile_image_url
+        RETURNING user_id, username, full_name, age, email, signup_date,
+                 preferred_language, preferred_distance_unit, preferred_temperature_unit, preferred_currency,
+                 created_at, updated_at, last_login, is_active
     `;
 
     try {
@@ -118,4 +122,79 @@ export async function submitOnboardingPreferences(userId, preferences) {
     await feature_store.updateOne(filter, update, options); 
 
     return; //no values to be returned
+}
+
+/**
+ * Compiles all user data from PostgreSQL and MongoDB for GDPR export.
+ * Excludes base64 image/photo data to keep file size reasonable.
+ * @param {string} userId - User identifier
+ * @returns {Promise<Object>} All user data
+ */
+export async function exportUserData(userId) {
+    const client = await pool.connect();
+    try {
+        const [profile, tripbag, plans, days, entries, interactions, pins, searches, image] = await Promise.all([
+            client.query(`SELECT user_id, username, full_name, age, email, signup_date, preferred_language, preferred_distance_unit, preferred_temperature_unit, preferred_currency, created_at, updated_at, last_login, is_active FROM users WHERE user_id = $1`, [userId]),
+            client.query(`SELECT * FROM tripbag_items WHERE user_id = $1`, [userId]),
+            client.query(`SELECT * FROM travel_plans WHERE user_id = $1`, [userId]),
+            client.query(`SELECT * FROM trip_days WHERE plan_id IN (SELECT plan_id FROM travel_plans WHERE user_id = $1)`, [userId]),
+            client.query(`SELECT schedule_id, day_id, place_id, sequence_order, notes, is_completed, created_at, updated_at FROM schedule_entries WHERE day_id IN (SELECT day_id FROM trip_days WHERE plan_id IN (SELECT plan_id FROM travel_plans WHERE user_id = $1))`, [userId]),
+            client.query(`SELECT * FROM user_place_interactions WHERE user_id = $1`, [userId]),
+            client.query(`SELECT pin_id, plan_id, day_index, place_id, mood, note, lat, lon, created_at FROM media_pins WHERE plan_id IN (SELECT plan_id FROM travel_plans WHERE user_id = $1)`, [userId]),
+            client.query(`SELECT * FROM search_history WHERE user_id = $1`, [userId]),
+            client.query(`SELECT user_id, updated_at FROM profile_images WHERE user_id = $1::TEXT`, [userId]),
+        ]);
+        const mongo = await getMongo();
+        const featureData = await mongo.collection('feature_store').findOne({ user_id: userId });
+        return {
+            exportDate: new Date().toISOString(),
+            profile: profile.rows[0],
+            tripbag: tripbag.rows,
+            travelPlans: plans.rows,
+            tripDays: days.rows,
+            scheduleEntries: entries.rows,
+            placeInteractions: interactions.rows,
+            mediaPins: pins.rows,
+            searchHistory: searches.rows,
+            profileImageMeta: image.rows[0] || null,
+            featureStore: featureData || {},
+        };
+    } finally {
+        client.release();
+    }
+}
+
+/**
+ * Deletes all user data from PostgreSQL and MongoDB.
+ * Uses an explicit ordered transaction for a clear audit trail.
+ * @param {string} userId - User identifier
+ * @returns {Promise<void>}
+ */
+export async function deleteUserAccount(userId) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        await client.query(`DELETE FROM media_pins WHERE plan_id IN (SELECT plan_id FROM travel_plans WHERE user_id = $1)`, [userId]);
+        await client.query(`DELETE FROM schedule_entries WHERE day_id IN (SELECT day_id FROM trip_days WHERE plan_id IN (SELECT plan_id FROM travel_plans WHERE user_id = $1))`, [userId]);
+        await client.query(`DELETE FROM trip_days WHERE plan_id IN (SELECT plan_id FROM travel_plans WHERE user_id = $1)`, [userId]);
+        await client.query(`DELETE FROM travel_plans WHERE user_id = $1`, [userId]);
+        await client.query(`DELETE FROM tripbag_items WHERE user_id = $1`, [userId]);
+        await client.query(`DELETE FROM user_place_interactions WHERE user_id = $1`, [userId]);
+        await client.query(`DELETE FROM search_history WHERE user_id = $1`, [userId]);
+        await client.query(`DELETE FROM profile_images WHERE user_id = $1::TEXT`, [userId]);
+        await client.query(`DELETE FROM users WHERE user_id = $1`, [userId]);
+        await client.query('COMMIT');
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
+    // MongoDB: best-effort after PG commit — log warning if it fails
+    try {
+        const mongo = await getMongo();
+        await mongo.collection('feature_store').deleteOne({ user_id: userId });
+    } catch (err) {
+        console.error('MongoDB cleanup failed for deleted user:', userId, err);
+    }
 }

@@ -46,6 +46,7 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 // ─── Embedded Tripbag Page ────────────────────
 const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
+  const { t } = useTranslation();
   const { favoritePlaces, fetchTripbagByCity, isLoading } = useFavorites();
   const { currentCity, currentCityId, activePlan } = useTripContext();
   const { getPlace } = usePlaces();
@@ -89,18 +90,18 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
     return (
       <View style={tb.centered}>
         <Ionicons name="bag-outline" size={48} color="#e0e0e0" />
-        <Text style={tb.emptyTitle}>Your Tripbag is empty</Text>
-        <Text style={tb.emptyText}>Save places from Explore first</Text>
+        <Text style={tb.emptyTitle}>{t('Your_Tripbag_is_empty')}</Text>
+        <Text style={tb.emptyText}>{t('Go_to_Explore_to_add_some_places')}</Text>
       </View>
     );
   }
 
   const handleAddAll = () => {
     Alert.alert(
-      "Add All Places",
-      `Add all ${favoritePlaces.length} places to your schedule?`,
+      t('add_all_places'),
+      t('add_all_places_confirm', { count: favoritePlaces.length }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t('cancel'), style: "cancel" },
         { text: "Add All", onPress: () => {
           favoritePlaces.forEach((place, i) => {
             setTimeout(() => onAddPlace(place), i * 50);
@@ -144,7 +145,7 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
             />
             <View style={tb.cardInfo}>
               <Text style={tb.cardName} numberOfLines={1}>
-                {place.title || place.name || place.place_name || "Place"}
+                {place.title || place.name || place.place_name || t('place')}
               </Text>
               <Text style={tb.cardSub} numberOfLines={1}>
                 {place.displayCategory || place.tag || place.category || ""}
@@ -223,8 +224,8 @@ const ScheduleScreen = () => {
 
   const handleReopenTrip = async () => {
     if (!activePlan?.backendId) return;
-    Alert.alert('Reopen Trip', 'This will reset all completion progress. You can then edit and revisit your trip.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('reopen_trip'), t('reopen_trip_message'), [
+      { text: t('cancel'), style: 'cancel' },
       {
         text: 'Reopen',
         onPress: async () => {
@@ -390,8 +391,8 @@ const ScheduleScreen = () => {
   const handleConfirmDate = async () => {
     if (selectedStartDate && selectedEndDate) {
       try { await updatePlanDates(selectedStartDate, selectedEndDate); setShowCalendar(false); }
-      catch { Alert.alert("Failed", "Try again."); }
-    } else { Alert.alert("Select Dates", "Please select both start and end dates."); }
+      catch { Alert.alert(t('failed'), t('try_again')); }
+    } else { Alert.alert(t('select_dates'), t('please_select_start_end_dates')); }
   };
   const formatDate = (date) => date ? date.toLocaleDateString("en-US", { day: "numeric", month: "short" }) : "";
 
@@ -438,12 +439,12 @@ const ScheduleScreen = () => {
   const handleSelectPlan = (planId) => { switchToPlan(planId); setShowPlanList(false); };
   const handleOverviewAutoArrange = async () => {
     if (dayAssignments.unscheduled.length === 0) {
-      Alert.alert("Nothing to Schedule", "Add places from Tripbag first.");
+      Alert.alert(t('nothing_to_schedule'), t('add_from_tripbag_first'));
       return;
     }
     analyticsService.trackAiSortUsed("auto_arrange");
     await aiAutoArrange();
-    Alert.alert("AI Complete", "Your places have been organized.");
+    Alert.alert(t('ai_complete'), t('your_places_organized'));
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -462,14 +463,14 @@ const ScheduleScreen = () => {
                 <TouchableOpacity onPress={() => setShowPlanList(false)} style={s.headerBtnDark}>
                   <Ionicons name="close" size={22} color="#333" />
                 </TouchableOpacity>
-                <Text style={[s.headerTitle, { color: "#333", fontSize: 18 }]}>Your Trips</Text>
+                <Text style={[s.headerTitle, { color: "#333", fontSize: 18 }]}>{t('your_trips')}</Text>
                 <View style={{ width: 36 }} />
             </View>
         </SafeAreaView>
 
         <ScrollView style={s.planListScroll} contentContainerStyle={[s.planListContent, { paddingBottom: 160 }]} showsVerticalScrollIndicator={false}>
 
-          <Text style={s.sectionLabel}>Current Trip</Text>
+          <Text style={s.sectionLabel}>{t('current_trips')}</Text>
           {activePlan ? (
             <TouchableOpacity
               style={[s.planCard, s.planCardCurrent, { backgroundColor: (activePlan.iconColor || "#ae3cff") + "10", borderColor: activePlan.iconColor || "#ae3cff" }]}
@@ -483,19 +484,19 @@ const ScheduleScreen = () => {
                 <Text style={s.planCity}>{activePlan.city}</Text>
               </View>
               <View style={s.currentBadge}>
-                <Text style={s.currentBadgeText}>Active</Text>
+                <Text style={s.currentBadgeText}>{t('active')}</Text>
               </View>
             </TouchableOpacity>
           ) : (
             <View style={s.noPlanCard}>
               <Ionicons name="airplane-outline" size={36} color="#ccc" />
-              <Text style={s.noPlanText}>No current plan</Text>
+              <Text style={s.noPlanText}>{t('no_current_plan')}</Text>
             </View>
           )}
 
           {otherPlans.length > 0 && (
             <>
-              <Text style={[s.sectionLabel, { marginTop: 32 }]}>Other Trips</Text>
+              <Text style={[s.sectionLabel, { marginTop: 32 }]}>{t('other_trips')}</Text>
               {displayedPlans.map((plan) => (
                 <TouchableOpacity key={plan.id} style={[s.planCard, { backgroundColor: (plan.iconColor || "#ae3cff") + "08", borderColor: (plan.iconColor || "#ae3cff") + "30" }]} onPress={() => handleSelectPlan(plan.id)}>
                   <View style={[s.planIcon, { backgroundColor: (plan.iconColor || "#ae3cff") + "20" }]}>
@@ -510,7 +511,7 @@ const ScheduleScreen = () => {
               ))}
               {otherPlans.length > MAX_TRIPS && !showAllTrips && (
                   <TouchableOpacity style={s.seeMoreBtn} onPress={() => setShowAllTrips(true)}>
-                      <Text style={s.seeMoreText}>See more ({otherPlans.length - MAX_TRIPS})</Text>
+                      <Text style={s.seeMoreText}>{t('see_more')} ({otherPlans.length - MAX_TRIPS})</Text>
                   </TouchableOpacity>
               )}
             </>
@@ -520,14 +521,14 @@ const ScheduleScreen = () => {
             style={[s.newPlanBtn, isVisitActive && { opacity: 0.4 }]}
             onPress={() => {
               if (isVisitActive) {
-                Alert.alert('Visit in Progress', 'Stop your current visit before creating a new plan.');
+                Alert.alert(t('visit_in_progress'), t('stop_visit_before_new_plan'));
                 return;
               }
               navigation.navigate("WherePage");
             }}
           >
             <Ionicons name="add" size={20} color="white" />
-            <Text style={s.newPlanBtnText}>Create New Plan</Text>
+            <Text style={s.newPlanBtnText}>{t('Create_New_Plan')}</Text>
           </TouchableOpacity>
           {isLoadingPlans && <ActivityIndicator size="large" color="#333" style={{ marginTop: 30 }} />}
         </ScrollView>
@@ -632,13 +633,13 @@ const ScheduleScreen = () => {
             <View style={s.visitWarningLeft}>
               <Ionicons name="lock-closed" size={18} color="#ae3cff" />
               <View style={{ marginLeft: 10, flex: 1 }}>
-                <Text style={s.visitWarningTitle}>Editing locked — Visit in progress</Text>
-                <Text style={s.visitWarningSubtext} numberOfLines={2}>End day or Pause to stop early in Visit screen to edit</Text>
+                <Text style={s.visitWarningTitle}>{t('editing_locked_visit_in_progress')}</Text>
+                <Text style={s.visitWarningSubtext} numberOfLines={2}>{t('end_day_pause_visit_to_edit')}</Text>
               </View>
             </View>
             <TouchableOpacity onPress={() => navigation.navigate('Visit')} style={s.visitWarningActionBtn}>
               <Ionicons name="open-outline" size={14} color="#ae3cff" />
-              <Text style={[s.visitWarningActionText, { color: '#ae3cff' }]}>Visit</Text>
+              <Text style={[s.visitWarningActionText, { color: '#ae3cff' }]}>{t('visit_nav')}</Text>
             </TouchableOpacity>
           </View>
         ) : tripCompleted ? (
@@ -646,24 +647,24 @@ const ScheduleScreen = () => {
             <View style={s.visitWarningLeft}>
               <Ionicons name="checkmark-circle" size={18} color="#388E3C" />
               <View style={{ marginLeft: 10, flex: 1 }}>
-                <Text style={s.visitWarningTitle}>Trip completed</Text>
-                <Text style={s.visitWarningSubtext} numberOfLines={2}>Reopen to edit or add more places</Text>
+                <Text style={s.visitWarningTitle}>{t('trip_completed')}</Text>
+                <Text style={s.visitWarningSubtext} numberOfLines={2}>{t('reopen_edit_add_places')}</Text>
               </View>
             </View>
             <TouchableOpacity onPress={handleReopenTrip} style={s.visitWarningActionBtn}>
               <Ionicons name="refresh-outline" size={14} color="#388E3C" />
-              <Text style={s.visitWarningActionText}>Reopen</Text>
+              <Text style={s.visitWarningActionText}>{t('reopen')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <View style={s.segmentedControl}>
             <TouchableOpacity style={[s.segmentBtn, currentPage === 0 && s.segmentBtnActive]} onPress={() => scrollToPage(0)}>
               <Ionicons name={currentPage === 0 ? "calendar" : "calendar-outline"} size={16} color={currentPage === 0 ? "#333" : "#888"} style={{ marginRight: 6 }} />
-              <Text style={[s.segmentText, currentPage === 0 && s.segmentTextActive]}>Days</Text>
+              <Text style={[s.segmentText, currentPage === 0 && s.segmentTextActive]}>{t('days')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[s.segmentBtn, currentPage === 1 && s.segmentBtnActive]} onPress={() => switchToTripbag()}>
               <Ionicons name={currentPage === 1 ? "bag" : "bag-outline"} size={16} color={currentPage === 1 ? "#333" : "#888"} style={{ marginRight: 6 }} />
-              <Text style={[s.segmentText, currentPage === 1 && s.segmentTextActive]}>Tripbag</Text>
+              <Text style={[s.segmentText, currentPage === 1 && s.segmentTextActive]}>{t('tripbag_nav')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -695,7 +696,7 @@ const ScheduleScreen = () => {
                   {scheduleMode === "planning" && !tripCompleted && (
                     <TouchableOpacity style={s.addDayBtn} onPress={async () => {
                         const result = await addDay();
-                        if (result?.needsDateSelection) Alert.alert("Select Dates First", "Please select dates before adding days.", [{ text: "Select Dates", onPress: () => setShowCalendar(true) }, { text: "Cancel", style: "cancel" }]);
+                        if (result?.needsDateSelection) Alert.alert(t('select_dates_first_title'), t('select_dates_before_adding_days'), [{ text: t('select_dates'), onPress: () => setShowCalendar(true) }, { text: t('cancel'), style: "cancel" }]);
                     }}>
                       <Ionicons name="add" size={16} color="#888" />
                     </TouchableOpacity>

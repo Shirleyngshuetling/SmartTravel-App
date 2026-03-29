@@ -126,6 +126,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const { apiFetch } = useApiClient();
   const { token } = useAuth();
   const { fetchPlaceDetails, cachePlaces, getPlace } = usePlaces();
+  const [unit, setUnit] = useState('C'); // Default to Celsius
   
   // State management
   const [selectedFilter, setSelectedFilter] = useState('All');
@@ -137,6 +138,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [categoryFilters, setCategoryFilters] = useState(['All']);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const { temperatureUnit, convertTemp, setTemperatureUnit } = useTripContext();
 
   // Smart recommendations from tripbag
   const [smartRecommendations, setSmartRecommendations] = useState([]);
@@ -782,7 +784,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         setDatePickerVisible(false);
       } catch (error) {
         console.error('Failed to update dates:', error);
-        Alert.alert('Date Update Failed', 'Could not update the travel dates. Please try again.');
+        Alert.alert(t('date_update_failed'), t('could_not_update_dates'));
       }
     }
   }, [updatePlanDates]);
@@ -918,7 +920,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       
       if (popularMix.length > 0) {
         sections.push({
-          title: t('See_what_is_popular_in', { city: currentCity }),
+          title: t("See_what_is_popular_in", { city: currentCity }),
           data: popularMix
         });
       }
@@ -926,7 +928,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       Object.keys(byCategory).forEach(category => {
         if (byCategory[category].length > 0) {
           sections.push({ 
-           title: t('Explore_category', { category: category }),
+           title: t("Explore_category", { category: category }),
             data: byCategory[category].slice(0, ITEMS_PER_SECTION), 
             targetFilter: category
           });
@@ -987,13 +989,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       analyticsService.trackTripbagRemove(placeData || { id: placeId });
       const success = await removeFromTripbag(placeId);
       if (!success) {
-        Alert.alert('Error', 'Failed to remove from tripbag');
+        Alert.alert(t('error'), t('failed_remove_tripbag'));
       }
     } else {
       analyticsService.trackTripbagAdd(placeData || { id: placeId });
       const success = await addToTripbag(placeId, placeData);
       if (!success) {
-        Alert.alert('Error', 'Failed to add to tripbag');
+        Alert.alert(t('error'), t('failed_add_tripbag'));
       }
     }
   };
@@ -1199,8 +1201,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 onPress={() => {
                   if (weatherData?.days?.length > 0) {
                     setWeatherDropdownVisible(true);
+                  } else {
+                    setTemperatureUnit(prev => prev === 'C' ? 'F' : 'C');
                   }
                 }}
+                onLongPress={() => setTemperatureUnit(prev => prev === 'C' ? 'F' : 'C')}
                 style={styles.weatherButtonTop}
                 activeOpacity={0.7}
               >
@@ -1208,8 +1213,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 <Text style={styles.weatherText}>
                   {weatherData && weatherData.minTemp != null && weatherData.maxTemp != null
                     ? weatherData.minTemp === weatherData.maxTemp
-                      ? `${Math.round(weatherData.minTemp)}°C`
-                      : `${Math.round(weatherData.minTemp)}-${Math.round(weatherData.maxTemp)}°C`
+                      ? `${convertTemp(weatherData.minTemp, temperatureUnit)}°${temperatureUnit}`
+                      : `${convertTemp(weatherData.minTemp, temperatureUnit)}-${convertTemp(weatherData.maxTemp, temperatureUnit)}°${temperatureUnit}`
                     : '—'}
                 </Text>
                 {weatherData?.isPlanDate && weatherData?.days?.length > 0 && (
@@ -1426,7 +1431,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                       <View style={styles.weatherDayRight}>
                         <Text style={styles.weatherDayDesc}>{day.description}</Text>
                         {day.temperature != null && (
-                          <Text style={styles.weatherDayTemp}>{Math.round(day.temperature)}°C</Text>
+                          <Text style={styles.weatherDayTemp}>{convertTemp(day.temperature, temperatureUnit)}°{temperatureUnit}</Text>
                         )}
                       </View>
                     </View>
@@ -1446,7 +1451,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                       </View>
                       <View style={styles.weatherDayRight}>
                         {day.temperature != null && (
-                          <Text style={styles.weatherDayTemp}>{Math.round(day.temperature)}°C</Text>
+                          <Text style={styles.weatherDayTemp}>{convertTemp(day.temperature, temperatureUnit)}°{temperatureUnit}</Text>
                         )}
                       </View>
                     </View>
