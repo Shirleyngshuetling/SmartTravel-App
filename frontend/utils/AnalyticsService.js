@@ -1003,7 +1003,7 @@ class AnalyticsService {
     if (ratingType) dedupKey += `:${ratingType}`;
     if (dayIndex != null) dedupKey += `:d${dayIndex}`;
     if (sessionNum != null) dedupKey += `:s${sessionNum}`;
-    const DEDUP_WINDOW = 2000;
+    const DEDUP_WINDOW = 500;
 
     // Prune expired entries
     for (const [key, ts] of this._recentEvents) {
