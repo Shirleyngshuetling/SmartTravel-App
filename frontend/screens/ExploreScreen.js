@@ -805,6 +805,30 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       setInsightsModalVisible(true);
       return;
     }
+    const lowerQuery = searchData.query.toLowerCase();
+    const filtered = recommendedPlaces.filter(p => {
+      const title = (p.title ?? p.name ?? '').toLowerCase();
+      const category = (p.displayCategory ?? p.category ?? '').toLowerCase();
+      const tags = (Array.isArray(p.categoryTypes) ? p.categoryTypes.join(' ') : '').toLowerCase();
+      return (
+        title.includes(lowerQuery) ||
+        category.includes(lowerQuery) ||
+        tags.includes(lowerQuery) ||
+        lowerQuery.includes(category)
+      );
+    });
+
+  setSearchModalVisible(false);
+
+  if (filtered.length > 0) {
+    // Find the matching filter tab and switch to it
+    const matchingFilter = categoryFilters.find(f => 
+      f.toLowerCase().includes(lowerQuery) || lowerQuery.includes(f.toLowerCase())
+    );
+    if (matchingFilter && matchingFilter !== 'All') {
+      setSelectedFilter(matchingFilter);
+    }
+  }
   
     // existing logic for typed searches
     if (searchData.query) {

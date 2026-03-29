@@ -210,20 +210,10 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
    */
   const handleSuggestionSelect = useCallback((item) => {
     setSearchQuery(item.name);
-    setSelectedPlace(item);
+    setSelectedPlace(null);
     setShowSuggestions(false);
     Keyboard.dismiss();
-
-    onSearch({ //passes the selected place to the parent and closes the modal
-      category: selectedCategory,
-      destination: currentCity,
-      query: item.name,
-      results: [item],
-      selectedPlace: item,  // <- the full place object
-    });
-    onClose(); 
-  }, [selectedCategory, currentCity, onSearch, onClose]);
-
+  }, []);
 /**
  * This shows the relevant suggestions immediately when the field is focused. 
  */
@@ -248,39 +238,50 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
 
   /** Finalizes search and passes data to parent component */
   const handleSearch = async () => {
-    try {
-      const results = await apiFetch(`/api/destination/search?query=${encodeURIComponent(searchQuery)}&city=${encodeURIComponent(currentCity)}`);
+    const lowerQuery = searchQuery.toLowerCase();
   
-      if (!results || results.length === 0) throw new Error('no results');
-  
-      setShowNoResults(false);
-  
-      onSearch({
-        category: selectedCategory,
-        destination: currentCity,
-        query: searchQuery,
-        results, //  pass results to parent
-      });
-  
-    } catch (err) {
-      const lowerQuery = searchQuery.toLowerCase();
+    const searchMock = () => {
       const mockResults = (mockRecommendationsData.recommendations || [])
-        .filter(p =>
-          (p.title ?? p.name ?? '').toLowerCase().includes(lowerQuery) ||
-          (p.category ?? '').toLowerCase().includes(lowerQuery)
-        );
-
+        .filter(p => {
+          const title = (p.title ?? p.name ?? '').toLowerCase();
+          const category = (p.category ?? '').toLowerCase();
+          const tags = (Array.isArray(p.tags) ? p.tags.join(' ') : '').toLowerCase();
+          return (
+            title.includes(lowerQuery) ||
+            category.includes(lowerQuery) ||
+            tags.includes(lowerQuery) ||
+            lowerQuery.includes(category)
+          );
+        });
+  
       if (mockResults.length === 0) {
         setShowNoResults(true);
         return;
       }
-
       setShowNoResults(false);
       onSearch({ category: selectedCategory, destination: currentCity, query: searchQuery, results: mockResults });
+    };
+  
+    try {
+      const results = await apiFetch(
+        `/api/destination/search?query=${encodeURIComponent(searchQuery)}&city=${encodeURIComponent(currentCity)}`
+      );
+  
+      if (!results || results.length === 0) {
+        
+        searchMock();
+        return;
+      }
+  
+      setShowNoResults(false);
+      onSearch({ category: selectedCategory, destination: currentCity, query: searchQuery, results });
+    } catch (err) {
+      
+      searchMock();
     }
   };
 
-  /** Resets all form fields to initial state */
+  // Resets all form fields to initial state 
   const handleReset = () => {
     setSearchQuery('');
     setShowNoResults(false);
@@ -289,10 +290,30 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     setShowSuggestions(false);
   };
 
-  /** Validation logic for the Search button enabled state */
+  // Validation logic for the Search button enabled state 
   const isSearchValid = () => {
     return Boolean(searchQuery.trim());
   };
+
+    // Filters the mock data for the results list
+  const getFilteredResults = () => {
+    if (searchQuery.length < 2) return [];
+    const lowerQuery = searchQuery.toLowerCase();
+    return (mockRecommendationsData.recommendations || []).filter(p => {
+      const title = (p.title ?? p.name ?? '').toLowerCase();
+      const tags = (Array.isArray(p.tags) ? p.tags.join(' ') : '').toLowerCase();
+      const category = (p.category ?? '').toLowerCase();
+      return (
+        title.includes(lowerQuery) ||
+        tags.includes(lowerQuery) ||
+        category.includes(lowerQuery) ||
+        lowerQuery.includes(tags)
+      );
+    });
+  };
+
+  const filteredResults = getFilteredResults();
+
 
   return (
     <Modal
@@ -313,160 +334,151 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
           </TouchableOpacity>
         </View>
 
-        {/* --- Category Tabs --- */}
-        <View style={styles.categoryWrapper}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.categoryContainer}
-           
+         {/* --- Category Tabs --- */}
+         <View style={styles.categoryWrapper}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.categoryContainer}
           >
-          {categories.map((category) => (
-            
-            <TouchableOpacity
-              key={category.name}
-              style={[
-                styles.categoryTab,
-                selectedCategory === category.name && styles.categoryTabActive,
-                selectedCategory === category.name && { backgroundColor: theme.primary, borderColor: theme.primary },
-              ]}
-              onPress={() => setSelectedCategory(category.name)}
-            >
-              <Ionicons
-                name={category.icon}
-                size={18}
-                color={selectedCategory === category.name ? '#fff' : '#666'}
-              />
-              <Text
+            {categories.map((category) => (
+              <TouchableOpacity
+                key={category.name}
                 style={[
+                  styles.categoryTab,
+                  selectedCategory === category.name && styles.categoryTabActive,
+                  selectedCategory === category.name && { backgroundColor: theme.primary, borderColor: theme.primary },
+                ]}
+                onPress={() => {
+                  setSelectedCategory(category.name);
+                  
+                  handleQueryChange(category.name);
+                }}
+              >
+                <Ionicons
+                  name={category.icon}
+                  size={18}
+                  color={selectedCategory === category.name ? '#fff' : '#666'}
+                />
+                <Text style={[
                   styles.categoryText,
                   selectedCategory === category.name && styles.categoryTextActive,
-                ]}
-              >
-                {category.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+                ]}>
+                  {category.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-          {showNoResults ? (
-            /* --- Empty Results State --- */
-            <View style={styles.noResultsContainer}>
-              <Ionicons name="search-outline" size={80} color="#ccc" />
-              <Text style={styles.noResultsTitle}>{t('No results found')}</Text>
-              <Text style={styles.noResultsSubtitle}>
-                {t('We couldn\'t find anything that meets your search criteria')} {t(selectedCategory).toLowerCase()} {t('in')} "{searchQuery}"{'\n'}
-                {t('Try adjusting your search criteria :)')}
-              </Text>
-              <TouchableOpacity 
-                style={[styles.retryButton, { backgroundColor: theme.bg, borderColor: theme.primary }]}
-                onPress={() => setShowNoResults(false)}
-              >
-                <Text style={[styles.retryButtonText, { color: theme.primary }]}>{t('Edit Search')}</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <>
           {/* --- Search Input --- */}
           <View style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Ionicons name="search" size={24} color={theme.primary} />
-                  <View style={{ marginLeft: 12 }}>
-                    <Text style={styles.sectionTitle}>Search places</Text>
-                    {/* Shows the currently selected city */}
-                    <Text style={styles.cityLabel}>
-                      <Ionicons name="location" size={12} color="#999" /> in {currentCity}
-                    </Text>
-                  </View>
-                </View>
-            
+            <View style={styles.sectionHeader}>
+              <Ionicons name="search" size={24} color={theme.primary} />
+              <View style={{ marginLeft: 12 }}>
+                <Text style={styles.sectionTitle}>Search places</Text>
+                <Text style={styles.cityLabel}>
+                  <Ionicons name="location" size={12} color="#999" /> in {currentCity}
+                </Text>
+              </View>
+            </View>
+
             <View style={styles.inputWrapper}>
+             {/* Text input row */}
               <View style={[styles.inputRow, inputFocused && { borderColor: theme.primary }]}>
                 <Ionicons name="search-outline" size={20} color={inputFocused ? theme.primary : '#aaa'} style={{ marginRight: 5 }} />
                 <TextInput
                   style={styles.input}
-                  placeholder={t('e.g. "Cute Cafe", "Mcdonalds", etc...')}
+                  placeholder={t('Search bridges, pubs, museums...')}
                   value={searchQuery}
                   onChangeText={handleQueryChange}
                   onFocus={handleInputFocus}
                   onBlur={handleInputBlur}
                   placeholderTextColor="#999"
                   autoCorrect={false}
+                  autoFocus={true}
                 />
                 {isFetchingSuggestions && (
                   <ActivityIndicator size="small" color={theme.primary} style={{ marginLeft: 8 }} />
                 )}
                 {searchQuery.length > 0 && (
-                  <TouchableOpacity onPress={() => { setSearchQuery(''); setSelectedPlace(null); loadRelevantSuggestions(); }}>
+                  <TouchableOpacity onPress={() => { 
+                    if (debounceRef.current) clearTimeout(debounceRef.current); 
+                    setSearchQuery(''); 
+                    setSelectedPlace(null); 
+                    setSuggestions([]);
+                    setShowSuggestions(false);
+                  }}>
                     <Ionicons name="close-circle" size={18} color="#bbb" />
                   </TouchableOpacity>
                 )}
               </View>
-
-              {/* the actual dropdown — maps over all the suggestions*/}
-              {showSuggestions && suggestions.length > 0 && (
-                <View style={styles.suggestionsDropdown}>
-                  <View style={styles.suggestionsHeader}>
-                    <Ionicons name={searchQuery.length >= 2 ? 'text-outline' : 'star-outline'} size={13} color="#aaa" />
-                    <Text style={styles.suggestionsLabel}>
-                      {searchQuery.length >= 2 ? 'Suggestions' : t('Quick searches')}
-                    </Text>
-                  </View>
-                  {suggestions.map((item) => (
-                    <SuggestionCard
-                      key={item.id}
-                      item={item}
-                      onSelect={handleSuggestionSelect}
-                      theme={theme}
-                    />
-                  ))}
+ 
+              
+ 
+              {/* Results list */}
+              {searchQuery.length >= 2 && !showSuggestions && (
+                <View style={styles.resultsContainer}>
+                  {filteredResults.length === 0 ? (
+                    <View style={styles.noResultsRow}>
+                      <Ionicons name="search-outline" size={20} color="#ccc" />
+                      <Text style={styles.noResultsText}>No places found for "{searchQuery}"</Text>
+                    </View>
+                  ) : (
+                    filteredResults.map((p, i) => (
+                      <TouchableOpacity
+                        key={String(p.id ?? i)}
+                        style={styles.resultCard}
+                        onPress={() => {
+                          onSearch({
+                            selectedPlace: {
+                              id: String(p.id),
+                              name: p.title ?? p.name,
+                              category: Array.isArray(p.tags) ? p.tags[0] : p.category,
+                              city: p.location ?? currentCity,
+                              image: p.image,
+                              rating: p.rating,
+                              tags: p.tags,
+                            },
+                          });
+                          onClose();
+                        }}
+                      >
+                        <View style={styles.resultIcon}>
+                          <Ionicons name="location" size={16} color={theme.primary} />
+                        </View>
+                        <View style={styles.resultText}>
+                          <Text style={styles.resultMain} numberOfLines={1}>{p.title ?? p.name}</Text>
+                          <Text style={styles.resultSub} numberOfLines={1}>
+                            {(Array.isArray(p.tags) ? p.tags[0] : p.category) ?? ''} · {p.location ?? currentCity}
+                          </Text>
+                        </View>
+                        <Ionicons name="arrow-forward-outline" size={16} color="#ccc" />
+                      </TouchableOpacity>
+                    ))
+                  )}
                 </View>
               )}
-              </View>
-
-            <Text style={styles.subsectionTitle}>Quick Searches</Text>
-            <View style={styles.cityGrid}>
-              {quickSearches.map((term, index) => (
-                <TouchableOpacity
-                  key={index}
-                  style={styles.cityButton}
-                  onPress={() => handleQueryChange(term)}
-                >
-                  <Text style={styles.cityText}>{term}</Text>
-                </TouchableOpacity>
-              ))}
+ 
+              {/* Hint when nothing typed yet */}
+              {!showSuggestions && searchQuery.length === 0 && (
+                <Text style={styles.hintText}>Start typing to find places near you! </Text>
+              )}
+ 
             </View>
+ 
+          
+ 
           </View>
-
-          {/* Spacer for bottom footer padding */}
-          <View style={{ height: 100 }} />
-          </>
-          )}
+          <View style={{ height: 40 }} />
         </ScrollView>
-
-        {/* --- Sticky Footer Search Button --- */}
-        <View style={styles.footer}>
-          <TouchableOpacity
-            style={[
-              styles.searchButton,
-              { backgroundColor: theme.primary },
-              !isSearchValid() && styles.searchButtonDisabled
-            ]}
-            onPress={handleSearch}
-            disabled={!isSearchValid()}
-          >
-            <Ionicons name="search" size={20} color="#fff" />
-            <Text style={styles.searchButtonText}>Search</Text>
-          </TouchableOpacity>
-        </View>
+ 
       </View>
     </Modal>
   );
 };
-
-// Styles remain the same as your provided version
+ 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
   header: {
@@ -481,12 +493,12 @@ const styles = StyleSheet.create({
   },
   iconButton: { padding: 8, width: 60 },
   headerTitle: { fontSize: 20, fontWeight: '700', color: '#333' },
-  resetText: { fontSize: 16, color: '#ae3cff', fontWeight: '600' },
+  resetText: { fontSize: 16, fontWeight: '600' },
   categoryWrapper: {
     backgroundColor: '#f9f9f9',
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
-    paddingVertical: 10,        
+    paddingVertical: 10,
   },
   categoryContainer: {
     flexDirection: 'row',
@@ -513,13 +525,9 @@ const styles = StyleSheet.create({
   section: { marginTop: 5, marginBottom: 4 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
   sectionTitle: { fontSize: 18, fontWeight: '700', color: '#333', marginLeft: 1 },
-  input: {
-    flex: 1,
-    fontSize: 16,
-    color: '#333',
-    padding: 9,
-  },
-  subsectionTitle: { fontSize: 14, fontWeight: '600', color: '#666', marginTop: 8, marginBottom: 12 },
+  cityLabel: { fontSize: 12, color: '#999', marginTop: 2 },
+  input: { flex: 1, fontSize: 16, color: '#333', padding: 9 },
+  subsectionTitle: { fontSize: 14, fontWeight: '600', color: '#666', marginTop: 16, marginBottom: 12 },
   cityGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   cityButton: {
     backgroundColor: '#f5f5f5',
@@ -529,34 +537,93 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e0e0e0',
   },
-  footer: { padding: 20, paddingBottom: 30, borderTopWidth: 1, borderTopColor: '#eee' },
-  searchButton: {
-    backgroundColor: '#ae3cff',
+  cityText: { fontSize: 14, color: '#333', fontWeight: '500' },
+  inputWrapper: { position: 'relative', zIndex: 10, marginBottom: 8 },
+  inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
+    backgroundColor: '#f5f5f5',
     borderRadius: 12,
-    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
   },
-  searchButtonDisabled: { backgroundColor: '#ccc' },
-  searchButtonText: { fontSize: 18, fontWeight: '700', color: '#fff' },
-  noResultsContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80, paddingHorizontal: 40 },
-  noResultsTitle: { fontSize: 24, fontWeight: '700', color: '#333', marginTop: 20, textAlign: 'center' },
-  noResultsSubtitle: { fontSize: 15, color: '#666', textAlign: 'center', marginTop: 12, lineHeight: 22 },
-  retryButton: { marginTop: 32, paddingVertical: 14, paddingHorizontal: 32, borderRadius: 12, backgroundColor: '#f0e6ff', borderWidth: 1, borderColor: '#ae3cff' },
-  retryButtonText: { color: '#ae3cff', fontWeight: '700', fontSize: 16 },
-
-  inputWrapper:        { position: 'relative', zIndex: 10 },
-  inputRow:            { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f5f5f5', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 14, borderWidth: 1, borderColor: '#e0e0e0' },
-  suggestionsDropdown: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e8e8e8', marginTop: 6, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.10, shadowRadius: 12, elevation: 6, overflow: 'hidden' },
-  suggestionsHeader:   { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 6 },
-  suggestionsLabel:    { fontSize: 11, fontWeight: '600', color: '#aaa', textTransform: 'uppercase', letterSpacing: 0.5 },
-  suggestionCard:      { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: '#f5f5f5', gap: 12 },
-  suggestionIcon:      { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  suggestionText:      { flex: 1 },
-  suggestionMain:      { fontSize: 15, fontWeight: '600', color: '#222' },
-  suggestionSub:       { fontSize: 12, color: '#999', marginTop: 2 },
+  suggestionsDropdown: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e8e8e8',
+    marginTop: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.10,
+    shadowRadius: 12,
+    elevation: 6,
+    overflow: 'hidden',
+  },
+  suggestionsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 6,
+    gap: 6,
+  },
+  suggestionsLabel: { fontSize: 11, fontWeight: '600', color: '#aaa', textTransform: 'uppercase', letterSpacing: 0.5 },
+  suggestionCard: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: '#f5f5f5', gap: 12 },
+  suggestionIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  suggestionText: { flex: 1 },
+  suggestionMain: { fontSize: 15, fontWeight: '600', color: '#222' },
+  suggestionSub: { fontSize: 12, color: '#999', marginTop: 2 },
+  // Results list
+  resultsContainer: {
+    marginTop: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e8e8e8',
+    backgroundColor: '#fff',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  resultCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#f5f5f5',
+    gap: 12,
+  },
+  resultIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#f0e6ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resultText: { flex: 1 },
+  resultMain: { fontSize: 15, fontWeight: '600', color: '#222' },
+  resultSub: { fontSize: 12, color: '#999', marginTop: 2 },
+  noResultsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    gap: 10,
+  },
+  noResultsText: { fontSize: 14, color: '#aaa' },
+  hintText: {
+    fontSize: 13,
+    color: '#bbb',
+    textAlign: 'center',
+    marginTop: 30,
+  },
 });
-
+ 
 export default PlaceSearchModal;
+ 
