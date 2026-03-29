@@ -58,11 +58,11 @@ CITIES = [
    # {"name": "Nottingham", "country": "UK"},
    # {"name": "London", "country": "UK"},
    # {"name": "Manchester", "country": "UK"},
-    {"name": "Birmingham", "country": "UK"},
-    {"name": "Edinburgh", "country": "UK"},
-    {"name": "Bristol", "country": "UK"},
-    {"name": "Glasgow", "country": "UK"},
-    {"name": "Liverpool", "country": "UK"},
+   # {"name": "Birmingham", "country": "UK"},
+   # {"name": "Edinburgh", "country": "UK"},
+   # {"name": "Bristol", "country": "UK"},
+   # {"name": "Glasgow", "country": "UK"},
+   # {"name": "Liverpool", "country": "UK"},
     {"name": "Leeds", "country": "UK"},
     {"name": "Cardiff", "country": "UK"},
     
@@ -585,7 +585,7 @@ def save_progress(new_pois: List[Dict[str, Any]], output_file: Path, is_first: b
 
 def main():
     """Main execution function."""
-    output_file = OUTPUT_DIR / "overpass_pois_raw2.csv"
+    output_file = OUTPUT_DIR / "overpass_pois_raw3.csv"
     is_first_save = True
     total_pois_saved = 0
     
