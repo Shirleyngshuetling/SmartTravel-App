@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useCallback, useRef } from 
 import { Share } from 'react-native';
 import Constants from 'expo-constants';
 import { useApiClient } from '../utils/apiClient';
+import analyticsService from '../utils/AnalyticsService';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
@@ -255,6 +256,7 @@ export const VisitProvider = ({ children }) => {
     const message = `✈️ My trip: ${planName}\n\n${lines.join('\n')}\n\nShared from SmartTravel`;
     try {
       await Share.share({ message });
+      analyticsService.trackMediaPinShare(pins.length);
     } catch {}
   }, []);
 

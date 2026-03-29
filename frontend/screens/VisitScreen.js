@@ -20,6 +20,7 @@ import { useTripContext } from '../contexts/TripContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import { useVisit } from '../contexts/VisitContext';
 import { resolveImageUrl } from '../utils/imageUtils';
+import analyticsService from '../utils/AnalyticsService';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const TILE_SERVER_URL = Constants.expoConfig?.extra?.tileServerUrl ||
@@ -111,14 +112,20 @@ const VisitScreen = () => {
       : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
-  const handleMarkVisited = useCallback((scheduleId) => {
+  const handleMarkVisited = useCallback((scheduleId, wasDwellPrompted = false) => {
     if (!scheduleId) return;
+    // Track poi_completed event
+    const place = dayPlaces.find(p => String(p.schedule_id) === String(scheduleId));
+    if (place) {
+      const elapsedSinceStart = visitStartTime ? Date.now() - visitStartTime.getTime() : 0;
+      analyticsService.trackPoiCompleted(place, activeDayIndex, elapsedSinceStart, wasDwellPrompted);
+    }
     // Ensure the next POI always starts with a fresh dwell baseline.
     activePlaceScheduleRef.current = null;
     placeStartTimeRef.current = Date.now();
     dwellAlertShownRef.current = null;
     markPlaceVisited(scheduleId);
-  }, [markPlaceVisited]);
+  }, [markPlaceVisited, dayPlaces, visitStartTime, activeDayIndex]);
 
   // Dwell time exceeded alert
   useEffect(() => {
@@ -155,7 +162,7 @@ const VisitScreen = () => {
         `You've been at "${place.name || place.title || 'this place'}" for over ${formatDwell(place.dwell_minutes)}. Ready to move on?`,
         [
           { text: 'Stay longer', style: 'cancel' },
-          { text: 'Mark visited', onPress: () => handleMarkVisited(place.schedule_id) },
+          { text: 'Mark visited', onPress: () => handleMarkVisited(place.schedule_id, true) },
         ]
       );
     }, remainingMs);
@@ -397,6 +404,24 @@ const VisitScreen = () => {
         text: 'End Day',
         style: 'destructive',
         onPress: () => {
+          // Track visit completion analytics
+          const elapsedMs = visitStartTime ? Date.now() - visitStartTime.getTime() : 0;
+          const visited = dayPlaces.filter(p => p.schedule_id && visitedPlaceIds[String(p.schedule_id)]);
+          const visitedAll = dayPlaces.length > 0 && visited.length === dayPlaces.length;
+
+          if (visitedAll) {
+            analyticsService.trackVisitComplete(activeDayIndex, dayPlaces.length, elapsedMs);
+          } else {
+            const completedIds = visited.map(p => String(p.place_id || p.id));
+            const skippedIds = dayPlaces
+              .filter(p => !p.schedule_id || !visitedPlaceIds[String(p.schedule_id)])
+              .map(p => String(p.place_id || p.id));
+            analyticsService.trackVisitEndEarly(
+              activeDayIndex, visited.length, dayPlaces.length,
+              completedIds, skippedIds, elapsedMs,
+            );
+          }
+
           // Save media pins to context before ending
           if (mediaPins.length > 0 && activePlan?.backendId) {
             mediaPins.forEach(pin => addMediaPin(activePlan.backendId, { ...pin, dayIndex: activeDayIndex }));
@@ -428,6 +453,7 @@ const VisitScreen = () => {
 
   const navigateToCurrentPlace = () => {
     if (!currentPlace?.lat || !currentPlace?.lon) return;
+    analyticsService.trackVisitNavigate(currentPlace);
     openNavigation(currentPlace.lat, currentPlace.lon);
   };
 
@@ -508,6 +534,7 @@ const VisitScreen = () => {
         : null,
       timestamp: new Date(),
     };
+    analyticsService.trackMediaPinDrop(currentPlace, mediaMood, !!mediaNoteText.trim(), !!mediaPhoto);
     setMediaPins(prev => [...prev, pin]);
     setShowMediaModal(false);
   };
