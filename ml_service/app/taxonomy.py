@@ -13,9 +13,75 @@ Consumers
 * ``model.deepfm_predict``             → SEMANTIC_MAP, CUISINE_KEYWORDS, CATEGORY_KEYWORDS
 * ``data.synthetic.generate_users_with_swipes`` → SWIPE_CARDS, ALL_WANTS_TAGS
 * ``data.synthetic.generate_realistic_behavior`` → SEMANTIC_MAP
+* ``data.data_fetch.runtime.*``        → UK_CITY_NAMES, UK_CITY_COORDS_STR
+* ``data.data_fetch.training.*``       → UK_CITY_CONFIGS, UK_CITY_CENTERS
 """
 
-from typing import Dict, List, Set
+from typing import Dict, List, Set, Tuple
+
+# ==========================================================================
+#  0. CITY CATALOG — canonical ML-service city definitions
+#
+#  These are the supported UK cities used across data fetch, synthetic
+#  generation, and runtime context enrichment.
+# ==========================================================================
+UK_CITY_NAMES: List[str] = [
+    "Nottingham",
+    "London",
+    "Manchester",
+    "Birmingham",
+    "Edinburgh",
+    "Bristol",
+    "Glasgow",
+    "Liverpool",
+    "Leeds",
+    "Cardiff",
+]
+
+# Used as a fallback in multiple places across the app
+DEFAULT_CITY: str = "London"
+
+# Canonical lat/lon pairs for supported cities.
+UK_CITY_COORDS: Dict[str, Tuple[float, float]] = {
+    "Nottingham": (52.9547832, -1.1581086),
+    "London": (51.5074456, -0.1277653),
+    "Manchester": (53.480759, -2.242631),
+    "Birmingham": (52.486243, -1.890401),
+    "Edinburgh": (55.953251, -3.188267),
+    "Bristol": (51.454514, -2.58791),
+    "Glasgow": (55.864239, -4.251806),
+    "Liverpool": (53.408371, -2.991573),
+    "Leeds": (53.799732, -1.549226),
+    "Cardiff": (51.481583, -3.17909),
+}
+
+# City-center structure used by distance-to-center feature engineering.
+UK_CITY_CENTERS: Dict[str, Dict[str, float]] = {
+    city: {"lat": coords[0], "lon": coords[1]}
+    for city, coords in UK_CITY_COORDS.items()
+}
+
+# String-encoded coordinates for API clients that expect "lat,lon".
+UK_CITY_COORDS_STR: Dict[str, str] = {
+    city: f"{coords[0]},{coords[1]}"
+    for city, coords in UK_CITY_COORDS.items()
+}
+
+# Overpass fetch format.
+UK_CITY_CONFIGS: List[Dict[str, str]] = [
+    {"name": city, "country": "UK"}
+    for city in UK_CITY_NAMES
+]
+
+# Runtime heuristic subset for high event density.
+HIGH_EVENT_DENSITY_CITIES: Set[str] = {
+    "London", "Manchester", "Birmingham"
+}
+
+# Used when fetching to know when to split into chunks
+OVERPASS_LARGE_CITY_NAMES: Set[str] = {
+    "London", "Manchester", "Birmingham", "Glasgow", "Leeds"
+}
 
 # ==========================================================================
 #  1. SWIPE CARDS — 8 onboarding cards → fine-grained tags

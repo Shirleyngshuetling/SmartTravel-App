@@ -321,7 +321,7 @@ def generate_advanced_behavior():
             
             if is_trip_planning:
                 trip_prefs = generate_trip_preferences(user["persona"])
-                context = generate_context(trip_date, season, "London")
+                context = generate_context(trip_date, season, user["home_city"])
                 interaction_type = "trip"
             else:
                 trip_prefs = {card: False for card in TRIP_CARDS.keys()}
