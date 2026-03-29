@@ -75,7 +75,7 @@ LOW_DWELL_THRESHOLD_MS = 2_000    # 2 seconds
 
 LABEL_SCORES = {
     "explicit_rating": None,       # use actual value
-    "tripbag_navigate": 5.0,        # tripbag_add + navigate_click
+    "itinerary_navigate": 5.0,        # itnerary_add + navigate_click
     "tripbag_add": 4.5,             # tripbag_add only
     "itinerary_add": 4.5,           # itinerary_add only
     "click_high_dwell": 4.0,        # card_click + modal_dwell
@@ -90,6 +90,9 @@ SIGNAL_EVENTS = {
     "card_impression", "card_dwell", "card_click", "modal_dwell",
     "marker_click", "tripbag_add", "tripbag_remove", "navigate_click",
     "itinerary_add", "itinerary_remove", "feedback_submitted",
+    # Visit execution signals
+    "poi_completed", "visit_navigate", "media_pin_drop", "media_pin_share",
+    "visit_complete", "visit_end_early", "calendar_export",
 }
 
 # Swipe card column → SWIPE_CARD_TAGS key mapping
@@ -537,6 +540,9 @@ def derive_label_from_events(events: list) -> tuple:
         "added_to_tripbag": bool(by_type.get("tripbag_add")),
         "removed_from_tripbag": bool(by_type.get("tripbag_remove")),
         "navigated": bool(by_type.get("navigate_click")),
+        "poi_completed": bool(by_type.get("poi_completed")),
+        "visit_navigated": bool(by_type.get("visit_navigate")),
+        "media_pin_dropped": bool(by_type.get("media_pin_drop")),
         "explicit_rating": None,
     }
 
@@ -549,31 +555,56 @@ def derive_label_from_events(events: list) -> tuple:
             details["explicit_rating"] = float(rating)
             return float(rating), "explicit_rating", details, context
 
-    # Priority 2: tripbag_add + navigate_click
-    if by_type.get("tripbag_add") and by_type.get("navigate_click"):
-        return 5.0, "tripbag_navigate", details, context
+    # Priority 2: poi_completed + media_pin_drop (visited AND emotionally engaged)
+    if by_type.get("poi_completed") and by_type.get("media_pin_drop"):
+        return 5.0, "poi_completed_pin", details, context
 
-    # Priority 3: tripbag_add only
-    if by_type.get("tripbag_add"):
-        return 4.5, "tripbag_add", details, context
+    # Priority 3: poi_completed + visit_navigate (visited AND navigated)
+    if by_type.get("poi_completed") and by_type.get("visit_navigate"):
+        return 5.0, "poi_completed_navigate", details, context
 
-    # Priority 4: itinerary_add
+    # Priority 4: poi_completed (ground-truth visit confirmation)
+    if by_type.get("poi_completed"):
+        return 4.8, "poi_completed", details, context
+
+    # Priority 5: itinerary_add + navigate_click
+    if by_type.get("itinerary_add") and by_type.get("navigate_click"):
+        return 4.3, "itinerary_navigate", details, context
+
+    # Priority 6: itinerary_add only
     if by_type.get("itinerary_add"):
-        return 4.5, "itinerary_add", details, context
+        return 4.0, "itinerary_add", details, context
 
-    # Priority 5: card_click + high modal_dwell (>10s)
+    # Priority 7: tripbag_add
+    if by_type.get("tripbag_add"):
+        return 3.8, "tripbag_add", details, context
+
+    # Priority 8: card_click + high modal_dwell (>10s)
     if by_type.get("card_click") and max_modal_dwell > HIGH_DWELL_THRESHOLD_MS:
-        return 4.0, "click_high_dwell", details, context
+        return 3.5, "click_high_dwell", details, context
 
-    # Priority 6: card_click only
+    # Priority 9: card_click only
     if by_type.get("card_click"):
-        return 3.5, "click_only", details, context
+        return 3.0, "click_only", details, context
 
-    # Priority 7: card_impression + low dwell (<2s)
+    # Priority 10: card_impression + low dwell (<2s)
     if by_type.get("card_impression") and max_card_dwell < LOW_DWELL_THRESHOLD_MS:
         return 2.5, "impression_low_dwell", details, context
 
-    # Priority 8: tripbag_remove (explicit negative)
+    # Priority 11: skipped in visit_end_early (planned but abandoned)
+    # Check if this POI was in a skipped_place_ids list of a visit_end_early event
+    for ev in by_type.get("visit_end_early", []):
+        skipped = (ev.get("metrics") or {}).get("skipped_place_ids", [])
+        entity_id = ""
+        for e in events:
+            eid = (e.get("entity") or {}).get("id", "")
+            if eid:
+                entity_id = eid
+                break
+        if entity_id and entity_id in skipped:
+            return 1.8, "visit_skipped", details, context
+
+    # Priority 12: tripbag_remove (explicit negative)
     if by_type.get("tripbag_remove"):
         return 1.5, "tripbag_remove", details, context
 
