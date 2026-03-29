@@ -21,7 +21,7 @@ import ast
 import json
 import pandas as pd
 import requests
-from functools import lru_cache
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 import time
 
@@ -31,6 +31,7 @@ DATA_DIR = BASE_DIR / "ml_service"/"data"/"processed"
 # path for new deepfm CSV
 DATASET_PATH = DATA_DIR / "deepfm_training_dataset.csv"
 CITIES_PATH = DATA_DIR / "cities.csv"
+WIKIMEDIA_CACHE_PATH = DATA_DIR / "wikimedia_image_cache.json"
 
 OUTPUT_PATH = DATA_DIR / "places_for_db.csv"
 
@@ -115,35 +116,120 @@ def extract_cuisines_from_binary_columns(row, dataset_columns):
 # --------------------------
 # Wikimedia image resolver
 # --------------------------
-HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"}
+HEADERS = {
+    "User-Agent": (
+        "SmartTravelBot/1.0 "
+        "(projects.cs.nott.ac.uk; nottscsteam12@gmail.com) "
+        f"python-requests/{requests.__version__}"
+    )
+}
 # cap how many external fetches we perform in one run to avoid overloading the network
-MAX_WIKIMEDIA_FETCH = 10000
+MAX_WIKIMEDIA_FETCH = 30000
+CACHE_SAVE_EVERY_NEW_ENTRIES = 200
+WIKIMEDIA_API_BATCH_SIZE = 25
+API_MIN_REQUEST_INTERVAL_SEC = 1.0
 _fetch_stats = {
     "api_calls": 0,
     "api_lookup_requests": 0,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "cache_saves": 0,
+    "rate_limit_retries": 0,
     "next_log_at": 500,
     "last_sleep_call": 0,
 }
 API_MAX_RETRIES = 3
 API_REQUEST_TIMEOUT_SEC = 10
 API_RETRY_BACKOFF_SEC = 0.75
+_wikimedia_url_cache = {}
+_cache_dirty_entries = 0
+_last_api_request_at = 0.0
 
 
-@lru_cache(maxsize=4096)
-def _fetch_wikimedia_image_url_cached(image_name: str):
-    """Return the direct image URL via Wikimedia Commons API or None."""
-    if not image_name or not isinstance(image_name, str):
+def _load_wikimedia_cache():
+    global _wikimedia_url_cache
+    if not WIKIMEDIA_CACHE_PATH.exists():
+        _wikimedia_url_cache = {}
+        return
+
+    try:
+        with WIKIMEDIA_CACHE_PATH.open("r", encoding="utf-8") as f:
+            loaded = json.load(f)
+        if isinstance(loaded, dict):
+            # Keep only JSON-compatible cache values that we know how to use.
+            _wikimedia_url_cache = {
+                str(k): (v if isinstance(v, str) or v is None else None)
+                for k, v in loaded.items()
+            }
+        else:
+            _wikimedia_url_cache = {}
+    except Exception:
+        _wikimedia_url_cache = {}
+
+
+def _save_wikimedia_cache(force=False):
+    global _cache_dirty_entries
+    if not force and _cache_dirty_entries <= 0:
+        return
+
+    WIKIMEDIA_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = WIKIMEDIA_CACHE_PATH.with_suffix(".tmp")
+    with temp_path.open("w", encoding="utf-8") as f:
+        json.dump(_wikimedia_url_cache, f, ensure_ascii=False)
+    temp_path.replace(WIKIMEDIA_CACHE_PATH)
+    _cache_dirty_entries = 0
+    _fetch_stats["cache_saves"] += 1
+
+
+def _set_wikimedia_cache_entry(key, value):
+    global _cache_dirty_entries
+    existing = _wikimedia_url_cache.get(key, "__missing__")
+    if existing != value:
+        _wikimedia_url_cache[key] = value
+        _cache_dirty_entries += 1
+
+
+def _canonicalize_wikimedia_key(image_name):
+    if image_name is None:
+        return ""
+    return str(image_name).strip().replace(" ", "_")
+
+
+def _parse_retry_after_seconds(response):
+    retry_after = response.headers.get("Retry-After")
+    if not retry_after:
         return None
-    params = {
-        "action": "query",
-        "titles": f"File:{image_name}",
-        "prop": "imageinfo",
-        "iiprop": "url",
-        "redirects": 1,
-        "format": "json",
-    }
+
+    # Retry-After can be either seconds or an absolute HTTP date.
+    try:
+        return max(float(retry_after), 0.0)
+    except ValueError:
+        pass
+
+    try:
+        retry_dt = parsedate_to_datetime(retry_after)
+        return max((retry_dt.timestamp() - time.time()), 0.0)
+    except Exception:
+        return None
+
+
+def _respect_api_min_interval():
+    global _last_api_request_at
+    now = time.monotonic()
+    elapsed = now - _last_api_request_at
+    wait = API_MIN_REQUEST_INTERVAL_SEC - elapsed
+    if wait > 0:
+        time.sleep(wait)
+
+
+def _wikimedia_api_get_json(params):
+    global _last_api_request_at
+
     for attempt in range(1, API_MAX_RETRIES + 1):
+        _respect_api_min_interval()
         _fetch_stats["api_calls"] += 1
+        _last_api_request_at = time.monotonic()
+
         try:
             resp = requests.get(
                 "https://commons.wikimedia.org/w/api.php",
@@ -151,35 +237,124 @@ def _fetch_wikimedia_image_url_cached(image_name: str):
                 headers=HEADERS,
                 timeout=API_REQUEST_TIMEOUT_SEC,
             )
+
             if resp.status_code == 200:
-                pages = resp.json().get("query", {}).get("pages", {})
-                for page in pages.values():
-                    imageinfo = page.get("imageinfo", [])
-                    if imageinfo:
-                        return imageinfo[0].get("url")
-            if attempt < API_MAX_RETRIES:
+                try:
+                    return resp.json()
+                except Exception:
+                    if attempt < API_MAX_RETRIES:
+                        time.sleep(API_RETRY_BACKOFF_SEC * attempt)
+                        continue
+                    return None
+
+            if resp.status_code in (429, 503):
+                _fetch_stats["rate_limit_retries"] += 1
+                if attempt < API_MAX_RETRIES:
+                    retry_after_sec = _parse_retry_after_seconds(resp)
+                    if retry_after_sec is None:
+                        retry_after_sec = API_RETRY_BACKOFF_SEC * (2 ** (attempt - 1))
+                    time.sleep(retry_after_sec)
+                    continue
+            elif attempt < API_MAX_RETRIES:
                 time.sleep(API_RETRY_BACKOFF_SEC * attempt)
+
         except Exception:
             if attempt < API_MAX_RETRIES:
                 time.sleep(API_RETRY_BACKOFF_SEC * attempt)
                 continue
             return None
+
     return None
+
+
+def _fetch_wikimedia_image_urls_batch(image_names):
+    """Batch-fetch direct image URLs for a list of canonical image names."""
+    names = [name for name in image_names if isinstance(name, str) and name]
+    if not names:
+        return {}
+
+    params = {
+        "action": "query",
+        "titles": "|".join(f"File:{name}" for name in names),
+        "prop": "imageinfo",
+        "iiprop": "url",
+        "redirects": 1,
+        "format": "json",
+    }
+
+    data = _wikimedia_api_get_json(params)
+    # Default all lookups to None so misses are negatively cached.
+    resolved = {name: None for name in names}
+    if not data:
+        return resolved
+
+    pages = data.get("query", {}).get("pages", {})
+    for page in pages.values():
+        title = page.get("title", "")
+        if not isinstance(title, str) or not title.startswith("File:"):
+            continue
+        key = _canonicalize_wikimedia_key(title.replace("File:", "", 1))
+        if key not in resolved:
+            continue
+        imageinfo = page.get("imageinfo", [])
+        if imageinfo:
+            resolved[key] = imageinfo[0].get("url")
+
+    return resolved
+
+
+def _resolve_wikimedia_keys_with_cache(image_names):
+    """Resolve canonical image names to URLs using cache first, then batched API."""
+    keys = []
+    for name in image_names:
+        key = _canonicalize_wikimedia_key(name)
+        if key:
+            keys.append(key)
+
+    if not keys:
+        return {}
+
+    unique_keys = list(dict.fromkeys(keys))
+    unresolved = []
+    resolved = {}
+
+    for key in unique_keys:
+        if key in _wikimedia_url_cache:
+            _fetch_stats["cache_hits"] += 1
+            resolved[key] = _wikimedia_url_cache.get(key)
+        else:
+            _fetch_stats["cache_misses"] += 1
+            unresolved.append(key)
+
+    for start_idx in range(0, len(unresolved), WIKIMEDIA_API_BATCH_SIZE):
+        if _fetch_stats["api_calls"] >= MAX_WIKIMEDIA_FETCH:
+            break
+
+        chunk = unresolved[start_idx : start_idx + WIKIMEDIA_API_BATCH_SIZE]
+        batch_result = _fetch_wikimedia_image_urls_batch(chunk)
+
+        for key, value in batch_result.items():
+            _set_wikimedia_cache_entry(key, value)
+            resolved[key] = value
+
+        if _cache_dirty_entries >= CACHE_SAVE_EVERY_NEW_ENTRIES:
+            _save_wikimedia_cache()
+
+    return resolved
 
 
 def fetch_wikimedia_image_url(image_name: str):
     """Wrapper that enforces a global cap and returns a URL or None.
 
-    Uses an LRU-cached HTTP fetch under the hood so repeated names are cheap.
+    Uses a JSON-backed persistent cache so repeated names across runs are cheap.
     """
     _fetch_stats["api_lookup_requests"] += 1
-    # Canonicalize key before entering cache to maximize hit-rate
-    key = str(image_name).strip().replace(" ", "_") if image_name is not None else ""
+    key = _canonicalize_wikimedia_key(image_name)
     if not key:
         return None
-    if _fetch_stats["api_calls"] >= MAX_WIKIMEDIA_FETCH:
-        return None
-    return _fetch_wikimedia_image_url_cached(key)
+
+    resolved = _resolve_wikimedia_keys_with_cache([key])
+    return resolved.get(key)
 
 
 def choose_popularity_column(df_row, raw_row=None):
@@ -207,6 +382,9 @@ def choose_popularity_column(df_row, raw_row=None):
 def prepare_places_for_db():
 
     print("[INFO] Loading datasets...")
+    _load_wikimedia_cache()
+    print(f"[INFO] Wikimedia cache entries loaded: {len(_wikimedia_url_cache)}")
+
     #osm = pd.read_csv(OSM_PATH) if OSM_PATH.exists() else pd.DataFrame()
     cities = pd.read_csv(CITIES_PATH)
     dataset = pd.read_csv(DATASET_PATH)
@@ -336,6 +514,18 @@ def prepare_places_for_db():
             if not isinstance(items, (list, tuple)):
                 return []
 
+            names_to_lookup = []
+            for item in items:
+                if not isinstance(item, str):
+                    continue
+                item = item.strip()
+                if not item:
+                    continue
+                if item.startswith("http://") or item.startswith("https://"):
+                    continue
+                names_to_lookup.append(item)
+
+            lookup_map = _resolve_wikimedia_keys_with_cache(names_to_lookup)
             resolved = []
             for it in items:
                 if not isinstance(it, str) or it.strip() == "":
@@ -349,8 +539,8 @@ def prepare_places_for_db():
                     processed_count[0] += 1
                     continue
 
-                # Single API attempt; fetch_wikimedia_image_url already normalizes spaces to underscores.
-                url = fetch_wikimedia_image_url(it)
+                key = _canonicalize_wikimedia_key(it)
+                url = lookup_map.get(key)
                 
                 if url:
                     resolved_count[0] += 1
@@ -377,13 +567,12 @@ def prepare_places_for_db():
                         if _fetch_stats["api_calls"] > 0
                         else 0
                     )
-                    cache_info = _fetch_wikimedia_image_url_cached.cache_info()
                     print(
                         f"[PROGRESS] API calls: {milestone}/{MAX_WIKIMEDIA_FETCH} ({api_pct:.1f}%) | "
                         f"images processed: {processed_count[0]}/{total_images} ({img_pct:.1f}%) | "
                         f"resolved: {resolved_count[0]} "
                         f"(api: {resolution_stats['api']}, fallback: {resolution_stats['fallback']}, direct: {resolution_stats['direct']}) | "
-                        f"hit-rate: {current_hit_rate:.1%} | cache(hits:{cache_info.hits}, misses:{cache_info.misses})"
+                        f"hit-rate: {current_hit_rate:.1%} | cache(hits:{_fetch_stats['cache_hits']}, misses:{_fetch_stats['cache_misses']}, size:{len(_wikimedia_url_cache)})"
                     )
 
                     _fetch_stats["next_log_at"] += 100
@@ -398,28 +587,28 @@ def prepare_places_for_db():
                         f"api calls: {_fetch_stats['api_calls']}"
                     )
                     next_image_log_at[0] += 250
-                
-                # Add small delay to avoid rate limiting
-                if (
-                    _fetch_stats["api_calls"] > 0
-                    and _fetch_stats["api_calls"] % 50 == 0
-                    and _fetch_stats["api_calls"] != _fetch_stats["last_sleep_call"]
-                ):
-                    _fetch_stats["last_sleep_call"] = _fetch_stats["api_calls"]
-                    time.sleep(0.5)
 
             return resolved
 
         if "image_urls" in df.columns:
             df["image_urls"] = df["image_urls"].apply(_resolve_image_list)
+            _save_wikimedia_cache(force=True)
             final_api_pct = (_fetch_stats["api_calls"] / MAX_WIKIMEDIA_FETCH) * 100 if MAX_WIKIMEDIA_FETCH else 0
             print(f"\n[SUCCESS] Image resolution complete: {resolved_count[0]} URLs resolved out of {total_images} images")
             print(
                 f"[INFO] Resolution breakdown -> api: {resolution_stats['api']}, "
                 f"fallback: {resolution_stats['fallback']}, direct: {resolution_stats['direct']}"
             )
-            cache_info = _fetch_wikimedia_image_url_cached.cache_info()
-            print(f"[INFO] Wikimedia cache -> hits: {cache_info.hits}, misses: {cache_info.misses}, size: {cache_info.currsize}")
+            print(
+                f"[INFO] Wikimedia cache -> hits: {_fetch_stats['cache_hits']}, "
+                f"misses: {_fetch_stats['cache_misses']}, size: {len(_wikimedia_url_cache)}, "
+                f"saves: {_fetch_stats['cache_saves']}"
+            )
+            print(
+                f"[INFO] Wikimedia request settings -> batch_size: {WIKIMEDIA_API_BATCH_SIZE}, "
+                f"min_interval_sec: {API_MIN_REQUEST_INTERVAL_SEC}, "
+                f"rate_limit_retries: {_fetch_stats['rate_limit_retries']}"
+            )
             print(f"[INFO] Wikimedia API calls used: {_fetch_stats['api_calls']}/{MAX_WIKIMEDIA_FETCH} ({final_api_pct:.1f}%)")
 
     # ======================================================
