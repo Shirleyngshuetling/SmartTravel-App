@@ -29,7 +29,7 @@ db = db.getSiblingDB('smarttravel');
 //   STRONG POSITIVE:
 //     tripbag_add        – user added POI to Tripbag
 //     itinerary_add      – user assigned POI to a day in Roadmap
-//     navigate_click     – user tapped "Navigate" (strong intent to visit)
+//     schedule_navigate_click     – user tapped "Navigate" (strong intent to visit)
 //     feedback_submitted – user submitted explicit rating (1-5 stars)
 //
 //   MODERATE POSITIVE:
@@ -70,7 +70,7 @@ db.createCollection("user_events", {
             "tripbag_remove",
             "filter_click",
             "scroll_depth",
-            "navigate_click",
+            "schedule_navigate_click",
             "arrange_click",
             "itinerary_add",
             "itinerary_remove",
@@ -78,12 +78,12 @@ db.createCollection("user_events", {
             "manual_reorder",
             "roadmap_dwell",
             "feedback_submitted",
-            "visit_complete",
-            "visit_end_early",
+            "visit_day_complete",
+            "visit_day_end_early",
             "poi_completed",
             "media_pin_drop",
             "media_pin_share",
-            "visit_navigate",
+            "visit_navigate_click",
             "calendar_export"
           ]
         },
@@ -135,8 +135,8 @@ db.createCollection("user_events", {
             to_index:      { bsonType: ["int", "double"] },   // manual_reorder: new position
             place_ids:     { bsonType: "array" },             // arrange_click: selected place IDs
             sort_mode:     { bsonType: "string" },            // ai_sort_used: "auto_arrange" | "optimize_day"
-            origin_id:     { bsonType: "string" },            // navigate_click: origin place ID
-            destination_id:{ bsonType: "string" },            // navigate_click: destination place ID
+            origin_id:     { bsonType: "string" },            // schedule_navigate_click: origin place ID
+            destination_id:{ bsonType: "string" },            // schedule_navigate_click: destination place ID
             feedback_tags:        { bsonType: "array" },             // feedback_submitted: selected tags
           }
         },
@@ -333,7 +333,7 @@ db.createCollection("recommendation_logs", {
             items_clicked:    { bsonType: "array" },   // place_ids that received card_click
             items_added:      { bsonType: "array" },   // place_ids added to tripbag
             items_removed:    { bsonType: "array" },   // place_ids removed from tripbag
-            items_navigated:  { bsonType: "array" },   // place_ids with navigate_click
+            items_navigated:  { bsonType: "array" },   // place_ids with schedule_navigate_click
             items_rated:      { bsonType: "array" },   // [{place_id, rating, rating_type}]
             total_dwell_ms:   { bsonType: "double" },  // sum of card/modal dwell
             ndcg_at_5:        { bsonType: "double" },  // computed NDCG@5
@@ -499,11 +499,11 @@ db.createCollection("feature_store", {
         // Visit execution features (from VisitScreen interactions)
         total_pois_completed:      { bsonType: ["int", "double"], description: "Count of poi_completed events — ground-truth visits" },
         avg_completion_ratio:      { bsonType: "double",          description: "Mean completion ratio across visit sessions (completed/planned)" },
-        total_visit_sessions:      { bsonType: ["int", "double"], description: "Count of visit_complete + visit_end_early events" },
+        total_visit_sessions:      { bsonType: ["int", "double"], description: "Count of visit_day_complete + visit_day_end_early events" },
         total_media_pins:          { bsonType: ["int", "double"], description: "Count of media_pin_drop events — emotional engagement" },
         total_pin_shares:          { bsonType: ["int", "double"], description: "Count of media_pin_share events — social validation" },
         has_exported_calendar:     { bsonType: ["int", "double"], description: "1 if user has exported calendar, 0 otherwise" },
-        visit_navigate_count:      { bsonType: ["int", "double"], description: "Count of visit_navigate events — real-world navigation" },
+        visit_navigate_click_count:      { bsonType: ["int", "double"], description: "Count of visit_navigate_click events — real-world navigation" },
 
         // Beta-Binomial posterior parameters (true α/β for Thompson Sampling)
         wants_beta_alpha:          { bsonType: "object", additionalProperties: true, description: "{ wants_feature: α } — accumulated positive evidence per learned preference (excl. prior)" },
