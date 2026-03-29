@@ -1,8 +1,7 @@
 /**
- * SearchModal - With Category Tabs and Date Picker
- * Logic:
- * - Houses: Requires a Check-in and Check-out date range.
- * - Food & Attractions: Requires only a single date selection.
+ * SearchModal - With Category Tabs 
+ 
+ * @author @psyeh8
  */
 
 import React, { useCallback, useState, useRef, useEffect } from 'react';
