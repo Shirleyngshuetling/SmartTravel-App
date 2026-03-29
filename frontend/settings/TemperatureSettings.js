@@ -12,7 +12,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
 import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 import { useTranslation } from 'react-i18next';
-import { useTripContext } from '../contexts/TripContext'; // Import context
+import { useTripContext } from '../contexts/TripContext';
+import { useApiClient } from '../utils/apiClient';
+import Constants from 'expo-constants';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 /**
  * Temperature Settings screen component for selecting temperature units
@@ -24,10 +28,8 @@ import { useTripContext } from '../contexts/TripContext'; // Import context
 const TemperatureSettings = ({ navigation }) => {
   const { t } = useTranslation();
   
-  /** * SYNC LOGIC: Access global temperature state from TripContext
-   * Ensure your TripContext.js has: const [temperatureUnit, setTemperatureUnit] = useState('C');
-   */
   const { temperatureUnit, setTemperatureUnit } = useTripContext();
+  const { apiFetch } = useApiClient();
 
   const theme = useThemeColor();
   // Available temperature units
@@ -60,9 +62,11 @@ const TemperatureSettings = ({ navigation }) => {
    * @param {string} unitCode - Selected unit code (C, F)
    */
   const handleSelectUnit = (unitCode) => {
-    setTemperatureUnit(unitCode); // Updates global state
-    // You can also save to AsyncStorage here inside the context provider
-    console.log(`Selected temperature unit synced to context: ${unitCode}`);
+    setTemperatureUnit(unitCode);
+    apiFetch(`${API_BASE_URL}/api/user/profile`, {
+      method: 'PATCH',
+      body: JSON.stringify({ preferred_temperature_unit: unitCode }),
+    }).catch((err) => console.warn('Failed to save temperature preference:', err.message));
   };
 
   return (
