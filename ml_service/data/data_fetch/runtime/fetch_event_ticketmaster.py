@@ -20,6 +20,7 @@ Notes
 
 import os
 import time
+import sys
 import requests
 import pandas as pd
 from datetime import datetime, timedelta
@@ -34,6 +35,12 @@ BASE_DIR = Path(__file__).resolve().parents[2]  # mlservice/data/
 PROCESSED_DIR = BASE_DIR / "processed"
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
+ML_SERVICE_DIR = Path(__file__).resolve().parents[3]
+if str(ML_SERVICE_DIR) not in sys.path:
+    sys.path.insert(0, str(ML_SERVICE_DIR))
+
+from app.taxonomy import UK_CITY_NAMES
+
 # ==========================================================
 # 1 - API setup
 # ==========================================================
@@ -46,10 +53,7 @@ if not API_KEY:
 BASE_URL = "https://app.ticketmaster.com/discovery/v2/events.json"
 DEFAULT_COUNTRY = "GB"
 
-CITY_LIST = [
-    "Nottingham", "London", "Manchester", "Birmingham", "Edinburgh", "Bristol", "Glasgow",
-    "Liverpool", "Leeds", "Cardiff"
-]
+CITY_LIST = list(UK_CITY_NAMES)
 
 
 # ==========================================================

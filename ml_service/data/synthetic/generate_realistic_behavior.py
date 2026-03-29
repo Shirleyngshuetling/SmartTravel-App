@@ -65,6 +65,7 @@ except ImportError:
 from app.taxonomy import (
     SEMANTIC_MAP, CUISINE_KEYWORDS, ALL_WANTS_TAGS,
     OUTDOOR_POI_TAGS, INDOOR_POI_TAGS, EVENING_POI_TAGS, MORNING_POI_TAGS,
+    UK_CITY_COORDS, HIGH_EVENT_DENSITY_CITIES, DEFAULT_CITY,
 )
 
 EARTH_RADIUS_KM = 6371.0
@@ -159,18 +160,7 @@ GLOBAL_PERSONA_LATENT_TASTES: Dict[str, Dict[str, float]] = {
 # ==========================================================
 # UK City Coordinates
 # ==========================================================
-UK_CITIES = {
-    "London": (51.5074, -0.1278),
-    "Manchester": (53.4808, -2.2426),
-    "Birmingham": (52.4862, -1.8904),
-    "Leeds": (53.8008, -1.5491),
-    "Liverpool": (53.4084, -2.9916),
-    "Edinburgh": (55.9533, -3.1883),
-    "Bristol": (51.4545, -2.5879),
-    "Glasgow": (55.8642, -4.2518),
-    "Nottingham": (52.9548, -1.1581),
-    "Cardiff": (51.4816, -3.1791),
-}
+UK_CITIES = dict(UK_CITY_COORDS)
 
 # ==========================================================
 # User Personas (with preferred_categories)
@@ -556,7 +546,7 @@ def generate_context(trip_date: datetime, season: str, city: str) -> Dict[str, A
     else:
         weather_condition = random.choice(WEATHER_CONDITIONS)
 
-    if city in ["London", "Paris", "Berlin"]:
+    if city in HIGH_EVENT_DENSITY_CITIES:
         event_count = random.randint(30, 80)
     else:
         event_count = random.randint(10, 40)
@@ -1126,9 +1116,9 @@ def generate_realistic_behavior() -> pd.DataFrame:
             plan_id = plan["plan_id"]
 
             # Determine explore location from destination city only
-            destination_city = plan.get("destination_city", "London")
+            destination_city = plan.get("destination_city", DEFAULT_CITY)
             if destination_city not in city_coords:
-                destination_city = "London"
+                destination_city = DEFAULT_CITY
 
             user_lat, user_lon = city_coords[destination_city]
 
