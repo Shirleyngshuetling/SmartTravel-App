@@ -213,7 +213,16 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     setSelectedPlace(item);
     setShowSuggestions(false);
     Keyboard.dismiss();
-  }, []);
+
+    onSearch({ //passes the selected place to the parent and closes the modal
+      category: selectedCategory,
+      destination: currentCity,
+      query: item.name,
+      results: [item],
+      selectedPlace: item,  // <- the full place object
+    });
+    onClose(); 
+  }, [selectedCategory, currentCity, onSearch, onClose]);
 
 /**
  * This shows the relevant suggestions immediately when the field is focused. 

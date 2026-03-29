@@ -791,12 +791,25 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Handle search from SearchModal
    */
   const handleSearch = (searchData) => {
-    console.log('Search data:', searchData);
-    // Update city if destination was selected
+    if (searchData.selectedPlace) {
+      // User tapped a suggestion card — open its insights modal directly
+      const place = {
+        id: searchData.selectedPlace.id,
+        title: searchData.selectedPlace.name,
+        displayCategory: searchData.selectedPlace.category || '',
+        tag: searchData.selectedPlace.category || '',
+        ...searchData.selectedPlace,
+      };
+      setSearchModalVisible(false);
+      setSelectedPlaceForInsights(place);
+      setInsightsModalVisible(true);
+      return;
+    }
+  
+    // existing logic for typed searches
     if (searchData.query) {
       console.log('POI search:', searchData.query, 'in', searchData.destination);
     }
-    // You can add more logic here to filter by dates, guests, etc.
   };
 
   /**
