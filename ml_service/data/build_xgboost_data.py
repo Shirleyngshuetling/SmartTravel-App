@@ -4,13 +4,13 @@
 Exports behavioural training data from MongoDB ``recommendation_logs`` and
 ``user_events`` into a flat CSV suitable for XGBoost training.
 
-Each row represents a (user, POI, time_window) triple from a recommendation
+Each row represents a (user, plan, POI, time_window) quadruple from a recommendation
 batch, enriched with the user's behavioural snapshot at recommendation time
 and a derived feedback score from interactions within the same 24-hour window.
 
-The 24-hour windowing allows the same (user, POI) pair to appear multiple
-times — once per day — so that preference shifts over time are captured
-rather than collapsed into a single row.
+The 24-hour windowing allows the same (user, plan, POI) tuple to appear
+multiple times — once per day — so that preference shifts over time are
+captured rather than collapsed into a single row.
 
 Data sources
 ------------
@@ -56,6 +56,13 @@ logger = logging.getLogger(__name__)
 
 PROCESSED_DIR = DATA_DIR / "processed"
 DEFAULT_OUTPUT = PROCESSED_DIR / "xgboost_training_data.csv"
+
+
+def _normalize_plan_id(raw_plan_id) -> str:
+    """Normalize nullable plan IDs to a stable string key."""
+    if raw_plan_id in (None, ""):
+        return ""
+    return str(raw_plan_id)
 
 # ---------------------------------------------------------------------------
 # Label derivation (mirrors build_deepfm_data.py logic)
@@ -236,10 +243,10 @@ def _ts_to_window(ts) -> str:
 
 
 def _build_interaction_lookup(db) -> dict:
-    """Build ``{(user_id, place_id, date_str): [events]}`` from ``user_events``.
+    """Build ``{(user_id, place_id, plan_id, date_str): [events]}`` from ``user_events``.
 
-    Events are bucketed into 24-hour windows so that the same (user, place)
-    pair on different days produces separate entries.  Only includes
+    Events are bucketed into 24-hour windows so that the same (user, place,
+    plan) tuple on different days produces separate entries.  Only includes
     signal-bearing event types.
     """
     col = db["user_events"]
@@ -249,7 +256,7 @@ def _build_interaction_lookup(db) -> dict:
             "entity.id": {"$exists": True, "$ne": ""},
         },
         {
-            "user_id": 1, "event": 1, "ts": 1,
+            "user_id": 1, "plan_id": 1, "event": 1, "ts": 1,
             "entity.id": 1, "metrics": 1,
         },
     ).sort("ts", 1)
@@ -259,14 +266,15 @@ def _build_interaction_lookup(db) -> dict:
     for ev in cursor:
         uid = ev.get("user_id", "")
         pid = (ev.get("entity") or {}).get("id", "")
+        plan_id = _normalize_plan_id(ev.get("plan_id"))
         ts = ev.get("ts")
         if uid and pid:
             window = _ts_to_window(ts)
-            lookup[(uid, str(pid), window)].append(ev)
+            lookup[(uid, str(pid), plan_id, window)].append(ev)
             count += 1
 
     logger.info(
-        "Built interaction lookup: %d events across %d (user, place, window) triples",
+        "Built interaction lookup: %d events across %d (user, place, plan, window) tuples",
         count, len(lookup),
     )
 
@@ -310,7 +318,7 @@ def _build_interaction_lookup(db) -> dict:
             if not spid_str:
                 continue
 
-            key = (uid, spid_str, window)
+            key = (uid, spid_str, ev_plan_id, window)
 
             # Stamp entity.id with target POI so label derivation can match reliably.
             injected_ev = dict(ev)
@@ -465,7 +473,7 @@ DEEPFM_KEYS = [
 
 # CSV column order — what xgboost_train.py and tune_alpha.py expect
 CSV_COLUMNS = [
-    "user_id", "place_id", "rec_id", "time_window",
+    "user_id", "plan_id", "place_id", "rec_id", "time_window",
     # User behavioural features
     *_BEHAVIORAL_KEYS,
     # Per-category behavioural features (relative to the POI's category)
@@ -496,6 +504,7 @@ def _build_row(
 
     row = {
         "user_id": rec.get("user_id", ""),
+        "plan_id": _normalize_plan_id(rec.get("plan_id")),
         "place_id": place_id,
         "rec_id": rec.get("rec_id", ""),
         "time_window": time_window,
@@ -609,6 +618,7 @@ def build_xgboost_dataset(output_path: str | Path, limit: int | None = None) -> 
 
         rec_ts = rec.get("ts")
         time_window = _ts_to_window(rec_ts)
+        rec_plan_id = _normalize_plan_id(rec.get("plan_id"))
 
         behavioral = rec.get("behavioral_features") or {}
         items = rec.get("items") or []
@@ -619,7 +629,7 @@ def build_xgboost_dataset(output_path: str | Path, limit: int | None = None) -> 
                 continue
 
             # Derive label from user interactions within the same 24h window
-            events = interaction_lookup.get((uid, pid, time_window), [])
+            events = interaction_lookup.get((uid, pid, rec_plan_id, time_window), [])
 
 
 
@@ -644,13 +654,13 @@ def build_xgboost_dataset(output_path: str | Path, limit: int | None = None) -> 
         logger.warning("No training rows produced. Exiting.")
         return pd.DataFrame(columns=CSV_COLUMNS)
 
-    # Deduplicate per (user, place, time_window) — allows the same user-place
-    # pair on different days so temporal preference shifts are preserved.
+    # Deduplicate per (user, plan, place, time_window) — allows the same
+    # user-place pair in different plans and on different days.
     # Since we sorted rec_logs by ts desc, the first occurrence per window
     # has the most recent behavioural snapshot for that day.
     df = pd.DataFrame(rows)
     before = len(df)
-    # df = df.drop_duplicates(subset=["user_id", "place_id", "time_window"], keep="first")
+    # df = df.drop_duplicates(subset=["user_id", "plan_id", "place_id", "time_window"], keep="first")
     logger.info("Deduplicated: %d → %d rows", before, len(df))
 
     # Ensure column order
