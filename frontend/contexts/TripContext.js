@@ -11,6 +11,7 @@ import Constants from 'expo-constants';
 import i18n from '../utils/i18n';
 import { useApiClient } from '../utils/apiClient';
 import { resolveImageUrl } from '../utils/imageUtils';
+import analyticsService from '../utils/AnalyticsService';
 
 
 const TripContext = createContext();
@@ -55,6 +56,11 @@ export const TripProvider = ({ children }) => {
 
   // Active plan for the current city
   const [activePlan, setActivePlan] = useState(null);
+
+  // Keep analytics events tagged with the latest active backend plan ID.
+  useEffect(() => {
+    analyticsService.setPlanId(activePlan?.backendId || null);
+  }, [activePlan?.backendId]);
   
   // All saved plans
   const [savedPlans, setSavedPlans] = useState([]);
