@@ -18,6 +18,7 @@ import Constants from 'expo-constants';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
+
 const SignupScreen = ({ navigation }) => {
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
@@ -77,6 +78,16 @@ const SignupScreen = ({ navigation }) => {
     } finally {
       setLoading(false);
     }
+
+    const validateUsername = (value) => {
+      if (!value.trim()) return 'Username is required';
+      if(/\s/.text(value)) return 'Username cannot contain spaces';
+      if(value.length < 3) return "Username must be at least three characters";
+      if(value.length >20) return 'Username must be twenty chracters or fewer';
+      if(!/^[a-zA-Z0-9_]+$/.text(value)) return 'Username can only contain letters, numbers and underscores';
+      return null;
+    }
+
   };
 
   return (
