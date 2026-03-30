@@ -140,7 +140,6 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
     lastQueryRef.current = query;
     setIsFetchingSuggestions(true);
 
-    const isCategorySearch = false;
     try {
       // should return array of place objects - searches for POI in the current city
       const results = await apiFetch(
@@ -213,17 +212,14 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
    */
   const handleSuggestionSelect = useCallback((item) => {
     setSearchQuery(item.name);
-    setSelectedPlace(null);
+    setSelectedPlace(item);
     setShowSuggestions(false);
     Keyboard.dismiss();
   }, []);
 
   /**
-   * This shows the relevant suggestions immediately when the field is focused. 
+   * This shows the relevant suggestions immediately when the field is focused.
    */
-/**
- * This shows the relevant suggestions immediately when the field is focused. 
- */
   const handleInputFocus = useCallback(() => {
     setInputFocused(true);
     if (!searchQuery) loadRelevantSuggestions();
@@ -256,6 +252,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
         category: selectedCategory,
         destination: currentCity,
         query: searchQuery,
+        selectedPlace,
         results, //  pass results to parent
       });
 
@@ -279,25 +276,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
         return;
       }
       setShowNoResults(false);
-      onSearch({ category: selectedCategory, destination: currentCity, query: searchQuery, results: mockResults });
-    };
-  
-    try {
-      const results = await apiFetch(
-        `/api/destination/search?query=${encodeURIComponent(searchQuery)}&city=${encodeURIComponent(currentCity)}`
-      );
-  
-      if (!results || results.length === 0) {
-        
-        searchMock();
-        return;
-      }
-  
-      setShowNoResults(false);
-      onSearch({ category: selectedCategory, destination: currentCity, query: searchQuery, results });
-    } catch (err) {
-      
-      searchMock();
+      onSearch({ category: selectedCategory, destination: currentCity, query: searchQuery, selectedPlace, results: mockResults });
     }
   };
 
@@ -314,26 +293,6 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
   const isSearchValid = () => {
     return Boolean(searchQuery.trim());
   };
-
-    // Filters the mock data for the results list
-  const getFilteredResults = () => {
-    if (searchQuery.length < 2) return [];
-    const lowerQuery = searchQuery.toLowerCase();
-    return (mockRecommendationsData.recommendations || []).filter(p => {
-      const title = (p.title ?? p.name ?? '').toLowerCase();
-      const tags = (Array.isArray(p.tags) ? p.tags.join(' ') : '').toLowerCase();
-      const category = (p.category ?? '').toLowerCase();
-      return (
-        title.includes(lowerQuery) ||
-        tags.includes(lowerQuery) ||
-        category.includes(lowerQuery) ||
-        lowerQuery.includes(tags)
-      );
-    });
-  };
-
-  const filteredResults = getFilteredResults();
-
 
   return (
     <Modal
@@ -486,7 +445,22 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
             </>
           )}
         </ScrollView>
- 
+
+        {/* --- Sticky Footer Search Button --- */}
+        <View style={styles.footer}>
+          <TouchableOpacity
+            style={[
+              styles.searchButton,
+              { backgroundColor: theme.primary },
+              !isSearchValid() && styles.searchButtonDisabled
+            ]}
+            onPress={handleSearch}
+            disabled={!isSearchValid()}
+          >
+            <Ionicons name="search" size={20} color="#fff" />
+            <Text style={styles.searchButtonText}>Search</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </Modal>
   );
@@ -589,34 +563,10 @@ const styles = StyleSheet.create({
   suggestionText: { flex: 1 },
   suggestionMain: { fontSize: 15, fontWeight: '600', color: '#222' },
   suggestionSub: { fontSize: 12, color: '#999', marginTop: 2 },
-  // Results list
-  resultsContainer: {
-    marginTop: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#e8e8e8',
-    backgroundColor: '#fff',
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  resultCard: {
+  footer: { padding: 20, paddingBottom: 30, borderTopWidth: 1, borderTopColor: '#eee' },
+  searchButton: {
+    backgroundColor: '#ae3cff',
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    borderTopWidth: 1,
-    borderTopColor: '#f5f5f5',
-    gap: 12,
-  },
-  resultIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: '#f0e6ff',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 16,
@@ -630,17 +580,6 @@ const styles = StyleSheet.create({
   noResultsSubtitle: { fontSize: 15, color: '#666', textAlign: 'center', marginTop: 12, lineHeight: 22 },
   retryButton: { marginTop: 32, paddingVertical: 14, paddingHorizontal: 32, borderRadius: 12, backgroundColor: '#f0e6ff', borderWidth: 1, borderColor: '#ae3cff' },
   retryButtonText: { color: '#ae3cff', fontWeight: '700', fontSize: 16 },
-
-  inputWrapper: { position: 'relative', zIndex: 10 },
-  inputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f5f5f5', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 14, borderWidth: 1, borderColor: '#e0e0e0' },
-  suggestionsDropdown: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e8e8e8', marginTop: 6, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.10, shadowRadius: 12, elevation: 6, overflow: 'hidden' },
-  suggestionsHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 6 },
-  suggestionsLabel: { fontSize: 11, fontWeight: '600', color: '#aaa', textTransform: 'uppercase', letterSpacing: 0.5 },
-  suggestionCard: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: '#f5f5f5', gap: 12 },
-  suggestionIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  suggestionText: { flex: 1 },
-  suggestionMain: { fontSize: 15, fontWeight: '600', color: '#222' },
-  suggestionSub: { fontSize: 12, color: '#999', marginTop: 2 },
 });
  
 export default PlaceSearchModal;
