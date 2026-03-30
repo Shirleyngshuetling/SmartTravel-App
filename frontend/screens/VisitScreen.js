@@ -61,6 +61,7 @@ const VisitScreen = () => {
     dayAssignments, activePlan, currentCity, getActivePlanName, getActiveVibes,
     savedPlans, switchToPlan, fetchPlanDetails, loadPlanSchedule,
     fetchUserPlans, isLoadingPlans,
+    visitSelectedDayIndex, setVisitSelectedDayIndex,
   } = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
   const {
@@ -72,7 +73,8 @@ const VisitScreen = () => {
     loadVisitData, reopenPlan, getDaySessionCount,
   } = useVisit();
 
-  const [selectedDayIndex, setSelectedDayIndex] = useState(0);
+  const selectedDayIndex = visitSelectedDayIndex;
+  const setSelectedDayIndex = setVisitSelectedDayIndex;
   const [userLocation, setUserLocation] = useState(null);
   const [locationError, setLocationError] = useState(null);
   const [locationDenied, setLocationDenied] = useState(false);
