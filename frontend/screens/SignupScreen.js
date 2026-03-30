@@ -137,6 +137,38 @@ const SignupScreen = ({ navigation }) => {
       return null;
     }
 
+    /**
+     * This validates a password! Should contain at least: 8 character, one uppercase letter, one lowercase letter, one digit, one special character
+     */
+    const validatePassword = (value) => {
+      if(!value) return 'Password is required';
+      if(value.length < 8) return 'Password must be at least 8 characters';
+      if(!/[A-Z]/.test(value)) return 'Password must contain at least one uppercase letter'
+      if(!/[a-z]/.test(value)) return 'Password must contain at least one lowercase letter'
+      if(!/[0-9]/.test(value)) return 'Password must contain at least one number'
+      if(!/[^a-zA-Z0-9]/.test(value)) return 'Password must contain at least one special character e.g. !@#$%'
+      return null;
+    }
+
+
+    /**
+     * Adding a simple password strength indicator so a user can see how strong their password is
+     */
+    const getPasswordStrength = (value) => {
+      if (!value) return { score: 0, label: '', color: '#ddd' };
+      let score = 0;
+      if (value.length >= 8) score++;
+      if (/[A-Z]/.test(value)) score++;
+      if (/[a-z]/.test(value)) score++;
+      if (/[0-9]/.test(value)) score++;
+      if (/[^a-zA-Z0-9]/.test(value)) score++;
+     
+      if (score <= 2) return { score, label: 'Weak', color: '#8a1307' };
+      if (score === 3) return { score, label: 'Fair', color: '#f39c12' };
+      if (score === 4) return { score, label: 'Good', color: '#27ae60' };
+      return { score, label: 'Strong', color: '#124f2c' };
+    };
+
   };
 
   return (
