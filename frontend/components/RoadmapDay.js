@@ -598,8 +598,12 @@ const RoadmapDay = ({
         onDragStateChange?.(false); stopAutoScroll();
       };
       responders[key] = PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => longPressActiveRef.current,
+        onStartShouldSetPanResponder: () => {
+          return true;
+        },
+        onMoveShouldSetPanResponder: () => {
+          return longPressActiveRef.current;
+        },
         onPanResponderGrant: (_, gestureState) => {
           longPressActiveRef.current = false;
           cardStartScreenYRef.current = gestureState.y0;
@@ -619,7 +623,9 @@ const RoadmapDay = ({
         },
         onPanResponderMove: (_, gestureState) => {
           if (!longPressActiveRef.current) {
-            if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
+            if (longPressTimerRef.current && (Math.abs(gestureState.dx) > 5 || Math.abs(gestureState.dy) > 5)) {
+              clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null;
+            }
             return;
           }
           lastGestureDyRef.current = gestureState.dy;
@@ -652,8 +658,13 @@ const RoadmapDay = ({
             Animated.spring(draggedY, { toValue: 0, useNativeDriver: false }).start(resetDrag);
           }
         },
-        onPanResponderTerminate: () => resetDrag(),
-        onPanResponderTerminationRequest: () => !longPressActiveRef.current,
+        onPanResponderTerminate: () => {
+          resetDrag();
+        },
+        onPanResponderTerminationRequest: () => {
+          const allow = !longPressActiveRef.current;
+          return allow;
+        },
       });
     });
     panRespondersRef.current = responders;
@@ -807,7 +818,7 @@ const RoadmapDay = ({
               >
                 <Animated.View
                   ref={(ref) => { cardRefs.current[panKey] = ref; }}
-                  {...(Platform.OS !== 'android' && responder ? responder.panHandlers : {})}
+                  {...(responder ? responder.panHandlers : {})}
                   style={[
                     styles.placeCard,
                     isActiveMode && styles.placeCardActive,
@@ -816,17 +827,7 @@ const RoadmapDay = ({
                     isBeingDragged && { transform: [{ scale: 1.05 }] },
                   ]}
                 >
-                  {Platform.OS === 'android' ? (
-                    <TouchableOpacity
-                      style={styles.cardTouchable}
-                      activeOpacity={0.7}
-                      onPress={() => openActionSheet(place, index)}
-                    >
-                      {renderCardInner(place, index, isCompleted)}
-                    </TouchableOpacity>
-                  ) : (
-                    renderCardInner(place, index, isCompleted)
-                  )}
+                  {renderCardInner(place, index, isCompleted)}
                 </Animated.View>
 
                 {/* Note below card (collapsible) */}
