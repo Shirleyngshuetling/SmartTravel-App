@@ -541,6 +541,15 @@ const VisitScreen = () => {
 
   const moods = ['😊', '🤩', '😌', '🥰', '😋', '🤔'];
 
+  const handleDismissDayEnd = useCallback(() => {
+    const completedDayIndex = dayEndSummary ? dayEndSummary.dayIndex : activeDayIndex;
+    dismissDayEnd();
+    const nextIndex = completedDayIndex + 1;
+    if (nextIndex < dayAssignments.days.length) {
+      setSelectedDayIndex(nextIndex);
+    }
+  }, [dismissDayEnd, dayEndSummary, activeDayIndex, dayAssignments.days.length]);
+
   // ═══════════════════════════════════════════════════════════════
   // PLAN LIST VIEW
   // ═══════════════════════════════════════════════════════════════
@@ -669,7 +678,7 @@ const VisitScreen = () => {
                 <Text style={vs.shareFootprintsBtnText}>Share Today's Pins</Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity style={vs.summaryDismissBtn} onPress={dismissDayEnd}>
+            <TouchableOpacity style={vs.summaryDismissBtn} onPress={handleDismissDayEnd}>
               <Text style={vs.summaryDismissBtnText}>Continue</Text>
             </TouchableOpacity>
           </View>
