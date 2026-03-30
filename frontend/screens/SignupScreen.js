@@ -115,6 +115,28 @@ const SignupScreen = ({ navigation }) => {
       return null;
     }
 
+
+    /**
+     * This vaidates an email address! HSould have no double dots, only valid characters, correct format such as local@domain.com 
+     * @param {*} value 
+     * @returns 
+     */
+    const validateEmail = (value) => {
+      if(!value.trim()) return 'Email is required';
+      if(!value.includes('@')) return 'Email must contain an @ symbol';
+      const parts = value.split('@');
+      if(parts.length !== 2) return 'Email can only contain one @ symbol';
+      const [local, domain] = parts; //split the email up into the local name and the doman (aka where the email is e.g. gmail)
+      if(!local) return 'Email must have content before the @ symbol';
+      if(!domain) return 'Email must have a domain after the @';
+      if(!domain.includes('.')) return 'The email domain must contain a dot (e.g. gmail.com)';
+      if(domain.startsWith('.') || domain.endsWith('.')) return 'Email domain cannot start or end with a dot';
+      if(/\.\./.test(value)) return 'Email cannot contain consecutive dots';
+      const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$/; //-> FOund on: https://www.geeksforgeeks.org/javascript/how-to-validate-email-address-using-regexp-in-javascript/ (back up for final check)
+      if(!emailRegex.test(value.trim())) return 'Please enter a valid email address'; 
+      return null;
+    }
+
   };
 
   return (
