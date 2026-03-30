@@ -18,67 +18,6 @@ import Constants from 'expo-constants';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
-
-const SignupScreen = ({ navigation }) => {
-  const [username, setUsername] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [age, setAge] = useState('');
-  const [budgetLimit, setBudgetLimit] = useState(''); // Optional
-  const [loading, setLoading] = useState(false);
-
-  const budgetRanges = ['£0-£250', '£250-£500', '£500-£1.5k', '£1.5k-£3k', '£3k+'];
-  const SIGNUP_API_URL = `${API_BASE_URL}/api/auth/register`;
-
-  const handleSignupSubmit = async () => {
-    // Validation: Budget is NOT in this list, making it optional
-    if (!username.trim() || !fullName.trim() || !email.trim() || !password.trim() || !age.trim()) {
-      Alert.alert('Error', 'Please fill in all required fields (Username, Name, Age, Email, Password)');
-      return;
-    }
-
-    setLoading(true);
-
-    // Convert budget range to integer (1-5) based on position
-    let budgetLimitValue = null;
-    if (budgetLimit) {
-      budgetLimitValue = budgetRanges.indexOf(budgetLimit) + 1;
-    }
-
-    try {
-      const response = await fetch(SIGNUP_API_URL, {
-        method: 'POST',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          username: username.trim(),
-          full_name: fullName.trim(),
-          email: email.trim().toLowerCase(),
-          password: password,
-          age: parseInt(age),
-          budget_limit: budgetLimitValue || null, // Sends null if nothing is selected
-        }),
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        Alert.alert('Success', 'Account created!', [
-          { text: 'Login Now', onPress: () => navigation.navigate('RealLogin') }
-        ]);
-      } else {
-        // Correctly handle error message from backend
-        Alert.alert('Signup Failed', data.message || 'Something went wrong');
-      }
-    } catch (error) {
-      Alert.alert('Network Error', 'Check your PC IP address and Firewall');
-    } finally {
-      setLoading(false);
-    }
-
     /**
      * This is to validate a username. There should be no spaces, 3-20 characters, should be made of letters, numbers + underscores only.
      */
@@ -168,6 +107,99 @@ const SignupScreen = ({ navigation }) => {
       if (score === 4) return { score, label: 'Good', color: '#27ae60' };
       return { score, label: 'Strong', color: '#124f2c' };
     };
+
+    /**
+     * This is an inline error component. It will produce an error to the user if they enter an input that is wrong.
+     */
+    const fieldError = ({ message }) => {
+      if (!message) return null;
+      return (
+        <View style ={errorStyles.contrainer}>
+          <Ionicons name="alert-circle-outline" size ={13} color = "#e74c3c" />
+          <text style ={errorStyles.text}> {message}</text>
+        </View>
+      );
+    };
+
+    const errorStyles = StyleSheet.create({
+      container: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        marginTop: 5,
+        marginBottom: 2,
+        paddingHorizontal: 4,
+      },
+      text: {
+        fontSize: 12,
+        color: '#e74c3c',
+        fontFamily: 'Inter-Regular',
+        flexShrink: 1,
+      },
+    });
+
+
+const SignupScreen = ({ navigation }) => {
+  const [username, setUsername] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [age, setAge] = useState('');
+  const [budgetLimit, setBudgetLimit] = useState(''); // Optional
+  const [loading, setLoading] = useState(false);
+
+  const budgetRanges = ['£0-£250', '£250-£500', '£500-£1.5k', '£1.5k-£3k', '£3k+'];
+  const SIGNUP_API_URL = `${API_BASE_URL}/api/auth/register`;
+
+  const handleSignupSubmit = async () => {
+    // Validation: Budget is NOT in this list, making it optional
+    if (!username.trim() || !fullName.trim() || !email.trim() || !password.trim() || !age.trim()) {
+      Alert.alert('Error', 'Please fill in all required fields (Username, Name, Age, Email, Password)');
+      return;
+    }
+
+    setLoading(true);
+
+    // Convert budget range to integer (1-5) based on position
+    let budgetLimitValue = null;
+    if (budgetLimit) {
+      budgetLimitValue = budgetRanges.indexOf(budgetLimit) + 1;
+    }
+
+    try {
+      const response = await fetch(SIGNUP_API_URL, {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          username: username.trim(),
+          full_name: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          password: password,
+          age: parseInt(age),
+          budget_limit: budgetLimitValue || null, // Sends null if nothing is selected
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        Alert.alert('Success', 'Account created!', [
+          { text: 'Login Now', onPress: () => navigation.navigate('RealLogin') }
+        ]);
+      } else {
+        // Correctly handle error message from backend
+        Alert.alert('Signup Failed', data.message || 'Something went wrong');
+      }
+    } catch (error) {
+      Alert.alert('Network Error', 'Check your PC IP address and Firewall');
+    } finally {
+      setLoading(false);
+    }
+
+
 
   };
 
