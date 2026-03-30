@@ -58,6 +58,9 @@ export const TripProvider = ({ children }) => {
   // Active plan for the current city
   const [activePlan, setActivePlan] = useState(null);
 
+  // Persisted day tab selection for VisitScreen (survives navigation, resets on plan switch)
+  const [visitSelectedDayIndex, setVisitSelectedDayIndex] = useState(0);
+
   // Keep analytics events tagged with the latest active backend plan ID.
   useEffect(() => {
     analyticsService.setPlanId(activePlan?.backendId || null);
@@ -668,6 +671,7 @@ export const TripProvider = ({ children }) => {
       setActivePlan(plan);
       setCurrentCity(plan.city);
       setCurrentCityId(plan.cityId || null);
+      setVisitSelectedDayIndex(0);
 
       // Immediately reset dates and schedule to avoid showing stale data
       skipNextAutoSave.current = true;
@@ -1689,6 +1693,10 @@ export const TripProvider = ({ children }) => {
     fetchUserPlans,
     fetchPlanDetails,
     
+    // Visit day tab persistence
+    visitSelectedDayIndex,
+    setVisitSelectedDayIndex,
+
     // Plan Helpers (formerly PlanContext)
     getPlansForCity,
     getActivePlanName,
