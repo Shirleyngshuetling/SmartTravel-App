@@ -540,8 +540,8 @@ export async function updateTravelPlan(planId, updates) {
 
                 for (const entry of dayEntries) {
                     // Restore completion by schedule_id when available.
-                    // Fallback consumes from a per-day/per-place queue so only the same
-                    // number of duplicates are restored as completed.
+                    // Fallback consumes from a per-day/per-place queue only for clients
+                    // that do not send schedule_id in updates.entries.
                     const completionKey = `${entry.place_id}_${dayNumber}`;
                     const completionQueue = completionQueuesByDayPlace[completionKey];
                     const incomingScheduleId = entry.schedule_id !== null && entry.schedule_id !== undefined
@@ -558,7 +558,7 @@ export async function updateTravelPlan(planId, updates) {
                         wasCompleted = true;
                         completedAt = completionByScheduleId[incomingScheduleId];
                         if (completionQueue?.length) completionQueue.shift();
-                    } else if (completionQueue?.length) {
+                    } else if (!incomingScheduleId && completionQueue?.length) {
                         wasCompleted = true;
                         completedAt = completionQueue.shift();
                     }
