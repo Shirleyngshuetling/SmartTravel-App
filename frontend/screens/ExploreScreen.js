@@ -148,6 +148,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   // Weather alert recommendations
   const [weatherAlerts, setWeatherAlerts] = useState([]);
 
+  // Sorting state
+  const [sortMode, setSortMode] = useState('default'); // 'default' | 'rating' | 'price'
+  const [isEnrichmentComplete, setIsEnrichmentComplete] = useState(false);
+
   // Infinite scroll state
   const [infiniteScrollPlaces, setInfiniteScrollPlaces] = useState([]);
   const [seenPlaceIds, setSeenPlaceIds] = useState(new Set());
@@ -536,6 +540,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     setIsLoading(true);
     isLoadingRef.current = true;
     setError(null);
+    setIsEnrichmentComplete(false);
 
     // Reset infinite scroll state for fresh load
     setInfiniteScrollPlaces([]);
@@ -586,6 +591,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       // Enrich all places with Google API details via PlacesContext (cached)
       Promise.all(transformedData.map(enrichWithDetails)).then(enriched => {
         setRecommendedPlaces(enriched);
+        setIsEnrichmentComplete(true);
       });
     } catch (err) {
       console.error('Error fetching recommendations:', err);
@@ -604,7 +610,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    */
   const fetchMoreRecommendations = useCallback(async () => {
     // Use refs for all guards — state values in closures can be stale
-    if (isLoadingMoreRef.current || !hasMorePagesRef.current || isLoadingRef.current) {
+    // Block infinite scroll while a sort is active — we only sort what's already loaded
+    if (isLoadingMoreRef.current || !hasMorePagesRef.current || isLoadingRef.current || sortMode !== 'default') {
       return;
     }
 
@@ -681,7 +688,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       isLoadingMoreRef.current = false;
       setIsLoadingMore(false);
     }
-  }, [activePlan, apiFetch]);
+  }, [activePlan, apiFetch, sortMode]);
 
   // Fetch data when city changes
   useEffect(() => {
@@ -838,6 +845,34 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   };
 
   /**
+   * Parse a price string like "10-20" or "15" into a numeric value for sorting.
+   * Uses the lower bound of the range so cheapest sorts first.
+   */
+  const priceToNumber = (price) => {
+    if (!price || price === 'None') return Infinity;
+    const str = String(price);
+    const num = parseFloat(str.split('-')[0]);
+    return isNaN(num) ? Infinity : num;
+  };
+
+  /**
+   * Apply the active sort mode to an array of places.
+   * For price sort, places without a valid price are removed.
+   */
+  const applySortMode = (places) => {
+    if (sortMode === 'default') return places;
+    let sorted = [...places];
+    if (sortMode === 'rating') {
+      sorted.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+    } else if (sortMode === 'price') {
+      sorted = sorted
+        .filter(p => p.price && p.price !== 'None')
+        .sort((a, b) => priceToNumber(a.price) - priceToNumber(b.price));
+    }
+    return sorted;
+  };
+
+  /**
    * Gets filtered sections based on selected filter
    */
   const getFilteredSections = () => {
@@ -906,6 +941,21 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         });
       }
 
+      // When sorting is active, flatten all places into a single sorted list
+      // instead of showing categorized sections
+      if (sortMode !== 'default') {
+        const seen = new Set();
+        const allPlaces = sections.flatMap(section => section.data).filter(place => {
+          if (seen.has(place.id)) return false;
+          seen.add(place.id);
+          return true;
+        });
+        const sorted = applySortMode(allPlaces);
+        if (sorted.length === 0) return [];
+        const sortLabel = sortMode === 'rating' ? 'Top Rated' : 'Cheapest';
+        return [{ title: `${sortLabel} in ${currentCity}`, data: sorted }];
+      }
+
       return sections;
     } else {
       // Include both initial recommendations and infinite-scroll loaded places
@@ -935,10 +985,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           return place;
         });
       
-      if (filtered.length === 0) {
+      const sorted = applySortMode(filtered);
+      if (sorted.length === 0) {
         return [];
       }
-      return groupDataByTag(filtered, 'tag');
+      return groupDataByTag(sorted, 'tag');
     }
   };
 
@@ -1048,6 +1099,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     selectCity(city); // Use TripContext to sync city across app
     setCityModalVisible(false);
     setSelectedFilter('All');
+    setSortMode('default');
+    setIsEnrichmentComplete(false);
     // Reset infinite scroll on city change (fetchRecommendations will also reset)
     setInfiniteScrollPlaces([]);
     hasMorePagesRef.current = true;
@@ -1063,7 +1116,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
   };
 
-  const filteredSections = useMemo(() => getFilteredSections(), [recommendedPlaces, infiniteScrollPlaces, selectedFilter, categoryFilters, currentCity]);
+  const filteredSections = useMemo(() => getFilteredSections(), [recommendedPlaces, infiniteScrollPlaces, selectedFilter, categoryFilters, currentCity, sortMode]);
 
   const shuffleOrderRef = useRef(null);
   const prevShuffleKeyRef = useRef(null);
@@ -1264,6 +1317,36 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 </Text>
               </TouchableOpacity>
             ))}
+            {/* Sort pill — cycles through default → rating → price */}
+            <TouchableOpacity
+              onPress={() => {
+                setSortMode(prev =>
+                  prev === 'default' ? 'rating' : prev === 'rating' ? 'price' : 'default'
+                );
+              }}
+              disabled={!isEnrichmentComplete}
+              style={[
+                styles.filterButton,
+                styles.sortButton,
+                sortMode !== 'default' && styles.filterButtonActive,
+                !isEnrichmentComplete && { opacity: 0.4 },
+              ]}
+            >
+              <Ionicons
+                name="swap-vertical"
+                size={14}
+                color={sortMode !== 'default' ? '#333' : Color.colorWhite}
+                style={{ marginRight: 4 }}
+              />
+              <Text
+                style={[
+                  styles.filterButtonText,
+                  sortMode !== 'default' && styles.filterButtonTextActive,
+                ]}
+              >
+                {sortMode === 'rating' ? 'Top Rated' : sortMode === 'price' ? 'Cheapest' : 'Sort'}
+              </Text>
+            </TouchableOpacity>
           </ScrollView>
         </View>
       </LinearGradient>
@@ -1590,7 +1673,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                       )}
                     </TouchableOpacity>
 
-                    {selectedFilter === 'All' ? (
+                    {selectedFilter === 'All' && sortMode === 'default' ? (
                       <ScrollView
                         horizontal
                         showsHorizontalScrollIndicator={false}
@@ -1638,7 +1721,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             })}
 
             {/* Infinite Scroll Grid — new POIs loaded on demand (only on "All" tab) */}
-            {selectedFilter === 'All' && infiniteScrollPlaces.length > 0 && (
+            {selectedFilter === 'All' && sortMode === 'default' && infiniteScrollPlaces.length > 0 && (
               <View style={styles.section}>
                 <View style={styles.sectionHeaderTouchable}>
                   <Text style={styles.sectionTitle}>{t("More_to_explore")}</Text>
@@ -1901,6 +1984,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
+  },
+  sortButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 4,
   },
   allFilterButton: {
     flexDirection: 'row',
