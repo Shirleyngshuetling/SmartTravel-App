@@ -96,8 +96,22 @@ const SignupScreen = ({ navigation }) => {
      */
     const validateFullName = (value) => {
       if(!value.trim()) return 'Full name is required';
-      if(value.trim().length < 1) return 'Full name must be at least 2 characters';
+      if(value.trim().length < 1) return 'Full name must be at least 1 characters';
       if(!/^[a-zA-Z0-9_]+$/.test(value.trim())) return 'Full name can only contain letters, spaces, hypens and apostrophes';
+      return null;
+    }
+
+    /**
+     * This is to validate an age. They must be between 13 and 130. 
+     * @param {} value 
+     * @returns 
+     */
+    const validateAge = (value) => {
+      if(!value.trim()) return 'Age is required';
+      if(!/^\d+$/.test(value.trim())) return 'Age must be a whole number (no letters of symbols)';
+      const num = parseInt(value, 10); //looks at the first number in the list, if not a number, will return NaN
+      if(num < 13) return 'You must be at least 13 years old to sign up';
+      if(num > 130) return 'Age is invalid'; //oldest human to ever live was supposedly 130...
       return null;
     }
 
