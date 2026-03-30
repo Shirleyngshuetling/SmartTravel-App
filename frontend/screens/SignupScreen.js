@@ -81,20 +81,24 @@ const SignupScreen = ({ navigation }) => {
 
     /**
      * This is to validate a username. There should be no spaces, 3-20 characters, should be made of letters, numbers + underscores only.
-     * @param {*} value 
-     * @returns 
      */
     const validateUsername = (value) => {
       if (!value.trim()) return 'Username is required';
       if(/\s/.text(value)) return 'Username cannot contain spaces';
       if(value.length < 3) return "Username must be at least three characters";
       if(value.length >20) return 'Username must be twenty chracters or fewer';
-      if(!/^[a-zA-Z0-9_]+$/.text(value)) return 'Username can only contain letters, numbers and underscores';
+      if(!/^[a-zA-Z\s'-]+$/.test(value)) return 'Username can only contain letters, spaces, apostrophes and hyphens';
       return null;
     }
 
+    /**
+     * This is to validate a full name. This should be made of letters, spaces and more then 2 characters
+     */
     const validateFullName = (value) => {
-
+      if(!value.trim()) return 'Full name is required';
+      if(value.trim().length < 1) return 'Full name must be at least 2 characters';
+      if(!/^[a-zA-Z0-9_]+$/.test(value.trim())) return 'Full name can only contain letters, spaces, hypens and apostrophes';
+      return null;
     }
 
   };
