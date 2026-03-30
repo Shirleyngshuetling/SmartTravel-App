@@ -195,9 +195,13 @@ const ScheduleScreen = () => {
     saveStatus, retrySave, addPlaceToTrip, movePlace
   } = useTripContext();
 
-  const { isVisitActive, visitedPlaceIds, loadVisitData, loadPlanCompletion, isPlanCompleted, reopenPlan } = useVisit();
+  const { isVisitActive, visitedPlaceIds, completedDays, loadVisitData, loadPlanCompletion, isPlanCompleted, isPaused, endTrip, reopenPlan } = useVisit();
   const [activeTab, setActiveTab] = useState(t("overview"));
-  const scheduleMode = isVisitActive ? "active" : "planning";
+  const scheduleMode = isPlanCompleted(activePlan?.backendId)
+    ? "active"                                    // trip ended → locked
+    : (isVisitActive && !isPaused)
+      ? "active"                                  // visiting → locked
+      : "planning";                               // paused or not visiting → editable
   // Show completion from both DB-loaded state and places' is_completed flag
   const completedPlaceIds = useMemo(() => {
     const ids = { ...visitedPlaceIds };
@@ -235,6 +239,32 @@ const ScheduleScreen = () => {
             const data = await fetchPlanDetails(activePlan.backendId);
             loadPlanSchedule(data);
           } catch {}
+        },
+      },
+    ]);
+  };
+
+  const handleEndTrip = () => {
+    if (!activePlan?.backendId) return;
+    const days = dayAssignments.days;
+    const totalPois = days.reduce((sum, d) => sum + d.length, 0);
+    const completedPois = days.reduce((sum, d) => sum + d.filter(p => p.schedule_id && completedPlaceIds[String(p.schedule_id)]).length, 0);
+    const daysCompletedFully = days.filter((d, idx) => d.length > 0 && d.every(p => p.schedule_id && completedPlaceIds[String(p.schedule_id)])).length;
+    const daysEndedEarly = days.filter((d, idx) => completedDays[idx] && !(d.length > 0 && d.every(p => p.schedule_id && completedPlaceIds[String(p.schedule_id)]))).length;
+
+    Alert.alert('End Trip', 'Are you sure you want to end this trip? The schedule will be locked.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'End Trip',
+        style: 'destructive',
+        onPress: () => {
+          endTrip(activePlan.backendId, {
+            total_pois: totalPois,
+            completed_pois: completedPois,
+            total_days: days.length,
+            days_completed_fully: daysCompletedFully,
+            days_ended_early: daysEndedEarly,
+          });
         },
       },
     ]);
@@ -418,24 +448,31 @@ const ScheduleScreen = () => {
     }
   }, [scheduleMode, currentPage]);
 
+  const getTripbagTargetDayIndex = () => {
+    const sourceTab = tripbagSourceTabRef.current;
+    if (!sourceTab || sourceTab === 'Overview' || !sourceTab.startsWith('Day ')) return null;
+
+    const dayIdx = parseInt(sourceTab.split(' ')[1], 10) - 1;
+    if (Number.isNaN(dayIdx) || dayIdx < 0 || dayIdx >= dayAssignments.days.length) return null;
+
+    return dayIdx;
+  };
+
   const handleAddTripbagPlace = (place) => {
     const duplicatedPlace = { ...place, id: `${place.id}_copy_${Date.now()}` };
-    const sourceTab = tripbagSourceTabRef.current;
-    if (sourceTab && sourceTab !== 'Overview' && sourceTab.startsWith('Day ')) {
-      const dayIdx = parseInt(sourceTab.split(' ')[1]) - 1;
-      if (dayIdx >= 0 && dayIdx < dayAssignments.days.length) {
-        addPlaceToTrip(duplicatedPlace);
-        movePlace(duplicatedPlace.id, 'unscheduled', `day${dayIdx}`);
-        return;
-      }
+    const dayIdx = getTripbagTargetDayIndex();
+
+    if (dayIdx != null) {
+      addPlaceToTrip(duplicatedPlace);
+      analyticsService.trackItineraryAdd(duplicatedPlace, dayIdx);
+      movePlace(duplicatedPlace.id, 'unscheduled', `day${dayIdx}`);
+      return;
     }
+
     addPlaceToTrip(duplicatedPlace);
   };
-  const tripbagTargetLabel = (() => {
-    const src = tripbagSourceTabRef.current;
-    if (src && src !== 'Overview' && src.startsWith('Day ')) return src;
-    return null;
-  })();
+  const tripbagTargetDayIndex = getTripbagTargetDayIndex();
+  const tripbagTargetLabel = tripbagTargetDayIndex != null ? `Day ${tripbagTargetDayIndex + 1}` : null;
   const handleSelectPlan = (planId) => { switchToPlan(planId); setShowPlanList(false); };
   const handleOverviewAutoArrange = async () => {
     if (dayAssignments.unscheduled.length === 0) {
@@ -628,7 +665,7 @@ const ScheduleScreen = () => {
 
       {/* ── Main Filter: Segmented Control ── */}
       <View style={[s.mainFilterContainer, { zIndex: 1 }]}>
-        {isVisitActive ? (
+        {(isVisitActive && !isPaused) ? (
           <View style={s.visitWarningBanner}>
             <View style={s.visitWarningLeft}>
               <Ionicons name="lock-closed" size={18} color="#ae3cff" />
@@ -668,7 +705,7 @@ const ScheduleScreen = () => {
             </TouchableOpacity>
           </View>
         )}
-        {!isVisitActive && !tripCompleted && (
+        {scheduleMode === "planning" && !tripCompleted && (
           <View style={s.saveIndicatorContainer}>
             <SaveStatusIndicator status={saveStatus} onRetry={retrySave} />
           </View>
@@ -712,6 +749,12 @@ const ScheduleScreen = () => {
                       <ScheduleOverviewSection
                         mode={scheduleMode}
                         completedPlaceIds={completedPlaceIds}
+                        completedDays={completedDays}
+                        isVisitActive={isVisitActive}
+                        isPaused={isPaused}
+                        isPlanCompleted={tripCompleted}
+                        onEndTripPress={handleEndTrip}
+                        onReopenTripPress={handleReopenTrip}
                         onChangeTab={setActiveTab}
                         onSwitchToTripbag={scheduleMode === "planning" && !tripCompleted ? switchToTripbag : undefined}
                         onExportPress={() => setShowICSExport(true)}

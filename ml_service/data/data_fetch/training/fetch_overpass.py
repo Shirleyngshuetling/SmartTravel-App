@@ -3,6 +3,7 @@ import pandas as pd
 import time
 import math
 import random
+import sys
 from pathlib import Path
 from typing import Dict, List, Any, Optional, Set
 import json
@@ -43,6 +44,12 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = BASE_DIR / "processed"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
+ML_SERVICE_DIR = Path(__file__).resolve().parents[3]
+if str(ML_SERVICE_DIR) not in sys.path:
+    sys.path.insert(0, str(ML_SERVICE_DIR))
+
+from app.taxonomy import UK_CITY_CONFIGS, OVERPASS_LARGE_CITY_NAMES
+
 # API endpoints
 OVERPASS_URLS = [
     "https://overpass-api.de/api/interpreter",
@@ -54,19 +61,7 @@ OVERPASS_URLS = [
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 
 # Cities to fetch data for
-CITIES = [
-   # {"name": "Nottingham", "country": "UK"},
-   # {"name": "London", "country": "UK"},
-   # {"name": "Manchester", "country": "UK"},
-    {"name": "Birmingham", "country": "UK"},
-    {"name": "Edinburgh", "country": "UK"},
-    {"name": "Bristol", "country": "UK"},
-    {"name": "Glasgow", "country": "UK"},
-    {"name": "Liverpool", "country": "UK"},
-    {"name": "Leeds", "country": "UK"},
-    {"name": "Cardiff", "country": "UK"},
-    
-]
+CITIES = [dict(city) for city in UK_CITY_CONFIGS]
 # Categories of points of interest to fetch
 POI_CATEGORIES = {
     "tourism": [
@@ -105,7 +100,7 @@ RETRY_BASE_DELAY = 6  # base seconds before retry, with exponential backoff
 # Fetch strategy
 CATEGORY_VALUE_BATCH_SIZE = 4
 FETCH_VALUES_INDIVIDUALLY_FOR_LARGE_CITIES = True
-LARGE_CITY_NAMES = {"London", "Manchester", "Birmingham", "Glasgow", "Leeds"}
+LARGE_CITY_NAMES = set(OVERPASS_LARGE_CITY_NAMES)
 
 # Optional geographic fallback for very large responses (rows, cols)
 CITY_TILE_FALLBACK_GRID = {
@@ -585,7 +580,7 @@ def save_progress(new_pois: List[Dict[str, Any]], output_file: Path, is_first: b
 
 def main():
     """Main execution function."""
-    output_file = OUTPUT_DIR / "overpass_pois_raw2.csv"
+    output_file = OUTPUT_DIR / "overpass_pois_raw.csv"
     is_first_save = True
     total_pois_saved = 0
     

@@ -21,6 +21,7 @@ Index(['city', 'title', 'category', 'rank', 'start', 'end', 'source'], dtype='ob
 
 import os
 import time
+import sys
 import requests
 import pandas as pd
 from datetime import datetime, timedelta
@@ -35,6 +36,12 @@ BASE_DIR = Path(__file__).resolve().parents[2]  # mlservice/data/
 PROCESSED_DIR = BASE_DIR / "processed"
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
+ML_SERVICE_DIR = Path(__file__).resolve().parents[3]
+if str(ML_SERVICE_DIR) not in sys.path:
+    sys.path.insert(0, str(ML_SERVICE_DIR))
+
+from app.taxonomy import UK_CITY_COORDS_STR
+
 # ==========================================================
 # 1 - API setup
 # ==========================================================
@@ -47,16 +54,7 @@ BASE_URL = "https://api.predicthq.com/v1/events/"
 HEADERS = {"Authorization": f"Bearer {API_TOKEN}"}
 
 # Predefined SmartTravel cities
-CITY_COORDS = {
-    "London": "51.509865,-0.118092",
-    "Manchester": "53.483959,-2.244644",
-    "Birmingham": "52.4862,-1.8904",
-    "Edinburgh": "55.953251,-3.188267",
-    "Glasgow": "55.8642,-4.2518",
-    "Paris": "48.8566,2.3522",
-    "Berlin": "52.52,13.405",
-    "Madrid": "40.4168,-3.7038",
-}
+CITY_COORDS = dict(UK_CITY_COORDS_STR)
 
 # ==========================================================
 # 2 - Core Request Function
@@ -242,7 +240,7 @@ def fetch_future_events(city: str, days_ahead: int = 60) -> pd.DataFrame:
     } for e in events]
 
     return pd.DataFrame(rows)
-# Usage: df_future = fetch_future_events("Paris", 90)
+# Usage: df_future = fetch_future_events("Nottingham", 90)
 
 # ==========================================================
 # Standalone Test Run

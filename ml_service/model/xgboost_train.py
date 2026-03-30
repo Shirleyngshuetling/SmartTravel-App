@@ -89,6 +89,14 @@ USER_BEHAVIORAL_FEATURES = [
     "navigate_rate",
     "planning_intensity_ratio",
     "ctr_last_session",
+    # Visit execution features
+    "total_pois_completed",
+    "avg_completion_ratio",
+    "total_visit_sessions",
+    "total_media_pins",
+    "total_pin_shares",
+    "has_exported_calendar",
+    "visit_navigate_click_count",
 ]
 
 # Per-category features (relative to the recommended POI's category)

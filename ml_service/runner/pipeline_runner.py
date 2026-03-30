@@ -5,10 +5,12 @@ Two independent background job runners for the ML pipeline:
 
 - AggregationRunner  — runs ``aggregate_all_users()`` on a fast schedule (default 20 min).
 - TrainingRunner     — runs the full retrain pipeline on a slower schedule (default 60 min):
-    1. Build DeepFM training data from production DBs
+    1. Build DeepFM training data from DBs
     2. Fine-tune the DeepFM model
-    3. Retrain the XGBoost behavioral tower
-    4. Reload the in-memory EnsemblePredictor via a callback
+    3. Build XGBoost training data from DBs
+    4. Retrain the XGBoost behavioral tower
+    5. Tune ensemble alpha on held-out interactions
+    6. Reload the in-memory EnsemblePredictor via a callback
 
 Each runner has its own threading.Lock so concurrent runs of the same job are
 blocked, but the two jobs can overlap each other safely.
@@ -51,7 +53,7 @@ class AggregationRunner:
     def trigger(self) -> bool:
         """Attempt to start a run. Returns False if already running."""
         if not self._lock.acquire(blocking=False):
-            logger.info("[AGGREGATION] Already running — skipping trigger.")
+            print("[AGGREGATION] Already running — skipping trigger.")
             return False
         self._status = JobStatus.RUNNING
         thread = threading.Thread(target=self._run, daemon=True, name="aggregation-runner")
@@ -92,8 +94,10 @@ class TrainingRunner:
     Steps:
       1. Build DeepFM training data  (data.build_deepfm_data.main)
       2. Fine-tune DeepFM            (model.deepfm_finetune.finetune)
-      3. Retrain XGBoost             (model.xgboost_train.main)
-      4. Reload predictor            (via reload_callback set by main.py)
+      3. Build XGBoost training data (data.build_xgboost_data.build_xgboost_dataset)
+      4. Retrain XGBoost             (model.xgboost_train.main)
+      5. Tune ensemble alpha         (model.tune_alpha.main)
+      6. Reload predictor            (via reload_callback set by main.py)
     """
 
     def __init__(self) -> None:
@@ -111,7 +115,7 @@ class TrainingRunner:
     def trigger(self) -> bool:
         """Attempt to start a run. Returns False if already running."""
         if not self._lock.acquire(blocking=False):
-            logger.info("[TRAINING] Already running — skipping trigger.")
+            print("[TRAINING] Already running — skipping trigger.")
             return False
         self._status = JobStatus.RUNNING
         thread = threading.Thread(target=self._run, daemon=True, name="training-runner")
@@ -128,15 +132,15 @@ class TrainingRunner:
 
     def _run(self) -> None:
         try:
-            # Step 1 — Build training data from production databases
+            # Step 1 — Build training data from databases
             self._current_step = "build_training_data"
-            print("[TRAINING] Step 1/5 — Building DeepFM training data.")
+            print("[TRAINING] Step 1/6 — Building DeepFM training data.")
             from data.build_deepfm_data import main as build_deepfm_data
             build_deepfm_data(args=[])
 
             # Step 2 — Fine-tune DeepFM (frozen embeddings, real user data)
             self._current_step = "finetune_deepfm"
-            print("[TRAINING] Step 2/5 — Fine-tuning DeepFM.")
+            print("[TRAINING] Step 2/6 — Fine-tuning DeepFM.")
             from model.deepfm_finetune import finetune
             finetune_args = argparse.Namespace(
                 data_path=None,
@@ -151,21 +155,28 @@ class TrainingRunner:
             )
             finetune(finetune_args)
 
-            # Step 3 — Retrain XGBoost behavioral tower
+            # Step 3 — Build XGBoost training data from databases
+            self._current_step = "build_xgboost_data"
+            print("[TRAINING] Step 3/6 — Building XGBoost training data.")
+            from data.build_xgboost_data import build_xgboost_dataset, DEFAULT_OUTPUT
+            build_xgboost_dataset(DEFAULT_OUTPUT)
+
+            # Step 4 — Retrain XGBoost
             self._current_step = "retrain_xgboost"
-            print("[TRAINING] Step 3/5 — Retraining XGBoost.")
+            print("[TRAINING] Step 4/6 — Retraining XGBoost.")
             from model.xgboost_train import main as xgboost_train
             xgboost_train(args=[])
 
-            # Step 4 — Tune optimal ensemble alpha using NDCG
+            # Step 5 — Tune optimal ensemble alpha using NDCG
             self._current_step = "tune_alpha"
-            print("[TRAINING] Step 4/5 — Tuning ensemble alpha.")
+            print("[TRAINING] Step 5/6 — Tuning ensemble alpha.")
             from model.tune_alpha import main as tune_alpha
             tune_alpha(args=[])
 
-            # Step 5 — Reload in-memory predictor with new weights and optimal alpha
+            # Step 6 — Reload in-memory predictor with new weights and optimal alpha
             if self._reload_callback is not None:
-                print("[TRAINING] Reloading predictor with updated models and alpha.")
+                self._current_step = "reload_predictor"
+                print("[TRAINING] Step 6/6 — Reloading predictor with updated models and alpha.")
                 self._reload_callback()
 
             self._last_run = datetime.now(timezone.utc)

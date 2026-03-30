@@ -11,6 +11,7 @@ import Constants from 'expo-constants';
 import i18n from '../utils/i18n';
 import { useApiClient } from '../utils/apiClient';
 import { resolveImageUrl } from '../utils/imageUtils';
+import analyticsService from '../utils/AnalyticsService';
 
 
 const TripContext = createContext();
@@ -52,9 +53,15 @@ export const TripProvider = ({ children }) => {
   const [temperatureUnit, setTemperatureUnit] = useState('C'); // 'C' or 'F'
   const [distanceUnit, setDistanceUnit] = useState('KM'); // 'KM', 'MI', or 'M'
   const [currencyUnit, setCurrencyUnit] = useState('USD'); // 'USD', 'EUR', 'GBP', 'JPY', 'CNY'
+  const [exchangeRates, setExchangeRates] = useState({}); // GBP-based rates
 
   // Active plan for the current city
   const [activePlan, setActivePlan] = useState(null);
+
+  // Keep analytics events tagged with the latest active backend plan ID.
+  useEffect(() => {
+    analyticsService.setPlanId(activePlan?.backendId || null);
+  }, [activePlan?.backendId]);
   
   // All saved plans
   const [savedPlans, setSavedPlans] = useState([]);
@@ -170,7 +177,7 @@ export const TripProvider = ({ children }) => {
 
   const convertDistance = useCallback((meters) => {
   if (meters === null || meters === undefined) return '';
-  
+
   switch (distanceUnit) {
     case 'MI':
       const miles = meters * 0.000621371;
@@ -185,6 +192,49 @@ export const TripProvider = ({ children }) => {
       return `${Math.round(meters)} m`;
   }
 }, [distanceUnit]);
+
+  // Fetch GBP-based exchange rates from Frankfurter (free, no key required)
+  useEffect(() => {
+    fetch('https://api.frankfurter.app/latest?from=GBP&to=USD,EUR,JPY,CNY')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.rates) setExchangeRates(data.rates);
+      })
+      .catch(() => {}); // silently fail — GBP fallback will be used
+  }, []);
+
+  const CURRENCY_SYMBOLS = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', CNY: '¥' };
+
+  // Round a converted price to a "nice" number appropriate to its magnitude
+  const roundToNice = (value) => {
+    if (value < 5) return Math.round(value);
+    if (value < 20) return Math.round(value / 5) * 5;
+    if (value < 100) return Math.round(value / 10) * 10;
+    if (value < 1000) return Math.round(value / 100) * 100;
+    return Math.round(value / 500) * 500;
+  };
+
+  /**
+   * Convert a GBP price string (e.g. "10-20" or "15") to the current currency unit.
+   * Returns a formatted string like "$15-$25", or null if input is invalid/missing.
+   */
+  const convertPrice = useCallback((priceStr) => {
+    if (!priceStr || priceStr === 'None' || priceStr === 'NULL') return null;
+    const symbol = CURRENCY_SYMBOLS[currencyUnit] || currencyUnit;
+    const rate = currencyUnit === 'GBP' ? 1 : exchangeRates[currencyUnit];
+    if (!rate) return null; // rates not loaded yet
+
+    if (String(priceStr).includes('-')) {
+      const parts = String(priceStr).split('-').map(Number);
+      if (parts.some(isNaN)) return null;
+      const [min, max] = parts;
+      return `${symbol}${roundToNice(min * rate)}-${symbol}${roundToNice(max * rate)}`;
+    }
+
+    const val = parseFloat(priceStr);
+    if (isNaN(val)) return null;
+    return `${symbol}${roundToNice(val * rate)}`;
+  }, [currencyUnit, exchangeRates]);
 
   /**
    * Get plans for a specific city
@@ -1674,6 +1724,7 @@ export const TripProvider = ({ children }) => {
     convertDistance,
     currencyUnit,
     setCurrencyUnit,
+    convertPrice,
     // Context Reset
     resetTripContext
   };

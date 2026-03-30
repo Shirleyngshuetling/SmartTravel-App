@@ -41,7 +41,7 @@ PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from app.taxonomy import SWIPE_CARDS, ALL_WANTS_TAGS
+from app.taxonomy import SWIPE_CARDS, ALL_WANTS_TAGS, UK_CITY_COORDS
 
 # Build a stable vocabulary mapping: tag_name → integer index (1-based, 0=padding)
 WANTS_VOCAB: Dict[str, int] = {tag: idx + 1 for idx, tag in enumerate(sorted(ALL_WANTS_TAGS))}
@@ -173,18 +173,7 @@ PERSONA_PLAN_AFFINITY = {
     },
 }
 
-UK_CITIES = {
-    "London": (51.5074, -0.1278),
-    "Manchester": (53.4808, -2.2426),
-    "Birmingham": (52.4862, -1.8904),
-    "Edinburgh": (55.9533, -3.1883),
-    "Bristol": (51.4545, -2.5879),
-    "Glasgow": (55.8642, -4.2518),
-    "Liverpool": (53.4084, -2.9916),
-    "Nottingham": (52.9548, -1.1581),
-    "Leeds": (53.8008, -1.5491),
-    "Cardiff": (51.4816, -3.1791),
-}
+UK_CITIES = dict(UK_CITY_COORDS)
 
 # Probability of generating a "null" travel plan (planless browsing, no swipe cards)
 # The first plan per user is always null to guarantee learned_general_wants data.
@@ -470,7 +459,7 @@ def generate_users_with_swipe_preferences(n: int = 1500) -> Tuple[pd.DataFrame, 
 # ==========================================================
 if __name__ == "__main__":
     # Generate users and travel plans
-    users_df, plans_df = generate_users_with_swipe_preferences(n=5000)
+    users_df, plans_df = generate_users_with_swipe_preferences(n=10000)
 
     # Save users
     users_path = PROCESSED_DIR / "users.csv"

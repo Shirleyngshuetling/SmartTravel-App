@@ -4,19 +4,19 @@
 Exports behavioural training data from MongoDB ``recommendation_logs`` and
 ``user_events`` into a flat CSV suitable for XGBoost training.
 
-Each row represents a (user, POI, time_window) triple from a recommendation
+Each row represents a (user, plan, POI, time_window) quadruple from a recommendation
 batch, enriched with the user's behavioural snapshot at recommendation time
 and a derived feedback score from interactions within the same 24-hour window.
 
-The 24-hour windowing allows the same (user, POI) pair to appear multiple
-times — once per day — so that preference shifts over time are captured
-rather than collapsed into a single row.
+The 24-hour windowing allows the same (user, plan, POI) tuple to appear
+multiple times — once per day — so that preference shifts over time are
+captured rather than collapsed into a single row.
 
 Data sources
 ------------
-- MongoDB ``recommendation_logs``  – behavioural feature snapshots + recommended items
-- MongoDB ``user_events``          – post-recommendation interactions (for label derivation)
-- MongoDB ``poi_behavioral_stats`` – global POI CTR
+- MongoDB ``recommendation_logs``  - behavioural feature snapshots + recommended items
+- MongoDB ``user_events``          - post-recommendation interactions (for label derivation)
+- MongoDB ``poi_behavioral_stats`` - global POI CTR
 
 Output
 ------
@@ -57,6 +57,13 @@ logger = logging.getLogger(__name__)
 PROCESSED_DIR = DATA_DIR / "processed"
 DEFAULT_OUTPUT = PROCESSED_DIR / "xgboost_training_data.csv"
 
+
+def _normalize_plan_id(raw_plan_id) -> str:
+    """Normalize nullable plan IDs to a stable string key."""
+    if raw_plan_id in (None, ""):
+        return ""
+    return str(raw_plan_id)
+
 # ---------------------------------------------------------------------------
 # Label derivation (mirrors build_deepfm_data.py logic)
 # ---------------------------------------------------------------------------
@@ -65,26 +72,43 @@ LOW_DWELL_THRESHOLD_MS = 2_000
 
 SIGNAL_EVENTS = {
     "card_impression", "card_dwell", "card_click", "modal_dwell",
-    "marker_click", "tripbag_add", "tripbag_remove", "navigate_click",
+    "marker_click", "tripbag_add", "tripbag_remove", "schedule_navigate_click",
     "itinerary_add", "itinerary_remove", "feedback_submitted",
+    # Visit execution signals
+    "poi_completed", "visit_navigate_click", "media_pin_drop", "media_pin_share",
+    "visit_day_complete", "visit_day_end_early", "calendar_export",
 }
 
 
-def _derive_label(events: list) -> float:
+def _derive_label(events: list, place_id: str | None = None) -> float:
     """Derive a feedback score from raw events for one (user, place) pair.
 
-    Label scale matches DeepFM's build_deepfm_data.py:
-        5.0 – tripbag_add + navigate_click
-        4.5 – tripbag_add / itinerary_add
-        4.0 – card_click + high modal dwell (>10 s)
-        3.5 – card_click only
-        2.5 – impression + low dwell (<2 s)
-        2.0 – shown but no interaction (implicit negative)
-        1.5 – tripbag_remove (explicit negative)
+    Label scale matches DeepFM's build_deepfm_data.py and resolves
+    conflicting signals by recency/final state (not score-only ordering).
+
+        explicit_rating from feedback_submitted metrics.rating
+        5.0 - poi_completed + media_pin_drop / visit_navigate_click
+        4.8 - poi_completed
+        1.8 - visit_skipped from visit_day_end_early
+        1.6 - itinerary_remove (final state)
+        1.5 - tripbag_remove (final state)
+        4.3 - itinerary_add + schedule_navigate_click (active)
+        4.0 - itinerary_add (active)
+        3.8 - tripbag_add (active)
+        3.5 - card_click + high modal dwell (>10 s)
+        3.0 - card_click only
+        2.5 - impression + low dwell (<2 s)
+        2.0 - shown but no meaningful interaction
     """
     by_type: dict[str, list] = defaultdict(list)
     for ev in events:
         by_type[ev.get("event", "")].append(ev)
+
+    def _latest_ts(ev_list: list):
+        ts_values = [e.get("ts") for e in ev_list if e.get("ts") is not None]
+        if not ts_values:
+            return None
+        return max(ts_values)
 
     # Explicit rating takes top priority
     for ev in by_type.get("feedback_submitted", []):
@@ -104,18 +128,104 @@ def _derive_label(events: list) -> float:
         if d and d > max_card_dwell:
             max_card_dwell = d
 
-    if by_type.get("tripbag_add") and by_type.get("navigate_click"):
-        return 5.0
-    if by_type.get("tripbag_add"):
-        return 4.5
-    if by_type.get("itinerary_add"):
-        return 4.5
-    if by_type.get("card_click") and max_modal_dwell > HIGH_DWELL_THRESHOLD_MS:
-        return 4.0
-    if by_type.get("card_click"):
-        return 3.5
-    if by_type.get("tripbag_remove"):
+    # Build place-specific skipped signal from visit_day_end_early metrics.
+    # This event is injected into each skipped POI group upstream.
+    target_place_id = ""
+    if place_id not in (None, ""):
+        target_place_id = str(place_id)
+    else:
+        for e in events:
+            eid = (e.get("entity") or {}).get("id", "")
+            if eid not in (None, ""):
+                target_place_id = str(eid)
+                break
+
+    skipped_events = []
+    for ev in by_type.get("visit_day_end_early", []):
+        raw_skipped = (ev.get("metrics") or {}).get("skipped_place_ids", [])
+        if not isinstance(raw_skipped, (list, tuple, set)):
+            raw_skipped = [raw_skipped]
+
+        skipped = {
+            str(spid)
+            for spid in raw_skipped
+            if spid not in (None, "")
+        }
+        if target_place_id and target_place_id in skipped:
+            skipped_events.append(ev)
+
+    latest_poi_completed_ts = _latest_ts(by_type.get("poi_completed", []))
+    latest_skipped_ts = _latest_ts(skipped_events)
+    latest_tripbag_add_ts = _latest_ts(by_type.get("tripbag_add", []))
+    latest_tripbag_remove_ts = _latest_ts(by_type.get("tripbag_remove", []))
+    latest_itinerary_add_ts = _latest_ts(by_type.get("itinerary_add", []))
+    latest_itinerary_remove_ts = _latest_ts(by_type.get("itinerary_remove", []))
+
+    has_completion = latest_poi_completed_ts is not None
+    has_skipped = latest_skipped_ts is not None
+
+    # Resolve terminal visit outcomes by recency so skipped can override stale positives.
+    if has_completion and (not has_skipped or latest_poi_completed_ts >= latest_skipped_ts):
+        if by_type.get("media_pin_drop"):
+            return 5.0
+        if by_type.get("visit_navigate_click"):
+            return 5.0
+        return 4.8
+
+    if has_skipped and (not has_completion or latest_skipped_ts > latest_poi_completed_ts):
+        return 1.8
+
+    tripbag_active = bool(by_type.get("tripbag_add")) and (
+        latest_tripbag_remove_ts is None
+        or (
+            latest_tripbag_add_ts is not None
+            and latest_tripbag_add_ts > latest_tripbag_remove_ts
+        )
+    )
+    tripbag_removed_final = bool(by_type.get("tripbag_remove")) and (
+        latest_tripbag_add_ts is None
+        or (
+            latest_tripbag_remove_ts is not None
+            and latest_tripbag_remove_ts >= latest_tripbag_add_ts
+        )
+    )
+
+    itinerary_active = bool(by_type.get("itinerary_add")) and (
+        latest_itinerary_remove_ts is None
+        or (
+            latest_itinerary_add_ts is not None
+            and latest_itinerary_add_ts > latest_itinerary_remove_ts
+        )
+    )
+    itinerary_removed_final = bool(by_type.get("itinerary_remove")) and (
+        latest_itinerary_add_ts is None
+        or (
+            latest_itinerary_remove_ts is not None
+            and latest_itinerary_remove_ts >= latest_itinerary_add_ts
+        )
+    )
+
+    if itinerary_removed_final:
+        return 1.6
+
+    if tripbag_removed_final:
         return 1.5
+
+    if itinerary_active and by_type.get("schedule_navigate_click"):
+        return 4.3
+
+    if itinerary_active:
+        return 4.0
+
+    if tripbag_active:
+        return 3.8
+
+    if by_type.get("card_click") and max_modal_dwell > HIGH_DWELL_THRESHOLD_MS:
+        return 3.5
+
+    if by_type.get("card_click"):
+        return 3.0
+
     if by_type.get("card_impression") and max_card_dwell < LOW_DWELL_THRESHOLD_MS:
         return 2.5
 
@@ -133,10 +243,10 @@ def _ts_to_window(ts) -> str:
 
 
 def _build_interaction_lookup(db) -> dict:
-    """Build ``{(user_id, place_id, date_str): [events]}`` from ``user_events``.
+    """Build ``{(user_id, place_id, plan_id, date_str): [events]}`` from ``user_events``.
 
-    Events are bucketed into 24-hour windows so that the same (user, place)
-    pair on different days produces separate entries.  Only includes
+    Events are bucketed into 24-hour windows so that the same (user, place,
+    plan) tuple on different days produces separate entries.  Only includes
     signal-bearing event types.
     """
     col = db["user_events"]
@@ -146,7 +256,7 @@ def _build_interaction_lookup(db) -> dict:
             "entity.id": {"$exists": True, "$ne": ""},
         },
         {
-            "user_id": 1, "event": 1, "ts": 1,
+            "user_id": 1, "plan_id": 1, "event": 1, "ts": 1,
             "entity.id": 1, "metrics": 1,
         },
     ).sort("ts", 1)
@@ -156,16 +266,71 @@ def _build_interaction_lookup(db) -> dict:
     for ev in cursor:
         uid = ev.get("user_id", "")
         pid = (ev.get("entity") or {}).get("id", "")
+        plan_id = _normalize_plan_id(ev.get("plan_id"))
         ts = ev.get("ts")
         if uid and pid:
             window = _ts_to_window(ts)
-            lookup[(uid, str(pid), window)].append(ev)
+            lookup[(uid, str(pid), plan_id, window)].append(ev)
             count += 1
 
     logger.info(
-        "Built interaction lookup: %d events across %d (user, place, window) triples",
+        "Built interaction lookup: %d events across %d (user, place, plan, window) tuples",
         count, len(lookup),
     )
+
+    # -- Second pass: inject visit_day_end_early into each skipped POI's group --
+    # The event has entity.id='visit', so it only lands in the (uid, 'visit', window) group.
+    # We need each skipped POI to see it for label derivation (1.8 = skipped).
+    # Also filter by plan_reopened boundaries.
+    reopen_boundaries: dict = {}
+    for ev in col.find({"event": "plan_reopened"}, {"entity.id": 1, "plan_id": 1, "ts": 1}):
+        pid = ev.get("plan_id") or (ev.get("entity") or {}).get("id")
+        if pid:
+            pid = str(pid)
+            ts = ev.get("ts")
+            if ts is None:
+                continue
+            if pid not in reopen_boundaries or ts > reopen_boundaries[pid]:
+                reopen_boundaries[pid] = ts
+
+    skipped_inject_count = 0
+    for ev in col.find(
+        {"event": "visit_day_end_early", "metrics.skipped_place_ids": {"$exists": True}},
+        {"user_id": 1, "plan_id": 1, "event": 1, "ts": 1, "entity": 1, "metrics": 1},
+    ):
+        uid = ev.get("user_id", "")
+        if not uid:
+            continue
+
+        ev_plan_id_raw = ev.get("plan_id", "")
+        ev_plan_id = str(ev_plan_id_raw) if ev_plan_id_raw not in (None, "") else ""
+        ev_ts = ev.get("ts")
+        reopen_ts = reopen_boundaries.get(ev_plan_id) if ev_plan_id else None
+        if reopen_ts and ev_ts and ev_ts < reopen_ts:
+            continue
+        window = _ts_to_window(ev_ts)
+        skipped_ids = (ev.get("metrics") or {}).get("skipped_place_ids", [])
+        if not isinstance(skipped_ids, (list, tuple, set)):
+            skipped_ids = [skipped_ids]
+
+        for spid in skipped_ids:
+            spid_str = str(spid) if spid is not None else ""
+            if not spid_str:
+                continue
+
+            key = (uid, spid_str, ev_plan_id, window)
+
+            # Stamp entity.id with target POI so label derivation can match reliably.
+            injected_ev = dict(ev)
+            injected_entity = dict(ev.get("entity") or {})
+            injected_entity["id"] = spid_str
+            injected_ev["entity"] = injected_entity
+            lookup[key].append(injected_ev)
+            skipped_inject_count += 1
+
+    if skipped_inject_count:
+        logger.info("Injected visit_day_end_early into %d skipped-POI groups", skipped_inject_count)
+
     return dict(lookup)
 
 
@@ -283,6 +448,14 @@ _BEHAVIORAL_KEYS = [
     "navigate_rate",
     "planning_intensity_ratio",
     "ctr_last_session",
+    # Visit execution features
+    "total_pois_completed",
+    "avg_completion_ratio",
+    "total_visit_sessions",
+    "total_media_pins",
+    "total_pin_shares",
+    "has_exported_calendar",
+    "visit_navigate_click_count",
 ]
 
 # DeepFM features extracted from recommendation_logs (user_features, context, items)
@@ -300,7 +473,7 @@ DEEPFM_KEYS = [
 
 # CSV column order — what xgboost_train.py and tune_alpha.py expect
 CSV_COLUMNS = [
-    "user_id", "place_id", "rec_id", "time_window",
+    "user_id", "plan_id", "place_id", "rec_id", "time_window",
     # User behavioural features
     *_BEHAVIORAL_KEYS,
     # Per-category behavioural features (relative to the POI's category)
@@ -331,6 +504,7 @@ def _build_row(
 
     row = {
         "user_id": rec.get("user_id", ""),
+        "plan_id": _normalize_plan_id(rec.get("plan_id")),
         "place_id": place_id,
         "rec_id": rec.get("rec_id", ""),
         "time_window": time_window,
@@ -444,6 +618,7 @@ def build_xgboost_dataset(output_path: str | Path, limit: int | None = None) -> 
 
         rec_ts = rec.get("ts")
         time_window = _ts_to_window(rec_ts)
+        rec_plan_id = _normalize_plan_id(rec.get("plan_id"))
 
         behavioral = rec.get("behavioral_features") or {}
         items = rec.get("items") or []
@@ -454,11 +629,11 @@ def build_xgboost_dataset(output_path: str | Path, limit: int | None = None) -> 
                 continue
 
             # Derive label from user interactions within the same 24h window
-            events = interaction_lookup.get((uid, pid, time_window), [])
+            events = interaction_lookup.get((uid, pid, rec_plan_id, time_window), [])
 
 
 
-            label = _derive_label(events) if events else 2.0
+            label = _derive_label(events, place_id=pid) if events else 2.0
 
             # Bin for logging
             label_counts[f"{label:.1f}"] += 1
@@ -479,13 +654,13 @@ def build_xgboost_dataset(output_path: str | Path, limit: int | None = None) -> 
         logger.warning("No training rows produced. Exiting.")
         return pd.DataFrame(columns=CSV_COLUMNS)
 
-    # Deduplicate per (user, place, time_window) — allows the same user-place
-    # pair on different days so temporal preference shifts are preserved.
+    # Deduplicate per (user, plan, place, time_window) — allows the same
+    # user-place pair in different plans and on different days.
     # Since we sorted rec_logs by ts desc, the first occurrence per window
     # has the most recent behavioural snapshot for that day.
     df = pd.DataFrame(rows)
     before = len(df)
-    # df = df.drop_duplicates(subset=["user_id", "place_id", "time_window"], keep="first")
+    # df = df.drop_duplicates(subset=["user_id", "plan_id", "place_id", "time_window"], keep="first")
     logger.info("Deduplicated: %d → %d rows", before, len(df))
 
     # Ensure column order
