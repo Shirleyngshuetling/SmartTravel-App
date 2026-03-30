@@ -94,11 +94,25 @@ const VisitScreen = () => {
   const placeStartTimeRef = useRef(Date.now());
   const activePlaceScheduleRef = useRef(null);
 
-  // Dismiss day-end summary when navigating back to this screen
+  // Use refs so the focus effect can read latest values without re-running when they change
+  const dayEndSummaryRef = useRef(dayEndSummary);
+  const tripEndSummaryRef = useRef(tripEndSummary);
+  const dismissDayEndRef = useRef(dismissDayEnd);
+  const dismissTripEndRef = useRef(dismissTripEnd);
+  useEffect(() => { dayEndSummaryRef.current = dayEndSummary; }, [dayEndSummary]);
+  useEffect(() => { tripEndSummaryRef.current = tripEndSummary; }, [tripEndSummary]);
+  useEffect(() => { dismissDayEndRef.current = dismissDayEnd; }, [dismissDayEnd]);
+  useEffect(() => { dismissTripEndRef.current = dismissTripEnd; }, [dismissTripEnd]);
+
+  // Dismiss summary screens when user navigates away and comes back
   useFocusEffect(
     useCallback(() => {
-      if (dayEndSummary) dismissDayEnd();
-    }, [dayEndSummary, dismissDayEnd])
+      return () => {
+        // Screen is losing focus, mark that user navigated away
+        if (dayEndSummaryRef.current) dismissDayEndRef.current();
+        if (tripEndSummaryRef.current) dismissTripEndRef.current();
+      };
+    }, []) // empty deps, only fires on actual focus/blur transitions
   );
 
   // Elapsed timer
