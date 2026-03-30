@@ -13,7 +13,7 @@ import {
 import MapView, { Marker, Polyline, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { renderPlanIcon } from '../utils/renderPlanIcon';
 import BottomNavigationBar from '../components/BottomNavigationBar';
 import { useTripContext } from '../contexts/TripContext';
@@ -93,6 +93,13 @@ const VisitScreen = () => {
   const dwellAlertShownRef = useRef(null); // schedule_id of place we already alerted for
   const placeStartTimeRef = useRef(Date.now());
   const activePlaceScheduleRef = useRef(null);
+
+  // Dismiss day-end summary when navigating back to this screen
+  useFocusEffect(
+    useCallback(() => {
+      if (dayEndSummary) dismissDayEnd();
+    }, [dayEndSummary, dismissDayEnd])
+  );
 
   // Elapsed timer
   useEffect(() => {
