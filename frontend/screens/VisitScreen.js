@@ -13,7 +13,7 @@ import {
 import MapView, { Marker, Polyline, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { renderPlanIcon } from '../utils/renderPlanIcon';
 import BottomNavigationBar from '../components/BottomNavigationBar';
 import { useTripContext } from '../contexts/TripContext';
@@ -93,6 +93,27 @@ const VisitScreen = () => {
   const dwellAlertShownRef = useRef(null); // schedule_id of place we already alerted for
   const placeStartTimeRef = useRef(Date.now());
   const activePlaceScheduleRef = useRef(null);
+
+  // Use refs so the focus effect can read latest values without re-running when they change
+  const dayEndSummaryRef = useRef(dayEndSummary);
+  const tripEndSummaryRef = useRef(tripEndSummary);
+  const dismissDayEndRef = useRef(dismissDayEnd);
+  const dismissTripEndRef = useRef(dismissTripEnd);
+  useEffect(() => { dayEndSummaryRef.current = dayEndSummary; }, [dayEndSummary]);
+  useEffect(() => { tripEndSummaryRef.current = tripEndSummary; }, [tripEndSummary]);
+  useEffect(() => { dismissDayEndRef.current = dismissDayEnd; }, [dismissDayEnd]);
+  useEffect(() => { dismissTripEndRef.current = dismissTripEnd; }, [dismissTripEnd]);
+
+  // Dismiss summary screens when user navigates away and comes back
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        // Screen is losing focus, mark that user navigated away
+        if (dayEndSummaryRef.current) dismissDayEndRef.current();
+        if (tripEndSummaryRef.current) dismissTripEndRef.current();
+      };
+    }, []) // empty deps, only fires on actual focus/blur transitions
+  );
 
   // Elapsed timer
   useEffect(() => {
