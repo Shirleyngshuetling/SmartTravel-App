@@ -13,7 +13,7 @@ import {
 import MapView, { Marker, Polyline, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { renderPlanIcon } from '../utils/renderPlanIcon';
 import BottomNavigationBar from '../components/BottomNavigationBar';
 import { useTripContext } from '../contexts/TripContext';
@@ -69,7 +69,7 @@ const VisitScreen = () => {
     markPlaceVisited, setActiveDayIndex,
     addMediaPin, getMediaPins, dayEndSummary, tripEndSummary,
     dismissDayEnd, dismissTripEnd, shareMediaPins, isDayCompleted, isPlanCompleted,
-    loadVisitData, reopenPlan, getDaySessionCount,
+    loadVisitData, reopenPlan, getDaySessionCount, loadPlanCompletion
   } = useVisit();
 
   const [selectedDayIndex, setSelectedDayIndex] = useState(0);
@@ -93,6 +93,12 @@ const VisitScreen = () => {
   const dwellAlertShownRef = useRef(null); // schedule_id of place we already alerted for
   const placeStartTimeRef = useRef(Date.now());
   const activePlaceScheduleRef = useRef(null);
+
+  const isPlaceVisited = useCallback((place) => {
+    if (!place?.schedule_id) return false;
+    const scheduleKey = String(place.schedule_id);
+    return !!visitedPlaceIds[scheduleKey] || !!place.is_completed;
+  }, [visitedPlaceIds]);
 
   // Elapsed timer
   useEffect(() => {
@@ -145,7 +151,7 @@ const VisitScreen = () => {
       dwellAlertShownRef.current = null;
     }
 
-    if (visitedPlaceIds[scheduleKey]) return; // already visited
+    if (isPlaceVisited(place)) return; // already visited
     if (dwellAlertShownRef.current === scheduleKey) return;
 
     const dwellMs = Number(place.dwell_minutes) * 60 * 1000;
@@ -168,7 +174,7 @@ const VisitScreen = () => {
     }, remainingMs);
 
     return () => clearTimeout(timeout);
-  }, [isVisitActive, isPaused, currentPlaceIndex, dayPlaces, visitedPlaceIds, handleMarkVisited]);
+  }, [isVisitActive, isPaused, currentPlaceIndex, dayPlaces, isPlaceVisited, handleMarkVisited]);
 
   // Request location (re-checks each mount; guides user to Settings if denied)
   useEffect(() => {
@@ -225,6 +231,14 @@ const VisitScreen = () => {
     }
   }, [activePlan?.id]);
 
+  useFocusEffect(
+    useCallback(() => {
+      if (activePlan?.backendId) {
+        loadPlanCompletion(activePlan.backendId);
+      }
+    }, [activePlan?.backendId, loadPlanCompletion])
+  );
+
   useEffect(() => {
     const allPlaces = dayAssignments.days.flat();
     allPlaces.forEach(place => {
@@ -250,9 +264,9 @@ const VisitScreen = () => {
 
   // Current place (first unvisited)
   const currentPlaceIndex = useMemo(() => {
-    const idx = dayPlaces.findIndex(p => !p.schedule_id || !visitedPlaceIds[String(p.schedule_id)]);
+    const idx = dayPlaces.findIndex((p) => !p.schedule_id || !isPlaceVisited(p));
     return idx >= 0 ? idx : dayPlaces.length - 1;
-  }, [dayPlaces, visitedPlaceIds]);
+  }, [dayPlaces, isPlaceVisited]);
 
   const currentPlace = dayPlaces[currentPlaceIndex] || null;
   const currentPlaceDetails = currentPlace ? getPlace(currentPlace.place_id || currentPlace.id) : null;
@@ -406,7 +420,7 @@ const VisitScreen = () => {
         onPress: () => {
           // Track visit completion analytics
           const elapsedMs = visitStartTime ? Date.now() - visitStartTime.getTime() : 0;
-          const visited = dayPlaces.filter(p => p.schedule_id && visitedPlaceIds[String(p.schedule_id)]);
+          const visited = dayPlaces.filter((p) => p.schedule_id && isPlaceVisited(p));
           const visitedAll = dayPlaces.length > 0 && visited.length === dayPlaces.length;
 
           const sessionNumber = getDaySessionCount(activeDayIndex, activePlan?.backendId || null) || 1;
@@ -415,7 +429,7 @@ const VisitScreen = () => {
           } else {
             const completedIds = visited.map(p => String(p.place_id || p.id));
             const skippedIds = dayPlaces
-              .filter(p => !p.schedule_id || !visitedPlaceIds[String(p.schedule_id)])
+              .filter((p) => !p.schedule_id || !isPlaceVisited(p))
               .map(p => String(p.place_id || p.id));
             analyticsService.trackVisitEndEarly(
               activeDayIndex, visited.length, dayPlaces.length,
@@ -641,7 +655,7 @@ const VisitScreen = () => {
     const dayPins = getMediaPins(activePlan?.backendId).filter(p => p.dayIndex === dayEndSummary.dayIndex);
     const summaryDayPlaces = dayAssignments.days[dayEndSummary.dayIndex] || [];
     const dayTotal = summaryDayPlaces.length;
-    const dayVisited = summaryDayPlaces.filter(p => p.schedule_id && (dayEndSummary.visitedPlaceIds || {})[String(p.schedule_id)]).length;
+    const dayVisited = summaryDayPlaces.filter((p) => p.schedule_id && isPlaceVisited(p)).length;
     return (
       <View style={vs.container}>
         <StatusBar barStyle="dark-content" />
@@ -801,7 +815,7 @@ const VisitScreen = () => {
   // ═══════════════════════════════════════════════════════════════
   // POST-GO (ACTIVE) STATE
   // ═══════════════════════════════════════════════════════════════
-  const visitedCount = dayPlaces.filter(p => p.schedule_id && visitedPlaceIds[String(p.schedule_id)]).length;
+  const visitedCount = dayPlaces.filter((p) => p.schedule_id && isPlaceVisited(p)).length;
   const allVisited = dayPlaces.length > 0 && visitedCount === dayPlaces.length;
 
   return (
@@ -836,7 +850,7 @@ const VisitScreen = () => {
           </Marker>
         )}
         {mapLocations.map((loc, i) => {
-          const isVisited = dayPlaces[i]?.schedule_id && visitedPlaceIds[String(dayPlaces[i].schedule_id)];
+          const isVisited = isPlaceVisited(dayPlaces[i]);
           return (
             <Marker key={`visit-active-${loc.id}-${i}`} coordinate={{ latitude: loc.latitude, longitude: loc.longitude }} anchor={{ x: 0.5, y: 1 }}>
               <View style={vs.pinContainer}>
@@ -921,7 +935,7 @@ const VisitScreen = () => {
             <View>
               {/* All places in order */}
               {dayPlaces.map((place, i) => {
-                const isVisited = place.schedule_id && !!visitedPlaceIds[String(place.schedule_id)];
+                const isVisited = isPlaceVisited(place);
                 const dwellText = formatDwell(place.dwell_minutes);
                 const isNext = i === currentPlaceIndex;
                 return (
