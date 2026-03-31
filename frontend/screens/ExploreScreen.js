@@ -61,6 +61,9 @@ const GAP = 15;
 const MAP_HORIZONTAL_MARGIN = 15;
 const SEARCH_CARD_PAGE_WIDTH = SCREEN_WIDTH - MAP_HORIZONTAL_MARGIN * 2;
 const BOTTOM_NAV_CLEARANCE = Platform.OS === 'ios' ? 92 : 80;
+const SEARCH_TOP_AREA_ESTIMATE = 125;
+const BROWSE_TOP_AREA_ESTIMATE = 255;
+const MIN_MAP_HEIGHT = 200;
 
 // Configurable display limits
 const ITEMS_PER_SECTION = 6;          // Max items shown per category section on the "All" tab
@@ -248,13 +251,23 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           setIsMapVisible(false);
           Animated.timing(mapHeight, { toValue: 0, duration: 200, useNativeDriver: false }).start();
         } else {
-          const snap = Math.max(200, Math.min(maxH, h));
+          const snap = Math.max(MIN_MAP_HEIGHT, Math.min(maxH, h));
           lastMapHeight.current = snap;
           Animated.spring(mapHeight, { toValue: snap, useNativeDriver: false }).start();
         }
       },
     })
   ).current;
+
+  const getMapMaxHeightForMode = useCallback((searchActive) => {
+    const topAreaEstimate = searchActive ? SEARCH_TOP_AREA_ESTIMATE : BROWSE_TOP_AREA_ESTIMATE;
+    return Math.max(260, SCREEN_HEIGHT - topAreaEstimate - BOTTOM_NAV_CLEARANCE);
+  }, []);
+
+  const getBalancedBrowseMapHeight = useCallback(() => {
+    const browseMaxHeight = getMapMaxHeightForMode(false);
+    return Math.max(MIN_MAP_HEIGHT, Math.round(browseMaxHeight * 0.5));
+  }, [getMapMaxHeightForMode]);
 
   // Search-results overlay state
   const [searchMode, setSearchMode] = useState({ active: false, query: '', results: [], currentIndex: 0 });
@@ -283,8 +296,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   }, [searchMode.active, searchMode.results, searchMode.currentIndex]);
 
   useEffect(() => {
-    const topAreaEstimate = searchMode.active ? 125 : 255;
-    const nextMax = Math.max(260, SCREEN_HEIGHT - topAreaEstimate - BOTTOM_NAV_CLEARANCE);
+    const nextMax = getMapMaxHeightForMode(searchMode.active);
     mapMaxHeightRef.current = nextMax;
 
     if (lastMapHeight.current > nextMax) {
@@ -295,7 +307,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       mapHeight.setValue(nextMax);
       currentMapHeight.current = nextMax;
     }
-  }, [searchMode.active, mapHeight]);
+  }, [searchMode.active, mapHeight, getMapMaxHeightForMode]);
 
   // AI Insights modal state
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
@@ -1084,7 +1096,19 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     setSearchMode({ active: false, query: '', results: [], currentIndex: 0 });
     setSimilarPlaces([]);
     setIsLoadingSimilarPlaces(false);
-  }, []);
+
+    // When leaving search mode, restore a balanced split between map and list.
+    const browseMaxHeight = getMapMaxHeightForMode(false);
+    const balancedMapHeight = Math.min(getBalancedBrowseMapHeight(), browseMaxHeight);
+
+    mapMaxHeightRef.current = browseMaxHeight;
+    lastMapHeight.current = balancedMapHeight;
+    setIsMapVisible(true);
+    Animated.spring(mapHeight, {
+      toValue: balancedMapHeight,
+      useNativeDriver: false,
+    }).start();
+  }, [mapHeight, getMapMaxHeightForMode, getBalancedBrowseMapHeight]);
 
   /**
    * Handle card press - fires card_click analytics, opens AI Insights modal
@@ -1269,7 +1293,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       setIsMapVisible(false);
       Animated.timing(mapHeight, { toValue: 0, duration: 250, useNativeDriver: false }).start();
     } else {
-      const reopenHeight = Math.max(200, Math.min(lastMapHeight.current || 280, mapMaxHeightRef.current));
+      const reopenHeight = Math.max(MIN_MAP_HEIGHT, Math.min(lastMapHeight.current || 280, mapMaxHeightRef.current));
       lastMapHeight.current = reopenHeight;
       setIsMapVisible(true);
       mapHeight.setValue(100);
@@ -1289,7 +1313,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         Animated.timing(mapHeight, { toValue: 0, duration: 300, useNativeDriver: false }).start();
       } else if (gestureState.dy > 30 && !isMapVisible) {
         // Swipe down → show map
-        const reopenHeight = Math.max(200, Math.min(lastMapHeight.current || 280, mapMaxHeightRef.current));
+        const reopenHeight = Math.max(MIN_MAP_HEIGHT, Math.min(lastMapHeight.current || 280, mapMaxHeightRef.current));
         lastMapHeight.current = reopenHeight;
         setIsMapVisible(true);
         Animated.timing(mapHeight, { toValue: reopenHeight, duration: 300, useNativeDriver: false }).start();
