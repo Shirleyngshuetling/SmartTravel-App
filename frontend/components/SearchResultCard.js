@@ -44,7 +44,9 @@ export default function SearchResultCard({
     <View style={[styles.pageWrapper, { width: viewportWidth }]}> 
       <TouchableOpacity style={[styles.card, { width: cardWidth }]} onPress={onPress} activeOpacity={0.85}>
         {/* Image */}
-        <Image source={{ uri: firstImage }} style={styles.image} resizeMode="cover" />
+        <View style={styles.imageWrapper}>
+          <Image source={{ uri: firstImage }} style={styles.image} resizeMode="cover" />
+        </View>
 
         {/* Info */}
         <View style={styles.info}>
@@ -58,22 +60,22 @@ export default function SearchResultCard({
               <Ionicons
                 name={isFavorite ? 'heart' : 'heart-outline'}
                 size={22}
-                color={isFavorite ? '#e53e3e' : '#bbb'}
+                color={isFavorite ? '#ff6b6b' : '#bbb'}
               />
             </TouchableOpacity>
           </View>
 
           <View style={styles.metaRow}>
-            {item.category ? (
+            {item.tags ? (
               <View style={[styles.categoryBadge, { backgroundColor: accentColor + '22' }]}>
                 <Text style={[styles.categoryText, { color: accentColor }]}>
-                  {item.category}
+                  {item.tags}
                 </Text>
               </View>
             ) : null}
             {item.rating != null && (
               <View style={styles.ratingRow}>
-                <Ionicons name="star" size={12} color="#f59e0b" />
+                <Ionicons name="star" size={12} color="##333" />
                 <Text style={styles.ratingText}>{item.rating}</Text>
               </View>
             )}
@@ -125,7 +127,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 16,
     flexDirection: 'row',
-    overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.12,
@@ -134,9 +135,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#f0f0f0',
   },
+  imageWrapper: {
+    paddingLeft: 10,
+    paddingVertical: 10,
+    justifyContent: 'center',
+  },
   image: {
     width: 110,
-    height: 120,
+    height: 100,
+    borderRadius: 12,
     backgroundColor: '#e0e0e0',
   },
   info: {
