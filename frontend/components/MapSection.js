@@ -89,6 +89,8 @@ export default function MapSection({
   height = '100%',
   onMarkerPress = null,
   onCalloutPress = null,
+  focusLocation = null,
+  highlightedPlaceId = null,
 }) {
   const { routeCache, setRouteCache } = useTripContext();
   const theme = useThemeColor();
@@ -154,6 +156,7 @@ export default function MapSection({
   const [isGeocoding, setIsGeocoding] = useState(() => !!cityName && allLocations.length === 0);
   const [mapKey, setMapKey] = useState(0);
   const mapRef = React.useRef(null);
+  const lastFocusedCoordsRef = React.useRef(null);
   const [currentRegion, setCurrentRegion] = useState(() =>
     allLocations.length > 0 ? calculateRegion(allLocations) : defaultCenter
   );
@@ -192,6 +195,12 @@ export default function MapSection({
     let cancelled = false;
 
     const updateRegion = async () => {
+      // Search swipe mode drives camera via focusLocation; avoid competing animations.
+      if (focusLocation?.latitude != null && focusLocation?.longitude != null) {
+        setIsGeocoding(false);
+        return;
+      }
+
       // If we have locations, limit map to them
       if (allLocations.length > 0) {
         setIsGeocoding(false);
@@ -235,7 +244,15 @@ export default function MapSection({
     return () => {
       cancelled = true;
     };
-  }, [allLocations.length, JSON.stringify(allLocations.map(l => l.id)), cityName, geocodeCityCenter, isMapReady]);
+  }, [
+    allLocations.length,
+    JSON.stringify(allLocations.map(l => l.id)),
+    cityName,
+    geocodeCityCenter,
+    isMapReady,
+    focusLocation?.latitude,
+    focusLocation?.longitude,
+  ]);
 
   useEffect(() => {
     if (!mapRef.current || !route || route.length < 2) return;
@@ -320,6 +337,35 @@ export default function MapSection({
     }
   };
 
+  // Animate to focusLocation when it changes (e.g. swipe through search results)
+  useEffect(() => {
+    if (!focusLocation || !isMapReady || !mapRef.current) return;
+
+    const prev = lastFocusedCoordsRef.current;
+    if (
+      prev &&
+      prev.latitude === focusLocation.latitude &&
+      prev.longitude === focusLocation.longitude
+    ) {
+      return;
+    }
+
+    lastFocusedCoordsRef.current = {
+      latitude: focusLocation.latitude,
+      longitude: focusLocation.longitude,
+    };
+
+    mapRef.current.animateToRegion(
+      {
+        latitude: focusLocation.latitude,
+        longitude: focusLocation.longitude,
+        latitudeDelta: focusLocation.latitudeDelta ?? 0.01,
+        longitudeDelta: focusLocation.longitudeDelta ?? 0.01,
+      },
+      500,
+    );
+  }, [focusLocation?.latitude, focusLocation?.longitude, isMapReady]);
+
   // Fetch route automatically when showRoute is true and we have locations
   useEffect(() => {
     if (!showRoute) {
@@ -365,7 +411,7 @@ export default function MapSection({
           ref={mapRef}
           style={styles.map}
           provider={PROVIDER_DEFAULT}
-          region={currentRegion}
+          initialRegion={currentRegion}
           onMapReady={() => setIsMapReady(true)}
           loadingEnabled={true}
           moveOnMarkerPress={false}
@@ -405,7 +451,10 @@ export default function MapSection({
 
           {/* Location Markers */}
           {allLocations.map((location, index) => {
-            const markerColor = theme.pin;
+            const markerColor =
+              highlightedPlaceId && String(location.id) === String(highlightedPlaceId)
+                ? '#c188ff'
+                : theme.pin;
             return (
               <CustomMarkerView
                 key={`marker-${location.id}-${index}`}
@@ -563,7 +612,7 @@ const styles = StyleSheet.create({
   },
   calloutHint: {
     fontSize: 10,
-    color: '#d79fff',
+    color: '#d2f47d',
     fontWeight: '500',
   },
   infoNotice: {
