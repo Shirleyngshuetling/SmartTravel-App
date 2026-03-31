@@ -8,6 +8,7 @@ import {
   View,
   Text,
   Modal,
+  Pressable,
   TouchableOpacity,
   TextInput,
   StyleSheet,
@@ -322,6 +323,17 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
     [],
   );
 
+  useEffect(() => {
+    if (!visible) return undefined;
+
+    // Delay focus slightly so keyboard opens after modal animation settles.
+    const focusTimer = setTimeout(() => {
+      inputRef.current?.focus();
+    }, 180);
+
+    return () => clearTimeout(focusTimer);
+  }, [visible]);
+
   const noResultsText = !currentCity
     ? t('No active city selected. Please select a city first.')
     : `No places found for "${searchQuery}" in ${currentCity}`;
@@ -367,7 +379,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
         <ScrollView
           style={styles.content}
           showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
+          keyboardShouldPersistTaps="always"
         >
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
@@ -377,7 +389,8 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
             </View>
 
             <View style={styles.inputWrapper}>
-              <View
+              <Pressable
+                onPress={() => inputRef.current?.focus()}
                 style={[
                   styles.inputRow,
                   inputFocused && styles.inputRowFocused,
@@ -401,6 +414,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
                   placeholderTextColor="#999"
                   autoCorrect={false}
                   autoFocus
+                  showSoftInputOnFocus
                   returnKeyType="search"
                   onSubmitEditing={() => {
                     const q = searchQuery.trim();
@@ -431,7 +445,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
                     <Ionicons name="close-circle" size={18} color="#bbb" />
                   </TouchableOpacity>
                 )}
-              </View>
+              </Pressable>
 
               {searchQuery.trim().length >= 2 && (searchResults.length > 0 || showNoResults) && (
                 <View style={styles.resultsContainer}>
