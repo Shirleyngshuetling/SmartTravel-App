@@ -1289,15 +1289,6 @@ const PlaceInsightsModal = ({
                     locations={[0, 0.55, 1]}
                     style={s.heroBottomGradient}
                   >
-                    {/* Navigation breadcrumb hint */}
-                    {canGoBack && (
-                      <View style={s.breadcrumbRow}>
-                        <Ionicons name="layers-outline" size={12} color="rgba(255,255,255,0.8)" />
-                        <Text style={s.breadcrumbText}>
-                          {navStack.length} {navStack.length === 1 ? 'level' : 'levels'} deep — swipe right or tap back to return
-                        </Text>
-                      </View>
-                    )}
                     {/* Dynamic tags (bottom-left pills) */}
                     {insights?.dynamic_tags && insights.dynamic_tags.length > 0 && (
                       <View style={s.heroTagsRow}>
@@ -1925,7 +1916,7 @@ const s = StyleSheet.create({
     left: 0,
     right: 0,
     paddingTop: 70,
-    paddingBottom: 48,
+    paddingBottom: 24,
     paddingHorizontal: 12,
   },
   breadcrumbRow: {
