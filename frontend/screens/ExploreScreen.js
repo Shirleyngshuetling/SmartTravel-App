@@ -165,6 +165,17 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const hasMorePagesRef = useRef(true);
   const currentCityRef = useRef(currentCity);
   
+  // Header hide-on-scroll state (0 = visible, 1 = hidden)
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const headerAnim = useRef(new Animated.Value(0)).current;
+  const lastScrollY = useRef(0);
+  const headerVisible = useRef(true);
+
+  const onHeaderLayout = useCallback((e) => {
+    const h = e.nativeEvent.layout.height;
+    if (h > 0 && h !== headerHeight) setHeaderHeight(h);
+  }, [headerHeight]);
+
   // Map visibility and animation (drag-to-resize)
   const [isMapVisible, setIsMapVisible] = useState(true);
   const mapHeight = useRef(new Animated.Value(280)).current;
@@ -418,12 +429,53 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     // Check visibility of all cards
     triggerVisibilityChecks();
 
+    // Hide/show header based on scroll direction (only when map is collapsed)
+    const diff = scrollY - lastScrollY.current;
+    if (scrollY <= 10 && !headerVisible.current) {
+      // At the top — always show header
+      headerVisible.current = true;
+      Animated.timing(headerAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: false,
+      }).start();
+    } else if (diff > 8 && scrollY > 50 && headerVisible.current && !isMapVisible) {
+      // Scrolling down with map collapsed — hide header
+      headerVisible.current = false;
+      Animated.timing(headerAnim, {
+        toValue: 1,
+        duration: 250,
+        useNativeDriver: false,
+      }).start();
+    } else if (diff < -8 && !headerVisible.current) {
+      // Scrolling up — show header
+      headerVisible.current = true;
+      Animated.timing(headerAnim, {
+        toValue: 0,
+        duration: 250,
+        useNativeDriver: false,
+      }).start();
+    }
+    lastScrollY.current = scrollY;
+
     // Infinite scroll: load more when near the bottom (only on "All" tab)
     const distanceFromBottom = contentHeight - (scrollY + viewportHeight);
     if (distanceFromBottom < SCROLL_THRESHOLD && selectedFilter === 'All') {
       fetchMoreRecommendations();
     }
-  }, [triggerVisibilityChecks, fetchMoreRecommendations, selectedFilter]);
+  }, [triggerVisibilityChecks, fetchMoreRecommendations, selectedFilter, headerHeight, headerAnim, isMapVisible]);
+
+  // When map becomes visible again, always restore the header
+  useEffect(() => {
+    if (isMapVisible && !headerVisible.current) {
+      headerVisible.current = true;
+      Animated.timing(headerAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: false,
+      }).start();
+    }
+  }, [isMapVisible, headerAnim]);
 
   /**
    * Handle horizontal scroll events - triggers visibility checks for
@@ -1190,6 +1242,17 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       />
 
       {/* Top Gradient Bar */}
+      <Animated.View
+        onLayout={onHeaderLayout}
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          zIndex: 10,
+          transform: [{ translateY: headerAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -(headerHeight || 1)] }) }],
+        }}
+      >
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
@@ -1350,6 +1413,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           </ScrollView>
         </View>
       </LinearGradient>
+      </Animated.View>
 
       {/* City Selection Modal */}
       <Modal
@@ -1508,6 +1572,9 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           </View>
         </View>
       </Modal>
+
+      {/* Content wrapper — shrinks top padding when header hides, expanding content downward */}
+      <Animated.View style={{ flex: 1, paddingTop: headerAnim.interpolate({ inputRange: [0, 1], outputRange: [headerHeight || 0, 0] }) }}>
 
       {/* Animated Map Section */}
       <Animated.View style={[styles.mapWrapper, { height: mapHeight }]}>
@@ -1767,6 +1834,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
         <View style={styles.bottomSpacer} />
       </ScrollView>
+      </Animated.View>
 
       {/* Bottom Navigation Bar */}
       <BottomNavigationBar activeTab="Explore" />
