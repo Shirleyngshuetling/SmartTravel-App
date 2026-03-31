@@ -47,7 +47,7 @@ Notes: the tables below reflect the current `backend/src/routes` definitions. Wh
 | :---- | :---- | :---- | :---- | :---- |
 | GET | /api/destination/details | Get details for a destination by id | Query: id | Destination object (db row with city_name added) |
 | GET | /api/destination/nearby | Get destinations within ~5km of a given destination | Query: id | Array of nearby destination rows (up to 10) |
-| GET | /api/destination/search | Search for destinations by name | Query: query | Array of search results (up to 20) |
+| GET | /api/destination/search | Search destinations by keyword across name, category, tags, and cuisine | Query: query, city | Array of search results (up to 20) |
 
 ### Weather
 
