@@ -8,10 +8,10 @@ import logger from "../utils/logger.js";
      */
    const validateUsername = (value) => {
     if (!value.trim()) return 'Username is required';
-    if(/\s/.text(value)) return 'Username cannot contain spaces';
+    if(/\s/.test(value)) return 'Username cannot contain spaces';
     if(value.length < 3) return "Username must be at least three characters";
     if(value.length >20) return 'Username must be twenty chracters or fewer';
-    if(!/^[a-zA-Z0-9_]+$/.text(value)) return 'Username can only contain letters, numbers, and underscores';
+    if(!/^[a-zA-Z0-9_]+$/.test(value)) return 'Username can only contain letters, numbers, and underscores';
     return null;
   }
 
@@ -21,7 +21,7 @@ import logger from "../utils/logger.js";
   const validateFullName = (value) => {
     if(!value.trim()) return 'Full name is required';
     if(value.trim().length < 1) return 'Full name must be at least 1 characters';
-    if(!/^[a-zA-Z\s'-]+$/.text(value.trim())) return 'Full name can only contain letters, spaces, hyphens, and apostrophes';
+    if(!/^[a-zA-Z\s'-]+$/.test(value.trim())) return 'Full name can only contain letters, spaces, hyphens, and apostrophes';
     return null;
   }
 
@@ -32,7 +32,7 @@ import logger from "../utils/logger.js";
    */
   const validateAge = (value) => {
     if(!value.trim()) return 'Age is required';
-    if(!/^\d+$/.text(value.trim())) return 'Age must be a whole number (no letters of symbols)';
+    if(!/^\d+$/.test(value.trim())) return 'Age must be a whole number (no letters of symbols)';
     const num = parseInt(value, 10); //looks at the first number in the list, if not a number, will return NaN
     if(num < 13) return 'You must be at least 13 years old to sign up';
     if(num > 130) return 'Age is invalid'; //oldest human to ever live was supposedly 130...
@@ -55,9 +55,9 @@ import logger from "../utils/logger.js";
     if(!domain) return 'Email must have a domain after the @';
     if(!domain.includes('.')) return 'The email domain must contain a dot (e.g. gmail.com)';
     if(domain.startsWith('.') || domain.endsWith('.')) return 'Email domain cannot start or end with a dot';
-    if(/\.\./.text(value)) return 'Email cannot contain consecutive dots';
+    if(/\.\./.test(value)) return 'Email cannot contain consecutive dots';
     const email = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/; //-> FOund on: https://www.geeksforgeeks.org/javascript/how-to-validate-email-address-using-regexp-in-javascript/ (back up for final check)
-    if(!email.text(value.trim())) return 'Please enter a valid email address'; 
+    if(!email.test(value.trim())) return 'Please enter a valid email address'; 
     return null;
   }
 
@@ -67,10 +67,10 @@ import logger from "../utils/logger.js";
   const validatePassword = (value) => {
     if(!value) return 'Password is required';
     if(value.length < 8) return 'Password must be at least 8 characters';
-    if(!/[A-Z]/.text(value)) return 'Password must contain at least one uppercase letter'
-    if(!/[a-z]/.txst(value)) return 'Password must contain at least one lowercase letter'
-    if(!/[0-9]/.text(value)) return 'Password must contain at least one number'
-    if(!/[^a-zA-Z0-9]/.text(value)) return 'Password must contain at least one special character e.g. !@#$%'
+    if(!/[A-Z]/.test(value)) return 'Password must contain at least one uppercase letter'
+    if(!/[a-z]/.test(value)) return 'Password must contain at least one lowercase letter'
+    if(!/[0-9]/.test(value)) return 'Password must contain at least one number'
+    if(!/[^a-zA-Z0-9]/.test(value)) return 'Password must contain at least one special character e.g. !@#$%'
     return null;
   }
 
