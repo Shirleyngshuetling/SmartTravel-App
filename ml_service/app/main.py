@@ -14,13 +14,18 @@ import re
 from pathlib import Path
 from datetime import datetime, timedelta
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, Query, Body
+from fastapi import FastAPI, HTTPException, Query, Body, Request
+from fastapi.responses import JSONResponse
 from apscheduler.schedulers.background import BackgroundScheduler
 from runner.pipeline_runner import AggregationRunner, TrainingRunner
 from pydantic import BaseModel
 import pandas as pd
 from geopy.distance import geodesic
 import numpy as np
+from sklearn.neighbors import BallTree
+from slowapi import Limiter
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
 
 def sanitize_df(df: pd.DataFrame) -> pd.DataFrame:
     """
@@ -145,6 +150,24 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="SmartTravel ML Service", version="3.0", lifespan=lifespan)
+
+# ========================================================
+# RATE LIMITING
+# ========================================================
+limiter = Limiter(key_func=get_remote_address)
+app.state.limiter = limiter
+
+@app.exception_handler(RateLimitExceeded)
+async def rate_limit_handler(request: Request, exc: RateLimitExceeded):
+    return JSONResponse(
+        status_code=429,
+        content={
+            "error": "Too many requests",
+            "details": "Rate limit exceeded. Please wait before trying again.",
+            "code": "RATE_LIMIT_EXCEEDED",
+            "retry_after_seconds": 60
+        }
+    )
 
 # [OPTIMIZATION] Cache loaded data to avoid repeated file I/O
 _cached_places = None
@@ -1491,7 +1514,8 @@ def search_destination(city: str, keyword: str):
 # }
 
 @app.post("/api/tripbag/smart_recommend")
-def smart_recommend(data: dict = Body(...)):
+@limiter.limit("10/minute")
+def smart_recommend(request: Request, data: dict = Body(...)):
     """
     Recommend additional destinations based on trip bag items.
     Two-stage hybrid approach:
@@ -1560,37 +1584,51 @@ def smart_recommend(data: dict = Body(...)):
     }
 
     # =====================================================
-    # RADIUS-BASED PRE-FILTERING (Optimization)
+    # RADIUS-BASED PRE-FILTERING (Vectorized with BallTree)
     # =====================================================
-    saved_coords = [(p["latitude"], p["longitude"]) for _, p in saved_places.iterrows()]
-    
-    # Pre-filter: only keep candidates within radius from ANY saved place
-    def is_within_range(lat, lon):
-        return any(geodesic((lat, lon), sc).km <= max_radius_km for sc in saved_coords)
-    
+    saved_coords = np.array([(float(p["latitude"]), float(p["longitude"])) for _, p in saved_places.iterrows()], dtype=np.float64)
+    saved_coords_rad = np.radians(saved_coords)
+
     candidates = places[
         (places["city"] == user_city) &
         (~places["osm_id"].astype(str).isin([str(x) for x in saved_place_ids]))
     ].copy()
-    
-    candidates = candidates[
-        candidates.apply(lambda r: is_within_range(r['latitude'], r['longitude']), axis=1)
-    ]
-    
+
+    if candidates.empty:
+        raise HTTPException(404, f"No candidates in {user_city}")
+
+    # Build BallTree with haversine metric for vectorized distance queries
+    tree = BallTree(saved_coords_rad, metric='haversine')
+
+    # Convert max_radius_km to radians (Earth radius ≈ 6371 km)
+    EARTH_RADIUS_KM = 6371.0
+    radius_radians = max_radius_km / EARTH_RADIUS_KM
+
+    # Query: for each candidate, find if ANY saved place is within radius
+    candidate_coords_rad = np.radians(candidates[['latitude', 'longitude']].values.astype(np.float64))
+    distances, indices = tree.query(candidate_coords_rad, k=1)
+
+    # distances are in radians, convert to km
+    distances_km = distances.flatten() * EARTH_RADIUS_KM
+
+    # Keep only candidates within radius of at least one saved place
+    candidates = candidates[distances_km <= max_radius_km].copy()
+
     if candidates.empty:
         raise HTTPException(404, f"No candidates within {max_radius_km}km of saved places")
 
     # =====================================================
-    # ADAPTIVE PROXIMITY DECAY (Improvement)
+    # ADAPTIVE PROXIMITY DECAY (Vectorized)
     # =====================================================
     # Calculate spread of saved places to determine appropriate proximity scale
     if len(saved_coords) > 1:
-        saved_distances = [
-            geodesic(saved_coords[i], saved_coords[j]).km 
-            for i in range(len(saved_coords)) 
-            for j in range(i+1, len(saved_coords))
-        ]
-        typical_range = max(saved_distances) if saved_distances else 2.0
+        # Use BallTree to compute pairwise distances between saved places
+        tree_saved = BallTree(saved_coords_rad, metric='haversine')
+        # Query k=n to get all pairwise distances
+        distances_rad, _ = tree_saved.query(saved_coords_rad, k=len(saved_coords))
+        # Convert from radians to km, take max distance
+        distances_km = distances_rad[:, -1] * EARTH_RADIUS_KM
+        typical_range = np.max(distances_km)
         proximity_scale = max(typical_range * 1.5, 2.0)  # At least 2km scale
     else:
         proximity_scale = 5.0  # Default for single saved place
@@ -1610,15 +1648,17 @@ def smart_recommend(data: dict = Body(...)):
     
     saved_tags_set = {t.strip() for t in saved_tags_set if t.strip()}
     
-    # OPTIMIZED: Vectorized distance calculation for all candidates at once
-    cand_coords = candidates[['latitude', 'longitude']].values
-    
+    # FULLY VECTORIZED: Distance calculation for all candidates at once using BallTree
+    cand_coords = candidates[['latitude', 'longitude']].values.astype(np.float64)
+    cand_coords_rad = np.radians(cand_coords)
+
+    # Use BallTree to compute distances from each candidate to all saved places
+    tree_saved = BallTree(saved_coords_rad, metric='haversine')
+    distances_rad, _ = tree_saved.query(cand_coords_rad, k=len(saved_coords))
+    distances_km = distances_rad * EARTH_RADIUS_KM
+
     # Calculate average distance from each candidate to all saved places
-    avg_distances = []
-    for cand_lat, cand_lon in cand_coords:
-        distances = [geodesic((cand_lat, cand_lon), sc).km for sc in saved_coords]
-        avg_distances.append(np.mean(distances))
-    
+    avg_distances = np.mean(distances_km, axis=1)
     candidates['avg_distance_km'] = avg_distances
     
     # Compute tag similarity and proximity for each candidate
