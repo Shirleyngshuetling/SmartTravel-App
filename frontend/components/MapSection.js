@@ -89,6 +89,8 @@ export default function MapSection({
   height = '100%',
   onMarkerPress = null,
   onCalloutPress = null,
+  focusLocation = null,
+  highlightedPlaceId = null,
 }) {
   const { routeCache, setRouteCache } = useTripContext();
   const theme = useThemeColor();
@@ -320,6 +322,20 @@ export default function MapSection({
     }
   };
 
+  // Animate to focusLocation when it changes (e.g. swipe through search results)
+  useEffect(() => {
+    if (!focusLocation || !isMapReady || !mapRef.current) return;
+    mapRef.current.animateToRegion(
+      {
+        latitude: focusLocation.latitude,
+        longitude: focusLocation.longitude,
+        latitudeDelta: focusLocation.latitudeDelta ?? 0.01,
+        longitudeDelta: focusLocation.longitudeDelta ?? 0.01,
+      },
+      500,
+    );
+  }, [focusLocation?.latitude, focusLocation?.longitude, isMapReady]);
+
   // Fetch route automatically when showRoute is true and we have locations
   useEffect(() => {
     if (!showRoute) {
@@ -405,7 +421,10 @@ export default function MapSection({
 
           {/* Location Markers */}
           {allLocations.map((location, index) => {
-            const markerColor = theme.pin;
+            const markerColor =
+              highlightedPlaceId && String(location.id) === String(highlightedPlaceId)
+                ? '#ff6b35'
+                : theme.pin;
             return (
               <CustomMarkerView
                 key={`marker-${location.id}-${index}`}
