@@ -244,8 +244,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   }, [activePlan]);
 
   // Derive stable string keys from Date objects so useEffect deps work reliably
-  const startDateStr = startDate ? new Date(startDate).toISOString().split('T')[0] : null;
-  const endDateStr = endDate ? new Date(endDate).toISOString().split('T')[0] : null;
+  const startDateStr = startDate ? `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}-${String(startDate.getDate()).padStart(2, '0')}` : null;
+  const endDateStr = endDate ? `${endDate.getFullYear()}-${String(endDate.getMonth() + 1).padStart(2, '0')}-${String(endDate.getDate()).padStart(2, '0')}` : null;
 
   /**
    * Fetch weather: uses selected date range if dates are set, otherwise today.
