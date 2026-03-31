@@ -335,18 +335,56 @@ export const getAlsoSavedDestinations = async (destinationId) => {
     }
 };
 
-export const searchDestinations = async (query) => {
-    // Implementation to search destinations in database
-    
+export const searchDestinations = async (query, city) => {
+    // Search across poi name/category/tag/cuisine in a single city.
     const client = await pool.connect();
     let res;
     try {
         res = await client.query(
-            `SELECT id, place_name, city_id, description, category, address, place_rating
-             FROM places_of_interest
-             WHERE LOWER(place_name) LIKE LOWER($1)
+                        `SELECT poi.place_id, poi.place_name, poi.city_id, poi.category,
+                                        poi.image_urls AS image,
+                                        COALESCE(poi.lat, ST_Y(poi.geom::geometry)) AS lat,
+                                        COALESCE(poi.lon, ST_X(poi.geom::geometry)) AS lon,
+                                        ST_AsText(poi.geom::geometry) AS geom,
+                                        CASE
+                                            WHEN poi.popularity_score IS NULL THEN NULL
+                                            ELSE ROUND((poi.popularity_score * 4 + 1)::numeric, 1)
+                                        END AS rating,
+                                        COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+                                        COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
+                                        COALESCE(c.city_name, '') AS city
+                         FROM places_of_interest poi
+                         LEFT JOIN cities c ON c.city_id = poi.city_id
+                         LEFT JOIN LATERAL (
+                             SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                             FROM poi_tags pt
+                             WHERE pt.place_id = poi.place_id
+                         ) tags_agg ON TRUE
+                         LEFT JOIN LATERAL (
+                             SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+                             FROM poi_cuisines pc
+                             WHERE pc.place_id = poi.place_id
+                         ) cuisines_agg ON TRUE
+                         WHERE (
+                             LOWER(poi.place_name) LIKE LOWER($1)
+                             OR LOWER(COALESCE(poi.category, '')) LIKE LOWER($1)
+                             OR EXISTS (
+                                 SELECT 1
+                                 FROM poi_tags pt
+                                 WHERE pt.place_id = poi.place_id
+                                     AND LOWER(pt.tag_name) LIKE LOWER($1)
+                             )
+                             OR EXISTS (
+                                 SELECT 1
+                                 FROM poi_cuisines pc
+                                 WHERE pc.place_id = poi.place_id
+                                     AND LOWER(pc.cuisine_name) LIKE LOWER($1)
+                             )
+                         )
+                         AND LOWER(c.city_name) = LOWER($2)
+                         ORDER BY poi.popularity_score DESC NULLS LAST, poi.place_name ASC
              LIMIT 20`,
-            [`%${query}%`]
+                        [`%${query}%`, city]
         );
 
     } finally {

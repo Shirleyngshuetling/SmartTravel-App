@@ -1,181 +1,344 @@
 /**
- * SearchModal - With Category Tabs and Date Picker
- * Logic:
- * - Houses: Requires a Check-in and Check-out date range.
- * - Food & Attractions: Requires only a single date selection.
+ * Search modal for city-scoped POI lookup.
+ * Search supports name, category, tag, and cuisine in the user's active city.
+ * @author @psyeh8 and @hfysn7
  */
-
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
   Modal,
+  Pressable,
   TouchableOpacity,
   TextInput,
   StyleSheet,
   ScrollView,
+  ActivityIndicator,
+  Keyboard,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColor } from '../utils/themeUtils';
-import CITIES from '../utils/cities';
+import { useApiClient } from '../utils/apiClient.js';
+import { useTripContext } from '../contexts/TripContext.js';
 
-const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
+
+const parsePointGeometry = (geom) => {
+  if (!geom) return null;
+
+  if (typeof geom === 'string') {
+    const match = geom.match(/POINT\s*\(([-+]?\d*\.?\d+)\s+([-+]?\d*\.?\d+)\)/i);
+    if (match) {
+      const lon = Number(match[1]);
+      const lat = Number(match[2]);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        return { lat, lon };
+      }
+    }
+  }
+
+  if (typeof geom === 'object') {
+    const lat = Number(geom.lat ?? geom.latitude ?? geom.y);
+    const lon = Number(geom.lon ?? geom.longitude ?? geom.x);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      return { lat, lon };
+    }
+
+    if (Array.isArray(geom.coordinates) && geom.coordinates.length >= 2) {
+      const arrayLon = Number(geom.coordinates[0]);
+      const arrayLat = Number(geom.coordinates[1]);
+      if (Number.isFinite(arrayLat) && Number.isFinite(arrayLon)) {
+        return { lat: arrayLat, lon: arrayLon };
+      }
+    }
+  }
+
+  return null;
+};
+
+const getPoiCoordinates = (place) => {
+  const lat = Number(place?.lat ?? place?.latitude);
+  const lon = Number(place?.lon ?? place?.longitude);
+  if (Number.isFinite(lat) && Number.isFinite(lon)) {
+    return { lat, lon };
+  }
+
+  return parsePointGeometry(place?.geom);
+};
+
+// ─── Quick-search chip data ───────────────────────────────────────────────────
+
+const QUICK_CATEGORIES = [
+  { label: 'Tourism',  icon: 'airplane-outline' },
+  { label: 'Historic', icon: 'library-outline' },
+  { label: 'Leisure',  icon: 'leaf-outline' },
+  { label: 'Amenity',  icon: 'cafe-outline' },
+  { label: 'Shop',     icon: 'bag-handle-outline' },
+];
+
+const QUICK_TAGS = [
+  { label: 'Museum',     icon: 'business-outline' },
+  { label: 'Restaurant', icon: 'restaurant-outline' },
+  { label: 'Cafe',       icon: 'cafe-outline' },
+  { label: 'Park',       icon: 'leaf-outline' },
+  { label: 'Castle',     icon: 'home-outline' },
+  { label: 'Hotel',      icon: 'bed-outline' },
+  { label: 'Bar',        icon: 'wine-outline' },
+  { label: 'Pub',        icon: 'beer-outline' },
+  { label: 'Theatre',    icon: 'film-outline' },
+  { label: 'Cinema',     icon: 'videocam-outline' },
+  { label: 'Library',    icon: 'book-outline' },
+  { label: 'Gallery',    icon: 'image-outline' },
+  { label: 'Church',     icon: 'location-outline' },
+  { label: 'Garden',     icon: 'flower-outline' },
+];
+
+const QUICK_CUISINES = [
+  { label: 'Italian',     icon: 'pizza-outline' },
+  { label: 'Chinese',     icon: 'globe-outline' },
+  { label: 'Indian',      icon: 'flame-outline' },
+  { label: 'French',      icon: 'ribbon-outline' },
+  { label: 'Japanese',    icon: 'fish-outline' },
+  { label: 'American',    icon: 'fast-food-outline' },
+  { label: 'Thai',        icon: 'flower-outline' },
+  { label: 'Greek',       icon: 'sunny-outline' },
+  { label: 'Pizza',       icon: 'pizza-outline' },
+  { label: 'Burger',      icon: 'fast-food-outline' },
+  { label: 'Breakfast',   icon: 'sunny-outline' },
+  { label: 'Coffee Shop', icon: 'cafe-outline' },
+];
+
+const QUICK_SECTIONS = [
+  {
+    key: 'categories',
+    title: 'Categories',
+    icon: 'grid-outline',
+    accent: '#2f6eed9a',
+    chips: QUICK_CATEGORIES,
+  },
+  {
+    key: 'popular-tags',
+    title: 'Popular tags',
+    icon: 'pricetags-outline',
+    accent: '#0f766dab',
+    chips: QUICK_TAGS,
+  },
+  {
+    key: 'cuisines',
+    title: 'Cuisines',
+    icon: 'restaurant-outline',
+    accent: '#b45309b4',
+    chips: QUICK_CUISINES,
+  },
+];
+
+const QuickChip = ({ label, icon, onPress, color = '#2f6fed' }) => (
+  <TouchableOpacity
+    style={styles.chip}
+    onPress={() => onPress(label)}
+    activeOpacity={0.85}
+  >
+    <View style={[styles.chipIconWrap, { backgroundColor: `${color}16` }]}>
+      <Ionicons name={icon} size={13} color={color} />
+    </View>
+    <Text style={styles.chipLabel}>{label}</Text>
+  </TouchableOpacity>
+);
+
+const QuickSearchSection = ({ onChipPress }) => (
+  <View style={styles.quickSection}>
+    {QUICK_SECTIONS.map((section) => (
+      <View key={section.key} style={styles.quickRow}>
+        <View style={styles.quickRowHeader}>
+          <View style={styles.quickRowTitleWrap}>
+            <View style={[styles.quickRowIconWrap, { backgroundColor: `${section.accent}14` }]}>
+              <Ionicons name={section.icon} size={13} color={section.accent} />
+            </View>
+            <Text style={styles.quickRowLabel}>{section.title}</Text>
+          </View>
+          <View style={styles.quickRowCountPill}>
+            <Text style={[styles.quickRowCount, { color: section.accent }]}>{section.chips.length}</Text>
+          </View>
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
+          {section.chips.map((item) => (
+            <QuickChip
+              key={`${section.key}-${item.label}`}
+              label={item.label}
+              icon={item.icon}
+              onPress={onChipPress}
+              color={section.accent}
+            />
+          ))}
+        </ScrollView>
+      </View>
+    ))}
+  </View>
+);
+
+const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearSearchMode }) => {
   const { t } = useTranslation();
   const theme = useThemeColor();
-  
-  // UI State
+  const { apiFetch } = useApiClient();
+  const { currentCity } = useTripContext();
+  const insets = useSafeAreaInsets();
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [isFetching, setIsFetching] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
   const [showNoResults, setShowNoResults] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState('Attractions');
-  
-  // Form State
-  const [destination, setDestination] = useState('');
-  const [checkIn, setCheckIn] = useState('');
-  const [checkOut, setCheckOut] = useState('');
-  const [selectedDate, setSelectedDate] = useState('');
-  const [adults, setAdults] = useState(1);
-  const [children, setChildren] = useState(0);
 
-  // Configuration for Category Tabs
-  const categories = [
-    { name: 'Houses', label: t('Houses'), icon: 'home' },
-    { name: 'Food', label: t('Food'), icon: 'restaurant' },
-    { name: 'Attractions', label: t('Attractions'), icon: 'compass' },
-  ];
+  const debounceRef = useRef(null);
+  const lastQueryRef = useRef('');
+  const inputRef = useRef(null);
 
-  // List of quick-select cities
-  const popularCities = CITIES.map((city) => t(city.key));
-
-  /**
-   * Generates an array of Date objects for the next 30 days
-   * used to populate the horizontal scrollable calendar.
-   */
-  const generateCalendarDates = () => {
-    const dates = [];
-    const today = new Date();
-    
-    for (let i = 0; i < 30; i++) {
-      const date = new Date(today);
-      date.setDate(today.getDate() + i);
-      dates.push(date);
-    }
-    
-    return dates;
-  };
-
-  const calendarDates = generateCalendarDates();
-
-  /** Standardizes date objects to YYYY-MM-DD strings for comparison */
-  const formatDate = (date) => {
-    return date.toISOString().split('T')[0];
-  };
-
-  /** Formats date objects into readable strings for the UI cells */
-  const formatDisplayDate = (date) => {
-    const days = [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')];
-    const months = [
-      t('Jan'), t('Feb'), t('Mar'), t('Apr'), t('May'), t('Jun'), 
-      t('Jul'), t('Aug'), t('Sep'), t('Oct'), t('Nov'), t('Dec')
-    ];
-    return {
-      day: days[date.getDay()],
-      date: date.getDate(),
-      month: months[date.getMonth()],
-    };
-  };
-
-  /**
-   * Main logic for date selection.
-   * Handles range logic for 'Houses' and single-tap logic for others.
-   */
-  const handleDateSelect = (date) => {
-    const dateStr = formatDate(date);
-    
-    if (selectedCategory === 'Houses') {
-      // Range selection logic
-      if (!checkIn || (checkIn && checkOut)) {
-        // Reset and start new range selection
-        setCheckIn(dateStr);
-        setCheckOut('');
-      } else if (checkIn && !checkOut) {
-        // Finalize the range
-        if (new Date(dateStr) > new Date(checkIn)) {
-          setCheckOut(dateStr);
-        } else {
-          // If user selects a date before the check-in, make that the new check-in
-          setCheckIn(dateStr);
-          setCheckOut('');
-        }
+  const fetchSearchResults = useCallback(
+    async (query) => {
+      const trimmedQuery = (query || '').trim();
+      if (trimmedQuery.length < 2) {
+        setSearchResults([]);
+        setShowNoResults(false);
+        return;
       }
-    } else {
-      // Single date selection for Food/Attractions
-      setSelectedDate(dateStr);
-    }
-  };
 
-  /** Determines if a date cell should show the 'in-between' highlight color */
-  const isDateInRange = (date) => {
-    if (selectedCategory !== 'Houses') return false;
-    if (!checkIn || !checkOut) return false;
-    
-    const dateStr = formatDate(date);
-    return dateStr >= checkIn && dateStr <= checkOut;
-  };
+      if (!currentCity) {
+        setSearchResults([]);
+        setShowNoResults(true);
+        return;
+      }
 
-  /** Determines if a date cell is a selected start or end point */
-  const isDateSelected = (date) => {
-    const dateStr = formatDate(date);
-    
-    if (selectedCategory === 'Houses') {
-      return dateStr === checkIn || dateStr === checkOut;
-    } else {
-      return dateStr === selectedDate;
-    }
-  };
+      lastQueryRef.current = trimmedQuery;
+      setIsFetching(true);
 
-  /** Finalizes search and passes data to parent component */
-  const handleSearch = () => {
-    // Note: showNoResults is toggled here for demonstration of the "Empty State" UI
-    setShowNoResults(true); 
-    
-    const searchData = {
-      category: selectedCategory,
-      destination,
-      adults,
-      children,
-    };
+      try {
+        const results = await apiFetch(
+          `${API_BASE_URL}/api/destination/search?query=${encodeURIComponent(trimmedQuery)}&city=${encodeURIComponent(currentCity)}`,
+        );
 
-    if (selectedCategory === 'Houses') {
-      searchData.dates = { checkIn, checkOut };
-    } else {
-      searchData.date = selectedDate;
-    }
+        if (lastQueryRef.current !== trimmedQuery) {
+          return;
+        }
 
-    onSearch(searchData);
-  };
+        const mapped = (results || []).map((place) => {
+          const coords = getPoiCoordinates(place);
 
-  /** Resets all form fields to initial state */
+          return {
+            id: String(place.id ?? place.place_id),
+            name: place.place_name ?? place.name,
+            city: place.city ?? currentCity,
+            category: place.category ?? '',
+            tags: Array.isArray(place.tags) ? place.tags : [],
+            image: place.image ?? null,
+            rating: place.rating ?? null,
+            lat: coords?.lat ?? null,
+            lon: coords?.lon ?? null,
+            geom: place.geom ?? null,
+          };
+        });
+
+        setSearchResults(mapped);
+        setShowNoResults(mapped.length === 0);
+      } catch (err) {
+        if (lastQueryRef.current === trimmedQuery) {
+          setSearchResults([]);
+          setShowNoResults(true);
+        }
+        console.error('Search request failed:', err);
+      } finally {
+        setIsFetching(false);
+      }
+    },
+    [apiFetch, currentCity],
+  );
+
+  const handleQueryChange = useCallback(
+    (text) => {
+      setSearchQuery(text);
+      setShowNoResults(false);
+
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current);
+      }
+
+      debounceRef.current = setTimeout(() => {
+        fetchSearchResults(text);
+      }, 300);
+    },
+    [fetchSearchResults],
+  );
+
+  const handleChipPress = useCallback(
+    (label) => {
+      setSearchQuery(label);
+      setShowNoResults(false);
+      inputRef.current?.focus();
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      fetchSearchResults(label);
+    },
+    [fetchSearchResults],
+  );
+
   const handleReset = () => {
-    setDestination('');
-    setCheckIn('');
-    setCheckOut('');
-    setSelectedDate('');
-    setAdults(1);
-    setChildren(0);
+    setSearchQuery('');
+    setSearchResults([]);
     setShowNoResults(false);
-    setSelectedCategory('Attractions');
+    onClearSearchMode?.();
   };
 
-  /** Validation logic for the Search button enabled state */
-  const isSearchValid = () => {
-    if (!destination) return false;
-    
-    if (selectedCategory === 'Houses') {
-      return checkIn && checkOut;
-    } else {
-      return selectedDate !== '';
+  const handleSelectResult = (place) => {
+    Keyboard.dismiss();
+    const index = searchResults.findIndex((p) => String(p.id) === String(place.id));
+    const queryForBar = searchQuery.trim() || place.name;
+
+    if (onSearchSubmit) {
+      onSearchSubmit(queryForBar, searchResults, index >= 0 ? index : 0);
+    } else if (onSearch) {
+      // Fallback path for legacy callers.
+      onSearch({
+        selectedPlace: {
+          id: String(place.id),
+          name: place.name,
+          category: place.category,
+          city: place.city ?? currentCity,
+          image: place.image,
+          rating: place.rating,
+          tags: place.tags,
+        },
+      });
     }
+    onClose();
   };
+
+  useEffect(
+    () => () => {
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!visible) return undefined;
+
+    // Delay focus slightly so keyboard opens after modal animation settles.
+    const focusTimer = setTimeout(() => {
+      inputRef.current?.focus();
+    }, 180);
+
+    return () => clearTimeout(focusTimer);
+  }, [visible]);
+
+  const noResultsText = !currentCity
+    ? t('No active city selected. Please select a city first.')
+    : `No places found for "${searchQuery}" in ${currentCity}`;
+
+  const canReset = searchQuery.length > 0 || searchResults.length > 0;
 
   return (
     <Modal
@@ -184,375 +347,369 @@ const PlaceSearchModal = ({ visible, onClose, onSearch }) => {
       transparent={false}
       onRequestClose={onClose}
     >
-      <View style={styles.container}>
-        {/* --- Header --- */}
+      <View style={[styles.container, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.iconButton}>
-            <Ionicons name="close" size={28} color="#333" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>{t('Plan_your_trip')}</Text>
-          <TouchableOpacity onPress={handleReset} style={styles.iconButton}>
-            <Text style={[styles.resetText, { color: theme.primary }]}>{t('Reset')}</Text>
-          </TouchableOpacity>
-        </View>
+          <View style={styles.headerSide}>
+            <TouchableOpacity onPress={onClose} style={styles.closeButton} activeOpacity={0.75}>
+              <Ionicons name="close" size={24} color="#334155" />
+            </TouchableOpacity>
+          </View>
 
-        {/* --- Category Tabs --- */}
-        <View style={styles.categoryContainer}>
-          {categories.map((category) => (
+          <Text style={styles.headerTitle}>{t('Plan your trip')}</Text>
+
+          <View style={[styles.headerSide, styles.headerSideRight]}>
             <TouchableOpacity
-              key={category.name}
-              style={[
-                styles.categoryTab,
-                selectedCategory === category.name && styles.categoryTabActive,
-                selectedCategory === category.name && { backgroundColor: theme.primary, borderColor: theme.primary },
-              ]}
-              onPress={() => setSelectedCategory(category.name)}
+              onPress={handleReset}
+              style={[styles.resetButton, !canReset && styles.resetButtonDisabled]}
+              activeOpacity={0.85}
+              disabled={!canReset}
             >
               <Ionicons
-                name={category.icon}
-                size={20}
-                color={selectedCategory === category.name ? '#fff' : '#666'}
+                name="refresh-outline"
+                size={14}
+                color={canReset ? theme.primary : '#9ca3af'}
               />
-              <Text
-                style={[
-                  styles.categoryText,
-                  selectedCategory === category.name && styles.categoryTextActive,
-                ]}
-              >
-                {category.label}
+              <Text style={[styles.resetText, { color: canReset ? theme.primary : '#9ca3af' }]}>
+                {t('Reset')}
               </Text>
             </TouchableOpacity>
-          ))}
+          </View>
         </View>
 
-        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-          {showNoResults ? (
-            /* --- Empty Results State --- */
-            <View style={styles.noResultsContainer}>
-              <Ionicons name="search-outline" size={80} color="#ccc" />
-              <Text style={styles.noResultsTitle}>{t('No_results_found')}</Text>
-              <Text style={styles.noResultsSubtitle}>
-                {t('We_couldnt_find_any')} {t(selectedCategory).toLowerCase()} {t('in')} "{destination}" {t('for_your_selected_dates.')}{'\n'}
-                {t('Try_adjusting_your_search_criteria.')}
-              </Text>
-              <TouchableOpacity 
-                style={[styles.retryButton, { backgroundColor: theme.bg, borderColor: theme.primary }]}
-                onPress={() => setShowNoResults(false)}
+        <ScrollView
+          style={styles.content}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="always"
+        >
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionHeaderText}>
+                <Text style={styles.sectionTitle}>Search places in {currentCity || '-'}</Text>
+              </View>
+            </View>
+
+            <View style={styles.inputWrapper}>
+              <Pressable
+                onPress={() => inputRef.current?.focus()}
+                style={[
+                  styles.inputRow,
+                  inputFocused && styles.inputRowFocused,
+                  inputFocused,
+                ]}
               >
-                <Text style={[styles.retryButtonText, { color: theme.primary }]}>{t('Edit_Search')}</Text>
-              </TouchableOpacity>
+                <Ionicons
+                  name="search-outline"
+                  size={20}
+                  color='#aaa'
+                  style={styles.searchIcon}
+                />
+                <TextInput
+                  ref={inputRef}
+                  style={styles.input}
+                  placeholder={t('Name, category, tag, or cuisine…')}
+                  value={searchQuery}
+                  onChangeText={handleQueryChange}
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => setInputFocused(false)}
+                  placeholderTextColor="#999"
+                  autoCorrect={false}
+                  autoFocus
+                  showSoftInputOnFocus
+                  returnKeyType="search"
+                  onSubmitEditing={() => {
+                    const q = searchQuery.trim();
+                    if (q.length >= 2 && searchResults.length > 0) {
+                      Keyboard.dismiss();
+                      onSearchSubmit?.(q, searchResults);
+                      onClose();
+                    }
+                  }}
+                />
+
+                {isFetching && (
+                  <ActivityIndicator size="small" color={theme.primary} style={styles.loadingIndicator} />
+                )}
+
+                {searchQuery.length > 0 && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      if (debounceRef.current) {
+                        clearTimeout(debounceRef.current);
+                      }
+                      setSearchQuery('');
+                      setSearchResults([]);
+                      setShowNoResults(false);
+                      onClearSearchMode?.();
+                    }}
+                  >
+                    <Ionicons name="close-circle" size={18} color="#bbb" />
+                  </TouchableOpacity>
+                )}
+              </Pressable>
+
+              {searchQuery.trim().length >= 2 && (searchResults.length > 0 || showNoResults) && (
+                <View style={styles.resultsContainer}>
+                  {searchResults.length === 0 ? (
+                    <View style={styles.noResultsRow}>
+                      <Ionicons name="search-outline" size={20} color="#ccc" />
+                      <Text style={styles.noResultsText}>{noResultsText}</Text>
+                    </View>
+                  ) : (
+                    searchResults.map((place, i) => (
+                      <TouchableOpacity
+                        key={String(place.id ?? i)}
+                        style={styles.resultCard}
+                        onPress={() => handleSelectResult(place)}
+                      >
+                        <View style={styles.resultIcon}>
+                          <Ionicons name="location" size={16} color={theme.primary} />
+                        </View>
+                        <View style={styles.resultText}>
+                          <Text style={styles.resultMain} numberOfLines={1}>
+                            {place.name}
+                          </Text>
+                          <Text style={styles.resultSub} numberOfLines={1}>
+                            {place.category || 'POI'} · {place.city || currentCity}
+                          </Text>
+                        </View>
+                        <Ionicons name="arrow-forward-outline" size={16} color="#ccc" />
+                      </TouchableOpacity>
+                    ))
+                  )}
+                </View>
+              )}
+
             </View>
-          ) : (
+          </View>
+
+          {searchQuery.trim().length < 2 && (
             <>
-          {/* --- Location Input --- */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Ionicons name="location" size={24} color={theme.primary} />
-              <Text style={styles.sectionTitle}>{t('Where')}</Text>
-            </View>
-            
-            <TextInput
-              style={styles.input}
-              placeholder={t('Enter_destination')}
-              value={destination}
-              onChangeText={setDestination}
-              placeholderTextColor="#999"
-            />
-
-            <Text style={styles.subsectionTitle}>{t('Popular_destinations')}</Text>
-            <View style={styles.cityGrid}>
-              {popularCities.map((city, index) => (
-                <TouchableOpacity
-                  key={index}
-                  style={styles.cityButton}
-                  onPress={() => setDestination(city)}
-                >
-                  <Text style={styles.cityText}>{city}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-
-          {/* --- Date Selection Section --- */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Ionicons name="calendar" size={24} color={theme.primary} />
-              <Text style={styles.sectionTitle}>
-                {selectedCategory === 'Houses' ? t('Check_in_Check_out') : t('When')}
-              </Text>
-            </View>
-
-            {/* Visual Feedback for Selected Dates */}
-            {selectedCategory === 'Houses' ? (
-              <View style={styles.dateDisplay}>
-                <View style={styles.dateBox}>
-                  <Text style={styles.dateLabel}>{t('Check_in')}</Text>
-                  <Text style={styles.dateValue}>
-                    {checkIn || t('Select_date')}
-                  </Text>
-                </View>
-                <Ionicons name="arrow-forward" size={20} color="#999" />
-                <View style={styles.dateBox}>
-                  <Text style={styles.dateLabel}>{t('Check_out')}</Text>
-                  <Text style={styles.dateValue}>
-                    {checkOut || t('Select_date')}
-                  </Text>
-                </View>
+              <View style={styles.divider} />
+              <View style={styles.quickSearchHeader}>
+                <Ionicons name="flash-outline" size={14} color="#888" />
+                <Text style={styles.quickSearchTitle}>Quick search</Text>
               </View>
-            ) : (
-              <View style={styles.singleDateDisplay}>
-                <Text style={styles.dateLabel}>{t('Selected_Date')}</Text>
-                <Text style={styles.dateValue}>
-                  {selectedDate || t('Select_a_date')}
-                </Text>
-              </View>
-            )}
-
-            {/* Horizontal Calendar Selection Grid */}
-            <View style={styles.calendar}>
-              <View style={styles.weekDays}>
-                {[t('S'), t('M'), t('T'), t('W'), t('T'), t('F'), t('S')].map((day, index) => (
-                  <Text key={index} style={styles.weekDayText}>{day}</Text>
-                ))}
-              </View>
-              
-              <View style={styles.datesGrid}>
-                {calendarDates.map((date, index) => {
-                  const display = formatDisplayDate(date);
-                  const selected = isDateSelected(date);
-                  const inRange = isDateInRange(date);
-                  
-                  return (
-                    <TouchableOpacity
-                      key={index}
-                      style={[
-                        styles.dateCell,
-                        selected && styles.dateCellSelected,
-                        selected && { backgroundColor: theme.primary },
-                        inRange && !selected && styles.dateCellInRange,
-                        inRange && !selected && { backgroundColor: theme.bg },
-                      ]}
-                      onPress={() => handleDateSelect(date)}
-                    >
-                      <Text style={styles.dayText}>{display.day}</Text>
-                      <Text style={[
-                        styles.dateText,
-                        selected && styles.dateTextSelected,
-                      ]}>
-                        {display.date}
-                      </Text>
-                      <Text style={styles.monthText}>{display.month}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-          </View>
-
-          {/* --- Guest Count Section --- */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Ionicons name="people" size={24} color={theme.primary} />
-              <Text style={styles.sectionTitle}>{t('Who')}</Text>
-            </View>
-
-            {/* Adults Counter */}
-            <View style={styles.guestRow}>
-              <Text style={styles.guestLabel}>{t('Adults')}</Text>
-              <View style={styles.counter}>
-                <TouchableOpacity
-                  style={styles.counterButton}
-                  onPress={() => setAdults(Math.max(1, adults - 1))}
-                >
-                  <Ionicons name="remove" size={24} color="#333" />
-                </TouchableOpacity>
-                <Text style={styles.counterValue}>{adults}</Text>
-                <TouchableOpacity
-                  style={styles.counterButton}
-                  onPress={() => setAdults(adults + 1)}
-                >
-                  <Ionicons name="add" size={24} color="#333" />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Children Counter */}
-            <View style={styles.guestRow}>
-              <Text style={styles.guestLabel}>{t('Children')}</Text>
-              <View style={styles.counter}>
-                <TouchableOpacity
-                  style={styles.counterButton}
-                  onPress={() => setChildren(Math.max(0, children - 1))}
-                >
-                  <Ionicons name="remove" size={24} color="#333" />
-                </TouchableOpacity>
-                <Text style={styles.counterValue}>{children}</Text>
-                <TouchableOpacity
-                  style={styles.counterButton}
-                  onPress={() => setChildren(children + 1)}
-                >
-                  <Ionicons name="add" size={24} color="#333" />
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-
-          {/* Spacer for bottom footer padding */}
-          <View style={{ height: 100 }} />
-          </>
+              <QuickSearchSection onChipPress={handleChipPress} />
+            </>
           )}
-        </ScrollView>
 
-        {/* --- Sticky Footer Search Button --- */}
-        <View style={styles.footer}>
-          <TouchableOpacity
-            style={[
-              styles.searchButton,
-              { backgroundColor: theme.primary },
-              !isSearchValid() && styles.searchButtonDisabled
-            ]}
-            onPress={handleSearch}
-            disabled={!isSearchValid()}
-          >
-            <Ionicons name="search" size={20} color="#fff" />
-            <Text style={styles.searchButtonText}>
-              {t('Search')} {t(selectedCategory)}
-            </Text>
-          </TouchableOpacity>
-        </View>
+          <View style={styles.bottomSpacing} />
+        </ScrollView>
       </View>
     </Modal>
   );
 };
 
-// Styles remain the same as your provided version
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    paddingTop: 50,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  iconButton: { padding: 8, width: 60 },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#333' },
-  resetText: { fontSize: 16, color: '#ae3cff', fontWeight: '600' },
-  categoryContainer: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    backgroundColor: '#f9f9f9',
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-    gap: 8,
-  },
-  categoryTab: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    gap: 6,
-  },
-  categoryTabActive: { backgroundColor: '#ae3cff', borderColor: '#ae3cff' },
-  categoryText: { fontSize: 14, fontWeight: '600', color: '#666' },
-  categoryTextActive: { color: '#fff' },
-  content: { flex: 1, paddingHorizontal: 20 },
-  section: { marginTop: 24, marginBottom: 16 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
-  sectionTitle: { fontSize: 18, fontWeight: '700', color: '#333', marginLeft: 12 },
-  input: {
-    backgroundColor: '#f5f5f5',
-    borderRadius: 12,
-    padding: 16,
-    fontSize: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    color: '#333',
-  },
-  subsectionTitle: { fontSize: 14, fontWeight: '600', color: '#666', marginTop: 8, marginBottom: 12 },
-  cityGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  cityButton: {
-    backgroundColor: '#f5f5f5',
     paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
+    paddingVertical: 10,
+    paddingTop: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e8edf3',
   },
-  cityText: { fontSize: 14, color: '#333', fontWeight: '500' },
-  dateDisplay: {
+  headerSide: {
+    width: 96,
+    justifyContent: 'center',
+  },
+  headerSideRight: {
+    alignItems: 'flex-end',
+  },
+  closeButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f7f9fc',
+    borderWidth: 1,
+    borderColor: '#e5eaf2',
+  },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 19, fontWeight: '700', color: '#1f2937' },
+  resetButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#d8e1f0',
+    backgroundColor: '#f6f8fc',
+  },
+  resetButtonDisabled: {
+    borderColor: '#e5e7eb',
+    backgroundColor: '#f7f7f8',
+  },
+  resetText: { fontSize: 13, fontWeight: '700' },
+  content: { flex: 1, paddingHorizontal: 20 },
+  section: { marginTop: 5, marginBottom: 4 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 20},
+  sectionHeaderText: { marginLeft: 12 },
+  sectionTitle: { fontSize: 18, fontWeight: '600', color: '#333', marginLeft: 1 },
+  cityLabel: { fontSize: 12, color: '#999', marginTop: 2 },
+  inputWrapper: { position: 'relative', zIndex: 10 },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8f9fb',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: '#e1e8f1',
+  },
+  inputRowFocused: {
+    backgroundColor: '#fff',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  searchIcon: { marginRight: 5 },
+  input: { flex: 1, fontSize: 16, color: '#333', padding: 9 },
+  loadingIndicator: { marginLeft: 8 },
+  resultsContainer: {
+    marginTop: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e8e8e8',
+    backgroundColor: '#fff',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  resultCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#f5f5f5',
+    gap: 12,
+  },
+  resultIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#f0e6ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resultText: { flex: 1 },
+  resultMain: { fontSize: 15, fontWeight: '600', color: '#222' },
+  resultSub: { fontSize: 12, color: '#999', marginTop: 2 },
+  noResultsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    gap: 10,
+  },
+  noResultsText: { fontSize: 14, color: '#aaa', flex: 1 },
+  divider: {
+    height: 1,
+    backgroundColor: '#e7edf4',
+    marginVertical: 18,
+    marginHorizontal: 2,
+  },
+  quickSearchHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 14,
+  },
+  quickSearchIconBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#eef3fb',
+  },
+  quickSearchTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#556274',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+  },
+  quickSection: { gap: 12 },
+  quickRow: {
+    gap: 10,
+    borderWidth: 1,
+    borderColor: '#e4ebf4',
+    borderRadius: 14,
+    backgroundColor: '#f9fbff',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
+  quickRowHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#f5f5f5',
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
   },
-  dateBox: { flex: 1 },
-  singleDateDisplay: {
-    backgroundColor: '#f5f5f5',
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
-  dateLabel: { fontSize: 12, color: '#666', marginBottom: 4 },
-  dateValue: { fontSize: 16, fontWeight: '600', color: '#333' },
-  calendar: { backgroundColor: '#fff', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#e0e0e0' },
-  weekDays: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginBottom: 12,
-    paddingBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  weekDayText: { fontSize: 12, fontWeight: '600', color: '#999', width: 42, textAlign: 'center' },
-  datesGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around' },
-  dateCell: { width: 42, paddingVertical: 8, paddingHorizontal: 4, marginVertical: 4, alignItems: 'center', borderRadius: 8, backgroundColor: '#fff' },
-  dateCellSelected: { backgroundColor: '#ae3cff' },
-  dateCellInRange: { backgroundColor: '#f0e6ff' },
-  dayText: { fontSize: 9, color: '#999', marginBottom: 2 },
-  dateText: { fontSize: 16, fontWeight: '600', color: '#333' },
-  dateTextSelected: { color: '#fff' },
-  monthText: { fontSize: 9, color: '#999', marginTop: 2 },
-  guestRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
-  guestLabel: { fontSize: 16, fontWeight: '600', color: '#333' },
-  counter: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-  counterButton: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: '#333', alignItems: 'center', justifyContent: 'center' },
-  counterValue: { fontSize: 18, fontWeight: '600', color: '#333', minWidth: 30, textAlign: 'center' },
-  footer: { padding: 20, paddingBottom: 30, borderTopWidth: 1, borderTopColor: '#eee' },
-  searchButton: {
-    backgroundColor: '#ae3cff',
+  quickRowTitleWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
-    borderRadius: 12,
     gap: 8,
   },
-  searchButtonDisabled: { backgroundColor: '#ccc' },
-  searchButtonText: { fontSize: 18, fontWeight: '700', color: '#fff' },
-  noResultsContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80, paddingHorizontal: 40 },
-  noResultsTitle: { fontSize: 24, fontWeight: '700', color: '#333', marginTop: 20, textAlign: 'center' },
-  noResultsSubtitle: { fontSize: 15, color: '#666', textAlign: 'center', marginTop: 12, lineHeight: 22 },
-  retryButton: { marginTop: 32, paddingVertical: 14, paddingHorizontal: 32, borderRadius: 12, backgroundColor: '#f0e6ff', borderWidth: 1, borderColor: '#ae3cff' },
-  retryButtonText: { color: '#ae3cff', fontWeight: '700', fontSize: 16 },
+  quickRowIconWrap: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickRowLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#334155',
+    letterSpacing: 0.1,
+  },
+  quickRowCountPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: '#edf2f9',
+  },
+  quickRowCount: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  chipScroll: { paddingVertical: 2, paddingRight: 8, gap: 8 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 8,
+    paddingRight: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#dbe5f1',
+    backgroundColor: '#fff',
+    gap: 7,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  chipIconWrap: {
+    width: 21,
+    height: 21,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipLabel: { fontSize: 12, fontWeight: '600', color: '#334155' },
+  bottomSpacing: { height: 50 },
 });
 
 export default PlaceSearchModal;
