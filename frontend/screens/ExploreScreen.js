@@ -10,6 +10,7 @@ import {
   View,
   Text,
   ScrollView,
+  FlatList,
   TextInput,
   TouchableOpacity,
   StyleSheet,
@@ -20,6 +21,7 @@ import {
   ActivityIndicator,
   Alert,
   PanResponder,
+  Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,6 +33,7 @@ import AnalyticsTrackedRecommendationCard from '../components/AnalyticsTrackedRe
 import AnalyticsEventDebugPanel from '../components/AnalyticsEventDebugPanel';
 import BottomNavigationBar from '../components/BottomNavigationBar';
 import PlaceSearchModal from '../components/PlaceSearchModal';
+import SearchResultCard from '../components/SearchResultCard';
 import TripDateRangeModal from '../components/TripDateRangeModal';
 import PlaceInsightsModal from '../components/PlaceInsightsModal';
 import PlaceFeedbackModal from '../components/PlaceFeedbackModal';
@@ -55,6 +58,9 @@ import CITIES from '../utils/cities';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const SIDE_PADDING = 20;
 const GAP = 15;
+const MAP_HORIZONTAL_MARGIN = 15;
+const SEARCH_CARD_PAGE_WIDTH = SCREEN_WIDTH - MAP_HORIZONTAL_MARGIN * 2;
+const BOTTOM_NAV_CLEARANCE = Platform.OS === 'ios' ? 92 : 80;
 
 // Configurable display limits
 const ITEMS_PER_SECTION = 6;          // Max items shown per category section on the "All" tab
@@ -67,6 +73,51 @@ const TEST_MODE = Constants.expoConfig?.extra?.testModeFrontend === 'true';
 
 // Random chance of feedback modal
 const FEEDBACK_MODAL_CHANCE = 0.5       // the chance of a feedback modal popping up after clicking on a place
+
+const parsePointGeometry = (geom) => {
+  if (!geom) return null;
+
+  if (typeof geom === 'string') {
+    const match = geom.match(/POINT\s*\(([-+]?\d*\.?\d+)\s+([-+]?\d*\.?\d+)\)/i);
+    if (match) {
+      const lon = Number(match[1]);
+      const lat = Number(match[2]);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        return { lat, lon };
+      }
+    }
+  }
+
+  if (typeof geom === 'object') {
+    const lat = Number(geom.lat ?? geom.latitude ?? geom.y);
+    const lon = Number(geom.lon ?? geom.longitude ?? geom.x);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      return { lat, lon };
+    }
+
+    if (Array.isArray(geom.coordinates) && geom.coordinates.length >= 2) {
+      const arrayLon = Number(geom.coordinates[0]);
+      const arrayLat = Number(geom.coordinates[1]);
+      if (Number.isFinite(arrayLat) && Number.isFinite(arrayLon)) {
+        return { lat: arrayLat, lon: arrayLon };
+      }
+    }
+  }
+
+  return null;
+};
+
+const getPoiCoordinates = (poi) => {
+  if (!poi) return null;
+
+  const lat = Number(poi.lat ?? poi.latitude);
+  const lon = Number(poi.lon ?? poi.longitude);
+  if (Number.isFinite(lat) && Number.isFinite(lon)) {
+    return { lat, lon };
+  }
+
+  return parsePointGeometry(poi.geom);
+};
 
 /**
  * Convert popularity score (0-1) to 5-star rating rounded to 1 decimal.
@@ -167,6 +218,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const currentMapHeight = useRef(280);
   const lastMapHeight = useRef(280);
   const mapDragRef = useRef(280);
+  const mapMaxHeightRef = useRef(SCREEN_HEIGHT * 0.5);
   const scrollViewRef = useRef(null);
 
   useEffect(() => {
@@ -184,23 +236,69 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         mapDragRef.current = currentMapHeight.current;
       },
       onPanResponderMove: (_, g) => {
-        const h = Math.max(100, Math.min(SCREEN_HEIGHT * 0.5, mapDragRef.current + g.dy));
+        const maxH = mapMaxHeightRef.current;
+        const h = Math.max(100, Math.min(maxH, mapDragRef.current + g.dy));
         mapHeight.setValue(h);
       },
       onPanResponderRelease: (_, g) => {
+        const maxH = mapMaxHeightRef.current;
         const h = mapDragRef.current + g.dy;
         if (h < 140) {
           // Snap closed
           setIsMapVisible(false);
           Animated.timing(mapHeight, { toValue: 0, duration: 200, useNativeDriver: false }).start();
         } else {
-          const snap = Math.max(200, Math.min(SCREEN_HEIGHT * 0.5, h));
+          const snap = Math.max(200, Math.min(maxH, h));
           lastMapHeight.current = snap;
           Animated.spring(mapHeight, { toValue: snap, useNativeDriver: false }).start();
         }
       },
     })
   ).current;
+
+  // Search-results overlay state
+  const [searchMode, setSearchMode] = useState({ active: false, query: '', results: [], currentIndex: 0 });
+  const searchCardListRef = useRef(null);
+
+  const searchModeLocations = useMemo(() => {
+    if (!searchMode.active) return [];
+
+    return searchMode.results
+      .map((poi) => {
+        const coords = getPoiCoordinates(poi);
+        if (!coords) return null;
+
+        return {
+          id: poi.id,
+          name: poi.name,
+          coordinates: { latitude: coords.lat, longitude: coords.lon },
+          type: 'poi',
+          category: poi.category,
+          rating: poi.rating,
+        };
+      })
+      .filter(Boolean);
+  }, [searchMode.active, searchMode.results]);
+
+  const activeSearchLocation = useMemo(() => {
+    if (!searchMode.active) return null;
+    return getPoiCoordinates(searchMode.results[searchMode.currentIndex]);
+  }, [searchMode.active, searchMode.results, searchMode.currentIndex]);
+
+  useEffect(() => {
+    const topAreaEstimate = searchMode.active ? 125 : 255;
+    const nextMax = Math.max(260, SCREEN_HEIGHT - topAreaEstimate - BOTTOM_NAV_CLEARANCE);
+    mapMaxHeightRef.current = nextMax;
+
+    if (lastMapHeight.current > nextMax) {
+      lastMapHeight.current = nextMax;
+    }
+
+    if (currentMapHeight.current > nextMax) {
+      mapHeight.setValue(nextMax);
+      currentMapHeight.current = nextMax;
+    }
+  }, [searchMode.active, mapHeight]);
 
   // AI Insights modal state
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
@@ -794,17 +892,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    */
   const handleSearch = (searchData) => {
     if (searchData.selectedPlace) {
-      // User tapped a suggestion card — open its insights modal directly
-      const place = {
-        id: searchData.selectedPlace.id,
-        title: searchData.selectedPlace.name,
-        displayCategory: searchData.selectedPlace.category || '',
-        tag: searchData.selectedPlace.category || '',
-        ...searchData.selectedPlace,
-      };
+      // Legacy fallback path: route selected place into map search mode.
+      handleSearchSubmit(
+        searchData.selectedPlace.name || '',
+        [searchData.selectedPlace],
+        0,
+      );
       setSearchModalVisible(false);
-      setSelectedPlaceForInsights(place);
-      setInsightsModalVisible(true);
       return;
     }
     const lowerQuery = searchData.query.toLowerCase();
@@ -837,6 +931,50 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       console.log('POI search:', searchData.query, 'in', searchData.destination);
     }
   };
+
+  /**
+   * Called when user submits a search query (presses Enter / search key).
+   * Maximises the map and shows the swipeable result card strip.
+   */
+  const handleSearchSubmit = useCallback(
+    (query, results, initialIndex = 0) => {
+      if (!results || results.length === 0) return;
+
+      const normalizedResults = results.map((item) => {
+        const coords = getPoiCoordinates(item);
+        if (!coords) return item;
+        return { ...item, lat: coords.lat, lon: coords.lon };
+      });
+
+      const mappableResults = normalizedResults.filter((item) => getPoiCoordinates(item));
+      if (mappableResults.length === 0) return;
+
+      const initialSelectedId = normalizedResults[initialIndex]?.id;
+      const mappedIndex = initialSelectedId != null
+        ? mappableResults.findIndex((item) => String(item.id) === String(initialSelectedId))
+        : -1;
+      const startIndex = mappedIndex >= 0
+        ? mappedIndex
+        : Math.max(0, Math.min(initialIndex, mappableResults.length - 1));
+
+      setSearchMode({ active: true, query, results: mappableResults, currentIndex: startIndex });
+
+      // Expand map to max allowed height
+      const maxH = mapMaxHeightRef.current;
+      setIsMapVisible(true);
+      Animated.spring(mapHeight, { toValue: maxH, useNativeDriver: false }).start();
+      lastMapHeight.current = maxH;
+
+        requestAnimationFrame(() => {
+        searchCardListRef.current?.scrollToIndex({ index: startIndex, animated: false });
+      });
+    },
+    [mapHeight],
+  );
+
+  const exitSearchMode = useCallback(() => {
+    setSearchMode({ active: false, query: '', results: [], currentIndex: 0 });
+  }, []);
 
   /**
    * Handle card press - fires card_click analytics, opens AI Insights modal
@@ -1021,9 +1159,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       setIsMapVisible(false);
       Animated.timing(mapHeight, { toValue: 0, duration: 250, useNativeDriver: false }).start();
     } else {
+      const reopenHeight = Math.max(200, Math.min(lastMapHeight.current || 280, mapMaxHeightRef.current));
+      lastMapHeight.current = reopenHeight;
       setIsMapVisible(true);
       mapHeight.setValue(100);
-      Animated.spring(mapHeight, { toValue: lastMapHeight.current, useNativeDriver: false }).start();
+      Animated.spring(mapHeight, { toValue: reopenHeight, useNativeDriver: false }).start();
     }
   };
 
@@ -1039,8 +1179,10 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         Animated.timing(mapHeight, { toValue: 0, duration: 300, useNativeDriver: false }).start();
       } else if (gestureState.dy > 30 && !isMapVisible) {
         // Swipe down → show map
+        const reopenHeight = Math.max(200, Math.min(lastMapHeight.current || 280, mapMaxHeightRef.current));
+        lastMapHeight.current = reopenHeight;
         setIsMapVisible(true);
-        Animated.timing(mapHeight, { toValue: 280, duration: 300, useNativeDriver: false }).start();
+        Animated.timing(mapHeight, { toValue: reopenHeight, duration: 300, useNativeDriver: false }).start();
       }
     },
   }), [isMapVisible]);
@@ -1171,139 +1313,168 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         visible={isSearchModalVisible}
         onClose={() => setSearchModalVisible(false)}
         onSearch={handleSearch}
+        onSearchSubmit={handleSearchSubmit}
+        onClearSearchMode={exitSearchMode}
       />
 
-      {/* Top Gradient Bar */}
-      <LinearGradient
-        style={styles.topBar}
-        locations={[0, 0.76]}
-        colors={[activePlan?.iconColor || '#ae3cff', adjustColor(activePlan?.iconColor || '#ae3cff', 40)]}
-      >
-        <IconWallpaper plan={activePlan} />
-        <SafeAreaView edges={['top']} style={styles.safeArea}>
-          <Text style={styles.smarttravel}>SmartTravel</Text>
-        </SafeAreaView>
-
-        {/* Location, Weather, Search Bar */}
-        <View style={styles.upperBar}>
-          {/* Left: Location + Weather + Date */}
-          <View style={styles.locationWeatherContainer}>
-            {/* Row 1: City name + Weather */}
-            <View style={styles.cityWeatherRow}>
+      {searchMode.active ? (
+        <View style={styles.searchOnlyTopBar}>
+          <SafeAreaView edges={['top']} style={styles.searchOnlySafeArea}>
+            <TouchableOpacity
+              style={[styles.searchContainer, styles.searchOnlySearchContainer]}
+              onPress={() => setSearchModalVisible(true)}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="search" size={18} color="#999" />
+              <Text style={[styles.searchPlaceholder, styles.searchPlaceholderActive]} numberOfLines={1}>
+                {searchMode.query || `${t("Search")}...`}
+              </Text>
               <TouchableOpacity
-                style={styles.locationRow}
-                onPress={() => setCityModalVisible(true)}
-              >
-                <Text style={styles.locationText} numberOfLines={1}>{t(currentCity)}</Text>
-                <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => {
-                  if (weatherData?.days?.length > 0) {
-                    setWeatherDropdownVisible(true);
-                  } else {
-                    setTemperatureUnit(prev => prev === 'C' ? 'F' : 'C');
-                  }
+                onPress={(e) => {
+                  e?.stopPropagation?.();
+                  exitSearchMode();
                 }}
-                onLongPress={() => setTemperatureUnit(prev => prev === 'C' ? 'F' : 'C')}
-                style={styles.weatherButtonTop}
-                activeOpacity={0.7}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Ionicons name={getWeatherIcon(weatherData?.weather)} size={14} color={Color.colorLemonchiffon} />
-                <Text style={styles.weatherText}>
-                  {weatherData && weatherData.minTemp != null && weatherData.maxTemp != null
-                    ? weatherData.minTemp === weatherData.maxTemp
-                      ? `${convertTemp(weatherData.minTemp, temperatureUnit)}°${temperatureUnit}`
-                      : `${convertTemp(weatherData.minTemp, temperatureUnit)}-${convertTemp(weatherData.maxTemp, temperatureUnit)}°${temperatureUnit}`
-                    : '—'}
+                <Ionicons name="close-circle" size={16} color="#999" />
+              </TouchableOpacity>
+            </TouchableOpacity>
+          </SafeAreaView>
+        </View>
+      ) : (
+        <LinearGradient
+          style={styles.topBar}
+          locations={[0, 0.76]}
+          colors={[activePlan?.iconColor || '#ae3cff', adjustColor(activePlan?.iconColor || '#ae3cff', 40)]}
+        >
+          <IconWallpaper plan={activePlan} />
+          <SafeAreaView edges={['top']} style={styles.safeArea}>
+            <Text style={styles.smarttravel}>SmartTravel</Text>
+          </SafeAreaView>
+
+          {/* Location, Weather, Search Bar */}
+          <View style={styles.upperBar}>
+            {/* Left: Location + Weather + Date */}
+            <View style={styles.locationWeatherContainer}>
+              {/* Row 1: City name + Weather */}
+              <View style={styles.cityWeatherRow}>
+                <TouchableOpacity
+                  style={styles.locationRow}
+                  onPress={() => setCityModalVisible(true)}
+                >
+                  <Text style={styles.locationText} numberOfLines={1}>{t(currentCity)}</Text>
+                  <Ionicons name="caret-down" size={12} color={Color.colorLemonchiffon} style={{ marginLeft: 4 }} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    if (weatherData?.days?.length > 0) {
+                      setWeatherDropdownVisible(true);
+                    } else {
+                      setTemperatureUnit(prev => prev === 'C' ? 'F' : 'C');
+                    }
+                  }}
+                  onLongPress={() => setTemperatureUnit(prev => prev === 'C' ? 'F' : 'C')}
+                  style={styles.weatherButtonTop}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name={getWeatherIcon(weatherData?.weather)} size={14} color={Color.colorLemonchiffon} />
+                  <Text style={styles.weatherText}>
+                    {weatherData && weatherData.minTemp != null && weatherData.maxTemp != null
+                      ? weatherData.minTemp === weatherData.maxTemp
+                        ? `${convertTemp(weatherData.minTemp, temperatureUnit)}°${temperatureUnit}`
+                        : `${convertTemp(weatherData.minTemp, temperatureUnit)}-${convertTemp(weatherData.maxTemp, temperatureUnit)}°${temperatureUnit}`
+                      : '—'}
+                  </Text>
+                  {weatherData?.isPlanDate && weatherData?.days?.length > 0 && (
+                    <Ionicons name="chevron-down" size={10} color="rgba(255,255,255,0.7)" />
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              {/* Row 2: Date selector (left-aligned) */}
+              <TouchableOpacity
+                onPress={() => setDatePickerVisible(true)}
+                style={styles.dateRangeButtonTop}
+              >
+                <Ionicons name="calendar-outline" size={13} color="#fbfbfb" />
+                <Text style={styles.dateRangeTextTop} numberOfLines={1}>
+                  {startDate && endDate
+                    ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                    : t('Dates')
+                  }
                 </Text>
-                {weatherData?.isPlanDate && weatherData?.days?.length > 0 && (
-                  <Ionicons name="chevron-down" size={10} color="rgba(255,255,255,0.7)" />
-                )}
               </TouchableOpacity>
             </View>
 
-            {/* Row 2: Date selector (left-aligned) */}
+            {/* Right: Search Bar */}
             <TouchableOpacity
-              onPress={() => setDatePickerVisible(true)}
-              style={styles.dateRangeButtonTop}
+              style={styles.searchContainer}
+              onPress={() => setSearchModalVisible(true)}
+              activeOpacity={0.7}
             >
-              <Ionicons name="calendar-outline" size={13} color="#fbfbfb" />
-              <Text style={styles.dateRangeTextTop} numberOfLines={1}>
-                {startDate && endDate
-                  ? `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
-                  : t('Dates')
-                }
+              <Ionicons name="search" size={18} color="#ccc" />
+              <Text style={styles.searchPlaceholder} numberOfLines={1}>
+                {`${t("Search")}...`}
               </Text>
             </TouchableOpacity>
           </View>
 
-          {/* Right: Search Bar */}
-          <TouchableOpacity
-            style={styles.searchContainer}
-            onPress={() => setSearchModalVisible(true)}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="search" size={18} color="#ccc" />
-            <Text style={styles.searchPlaceholder}>{t("Search")}...</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Filter Scroll Bar with All as category dropdown trigger */}
-        <View style={styles.filterControlsRow}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.filterScrollView}
-            contentContainerStyle={styles.filterScrollContent}
-          >
-            {/* "All" button that also opens category dropdown */}
-            <TouchableOpacity
-              onPress={() => {
-                if (selectedFilter !== 'All') {
-                  handleFilterChange('All');
-                }
-                setCategoryDropdownVisible(true);
-              }}
-              style={[
-                styles.filterButton,
-                styles.allFilterButton,
-                selectedFilter === 'All' && styles.filterButtonActive,
-              ]}
+          {/* Filter Scroll Bar with All as category dropdown trigger */}
+          <View style={styles.filterControlsRow}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.filterScrollView}
+              contentContainerStyle={styles.filterScrollContent}
             >
-              <Ionicons name="grid-outline" size={13} color={selectedFilter === 'All' ? '#333' : Color.colorWhite} style={{ marginRight: 4 }} />
-              <Text
-                style={[
-                  styles.filterButtonText,
-                  selectedFilter === 'All' && styles.filterButtonTextActive,
-                ]}
-              >
-                All
-              </Text>
-              <Ionicons name="chevron-down" size={11} color={selectedFilter === 'All' ? '#333' : Color.colorWhite} style={{ marginLeft: 3 }} />
-            </TouchableOpacity>
-            {categoryFilters.filter(f => f !== 'All').map((filter) => (
+              {/* "All" button that also opens category dropdown */}
               <TouchableOpacity
-                key={filter}
-                onPress={() => handleFilterChange(filter)}
+                onPress={() => {
+                  if (selectedFilter !== 'All') {
+                    handleFilterChange('All');
+                  }
+                  setCategoryDropdownVisible(true);
+                }}
                 style={[
                   styles.filterButton,
-                  selectedFilter === filter && styles.filterButtonActive,
+                  styles.allFilterButton,
+                  selectedFilter === 'All' && styles.filterButtonActive,
                 ]}
               >
+                <Ionicons name="grid-outline" size={13} color={selectedFilter === 'All' ? '#333' : Color.colorWhite} style={{ marginRight: 4 }} />
                 <Text
                   style={[
                     styles.filterButtonText,
-                    selectedFilter === filter && styles.filterButtonTextActive,
+                    selectedFilter === 'All' && styles.filterButtonTextActive,
                   ]}
                 >
-                  {filter}
+                  All
                 </Text>
+                <Ionicons name="chevron-down" size={11} color={selectedFilter === 'All' ? '#333' : Color.colorWhite} style={{ marginLeft: 3 }} />
               </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-      </LinearGradient>
+              {categoryFilters.filter(f => f !== 'All').map((filter) => (
+                <TouchableOpacity
+                  key={filter}
+                  onPress={() => handleFilterChange(filter)}
+                  style={[
+                    styles.filterButton,
+                    selectedFilter === filter && styles.filterButtonActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.filterButtonText,
+                      selectedFilter === filter && styles.filterButtonTextActive,
+                    ]}
+                  >
+                    {filter}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </LinearGradient>
+      )}
 
       {/* City Selection Modal */}
       <Modal
@@ -1466,17 +1637,84 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       {/* Animated Map Section */}
       <Animated.View style={[styles.mapWrapper, { height: mapHeight }]}>
         <MapSection
-          cityName={currentCity}
-          recommendations={recommendedPlaces}
+          cityName={searchMode.active ? null : currentCity}
+          recommendations={searchMode.active ? [] : recommendedPlaces}
+          locations={searchMode.active ? searchModeLocations : []}
+          focusLocation={
+            searchMode.active && activeSearchLocation
+              ? {
+                  latitude: activeSearchLocation.lat,
+                  longitude: activeSearchLocation.lon,
+                  latitudeDelta: 0.01,
+                  longitudeDelta: 0.01,
+                }
+              : null
+          }
+          highlightedPlaceId={
+            searchMode.active ? searchMode.results[searchMode.currentIndex]?.id : null
+          }
           onMarkerPress={(location) => analyticsService.trackMarkerClick(location)}
           onCalloutPress={(location) => {
-            // Find the full place data to open Place Insight
-            const placeData = recommendedPlaces.find(p => p.id === location.id);
-            if (placeData) {
-              handleCardPress(placeData);
+            if (searchMode.active) {
+              const r = searchMode.results.find((p) => String(p.id) === String(location.id));
+              if (r) {
+                setSelectedPlaceForInsights({ id: r.id, title: r.name, displayCategory: r.category, tag: r.category, ...r });
+                setInsightsModalVisible(true);
+              }
+            } else {
+              const placeData = recommendedPlaces.find(p => p.id === location.id);
+              if (placeData) handleCardPress(placeData);
             }
           }}
         />
+
+        {/* Search cards overlayed on top of map */}
+        {searchMode.active && (
+          <View style={styles.searchResultsOverlay}>
+            <FlatList
+              ref={searchCardListRef}
+              data={searchMode.results}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(item) => String(item.id)}
+              onScrollToIndexFailed={(info) => {
+                const fallbackOffset = Math.max(0, info.index) * SEARCH_CARD_PAGE_WIDTH;
+                searchCardListRef.current?.scrollToOffset({ offset: fallbackOffset, animated: false });
+              }}
+              onMomentumScrollEnd={(e) => {
+                const index = Math.round(e.nativeEvent.contentOffset.x / SEARCH_CARD_PAGE_WIDTH);
+                setSearchMode((prev) => ({ ...prev, currentIndex: index }));
+              }}
+              renderItem={({ item, index }) => (
+                <SearchResultCard
+                  item={item}
+                  viewportWidth={SEARCH_CARD_PAGE_WIDTH}
+                  index={index}
+                  total={searchMode.results.length}
+                  isFavorite={isFavorite(item.id)}
+                  onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                  onPress={() => {
+                    setSelectedPlaceForInsights({
+                      id: item.id,
+                      title: item.name,
+                      name: item.name,
+                      displayCategory: item.category || '',
+                      tag: item.category || '',
+                      image: item.image,
+                      rating: item.rating,
+                      city: item.city,
+                      tags: item.tags,
+                    });
+                    analyticsService.trackModalOpen({ id: item.id, name: item.name });
+                    setInsightsModalVisible(true);
+                  }}
+                  accentColor={activePlan?.iconColor || '#ae3cff'}
+                />
+              )}
+            />
+          </View>
+        )}
       </Animated.View>
 
       {/* Map Drag Handle */}
@@ -1818,6 +2056,20 @@ const styles = StyleSheet.create({
     width: '100%',
     paddingBottom: 12,
   },
+  searchOnlyTopBar: {
+    width: '100%',
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#ececec',
+  },
+  searchOnlySafeArea: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 10,
+  },
+  searchOnlySearchContainer: {
+    minWidth: 0,
+  },
   safeArea: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1903,6 +2155,11 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.interRegular,
     color: '#ccc',
     marginLeft: 8,
+    flex: 1,
+  },
+  searchPlaceholderActive: {
+    color: '#444',
+    fontFamily: FontFamily.interMedium,
   },
   filterScrollView: {
     flex: 1,
@@ -1957,7 +2214,7 @@ const styles = StyleSheet.create({
     color: '#333',
   },
   mapWrapper: {
-    marginHorizontal: 15,
+    marginHorizontal: MAP_HORIZONTAL_MARGIN,
     marginTop: 6,
     backgroundColor: '#fff',
     overflow: 'hidden',
@@ -2009,6 +2266,14 @@ const styles = StyleSheet.create({
   },
   bottomSpacer: {
     height: 100,
+  },
+  // Search-results overlay
+  searchResultsOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 6,
+    zIndex: 5,
   },
   loadingMoreContainer: {
     flexDirection: 'row',
