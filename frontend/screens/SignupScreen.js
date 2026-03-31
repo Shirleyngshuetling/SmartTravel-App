@@ -35,7 +35,7 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhos
      */
     const validateFullName = (value) => {
       if(!value.trim()) return 'Full name is required';
-      if(value.trim().length < 1) return 'Full name must be at least 1 characters';
+      if(value.trim().length < 2) return 'Full name must be at least 2 characters';
       if(!/^[a-zA-Z\s'-]+$/.test(value.trim())) return 'Full name can only contain letters, spaces, hyphens, and apostrophes';
       return null;
     }
