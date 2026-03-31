@@ -335,18 +335,36 @@ export const getAlsoSavedDestinations = async (destinationId) => {
     }
 };
 
-export const searchDestinations = async (query) => {
-    // Implementation to search destinations in database
-    
+export const searchDestinations = async (query, city) => {
+    // Search across poi name/category/tag/cuisine in a single city.
     const client = await pool.connect();
     let res;
     try {
         res = await client.query(
-            `SELECT place_id, place_name, city_id
-             FROM places_of_interest
-             WHERE LOWER(place_name) LIKE LOWER($1)
+                        `SELECT poi.place_id, poi.place_name, poi.city_id, poi.category,
+                                        COALESCE(c.city_name, '') AS city
+                         FROM places_of_interest poi
+                         LEFT JOIN cities c ON c.city_id = poi.city_id
+                         WHERE (
+                             LOWER(poi.place_name) LIKE LOWER($1)
+                             OR LOWER(COALESCE(poi.category, '')) LIKE LOWER($1)
+                             OR EXISTS (
+                                 SELECT 1
+                                 FROM poi_tags pt
+                                 WHERE pt.place_id = poi.place_id
+                                     AND LOWER(pt.tag_name) LIKE LOWER($1)
+                             )
+                             OR EXISTS (
+                                 SELECT 1
+                                 FROM poi_cuisines pc
+                                 WHERE pc.place_id = poi.place_id
+                                     AND LOWER(pc.cuisine_name) LIKE LOWER($1)
+                             )
+                         )
+                         AND LOWER(c.city_name) = LOWER($2)
+                         ORDER BY poi.popularity_score DESC NULLS LAST, poi.place_name ASC
              LIMIT 20`,
-            [`%${query}%`]
+                        [`%${query}%`, city]
         );
 
     } finally {
