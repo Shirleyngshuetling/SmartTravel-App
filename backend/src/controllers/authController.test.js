@@ -70,13 +70,13 @@ describe('Auth Controller Endpoints', () => {
         password: 'password123!',
         full_name: 'Test User',
         email: 'test@example.com',
-        age: 20
+        age: "20"
     };
     const testUser2 = {
         username: 'testUser2',
         full_name: 'Test User2',
         email: 'test2@example.com',
-        age: 47
+        age: "47"
     };
 
     test('T1a - Register new user', async () => {
