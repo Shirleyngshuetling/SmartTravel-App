@@ -1248,7 +1248,7 @@ const PlaceInsightsModal = ({
                     />
                     {/* Arrow navigation */}
                     {placeImages.length > 1 && (
-                      <Animated.View style={{ opacity: heroOverlayOpacity }}>
+                      <Animated.View style={{ opacity: heroOverlayOpacity, position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
                         {activeImageIndex > 0 && (
                           <TouchableOpacity
                             style={[s.carouselArrow, s.carouselArrowLeft]}
