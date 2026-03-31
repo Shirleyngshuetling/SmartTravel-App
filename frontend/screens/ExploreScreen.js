@@ -215,6 +215,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   // Refs for synchronous guards (prevents race conditions in scroll handler)
   const isLoadingMoreRef = useRef(false);
   const isLoadingRef = useRef(false);
+  const smartRecsDebounceRef = useRef(null);
   const seenPlaceIdsRef = useRef(new Set());
   const hasMorePagesRef = useRef(true);
   const currentCityRef = useRef(currentCity);
@@ -974,15 +975,49 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       setSmartRecommendations(enrichedItems);
     } catch (error) {
       console.error('Error fetching smart recommendations:', error);
+
+      // Handle different error types with appropriate user messages
+      let errorMessage = 'Failed to load recommendations. Please try again.';
+
+      if (error.code === 'RATE_LIMIT_EXCEEDED') {
+        errorMessage = 'Too many requests. Please wait a moment and try again.';
+      } else if (error.code === 'ML_SERVICE_TIMEOUT' || error.status === 504) {
+        errorMessage = 'The recommendation service is taking too long. Please try again.';
+      } else if (error.code === 'ML_SERVICE_UNAVAILABLE' || error.status === 503) {
+        errorMessage = 'Recommendations are temporarily unavailable. Please try again later.';
+      } else if (error.code === 'NO_CANDIDATES_FOUND' || error.status === 404) {
+        errorMessage = 'No suitable recommendations found. Try adding more places to your tripbag.';
+      } else if (error.code === 'MISSING_REQUIRED_FIELDS' || error.status === 400) {
+        errorMessage = 'Invalid request. Please refresh the app and try again.';
+      } else if (error.status >= 500) {
+        errorMessage = 'A server error occurred. Please try again later.';
+      }
+
+      // Show alert to user
+      Alert.alert('Recommendations', errorMessage);
+
       setSmartRecommendations([]);
+      setRecommendationContext(null);
     } finally {
       setIsLoadingSmartRecs(false);
     }
   };
 
-  // Fetch smart recommendations when tripbag changes
+  // Debounced fetch: waits 5s after the last tripbag change before requesting,
+  // so rapid adds/removes are grouped into a single request.
   useEffect(() => {
-    fetchSmartRecommendations();
+    if (smartRecsDebounceRef.current) {
+      clearTimeout(smartRecsDebounceRef.current);
+    }
+    smartRecsDebounceRef.current = setTimeout(() => {
+      fetchSmartRecommendations();
+    }, 5000);
+
+    return () => {
+      if (smartRecsDebounceRef.current) {
+        clearTimeout(smartRecsDebounceRef.current);
+      }
+    };
   }, [favoritePlaces]);
 
   /**

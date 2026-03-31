@@ -174,6 +174,11 @@ export default function MapSection({
         }
       );
 
+      if (!response.ok) {
+        console.warn(`City geocoding failed: API returned ${response.status}`);
+        return null;
+      }
+
       const data = await response.json();
       const first = Array.isArray(data) ? data[0] : null;
       if (!first?.lat || !first?.lon) return null;
