@@ -263,22 +263,19 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const searchModeLocations = useMemo(() => {
     if (!searchMode.active) return [];
 
-    return searchMode.results
-      .map((poi) => {
-        const coords = getPoiCoordinates(poi);
-        if (!coords) return null;
+    const currentPoi = searchMode.results[searchMode.currentIndex];
+    const coords = getPoiCoordinates(currentPoi);
+    if (!currentPoi || !coords) return [];
 
-        return {
-          id: poi.id,
-          name: poi.name,
-          coordinates: { latitude: coords.lat, longitude: coords.lon },
-          type: 'poi',
-          category: poi.category,
-          rating: poi.rating,
-        };
-      })
-      .filter(Boolean);
-  }, [searchMode.active, searchMode.results]);
+    return [{
+      id: currentPoi.id,
+      name: currentPoi.name,
+      coordinates: { latitude: coords.lat, longitude: coords.lon },
+      type: 'poi',
+      category: currentPoi.category,
+      rating: currentPoi.rating,
+    }];
+  }, [searchMode.active, searchMode.results, searchMode.currentIndex]);
 
   const activeSearchLocation = useMemo(() => {
     if (!searchMode.active) return null;
@@ -304,6 +301,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
   const [selectedPlaceForInsights, setSelectedPlaceForInsights] = useState(null);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [similarPlaces, setSimilarPlaces] = useState([]);
+  const [isLoadingSimilarPlaces, setIsLoadingSimilarPlaces] = useState(false);
 
   // Weather state
   const [weatherData, setWeatherData] = useState(null);
@@ -582,6 +581,40 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     };
   };
 
+  const transformSimilarDestination = useCallback((item) => {
+    const tags = Array.isArray(item.tags) ? item.tags : [];
+    const cuisineArray = normalizeCuisineArray(item.cuisine);
+
+    let imageCandidate = null;
+    if (Array.isArray(item.image_urls) && item.image_urls.length > 0) {
+      imageCandidate = item.image_urls[0];
+    } else if (typeof item.image_urls === 'string') {
+      imageCandidate = item.image_urls.split(',')[0]?.trim();
+    }
+
+    return {
+      id: item.id,
+      title: item.place_name,
+      location: currentCity,
+      city: currentCity,
+      rating: convertPopularityToRating(item.popularity_score),
+      price: null,
+      image: resolveImageUrl(imageCandidate) || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+      category: item.category,
+      categoryTypes: tags,
+      displayCategory: formatCategoryType(tags[0] || item.category),
+      tag: formatCategoryType(tags[0] || item.category),
+      cuisine: cuisineArray,
+      openTime: null,
+      prediction: null,
+      lat: parseFloat(item.lat) || 0,
+      lon: parseFloat(item.lon) || 0,
+      poi_tags: tags,
+      poi_cuisines: cuisineArray,
+      popularity_score: item.popularity_score || null,
+    };
+  }, [currentCity]);
+
   /**
    * Enrich a transformed recommendation with place details from PlacesContext.
    * Fetches Google-enriched data (rating, opening hours, price, image) via cache-first strategy.
@@ -781,6 +814,81 @@ const ExploreScreen = ({ navigation, route = {} }) => {
     }
   }, [activePlan, apiFetch]);
 
+  /**
+   * Fetch similar places for the currently focused search result.
+   * While search mode is active, these cards replace the normal recommendation feed.
+   */
+  useEffect(() => {
+    if (!searchMode.active) {
+      setSimilarPlaces([]);
+      setIsLoadingSimilarPlaces(false);
+      return;
+    }
+
+    const currentSearchPoi = searchMode.results[searchMode.currentIndex];
+    if (!currentSearchPoi?.id) {
+      setSimilarPlaces([]);
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingSimilarPlaces(true);
+
+    apiFetch(`${API_BASE_URL}/api/destination/similar?id=${encodeURIComponent(currentSearchPoi.id)}`)
+      .then(async (res) => {
+        if (cancelled) return;
+
+        const sourceTags = new Set(
+          (Array.isArray(currentSearchPoi.tags) ? currentSearchPoi.tags : [])
+            .map((tag) => String(tag).toLowerCase())
+        );
+
+        const baseItems = (Array.isArray(res) ? res : [])
+          .map(transformSimilarDestination)
+          .filter((item) => String(item.id) !== String(currentSearchPoi.id));
+
+        const tagMatched = sourceTags.size > 0
+          ? baseItems.filter((item) =>
+              Array.isArray(item.categoryTypes) &&
+              item.categoryTypes.some((tag) => sourceTags.has(String(tag).toLowerCase()))
+            )
+          : baseItems;
+
+        const candidates = tagMatched.length > 0 ? tagMatched : baseItems;
+
+        cachePlaces(candidates.map((p) => ({
+          id: p.id,
+          prediction: p.prediction,
+          lat: p.lat,
+          lon: p.lon,
+          category: p.category,
+          cuisine: p.cuisine,
+          tag: p.tag,
+        })));
+
+        setSimilarPlaces(candidates);
+
+        const enriched = await Promise.all(candidates.map(enrichWithDetails));
+        if (!cancelled) {
+          setSimilarPlaces(enriched);
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.warn('Failed to load similar places for search mode:', err);
+        setSimilarPlaces([]);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingSimilarPlaces(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchMode.active, searchMode.currentIndex, searchMode.results, apiFetch, transformSimilarDestination]);
+
   // Fetch data when city changes
   useEffect(() => {
     currentCityRef.current = currentCity;
@@ -974,6 +1082,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
   const exitSearchMode = useCallback(() => {
     setSearchMode({ active: false, query: '', results: [], currentIndex: 0 });
+    setSimilarPlaces([]);
+    setIsLoadingSimilarPlaces(false);
   }, []);
 
   /**
@@ -1325,8 +1435,8 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               onPress={() => setSearchModalVisible(true)}
               activeOpacity={0.8}
             >
-              <Ionicons name="search" size={18} color="#999" />
-              <Text style={[styles.searchPlaceholder, styles.searchPlaceholderActive]} numberOfLines={1}>
+              <Ionicons name="search" size={18} color="#ccc" />
+              <Text style={styles.searchPlaceholder} numberOfLines={1}>
                 {searchMode.query || `${t("Search")}...`}
               </Text>
               <TouchableOpacity
@@ -1336,7 +1446,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 }}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Ionicons name="close-circle" size={16} color="#999" />
+                <Ionicons name="close-circle" size={16} color="#ccc" />
               </TouchableOpacity>
             </TouchableOpacity>
           </SafeAreaView>
@@ -1741,7 +1851,45 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         onLayout={handleScrollViewLayout}
         scrollEventThrottle={16}
       >
-        {isLoading ? (
+        {searchMode.active ? (
+          <View style={styles.section}>
+            <View style={styles.sectionHeaderTouchable}>
+              <Text style={styles.sectionTitle}>Similar places</Text>
+            </View>
+
+            {isLoadingSimilarPlaces ? (
+              <View style={styles.loadingContainer}>
+                <ActivityIndicator size="small" color={activePlan?.iconColor || '#ae3cff'} />
+                <Text style={styles.loadingText}>Finding similar places...</Text>
+              </View>
+            ) : similarPlaces.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <Ionicons name="search-outline" size={40} color="#ccc" />
+                <Text style={styles.emptyText}>No similar places found</Text>
+              </View>
+            ) : (
+              <View style={styles.gridContainer}>
+                {similarPlaces.map((item, itemIndex) => (
+                  <AnalyticsTrackedRecommendationCard
+                    key={`similar-${item.id}-${itemIndex}`}
+                    cardData={item}
+                    surface="search_similar"
+                    rank={itemIndex}
+                    isFavorite={isFavorite(item.id)}
+                    onToggleFavorite={() => handleToggleFavorite(item.id, item)}
+                    onVisibilityCheck={registerVisibilityChecker}
+                    onPress={handleCardPress}
+                    style={{
+                      width: gridCardWidth,
+                      marginBottom: 20,
+                      marginRight: 0,
+                    }}
+                  />
+                ))}
+              </View>
+            )}
+          </View>
+        ) : isLoading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={activePlan?.iconColor || '#ae3cff'} />
             <Text style={styles.loadingText}>{t("Loading_recommendations")}</Text>
@@ -2068,6 +2216,9 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   searchOnlySearchContainer: {
+    width: '100%',
+    alignSelf: 'stretch',
+    flex: 0,
     minWidth: 0,
   },
   safeArea: {
@@ -2156,10 +2307,6 @@ const styles = StyleSheet.create({
     color: '#ccc',
     marginLeft: 8,
     flex: 1,
-  },
-  searchPlaceholderActive: {
-    color: '#444',
-    fontFamily: FontFamily.interMedium,
   },
   filterScrollView: {
     flex: 1,
