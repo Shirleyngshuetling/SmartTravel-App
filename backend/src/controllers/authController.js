@@ -85,18 +85,23 @@ import logger from "../utils/logger.js";
 export const registerUserHandler = async (req, res) => {
   const { username, password, full_name, email, age, budget_limit } = req.body; 
 
-  if (!username || !password || !full_name || !email) 
-    return res.status(400).json({ message: "Username, full name, email and password required" });
+  if (!username || !password) {
+    return res.status(400).json({
+      message: "Username and password required"
+    });
+  }
 
-
-  const usernameError = validateUsername(username);
-    if (usernameError) return res.status(400).json({ message: usernameError });
- 
+  if (full_name) {
+    const fullNameError = validateFullName(full_name);
+    if (fullNameError) return res.status(400).json({ message: fullNameError });
+  }
+  
+  if (email) {
     const emailError = validateEmail(email);
     if (emailError) return res.status(400).json({ message: emailError });
- 
-    const passwordError = validatePassword(password);
-    if (passwordError) return res.status(400).json({ message: passwordError });
+  }
+
+
  
     const ageError = validateAge(age);
     if (ageError) return res.status(400).json({ message: ageError });
