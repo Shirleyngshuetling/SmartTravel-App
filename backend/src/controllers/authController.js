@@ -31,12 +31,23 @@ import logger from "../utils/logger.js";
    * @returns 
    */
   const validateAge = (value) => {
-    if(!value.trim()) return 'Age is required';
-    if(!/^\d+$/.test(value.trim())) return 'Age must be a whole number (no letters of symbols)';
-    const num = parseInt(value, 10); //looks at the first number in the list, if not a number, will return NaN
-    if(num < 13) return 'You must be at least 13 years old to sign up';
-    if(num > 130) return 'Age is invalid'; //oldest human to ever live was supposedly 130...
-    return null;
+   // Handle undefined/null
+  if (value === undefined || value === null) {
+    return 'Age is required';
+  }
+
+  // Convert EVERYTHING to string safely
+  const strValue = String(value).trim();
+
+  if (!strValue) return 'Age is required';
+  if (!/^\d+$/.test(strValue)) return 'Age must be a whole number (no letters of symbols)';
+
+  const num = parseInt(strValue, 10);
+
+  if (num < 13) return 'You must be at least 13 years old to sign up';
+  if (num > 130) return 'Age is invalid';
+
+  return null;
   }
 
 
@@ -107,7 +118,7 @@ export const registerUserHandler = async (req, res) => {
     if (ageError) return res.status(400).json({ message: ageError });
  
     
-    if (full_name.trim().length < 2) {
+    if (full_name && full_name.trim().length < 2) {
         return res.status(400).json({ message: "Full name must be at least 2 characters" });
     }
     if (full_name.trim().length > 100) {
