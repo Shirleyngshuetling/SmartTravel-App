@@ -83,21 +83,57 @@ export async function getSmartRecommendationsHandler(req, res) {
         const log = (req && req.log) ? req.log : console;
         log.error('Smart recommendation error', {
             error: error && error.message,
+            code: error.code,
+            status: error.response?.status,
             stack: error && error.stack,
             response: error.response?.data
         });
 
-        // Pass through ML service errors with appropriate status codes
-        if (error.response) {
-            return res.status(error.response.status).json({
-                error: error.response.data?.detail || error.response.data?.error || 'ML service error',
-                details: error.response.data
+        // Handle timeout errors (request exceeded 60 second timeout)
+        if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+            return res.status(504).json({
+                error: 'Request timeout',
+                details: 'The recommendation service is taking too long to respond. Please try again.',
+                code: 'ML_SERVICE_TIMEOUT'
             });
         }
 
+        // Handle rate limit errors (429 Too Many Requests)
+        if (error.response?.status === 429) {
+            return res.status(429).json({
+                error: 'Too many requests',
+                details: 'Rate limit exceeded on recommendation service. Please wait before retrying.',
+                code: 'RATE_LIMIT_EXCEEDED',
+                retry_after_seconds: error.response?.headers?.['retry-after'] || 60
+            });
+        }
+
+        // Handle ML service errors (4xx/5xx responses)
+        if (error.response?.status) {
+            const mlError = error.response.data;
+            return res.status(error.response.status).json({
+                error: mlError?.error || 'ML service error',
+                details: mlError?.details || mlError?.message || 'An error occurred in the recommendation service',
+                code: mlError?.code || 'ML_SERVICE_ERROR',
+                status: error.response.status
+            });
+        }
+
+        // Handle network errors (service unreachable)
+        if (error.code === 'ECONNREFUSED' || error.code === 'ENOTFOUND') {
+            return res.status(503).json({
+                error: 'Service unavailable',
+                details: 'The recommendation service is currently unavailable. Please try again later.',
+                code: 'ML_SERVICE_UNAVAILABLE'
+            });
+        }
+
+        // Handle unexpected errors
         res.status(500).json({
             error: 'Failed to get smart recommendations',
-            details: error.message
+            details: 'An unexpected error occurred. Please try again.',
+            code: 'UNEXPECTED_ERROR',
+            message: error.message
         });
     }
 }
