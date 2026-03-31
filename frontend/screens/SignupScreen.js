@@ -23,7 +23,7 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhos
      */
     const validateUsername = (value) => {
       if (!value.trim()) return 'Username is required';
-      if(/\s/.text(value)) return 'Username cannot contain spaces';
+      if(/\s/.test(value)) return 'Username cannot contain spaces';
       if(value.length < 3) return "Username must be at least three characters";
       if(value.length >20) return 'Username must be twenty chracters or fewer';
       if(!/^[a-zA-Z\s'-]+$/.test(value)) return 'Username can only contain letters, spaces, apostrophes and hyphens';
@@ -108,18 +108,7 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhos
       return { score, label: 'Strong', color: '#124f2c' };
     };
 
-    /**
-     * This is an inline error component. It will produce an error to the user if they enter an input that is wrong.
-     */
-    const fieldError = ({ message }) => {
-      if (!message) return null;
-      return (
-        <View style ={errorStyles.contrainer}>
-          <Ionicons name="alert-circle-outline" size ={13} color = "#e74c3c" />
-          <text style ={errorStyles.text}> {message}</text>
-        </View>
-      );
-    };
+    
 
     const errorStyles = StyleSheet.create({
       container: {
@@ -138,6 +127,19 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhos
       },
     });
 
+    /**
+     * This is an inline error component. It will produce an error to the user if they enter an input that is wrong.
+     */
+    const FieldError = ({ message }) => {
+      if (!message) return null;
+      return (
+        <View style ={errorStyles.contrainer}>
+          <Ionicons name="alert-circle-outline" size ={13} color = "#e74c3c" />
+          <Text style ={errorStyles.text}> {message}</Text>
+        </View>
+      );
+    };
+
 
 const SignupScreen = ({ navigation }) => {
   const [username, setUsername] = useState('');
@@ -147,25 +149,42 @@ const SignupScreen = ({ navigation }) => {
   const [age, setAge] = useState('');
   const [budgetLimit, setBudgetLimit] = useState(''); // Optional
   const [loading, setLoading] = useState(false);
+  const [touched, setTouched] = useState({}); //this is to track whcih fields have been touched by the user so errors only show after the user has interacted with a filed - more ui friendly
+
 
   const budgetRanges = ['£0-£250', '£250-£500', '£500-£1.5k', '£1.5k-£3k', '£3k+'];
   const SIGNUP_API_URL = `${API_BASE_URL}/api/auth/register`;
 
+  const errors = { //this is so we can have the errors being produced live to the user
+    username: validateUsername(username),
+    fullName: validateFullName(fullName),
+    age: validateAge(age),
+    email: validateEmail(email),
+    password: validatePassword(password),
+  };
+
+  const passwordStrength = getPasswordStrength(password);
+ 
+  const markTouched = (field) => setTouched((prev) => ({ ...prev, [field]: true }));
+ 
+  const hasAnyError = Object.values(errors).some(Boolean);
+
   const handleSignupSubmit = async () => {
-    // Validation: Budget is NOT in this list, making it optional
-    if (!username.trim() || !fullName.trim() || !email.trim() || !password.trim() || !age.trim()) {
-      Alert.alert('Error', 'Please fill in all required fields (Username, Name, Age, Email, Password)');
+    // Mark all fields as touched so all errors become visible wehn the user presses submit
+    setTouched({ username: true, fullName: true, age: true, email: true, password: true });
+ 
+    if (hasAnyError) {
+      Alert.alert('Please fix the errors first', 'Check the highlighted fields before continuing');
       return;
     }
-
+ 
     setLoading(true);
-
-    // Convert budget range to integer (1-5) based on position
+ 
     let budgetLimitValue = null;
     if (budgetLimit) {
       budgetLimitValue = budgetRanges.indexOf(budgetLimit) + 1;
     }
-
+ 
     try {
       const response = await fetch(SIGNUP_API_URL, {
         method: 'POST',
@@ -178,19 +197,18 @@ const SignupScreen = ({ navigation }) => {
           full_name: fullName.trim(),
           email: email.trim().toLowerCase(),
           password: password,
-          age: parseInt(age),
-          budget_limit: budgetLimitValue || null, // Sends null if nothing is selected
+          age: parseInt(age, 10),
+          budget_limit: budgetLimitValue || null,
         }),
       });
-
+ 
       const data = await response.json();
-
+ 
       if (response.ok) {
         Alert.alert('Success', 'Account created!', [
           { text: 'Login Now', onPress: () => navigation.navigate('RealLogin') }
         ]);
       } else {
-        // Correctly handle error message from backend
         Alert.alert('Signup Failed', data.message || 'Something went wrong');
       }
     } catch (error) {
@@ -198,9 +216,12 @@ const SignupScreen = ({ navigation }) => {
     } finally {
       setLoading(false);
     }
-
-
-
+  };
+ 
+  // this is a border colour for a field based on touched + error state
+  const fieldBorderColor = (field) => {
+    if (!touched[field]) return 'rgba(0,0,0,0.08)'; // untouched — neutral
+    return errors[field] ? '#e74c3c' : '#2ecc71';    // error → red, valid → green
   };
 
   return (
@@ -210,49 +231,182 @@ const SignupScreen = ({ navigation }) => {
       imageStyle={styles.backgroundImageStyle}
     >
       <SafeAreaView style={styles.container}>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-
+ 
             <View style={styles.topBar}>
               <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
                 <Ionicons name="chevron-back" size={28} color="#000" />
               </TouchableOpacity>
             </View>
-
+ 
             <View style={styles.headerSection}>
               <Text style={styles.title}>Create Account</Text>
               <Text style={styles.subtitle}>Fill in your details to get started.</Text>
             </View>
-
-            {/* Account Details Card */}
+ 
+            {/* Account Details Card  */}
             <View style={styles.formCard}>
-              <View style={styles.inputRow}>
+ 
+              {/* Username */}
+              <View style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('username') }]}>
                 <Ionicons name="person-outline" size={20} color="#666" style={styles.inputIcon} />
-                <TextInput style={styles.input} placeholder="Username" placeholderTextColor="#999" value={username} onChangeText={setUsername} autoCapitalize="none" />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Username"
+                  placeholderTextColor="#999"
+                  value={username}
+                  onChangeText={setUsername}
+                  onBlur={() => markTouched('username')}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                {touched.username && (
+                  errors.username
+                    ? <Ionicons name="close-circle" size={18} color="#e74c3c" />
+                    : <Ionicons name="checkmark-circle" size={18} color="#2ecc71" />
+                )}
               </View>
+              {touched.username && <FieldError message={errors.username} />}
+ 
               <View style={styles.divider} />
-              <View style={styles.inputRow}>
+ 
+              {/* Full Name */}
+              <View style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('fullName') }]}>
                 <Ionicons name="card-outline" size={20} color="#666" style={styles.inputIcon} />
-                <TextInput style={styles.input} placeholder="Full Name" placeholderTextColor="#999" value={fullName} onChangeText={setFullName} />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Full Name"
+                  placeholderTextColor="#999"
+                  value={fullName}
+                  onChangeText={setFullName}
+                  onBlur={() => markTouched('fullName')}
+                />
+                {touched.fullName && (
+                  errors.fullName
+                    ? <Ionicons name="close-circle" size={18} color="#e74c3c" />
+                    : <Ionicons name="checkmark-circle" size={18} color="#2ecc71" />
+                )}
               </View>
+              {touched.fullName && <FieldError message={errors.fullName} />}
+ 
               <View style={styles.divider} />
-              <View style={styles.inputRow}>
+ 
+              {/* Age */}
+              <View style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('age') }]}>
                 <Ionicons name="calendar-outline" size={20} color="#666" style={styles.inputIcon} />
-                <TextInput style={styles.input} placeholder="Age" placeholderTextColor="#999" value={age} onChangeText={setAge} keyboardType="numeric" />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Age"
+                  placeholderTextColor="#999"
+                  value={age}
+                  onChangeText={(text) => setAge(text.replace(/[^0-9]/g, ''))} // strips non-digits live
+                  onBlur={() => markTouched('age')}
+                  keyboardType="numeric"
+                  maxLength={3}
+                />
+                {touched.age && (
+                  errors.age
+                    ? <Ionicons name="close-circle" size={18} color="#e74c3c" />
+                    : <Ionicons name="checkmark-circle" size={18} color="#2ecc71" />
+                )}
               </View>
+              {touched.age && <FieldError message={errors.age} />}
+ 
               <View style={styles.divider} />
-              <View style={styles.inputRow}>
+ 
+              {/* Email */}
+              <View style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('email') }]}>
                 <Ionicons name="mail-outline" size={20} color="#666" style={styles.inputIcon} />
-                <TextInput style={styles.input} placeholder="Email" placeholderTextColor="#999" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Email"
+                  placeholderTextColor="#999"
+                  value={email}
+                  onChangeText={setEmail}
+                  onBlur={() => markTouched('email')}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                {touched.email && (
+                  errors.email
+                    ? <Ionicons name="close-circle" size={18} color="#e74c3c" />
+                    : <Ionicons name="checkmark-circle" size={18} color="#2ecc71" />
+                )}
               </View>
+              {touched.email && <FieldError message={errors.email} />}
+ 
               <View style={styles.divider} />
-              <View style={styles.inputRow}>
+ 
+              {/* Password */}
+              <View style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('password') }]}>
                 <Ionicons name="lock-closed-outline" size={20} color="#666" style={styles.inputIcon} />
-                <TextInput style={styles.input} placeholder="Password" placeholderTextColor="#999" value={password} onChangeText={setPassword} secureTextEntry />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Password"
+                  placeholderTextColor="#999"
+                  value={password}
+                  onChangeText={setPassword}
+                  onBlur={() => markTouched('password')}
+                  secureTextEntry
+                />
+                {touched.password && (
+                  errors.password
+                    ? <Ionicons name="close-circle" size={18} color="#e74c3c" />
+                    : <Ionicons name="checkmark-circle" size={18} color="#2ecc71" />
+                )}
               </View>
+ 
+              {/* Password strength bar — shows as soon as user starts typing */}
+              {password.length > 0 && (
+                <View style={styles.strengthContainer}>
+                  <View style={styles.strengthBarRow}>
+                    {[1, 2, 3, 4, 5].map((i) => (
+                      <View
+                        key={i}
+                        style={[
+                          styles.strengthSegment,
+                          { backgroundColor: i <= passwordStrength.score ? passwordStrength.color : '#e0e0e0' }
+                        ]}
+                      />
+                    ))}
+                  </View>
+                  <Text style={[styles.strengthLabel, { color: passwordStrength.color }]}>
+                    {passwordStrength.label}
+                  </Text>
+                </View>
+              )}
+ 
+              {touched.password && <FieldError message={errors.password} />}
+ 
+              {/* Password requirements checklist */}
+              {(touched.password || password.length > 0) && (
+                <View style={styles.requirementsBox}>
+                  {[
+                    { label: 'At least 8 characters', met: password.length >= 8 },
+                    { label: 'One uppercase letter (A–Z)', met: /[A-Z]/.test(password) },
+                    { label: 'One lowercase letter (a–z)', met: /[a-z]/.test(password) },
+                    { label: 'One number (0–9)', met: /[0-9]/.test(password) },
+                    { label: 'One special character (!@#$%…)', met: /[^a-zA-Z0-9]/.test(password) },
+                  ].map(({ label, met }) => (
+                    <View key={label} style={styles.requirementRow}>
+                      <Ionicons
+                        name={met ? 'checkmark-circle' : 'ellipse-outline'}
+                        size={14}
+                        color={met ? '#2ecc71' : '#bbb'}
+                      />
+                      <Text style={[styles.requirementText, met && styles.requirementMet]}>
+                        {label}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+ 
             </View>
-
-            {/* Budget Card */}
+ 
+            {/* ── Budget Card ── */}
             <View style={styles.budgetCard}>
               <View style={styles.budgetHeader}>
                 <Ionicons name="wallet-outline" size={18} color="#666" />
@@ -266,17 +420,26 @@ const SignupScreen = ({ navigation }) => {
                     style={[styles.budgetChip, budgetLimit === range && styles.budgetChipSelected]}
                     onPress={() => setBudgetLimit(budgetLimit === range ? '' : range)}
                   >
-                    <Text style={[styles.budgetChipText, budgetLimit === range && styles.budgetChipTextSelected]}>{range}</Text>
+                    <Text style={[styles.budgetChipText, budgetLimit === range && styles.budgetChipTextSelected]}>
+                      {range}
+                    </Text>
                   </TouchableOpacity>
                 ))}
               </View>
             </View>
-
+ 
+            {/* ── Submit ── */}
             <View style={styles.actionSection}>
-              <TouchableOpacity style={[styles.signupButton, loading && { opacity: 0.7 }]} onPress={handleSignupSubmit} disabled={loading}>
-                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.signupButtonText}>Sign Up</Text>}
+              <TouchableOpacity
+                style={[styles.signupButton, loading && { opacity: 0.7 }]}
+                onPress={handleSignupSubmit}
+                disabled={loading}
+              >
+                {loading
+                  ? <ActivityIndicator color="#fff" />
+                  : <Text style={styles.signupButtonText}>Sign Up</Text>}
               </TouchableOpacity>
-
+ 
               <View style={styles.footerRow}>
                 <Text style={styles.footerText}>Already have an account? </Text>
                 <TouchableOpacity onPress={() => navigation.navigate('RealLogin')}>
@@ -284,66 +447,33 @@ const SignupScreen = ({ navigation }) => {
                 </TouchableOpacity>
               </View>
             </View>
-
+ 
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </ImageBackground>
   );
 };
+ 
 
+ 
 const styles = StyleSheet.create({
-  background: {
-    flex: 1,
-    width: '100%',
-    height: '100%',
-  },
+  background: { flex: 1, width: '100%', height: '100%' },
   backgroundImageStyle: {
     resizeMode: 'cover',
-    transform: [
-      { scale: 1.2 },
-      { translateY: 15 },
-      { translateX: 6 }
-    ]
+    transform: [{ scale: 1.2 }, { translateY: 15 }, { translateX: 6 }],
   },
-  container: {
-    flex: 1,
-    paddingHorizontal: 24,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingBottom: 20,
-  },
-  topBar: {
-    height: 50,
-    justifyContent: 'center',
-    marginTop: 10,
-  },
+  container: { flex: 1, paddingHorizontal: 24 },
+  scrollContent: { flexGrow: 1, paddingBottom: 20 },
+  topBar: { height: 50, justifyContent: 'center', marginTop: 10 },
   backButton: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.5)',
-    borderRadius: 20,
+    width: 40, height: 40, justifyContent: 'center', alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.5)', borderRadius: 20,
   },
-  headerSection: {
-    marginTop: 20,
-    marginBottom: 24,
-  },
-  title: {
-    fontFamily: 'Poppins-Bold',
-    fontSize: 32,
-    color: '#000',
-  },
-  subtitle: {
-    fontFamily: 'Inter-Regular',
-    fontSize: 16,
-    color: '#444',
-    marginTop: 5,
-  },
-
-  // Form Card
+  headerSection: { marginTop: 20, marginBottom: 24 },
+  title: { fontFamily: 'Poppins-Bold', fontSize: 32, color: '#000' },
+  subtitle: { fontFamily: 'Inter-Regular', fontSize: 16, color: '#444', marginTop: 5 },
+ 
   formCard: {
     backgroundColor: 'rgba(255, 255, 255, 0.85)',
     borderRadius: 20,
@@ -355,28 +485,41 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 12,
     elevation: 4,
+    paddingBottom: 8,
   },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 52,
+    minHeight: 52,
     paddingHorizontal: 18,
+    paddingVertical: 4,
   },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(0, 0, 0, 0.1)',
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(0, 0, 0, 0.1)' },
+  inputIcon: { marginRight: 12 },
+  input: { flex: 1, height: 44, fontFamily: 'Inter-Medium', fontSize: 16, color: '#000' },
+ 
+  // Password strength
+  strengthContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 6,
+    gap: 8,
   },
-  inputIcon: {
-    marginRight: 12,
+  strengthBarRow: { flex: 1, flexDirection: 'row', gap: 4 },
+  strengthSegment: { flex: 1, height: 4, borderRadius: 2 },
+  strengthLabel: { fontFamily: 'Inter-SemiBold', fontSize: 12, minWidth: 44, textAlign: 'right' },
+ 
+  // Requirements checklist
+  requirementsBox: {
+    paddingHorizontal: 18,
+    paddingBottom: 10,
+    gap: 4,
   },
-  input: {
-    flex: 1,
-    height: '100%',
-    fontFamily: 'Inter-Medium',
-    fontSize: 16,
-    color: '#000',
-  },
-
+  requirementRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  requirementText: { fontFamily: 'Inter-Regular', fontSize: 12, color: '#aaa' },
+  requirementMet: { color: '#555' },
+ 
   // Budget Card
   budgetCard: {
     backgroundColor: 'rgba(255, 255, 255, 0.85)',
@@ -391,94 +534,39 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 4,
   },
-  budgetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 14,
-    gap: 8,
-  },
-  budgetLabel: {
-    fontFamily: 'Inter-SemiBold',
-    fontSize: 14,
-    color: '#333',
-    flex: 1,
-  },
-  budgetOptional: {
-    fontFamily: 'Inter-Regular',
-    fontSize: 12,
-    color: '#999',
-  },
-  budgetGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
+  budgetHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 14, gap: 8 },
+  budgetLabel: { fontFamily: 'Inter-SemiBold', fontSize: 14, color: '#333', flex: 1 },
+  budgetOptional: { fontFamily: 'Inter-Regular', fontSize: 12, color: '#999' },
+  budgetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   budgetChip: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 20,
+    paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20,
     backgroundColor: 'rgba(255, 255, 255, 0.6)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
+    borderWidth: 1.5, borderColor: 'rgba(0, 0, 0, 0.08)',
   },
-  budgetChipSelected: {
-    backgroundColor: '#000',
-    borderColor: '#000',
-  },
-  budgetChipText: {
-    fontFamily: 'Inter-Medium',
-    fontSize: 13,
-    color: '#333',
-  },
-  budgetChipTextSelected: {
-    color: '#fff',
-    fontFamily: 'Inter-SemiBold',
-  },
-
-  // Action Section
-  actionSection: {
-    marginTop: 'auto',
-    alignItems: 'center',
-    gap: 20,
-    paddingTop: 30,
-    paddingBottom: 20,
-  },
+  budgetChipSelected: { backgroundColor: '#000', borderColor: '#000' },
+  budgetChipText: { fontFamily: 'Inter-Medium', fontSize: 13, color: '#333' },
+  budgetChipTextSelected: { color: '#fff', fontFamily: 'Inter-SemiBold' },
+ 
+  actionSection: { marginTop: 'auto', alignItems: 'center', gap: 20, paddingTop: 30, paddingBottom: 20 },
   signupButton: {
-    backgroundColor: '#000',
-    borderRadius: 12,
-    width: '100%',
-    height: 56,
-    justifyContent: 'center',
-    alignItems: 'center',
-    elevation: 8,
+    backgroundColor: '#000', borderRadius: 12,
+    width: '100%', height: 56,
+    justifyContent: 'center', alignItems: 'center', elevation: 8,
   },
-  signupButtonText: {
-    fontFamily: 'Poppins-Bold',
-    fontSize: 16,
-    color: '#fff',
-  },
-  footerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
+  signupButtonText: { fontFamily: 'Poppins-Bold', fontSize: 16, color: '#fff' },
+  footerRow: { flexDirection: 'row', alignItems: 'center' },
   footerText: {
-    fontFamily: 'Inter-Medium',
-    fontSize: 14,
-    color: '#333',
+    fontFamily: 'Inter-Medium', fontSize: 14, color: '#333',
     textShadowColor: 'rgba(255, 255, 255, 0.9)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
+    textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2,
   },
   loginLink: {
-    fontFamily: 'Poppins-SemiBold',
-    fontSize: 15,
-    color: '#000',
+    fontFamily: 'Poppins-SemiBold', fontSize: 15, color: '#000',
     textDecorationLine: 'underline',
     textShadowColor: 'rgba(255, 255, 255, 0.9)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
+    textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
     letterSpacing: 0.5,
   },
 });
-
+ 
 export default SignupScreen;

@@ -3,6 +3,77 @@ import pool from "../clients/pgClient.js";
 import jwt from "jsonwebtoken";
 import logger from "../utils/logger.js";
 
+    /**
+     * This is to validate a username. There should be no spaces, 3-20 characters, should be made of letters, numbers + underscores only.
+     */
+const validateUsername = (value) => {
+  if (!value.trim()) return 'Username is required';
+  if(/\s/.text(value)) return 'Username cannot contain spaces';
+  if(value.length < 3) return "Username must be at least three characters";
+  if(value.length >20) return 'Username must be twenty chracters or fewer';
+  if(!/^[a-zA-Z\s'-]+$/.test(value)) return 'Username can only contain letters, spaces, apostrophes and hyphens';
+  return null;
+}
+
+/**
+ * This is to validate a full name. This should be made of letters, spaces and more then 2 characters
+ */
+const validateFullName = (value) => {
+  if(!value.trim()) return 'Full name is required';
+  if(value.trim().length < 1) return 'Full name must be at least 1 characters';
+  if(!/^[a-zA-Z0-9_]+$/.test(value.trim())) return 'Full name can only contain letters, spaces, hypens and apostrophes';
+  return null;
+}
+
+/**
+ * This is to validate an age. They must be between 13 and 130. 
+ * @param {} value 
+ * @returns 
+ */
+const validateAge = (value) => {
+  if(!value.trim()) return 'Age is required';
+  if(!/^\d+$/.test(value.trim())) return 'Age must be a whole number (no letters of symbols)';
+  const num = parseInt(value, 10); //looks at the first number in the list, if not a number, will return NaN
+  if(num < 13) return 'You must be at least 13 years old to sign up';
+  if(num > 130) return 'Age is invalid'; //oldest human to ever live was supposedly 130...
+  return null;
+}
+
+
+/**
+ * This vaidates an email address! HSould have no double dots, only valid characters, correct format such as local@domain.com 
+ * @param {*} value 
+ * @returns 
+ */
+const validateEmail = (value) => {
+  if(!value.trim()) return 'Email is required';
+  if(!value.includes('@')) return 'Email must contain an @ symbol';
+  const parts = value.split('@');
+  if(parts.length !== 2) return 'Email can only contain one @ symbol';
+  const [local, domain] = parts; //split the email up into the local name and the doman (aka where the email is e.g. gmail)
+  if(!local) return 'Email must have content before the @ symbol';
+  if(!domain) return 'Email must have a domain after the @';
+  if(!domain.includes('.')) return 'The email domain must contain a dot (e.g. gmail.com)';
+  if(domain.startsWith('.') || domain.endsWith('.')) return 'Email domain cannot start or end with a dot';
+  if(/\.\./.test(value)) return 'Email cannot contain consecutive dots';
+  const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$/; //-> FOund on: https://www.geeksforgeeks.org/javascript/how-to-validate-email-address-using-regexp-in-javascript/ (back up for final check)
+  if(!emailRegex.test(value.trim())) return 'Please enter a valid email address'; 
+  return null;
+}
+
+/**
+ * This validates a password! Should contain at least: 8 character, one uppercase letter, one lowercase letter, one digit, one special character
+ */
+const validatePassword = (value) => {
+  if(!value) return 'Password is required';
+  if(value.length < 8) return 'Password must be at least 8 characters';
+  if(!/[A-Z]/.test(value)) return 'Password must contain at least one uppercase letter'
+  if(!/[a-z]/.test(value)) return 'Password must contain at least one lowercase letter'
+  if(!/[0-9]/.test(value)) return 'Password must contain at least one number'
+  if(!/[^a-zA-Z0-9]/.test(value)) return 'Password must contain at least one special character e.g. !@#$%'
+  return null;
+}
+
 /**
  * Registers a new user in the system.
  * Validates username and password, hashes the password, and creates a user record.
@@ -14,8 +85,30 @@ import logger from "../utils/logger.js";
 export const registerUserHandler = async (req, res) => {
   const { username, password, full_name, email, age, budget_limit } = req.body; 
 
-  if (!username || !password) 
-    return res.status(400).json({ message: "Username and password required" });
+  if (!username || !password || !full_name || !email) 
+    return res.status(400).json({ message: "Username, full name, email and password required" });
+
+
+  const usernameError = validateUsername(username);
+    if (usernameError) return res.status(400).json({ message: usernameError });
+ 
+    const emailError = validateEmail(email);
+    if (emailError) return res.status(400).json({ message: emailError });
+ 
+    const passwordError = validatePassword(password);
+    if (passwordError) return res.status(400).json({ message: passwordError });
+ 
+    const ageError = validateAge(age);
+    if (ageError) return res.status(400).json({ message: ageError });
+ 
+    
+    if (full_name.trim().length < 2) {
+        return res.status(400).json({ message: "Full name must be at least 2 characters" });
+    }
+    if (full_name.trim().length > 100) {
+        return res.status(400).json({ message: "Full name must be 100 characters or fewer" });
+    }
+ 
 
   try {
     // Ensure SALT_ROUNDS is a number so bcrypt doesn't crash
