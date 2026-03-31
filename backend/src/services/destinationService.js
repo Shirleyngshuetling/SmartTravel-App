@@ -342,9 +342,29 @@ export const searchDestinations = async (query, city) => {
     try {
         res = await client.query(
                         `SELECT poi.place_id, poi.place_name, poi.city_id, poi.category,
+                                        poi.image_urls AS image,
+                                        COALESCE(poi.lat, ST_Y(poi.geom::geometry)) AS lat,
+                                        COALESCE(poi.lon, ST_X(poi.geom::geometry)) AS lon,
+                                        ST_AsText(poi.geom::geometry) AS geom,
+                                        CASE
+                                            WHEN poi.popularity_score IS NULL THEN NULL
+                                            ELSE ROUND((poi.popularity_score * 4 + 1)::numeric, 1)
+                                        END AS rating,
+                                        COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+                                        COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
                                         COALESCE(c.city_name, '') AS city
                          FROM places_of_interest poi
                          LEFT JOIN cities c ON c.city_id = poi.city_id
+                         LEFT JOIN LATERAL (
+                             SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                             FROM poi_tags pt
+                             WHERE pt.place_id = poi.place_id
+                         ) tags_agg ON TRUE
+                         LEFT JOIN LATERAL (
+                             SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+                             FROM poi_cuisines pc
+                             WHERE pc.place_id = poi.place_id
+                         ) cuisines_agg ON TRUE
                          WHERE (
                              LOWER(poi.place_name) LIKE LOWER($1)
                              OR LOWER(COALESCE(poi.category, '')) LIKE LOWER($1)
