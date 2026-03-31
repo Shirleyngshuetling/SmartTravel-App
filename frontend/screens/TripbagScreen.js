@@ -54,6 +54,8 @@ const TripbagScreen = () => {
 
   const [activeFilter, setActiveFilter] = useState("All");
 
+  const [searchQuery, setSearchQuery] = useState(""); //added state for search (trip bag search)
+
   // AI Insights modal state
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
   const [selectedPlaceForInsights, setSelectedPlaceForInsights] = useState(null);
@@ -138,9 +140,23 @@ const TripbagScreen = () => {
   // Reset to "All" if the active tag dropped out of the top 5
   const effectiveFilter = filterTabs.includes(activeFilter) ? activeFilter : "All";
 
-  const filteredPlaces = effectiveFilter === "All"
+  const filteredPlaces = (effectiveFilter === "All"
     ? tripbagPlaces
-    : tripbagPlaces.filter(place => place.tags[0] === effectiveFilter);
+    : tripbagPlaces.filter(place => place.tags[0] === effectiveFilter)
+  ).filter(place => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      place.name?.toLowerCase().includes(q) ||
+      place.category?.toLowerCase().includes(q) ||
+      place.tags?.some(tag => tag.toLowerCase().includes(q)) ||
+      place.cuisine?.some(c => c.toLowerCase().includes(q))
+    );
+
+    
+  });
+
+  
 
   const handleDelete = async (placeId) => {
     Alert.alert(t('Remove_from_Tripbag'), t('Are_you_sure?'), [
@@ -218,7 +234,15 @@ const TripbagScreen = () => {
               style={styles.searchInput}
               placeholder="Search your saved places"
               placeholderTextColor="#ccc"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              returnKeyType="search"
             />
+            {searchQuery.length > 0 && (
+              <Pressable onPress={() => setSearchQuery("")}>
+                <Ionicons name="close-circle" size={18} color="#ccc" />
+              </Pressable>
+            )}
           </View>
         </View>
       </LinearGradient>
@@ -256,19 +280,27 @@ const TripbagScreen = () => {
               contentContainerStyle={styles.scrollContent}
               showsVerticalScrollIndicator={false}
             >
-              {filteredPlaces.map((place) => (
-                <TripbagPlaceCard
-                  key={place.id}
-                  {...place}
-                  onDelete={() => handleDelete(place.id)}
-                  onPress={handlePlacePress}
-                />
-              ))}
-              
-              <View style={styles.bottomSpacer} />
-            </ScrollView>
-          </>
-        )}
+            {filteredPlaces.length === 0 && searchQuery.trim() ? (
+            <View style={styles.emptyContainer}>
+              <Ionicons name="search-outline" size={60} color="#d0d0d0" />
+              <Text style={styles.emptyTitle}>No results found :c</Text>
+              <Text style={styles.emptyText}>Try a different search term</Text>
+            </View>
+          ) : (
+            filteredPlaces.map((place) => (
+              <TripbagPlaceCard
+                key={place.id}
+                {...place}
+                onDelete={() => handleDelete(place.id)}
+                onPress={handlePlacePress}
+              />
+            ))
+          )}
+
+          <View style={styles.bottomSpacer} />
+        </ScrollView>
+      </>
+    )}
 
         <BottomNavigationBar activeTab="Tripbag" />
 

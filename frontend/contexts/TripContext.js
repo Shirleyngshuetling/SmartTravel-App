@@ -58,6 +58,9 @@ export const TripProvider = ({ children }) => {
   // Active plan for the current city
   const [activePlan, setActivePlan] = useState(null);
 
+  // Persisted day tab selection for VisitScreen (survives navigation, resets on plan switch)
+  const [visitSelectedDayIndex, setVisitSelectedDayIndex] = useState(0);
+
   // Keep analytics events tagged with the latest active backend plan ID.
   useEffect(() => {
     analyticsService.setPlanId(activePlan?.backendId || null);
@@ -668,6 +671,7 @@ export const TripProvider = ({ children }) => {
       setActivePlan(plan);
       setCurrentCity(plan.city);
       setCurrentCityId(plan.cityId || null);
+      setVisitSelectedDayIndex(0);
 
       // Immediately reset dates and schedule to avoid showing stale data
       skipNextAutoSave.current = true;
@@ -1517,28 +1521,41 @@ export const TripProvider = ({ children }) => {
 
       console.log('[SUCCESS] Trip saved to backend:', savedPlan.plan_id);
 
-      // Sync new schedule_ids back into local state so targeted PATCHes work.
-      // We only update schedule_id fields — we do NOT replace the full days array,
-      // which would wipe places added while the save was in-flight.
+      // Sync schedule identity/completion metadata back into local state.
+      // We avoid replacing the full days array, which could wipe places added
+      // while the save request was in-flight.
       if (savedPlan.schedule_entries?.length) {
         // Build dayId → dayNumber lookup from trip_days
         const dayIdToNumber = {};
         (savedPlan.trip_days || []).forEach(d => {
           dayIdToNumber[d.day_id] = d.day_number;
         });
-        // Build lookup: "dayNumber-placeId-sequenceOrder" → schedule_id
-        const idMap = {};
+        // Build lookup: "dayNumber-placeId-sequenceOrder" → schedule entry metadata
+        const entryMap = {};
         savedPlan.schedule_entries.forEach(e => {
           const dayNum = e.day_number || dayIdToNumber[e.day_id];
-          if (dayNum) idMap[`${dayNum}-${e.place_id}-${e.sequence_order}`] = e.schedule_id;
+          if (dayNum) {
+            entryMap[`${dayNum}-${e.place_id}-${e.sequence_order}`] = {
+              schedule_id: e.schedule_id,
+              is_completed: !!e.is_completed,
+              completed_at: e.completed_at || null,
+            };
+          }
         });
         skipNextAutoSave.current = true;
         setDayAssignments(prev => {
           const newDays = prev.days.map((dayPlaces, dayIndex) =>
             dayPlaces.map((place, seqIndex) => {
               const key = `${dayIndex + 1}-${place.place_id || place.id}-${seqIndex + 1}`;
-              const newScheduleId = idMap[key];
-              return newScheduleId ? { ...place, schedule_id: newScheduleId } : place;
+              const syncedEntry = entryMap[key];
+              return syncedEntry
+                ? {
+                    ...place,
+                    schedule_id: syncedEntry.schedule_id,
+                    is_completed: syncedEntry.is_completed,
+                    completed_at: syncedEntry.completed_at,
+                  }
+                : place;
             })
           );
           return { ...prev, days: newDays };
@@ -1676,6 +1693,10 @@ export const TripProvider = ({ children }) => {
     fetchUserPlans,
     fetchPlanDetails,
     
+    // Visit day tab persistence
+    visitSelectedDayIndex,
+    setVisitSelectedDayIndex,
+
     // Plan Helpers (formerly PlanContext)
     getPlansForCity,
     getActivePlanName,

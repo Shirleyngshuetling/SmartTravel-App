@@ -13,7 +13,7 @@ import {
 import MapView, { Marker, Polyline, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { renderPlanIcon } from '../utils/renderPlanIcon';
 import BottomNavigationBar from '../components/BottomNavigationBar';
 import { useTripContext } from '../contexts/TripContext';
@@ -61,6 +61,7 @@ const VisitScreen = () => {
     dayAssignments, activePlan, currentCity, getActivePlanName, getActiveVibes,
     savedPlans, switchToPlan, fetchPlanDetails, loadPlanSchedule,
     fetchUserPlans, isLoadingPlans,
+    visitSelectedDayIndex, setVisitSelectedDayIndex,
   } = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
   const {
@@ -69,10 +70,11 @@ const VisitScreen = () => {
     markPlaceVisited, setActiveDayIndex,
     addMediaPin, getMediaPins, dayEndSummary, tripEndSummary,
     dismissDayEnd, dismissTripEnd, shareMediaPins, isDayCompleted, isPlanCompleted,
-    loadVisitData, reopenPlan, getDaySessionCount,
+    loadVisitData, reopenPlan, getDaySessionCount, loadPlanCompletion
   } = useVisit();
 
-  const [selectedDayIndex, setSelectedDayIndex] = useState(0);
+  const selectedDayIndex = visitSelectedDayIndex;
+  const setSelectedDayIndex = setVisitSelectedDayIndex;
   const [userLocation, setUserLocation] = useState(null);
   const [locationError, setLocationError] = useState(null);
   const [locationDenied, setLocationDenied] = useState(false);
@@ -93,6 +95,33 @@ const VisitScreen = () => {
   const dwellAlertShownRef = useRef(null); // schedule_id of place we already alerted for
   const placeStartTimeRef = useRef(Date.now());
   const activePlaceScheduleRef = useRef(null);
+
+  const isPlaceVisited = useCallback((place) => {
+    if (!place?.schedule_id) return false;
+    const scheduleKey = String(place.schedule_id);
+    return !!visitedPlaceIds[scheduleKey] || !!place.is_completed;
+  }, [visitedPlaceIds]);
+  
+  // Use refs so the focus effect can read latest values without re-running when they change
+  const dayEndSummaryRef = useRef(dayEndSummary);
+  const tripEndSummaryRef = useRef(tripEndSummary);
+  const dismissDayEndRef = useRef(dismissDayEnd);
+  const dismissTripEndRef = useRef(dismissTripEnd);
+  useEffect(() => { dayEndSummaryRef.current = dayEndSummary; }, [dayEndSummary]);
+  useEffect(() => { tripEndSummaryRef.current = tripEndSummary; }, [tripEndSummary]);
+  useEffect(() => { dismissDayEndRef.current = dismissDayEnd; }, [dismissDayEnd]);
+  useEffect(() => { dismissTripEndRef.current = dismissTripEnd; }, [dismissTripEnd]);
+
+  // Dismiss summary screens when user navigates away and comes back
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        // Screen is losing focus, mark that user navigated away
+        if (dayEndSummaryRef.current) dismissDayEndRef.current();
+        if (tripEndSummaryRef.current) dismissTripEndRef.current();
+      };
+    }, []) // empty deps, only fires on actual focus/blur transitions
+  );
 
   // Elapsed timer
   useEffect(() => {
@@ -145,7 +174,7 @@ const VisitScreen = () => {
       dwellAlertShownRef.current = null;
     }
 
-    if (visitedPlaceIds[scheduleKey]) return; // already visited
+    if (isPlaceVisited(place)) return; // already visited
     if (dwellAlertShownRef.current === scheduleKey) return;
 
     const dwellMs = Number(place.dwell_minutes) * 60 * 1000;
@@ -168,7 +197,7 @@ const VisitScreen = () => {
     }, remainingMs);
 
     return () => clearTimeout(timeout);
-  }, [isVisitActive, isPaused, currentPlaceIndex, dayPlaces, visitedPlaceIds, handleMarkVisited]);
+  }, [isVisitActive, isPaused, currentPlaceIndex, dayPlaces, isPlaceVisited, handleMarkVisited]);
 
   // Request location (re-checks each mount; guides user to Settings if denied)
   useEffect(() => {
@@ -225,6 +254,14 @@ const VisitScreen = () => {
     }
   }, [activePlan?.id]);
 
+  useFocusEffect(
+    useCallback(() => {
+      if (activePlan?.backendId) {
+        loadPlanCompletion(activePlan.backendId);
+      }
+    }, [activePlan?.backendId, loadPlanCompletion])
+  );
+
   useEffect(() => {
     const allPlaces = dayAssignments.days.flat();
     allPlaces.forEach(place => {
@@ -250,9 +287,9 @@ const VisitScreen = () => {
 
   // Current place (first unvisited)
   const currentPlaceIndex = useMemo(() => {
-    const idx = dayPlaces.findIndex(p => !p.schedule_id || !visitedPlaceIds[String(p.schedule_id)]);
+    const idx = dayPlaces.findIndex((p) => !p.schedule_id || !isPlaceVisited(p));
     return idx >= 0 ? idx : dayPlaces.length - 1;
-  }, [dayPlaces, visitedPlaceIds]);
+  }, [dayPlaces, isPlaceVisited]);
 
   const currentPlace = dayPlaces[currentPlaceIndex] || null;
   const currentPlaceDetails = currentPlace ? getPlace(currentPlace.place_id || currentPlace.id) : null;
@@ -406,7 +443,7 @@ const VisitScreen = () => {
         onPress: () => {
           // Track visit completion analytics
           const elapsedMs = visitStartTime ? Date.now() - visitStartTime.getTime() : 0;
-          const visited = dayPlaces.filter(p => p.schedule_id && visitedPlaceIds[String(p.schedule_id)]);
+          const visited = dayPlaces.filter((p) => p.schedule_id && isPlaceVisited(p));
           const visitedAll = dayPlaces.length > 0 && visited.length === dayPlaces.length;
 
           const sessionNumber = getDaySessionCount(activeDayIndex, activePlan?.backendId || null) || 1;
@@ -415,7 +452,7 @@ const VisitScreen = () => {
           } else {
             const completedIds = visited.map(p => String(p.place_id || p.id));
             const skippedIds = dayPlaces
-              .filter(p => !p.schedule_id || !visitedPlaceIds[String(p.schedule_id)])
+              .filter((p) => !p.schedule_id || !isPlaceVisited(p))
               .map(p => String(p.place_id || p.id));
             analyticsService.trackVisitEndEarly(
               activeDayIndex, visited.length, dayPlaces.length,
@@ -541,6 +578,15 @@ const VisitScreen = () => {
 
   const moods = ['😊', '🤩', '😌', '🥰', '😋', '🤔'];
 
+  const handleDismissDayEnd = useCallback(() => {
+    const completedDayIndex = dayEndSummary ? dayEndSummary.dayIndex : activeDayIndex;
+    dismissDayEnd();
+    const nextIndex = completedDayIndex + 1;
+    if (nextIndex < dayAssignments.days.length) {
+      setSelectedDayIndex(nextIndex);
+    }
+  }, [dismissDayEnd, dayEndSummary, activeDayIndex, dayAssignments.days.length]);
+
   // ═══════════════════════════════════════════════════════════════
   // PLAN LIST VIEW
   // ═══════════════════════════════════════════════════════════════
@@ -559,24 +605,37 @@ const VisitScreen = () => {
           </View>
         </SafeAreaView>
         <ScrollView style={{ flex: 1, paddingHorizontal: 32 }} contentContainerStyle={{ paddingBottom: 120, paddingTop: 24 }}>
-          {activePlan && (
-            <>
-              <Text style={vs.sectionLabel}>Current Trip</Text>
-              <TouchableOpacity style={[vs.planCard, vs.planCardActive]} onPress={() => setShowPlanList(false)}>
-                <View style={vs.planIcon}>{renderPlanIcon(activePlan, 22)}</View>
-                <View style={{ flex: 1 }}>
-                  <Text style={vs.planName} numberOfLines={1}>{activePlan.name}</Text>
-                  <Text style={vs.planCity}>{activePlan.city}</Text>
-                </View>
-              </TouchableOpacity>
-            </>
+          <Text style={vs.sectionLabel}>Current Trip</Text>
+          {activePlan ? (
+            <TouchableOpacity
+              style={[vs.planCard, vs.planCardActive, { backgroundColor: (activePlan.iconColor || PURPLE) + '10', borderColor: activePlan.iconColor || PURPLE }]}
+              onPress={() => setShowPlanList(false)}
+            >
+              <View style={[vs.planIcon, { backgroundColor: (activePlan.iconColor || PURPLE) + '20' }]}>{renderPlanIcon(activePlan, 22)}</View>
+              <View style={{ flex: 1 }}>
+                <Text style={vs.planName} numberOfLines={1}>{activePlan.name}</Text>
+                <Text style={vs.planCity}>{activePlan.city}</Text>
+              </View>
+              <View style={vs.activeBadge}>
+                <Text style={vs.activeBadgeText}>Active</Text>
+              </View>
+            </TouchableOpacity>
+          ) : (
+            <View style={vs.noPlanCard}>
+              <Ionicons name="airplane-outline" size={36} color="#ccc" />
+              <Text style={vs.noPlanText}>No current trip</Text>
+            </View>
           )}
           {otherPlans.length > 0 && (
             <>
-              <Text style={[vs.sectionLabel, { marginTop: 24 }]}>Other Trips</Text>
+              <Text style={[vs.sectionLabel, { marginTop: 32 }]}>Other Trips</Text>
               {otherPlans.map(plan => (
-                <TouchableOpacity key={plan.id} style={vs.planCard} onPress={() => handleSelectPlan(plan.id)}>
-                  <View style={[vs.planIcon, { backgroundColor: (plan.iconColor || PURPLE) + '15' }]}>
+                <TouchableOpacity
+                  key={plan.id}
+                  style={[vs.planCard, { backgroundColor: (plan.iconColor || PURPLE) + '08', borderColor: (plan.iconColor || PURPLE) + '30' }]}
+                  onPress={() => handleSelectPlan(plan.id)}
+                >
+                  <View style={[vs.planIcon, { backgroundColor: (plan.iconColor || PURPLE) + '20' }]}>
                     {renderPlanIcon(plan, 22)}
                   </View>
                   <View style={{ flex: 1 }}>
@@ -588,6 +647,19 @@ const VisitScreen = () => {
               ))}
             </>
           )}
+          <TouchableOpacity
+            style={[vs.newPlanBtn, isVisitActive && { opacity: 0.4 }]}
+            onPress={() => {
+              if (isVisitActive) {
+                Alert.alert('Visit In Progress', 'Stop your current visit before creating a new plan.');
+                return;
+              }
+              navigation.navigate('WherePage');
+            }}
+          >
+            <Ionicons name="add" size={20} color="white" />
+            <Text style={vs.newPlanBtnText}>Create New Plan</Text>
+          </TouchableOpacity>
           {isLoadingPlans && <ActivityIndicator size="large" color={PURPLE} style={{ marginTop: 30 }} />}
         </ScrollView>
         <View style={vs.bottomBarWrap}><BottomNavigationBar activeTab="Visit" /></View>
@@ -641,7 +713,7 @@ const VisitScreen = () => {
     const dayPins = getMediaPins(activePlan?.backendId).filter(p => p.dayIndex === dayEndSummary.dayIndex);
     const summaryDayPlaces = dayAssignments.days[dayEndSummary.dayIndex] || [];
     const dayTotal = summaryDayPlaces.length;
-    const dayVisited = summaryDayPlaces.filter(p => p.schedule_id && (dayEndSummary.visitedPlaceIds || {})[String(p.schedule_id)]).length;
+    const dayVisited = summaryDayPlaces.filter((p) => p.schedule_id && isPlaceVisited(p)).length;
     return (
       <View style={vs.container}>
         <StatusBar barStyle="dark-content" />
@@ -669,7 +741,7 @@ const VisitScreen = () => {
                 <Text style={vs.shareFootprintsBtnText}>Share Today's Pins</Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity style={vs.summaryDismissBtn} onPress={dismissDayEnd}>
+            <TouchableOpacity style={vs.summaryDismissBtn} onPress={handleDismissDayEnd}>
               <Text style={vs.summaryDismissBtnText}>Continue</Text>
             </TouchableOpacity>
           </View>
@@ -801,7 +873,7 @@ const VisitScreen = () => {
   // ═══════════════════════════════════════════════════════════════
   // POST-GO (ACTIVE) STATE
   // ═══════════════════════════════════════════════════════════════
-  const visitedCount = dayPlaces.filter(p => p.schedule_id && visitedPlaceIds[String(p.schedule_id)]).length;
+  const visitedCount = dayPlaces.filter((p) => p.schedule_id && isPlaceVisited(p)).length;
   const allVisited = dayPlaces.length > 0 && visitedCount === dayPlaces.length;
 
   return (
@@ -836,7 +908,7 @@ const VisitScreen = () => {
           </Marker>
         )}
         {mapLocations.map((loc, i) => {
-          const isVisited = dayPlaces[i]?.schedule_id && visitedPlaceIds[String(dayPlaces[i].schedule_id)];
+          const isVisited = isPlaceVisited(dayPlaces[i]);
           return (
             <Marker key={`visit-active-${loc.id}-${i}`} coordinate={{ latitude: loc.latitude, longitude: loc.longitude }} anchor={{ x: 0.5, y: 1 }}>
               <View style={vs.pinContainer}>
@@ -921,7 +993,7 @@ const VisitScreen = () => {
             <View>
               {/* All places in order */}
               {dayPlaces.map((place, i) => {
-                const isVisited = place.schedule_id && !!visitedPlaceIds[String(place.schedule_id)];
+                const isVisited = isPlaceVisited(place);
                 const dwellText = formatDwell(place.dwell_minutes);
                 const isNext = i === currentPlaceIndex;
                 return (
@@ -1248,6 +1320,12 @@ const vs = StyleSheet.create({
   planIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginRight: 14 },
   planName: { fontSize: 16, fontWeight: '600', color: '#333' },
   planCity: { fontSize: 13, color: '#888', marginTop: 4 },
+  noPlanCard: { backgroundColor: 'white', borderRadius: 16, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed' },
+  noPlanText: { fontSize: 15, color: '#999', marginTop: 10, marginBottom: 8 },
+  activeBadge: { backgroundColor: '#F5F5F5', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 12 },
+  activeBadgeText: { fontSize: 11, fontWeight: '700', color: '#333' },
+  newPlanBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#333', borderRadius: 16, paddingVertical: 16, marginTop: 24 },
+  newPlanBtnText: { fontSize: 15, fontWeight: '700', color: 'white' },
 
   // Pre-GO header
   safeHeader: { backgroundColor: 'white', borderBottomWidth: 1, borderBottomColor: '#F0F0F0', zIndex: 10 },
