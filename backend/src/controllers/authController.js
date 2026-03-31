@@ -31,23 +31,23 @@ import logger from "../utils/logger.js";
    * @returns 
    */
   const validateAge = (value) => {
-   // Handle undefined/null
-  if (value === undefined || value === null) {
-    return 'Age is required';
-  }
+    // Handle undefined/null
+    if (value === undefined || value === null) {
+      return 'Age is required';
+    }
 
-  // Convert EVERYTHING to string safely
-  const strValue = String(value).trim();
+    // Convert EVERYTHING to string safely
+    const strValue = String(value).trim();
 
-  if (!strValue) return 'Age is required';
-  if (!/^\d+$/.test(strValue)) return 'Age must be a whole number (no letters of symbols)';
+    if (!strValue) return 'Age is required';
+    if (!/^\d+$/.test(strValue)) return 'Age must be a whole number (no letters of symbols)';
 
-  const num = parseInt(strValue, 10);
+    const num = parseInt(strValue, 10);
 
-  if (num < 13) return 'You must be at least 13 years old to sign up';
-  if (num > 130) return 'Age is invalid';
+    if (num < 13) return 'You must be at least 13 years old to sign up';
+    if (num > 130) return 'Age is invalid';
 
-  return null;
+    return null;
   }
 
 
