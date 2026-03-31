@@ -26,7 +26,7 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhos
       if(/\s/.test(value)) return 'Username cannot contain spaces';
       if(value.length < 3) return "Username must be at least three characters";
       if(value.length >20) return 'Username must be twenty chracters or fewer';
-      if(!/^[a-zA-Z\s'-]+$/.test(value)) return 'Username can only contain letters, spaces, apostrophes and hyphens';
+      if(!/^[a-zA-Z0-9_]+$/.test(value)) return 'Username can only contain letters, numbers, and underscores';
       return null;
     }
 
@@ -36,7 +36,7 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhos
     const validateFullName = (value) => {
       if(!value.trim()) return 'Full name is required';
       if(value.trim().length < 1) return 'Full name must be at least 1 characters';
-      if(!/^[a-zA-Z0-9_]+$/.test(value.trim())) return 'Full name can only contain letters, spaces, hypens and apostrophes';
+      if(!/^[a-zA-Z\s'-]+$/.test(value.trim())) return 'Full name can only contain letters, spaces, hyphens, and apostrophes';
       return null;
     }
 
@@ -71,8 +71,8 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhos
       if(!domain.includes('.')) return 'The email domain must contain a dot (e.g. gmail.com)';
       if(domain.startsWith('.') || domain.endsWith('.')) return 'Email domain cannot start or end with a dot';
       if(/\.\./.test(value)) return 'Email cannot contain consecutive dots';
-      const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$/; //-> FOund on: https://www.geeksforgeeks.org/javascript/how-to-validate-email-address-using-regexp-in-javascript/ (back up for final check)
-      if(!emailRegex.test(value.trim())) return 'Please enter a valid email address'; 
+      const email = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/; //-> FOund on: https://www.geeksforgeeks.org/javascript/how-to-validate-email-address-using-regexp-in-javascript/ (back up for final check)
+      if(!email.test(value.trim())) return 'Please enter a valid email address'; 
       return null;
     }
 
