@@ -93,19 +93,24 @@ export const alsoSavedDestinationsHandler = async (req, res) => {
 
 /**
  * Searches destinations by query string.
- * @param {Object} req - Express request (expects query.query)
+ * @param {Object} req - Express request (expects query.query and query.city)
  * @param {Object} res - Express response
  * @returns {Promise<void>} JSON response with search results
  * @author Ethan Williamson
  */
 export const destinationSearchHandler = async (req, res) => {
-  const { query } = req.query;
+  const query = String(req.query.query || '').trim();
+  const city = String(req.query.city || '').trim();
 
   if (!query) {
     return res.status(400).json({ message: "Search query is required" });
   }
 
-  const searchResults = await searchDestinations(query);
+  if (!city) {
+    return res.status(400).json({ message: "City is required" });
+  }
+
+  const searchResults = await searchDestinations(query, city);
   res.json(searchResults);
 };
 
