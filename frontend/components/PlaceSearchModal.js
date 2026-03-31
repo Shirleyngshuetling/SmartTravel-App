@@ -110,43 +110,72 @@ const QUICK_CUISINES = [
   { label: 'Coffee Shop', icon: 'cafe-outline' },
 ];
 
-const QuickChip = ({ label, icon, onPress, color }) => (
+const QUICK_SECTIONS = [
+  {
+    key: 'categories',
+    title: 'Categories',
+    icon: 'grid-outline',
+    accent: '#2f6eed9a',
+    chips: QUICK_CATEGORIES,
+  },
+  {
+    key: 'popular-tags',
+    title: 'Popular tags',
+    icon: 'pricetags-outline',
+    accent: '#0f766dab',
+    chips: QUICK_TAGS,
+  },
+  {
+    key: 'cuisines',
+    title: 'Cuisines',
+    icon: 'restaurant-outline',
+    accent: '#b45309b4',
+    chips: QUICK_CUISINES,
+  },
+];
+
+const QuickChip = ({ label, icon, onPress, color = '#2f6fed' }) => (
   <TouchableOpacity
-    style={[styles.chip, { borderColor: color + '55' }]}
+    style={styles.chip}
     onPress={() => onPress(label)}
-    activeOpacity={0.7}
+    activeOpacity={0.85}
   >
-    <Ionicons name={icon} size={13} color={color} />
-    <Text style={[styles.chipLabel, { color }]}>{label}</Text>
+    <View style={[styles.chipIconWrap, { backgroundColor: `${color}16` }]}>
+      <Ionicons name={icon} size={13} color={color} />
+    </View>
+    <Text style={styles.chipLabel}>{label}</Text>
   </TouchableOpacity>
 );
 
-const QuickSearchSection = ({ onChipPress, primaryColor }) => (
+const QuickSearchSection = ({ onChipPress }) => (
   <View style={styles.quickSection}>
-    <View style={styles.quickRow}>
-      <Text style={styles.quickRowLabel}>Categories</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
-        {QUICK_CATEGORIES.map((item) => (
-          <QuickChip key={item.label} label={item.label} icon={item.icon} onPress={onChipPress} color="#6366f1" />
-        ))}
-      </ScrollView>
-    </View>
-    <View style={styles.quickRow}>
-      <Text style={styles.quickRowLabel}>Popular tags</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
-        {QUICK_TAGS.map((item) => (
-          <QuickChip key={item.label} label={item.label} icon={item.icon} onPress={onChipPress} color={primaryColor} />
-        ))}
-      </ScrollView>
-    </View>
-    <View style={styles.quickRow}>
-      <Text style={styles.quickRowLabel}>Cuisines</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
-        {QUICK_CUISINES.map((item) => (
-          <QuickChip key={item.label} label={item.label} icon={item.icon} onPress={onChipPress} color="#f59e0b" />
-        ))}
-      </ScrollView>
-    </View>
+    {QUICK_SECTIONS.map((section) => (
+      <View key={section.key} style={styles.quickRow}>
+        <View style={styles.quickRowHeader}>
+          <View style={styles.quickRowTitleWrap}>
+            <View style={[styles.quickRowIconWrap, { backgroundColor: `${section.accent}14` }]}>
+              <Ionicons name={section.icon} size={13} color={section.accent} />
+            </View>
+            <Text style={styles.quickRowLabel}>{section.title}</Text>
+          </View>
+          <View style={styles.quickRowCountPill}>
+            <Text style={[styles.quickRowCount, { color: section.accent }]}>{section.chips.length}</Text>
+          </View>
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
+          {section.chips.map((item) => (
+            <QuickChip
+              key={`${section.key}-${item.label}`}
+              label={item.label}
+              icon={item.icon}
+              onPress={onChipPress}
+              color={section.accent}
+            />
+          ))}
+        </ScrollView>
+      </View>
+    ))}
   </View>
 );
 
@@ -297,6 +326,8 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
     ? t('No active city selected. Please select a city first.')
     : `No places found for "${searchQuery}" in ${currentCity}`;
 
+  const canReset = searchQuery.length > 0 || searchResults.length > 0;
+
   return (
     <Modal
       visible={visible}
@@ -306,13 +337,31 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
     >
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.iconButton}>
-            <Ionicons name="close" size={28} color="#333" />
-          </TouchableOpacity>
+          <View style={styles.headerSide}>
+            <TouchableOpacity onPress={onClose} style={styles.closeButton} activeOpacity={0.75}>
+              <Ionicons name="close" size={24} color="#334155" />
+            </TouchableOpacity>
+          </View>
+
           <Text style={styles.headerTitle}>{t('Plan your trip')}</Text>
-          <TouchableOpacity onPress={handleReset} style={styles.iconButton}>
-            <Text style={[styles.resetText, { color: theme.primary }]}>{t('Reset')}</Text>
-          </TouchableOpacity>
+
+          <View style={[styles.headerSide, styles.headerSideRight]}>
+            <TouchableOpacity
+              onPress={handleReset}
+              style={[styles.resetButton, !canReset && styles.resetButtonDisabled]}
+              activeOpacity={0.85}
+              disabled={!canReset}
+            >
+              <Ionicons
+                name="refresh-outline"
+                size={14}
+                color={canReset ? theme.primary : '#9ca3af'}
+              />
+              <Text style={[styles.resetText, { color: canReset ? theme.primary : '#9ca3af' }]}>
+                {t('Reset')}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <ScrollView
@@ -322,19 +371,23 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
         >
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Ionicons name="search" size={24} color={theme.primary} />
               <View style={styles.sectionHeaderText}>
-                <Text style={styles.sectionTitle}>Search places</Text>
-                <Text style={styles.cityLabel}>in {currentCity || '-'}</Text>
+                <Text style={styles.sectionTitle}>Search places in {currentCity || '-'}</Text>
               </View>
             </View>
 
             <View style={styles.inputWrapper}>
-              <View style={[styles.inputRow, inputFocused && { borderColor: theme.primary }]}>
+              <View
+                style={[
+                  styles.inputRow,
+                  inputFocused && styles.inputRowFocused,
+                  inputFocused,
+                ]}
+              >
                 <Ionicons
                   name="search-outline"
                   size={20}
-                  color={inputFocused ? theme.primary : '#aaa'}
+                  color='#aaa'
                   style={styles.searchIcon}
                 />
                 <TextInput
@@ -422,7 +475,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
                 <Ionicons name="flash-outline" size={14} color="#888" />
                 <Text style={styles.quickSearchTitle}>Quick search</Text>
               </View>
-              <QuickSearchSection onChipPress={handleChipPress} primaryColor={theme.primary} />
+              <QuickSearchSection onChipPress={handleChipPress} />
             </>
           )}
 
@@ -438,32 +491,70 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingVertical: 7,
+    paddingVertical: 10,
     paddingTop: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#e8edf3',
   },
-  iconButton: { padding: 8, width: 60 },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#333' },
-  resetText: { fontSize: 16, fontWeight: '600' },
+  headerSide: {
+    width: 96,
+    justifyContent: 'center',
+  },
+  headerSideRight: {
+    alignItems: 'flex-end',
+  },
+  closeButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f7f9fc',
+    borderWidth: 1,
+    borderColor: '#e5eaf2',
+  },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 19, fontWeight: '700', color: '#1f2937' },
+  resetButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#d8e1f0',
+    backgroundColor: '#f6f8fc',
+  },
+  resetButtonDisabled: {
+    borderColor: '#e5e7eb',
+    backgroundColor: '#f7f7f8',
+  },
+  resetText: { fontSize: 13, fontWeight: '700' },
   content: { flex: 1, paddingHorizontal: 20 },
   section: { marginTop: 5, marginBottom: 4 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 20},
   sectionHeaderText: { marginLeft: 12 },
-  sectionTitle: { fontSize: 18, fontWeight: '700', color: '#333', marginLeft: 1 },
+  sectionTitle: { fontSize: 18, fontWeight: '600', color: '#333', marginLeft: 1 },
   cityLabel: { fontSize: 12, color: '#999', marginTop: 2 },
   inputWrapper: { position: 'relative', zIndex: 10 },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f5f5f5',
-    borderRadius: 12,
+    backgroundColor: '#f8f9fb',
+    borderRadius: 14,
     paddingHorizontal: 14,
-    paddingVertical: 14,
+    paddingVertical: 12,
     borderWidth: 1,
-    borderColor: '#e0e0e0',
+    borderColor: '#e1e8f1',
+  },
+  inputRowFocused: {
+    backgroundColor: '#fff',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
   },
   searchIcon: { marginRight: 5 },
   input: { flex: 1, fontSize: 16, color: '#333', padding: 9 },
@@ -510,47 +601,100 @@ const styles = StyleSheet.create({
   noResultsText: { fontSize: 14, color: '#aaa', flex: 1 },
   divider: {
     height: 1,
-    backgroundColor: '#ebebeb',
+    backgroundColor: '#e7edf4',
     marginVertical: 18,
     marginHorizontal: 2,
   },
   quickSearchHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     marginBottom: 14,
+  },
+  quickSearchIconBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#eef3fb',
   },
   quickSearchTitle: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#888',
+    fontWeight: '700',
+    color: '#556274',
     textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    letterSpacing: 0.8,
   },
-  quickSection: { gap: 16 },
-  quickRow: { gap: 7 },
+  quickSection: { gap: 12 },
+  quickRow: {
+    gap: 10,
+    borderWidth: 1,
+    borderColor: '#e4ebf4',
+    borderRadius: 14,
+    backgroundColor: '#f9fbff',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
+  quickRowHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  quickRowTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  quickRowIconWrap: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   quickRowLabel: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#555',
+    fontWeight: '700',
+    color: '#334155',
+    letterSpacing: 0.1,
+  },
+  quickRowCountPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: '#edf2f9',
+  },
+  quickRowCount: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   chipScroll: { paddingVertical: 2, paddingRight: 8, gap: 8 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
-    borderWidth: 1.2,
+    paddingLeft: 8,
+    paddingRight: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#dbe5f1',
     backgroundColor: '#fff',
-    gap: 5,
-    shadowColor: '#000',
+    gap: 7,
+    shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
     elevation: 1,
   },
-  chipLabel: { fontSize: 13, fontWeight: '500' },
+  chipIconWrap: {
+    width: 21,
+    height: 21,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipLabel: { fontSize: 12, fontWeight: '600', color: '#334155' },
   bottomSpacing: { height: 50 },
 });
 
