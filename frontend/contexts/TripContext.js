@@ -529,7 +529,7 @@ export const TripProvider = ({ children }) => {
           const formatDate = (date) => {
             if (!date) return null;
             if (typeof date === 'string') return date;
-            return date.toISOString().split('T')[0];
+            return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
           };
 
           console.log('[UPDATE] Syncing dates to backend:', activePlan.backendId);
@@ -1461,7 +1461,7 @@ export const TripProvider = ({ children }) => {
     const formatDate = (date) => {
       if (!date) return null;
       if (typeof date === 'string') return date;
-      return date.toISOString().split('T')[0];
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     };
 
     try {
