@@ -12,6 +12,10 @@ tests/
 │   └── test_main_endpoints.py    # FastAPI endpoint tests
 ├── unit/                         # app/ module unit tests
 │   ├── test_context_builder.py
+│   ├── test_deepfm_feature_encoder.py
+│   ├── test_deepfm_model_loader.py
+│   ├── test_deepfm_predictor.py
+│   ├── test_deepfm_tag_matcher.py
 │   ├── test_feature_aggregator.py
 │   ├── test_feature_store_document_builder.py
 │   ├── test_feature_store_event_processor.py
@@ -23,7 +27,7 @@ tests/
 │   ├── test_tripbag_service.py
 │   ├── test_user_service.py
 │   └── test_weather_alert_service.py
-├── test_predictor.py             # model/ tests
+├── test_predictor.py             # DeepFM integration smoke tests
 ├── docs/                         # Per-file test plan documents
 └── README.md
 ```
@@ -48,7 +52,11 @@ Individual test plans with Test ID tables are in [`docs/`](docs/).
 | `unit/test_tripbag_service.py` | [tripbag_service_test.md](docs/tripbag_service_test.md) | 4 | `app/services/tripbag_service.py` |
 | `unit/test_user_service.py` | [user_service_test.md](docs/user_service_test.md) | 4 | `app/services/user_service.py` |
 | `unit/test_weather_alert_service.py` | [weather_alert_service_test.md](docs/weather_alert_service_test.md) | 3 | `app/services/weather_alert_service.py` |
-| `test_predictor.py` | [predictor_test.md](docs/predictor_test.md) | 12 | `model/deepfm_predict.py` |
+| `unit/test_deepfm_predictor.py` | [deepfm_predictor_test.md](docs/deepfm_predictor_test.md) | 7 | `model/deepfm_predict.py` core logic |
+| `unit/test_deepfm_feature_encoder.py` | [deepfm_feature_encoder_test.md](docs/deepfm_feature_encoder_test.md) | 5 | `model/deepfm/feature_encoder.py` |
+| `unit/test_deepfm_tag_matcher.py` | [deepfm_tag_matcher_test.md](docs/deepfm_tag_matcher_test.md) | 4 | `model/deepfm/tag_matcher.py` |
+| `unit/test_deepfm_model_loader.py` | [deepfm_model_loader_test.md](docs/deepfm_model_loader_test.md) | 6 | `model/deepfm/model_loader.py` helper methods |
+| `test_predictor.py` | [predictor_test.md](docs/predictor_test.md) | 2 | Real-model DeepFM integration smoke |
 
 ---
 
