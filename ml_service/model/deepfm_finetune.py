@@ -43,65 +43,22 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from model.utils import DATA_DIR, MODEL_DIR, seed_everything
-from deepctr_torch.models import DeepFM
-from deepctr_torch.inputs import SparseFeat, DenseFeat, VarLenSparseFeat, get_feature_names
-from model.weighted_deepfm import WeightedDeepFM
-from app.taxonomy import ALL_WANTS_TAGS, CUISINE_KEYWORDS
-
-# Stable vocabularies (must match deepfm_train.py)
-WANTS_VOCAB = {tag: idx + 1 for idx, tag in enumerate(sorted(ALL_WANTS_TAGS))}
-WANTS_VOCAB_SIZE = len(WANTS_VOCAB) + 1
-
-CUISINE_VOCAB = {tag: idx + 1 for idx, tag in enumerate(sorted(CUISINE_KEYWORDS))}
-CUISINE_VOCAB_SIZE = len(CUISINE_VOCAB) + 1
-
-# ==========================================================
-# Paths
-# ==========================================================
-MODEL_DIR_SAVED = MODEL_DIR / "saved_models"
-MODEL_PATH = MODEL_DIR_SAVED / "deepfm_smarttravel_multilabel.pth"
-ENCODER_PATH = MODEL_DIR_SAVED / "label_encoders_multilabel.pkl"
-SCALER_PATH = MODEL_DIR_SAVED / "dense_scaler_multilabel.pkl"
-CONFIG_PATH = MODEL_DIR_SAVED / "model_config_multilabel.pkl"
-
-DEFAULT_DATA_PATH = DATA_DIR / "processed" / "retrain_data.csv"
+from model.training.paths import (
+    MODEL_DIR_SAVED, MODEL_PATH, ENCODER_PATH, SCALER_PATH, CONFIG_PATH,
+    RETRAIN_CSV_PATH,
+)
+from model.training.config import FineTuneConfig
+from model.training.deepfm_common import (
+    WANTS_VOCAB, WANTS_VOCAB_SIZE, CUISINE_VOCAB, CUISINE_VOCAB_SIZE,
+    parse_varlen_column, parse_weight_column,
+    build_feature_columns, get_varlen_feature_defs,
+    build_model, select_device,
+)
 
 
 # ==========================================================
-# Helpers (same as deepfm_train.py)
+# Sample weighting
 # ==========================================================
-def parse_varlen_column(series: pd.Series, vocab: dict, max_len: int) -> np.ndarray:
-    """Parse pipe-separated tag strings into padded integer index arrays."""
-    result = np.zeros((len(series), max_len), dtype=np.int64)
-    for i, val in enumerate(series.fillna("")):
-        val = str(val)
-        if not val or val == "nan":
-            continue
-        tags = val.split("|")
-        for j, tag in enumerate(tags[:max_len]):
-            tag = tag.strip()
-            if tag in vocab:
-                result[i, j] = vocab[tag]
-    return result
-
-
-def parse_weight_column(series: pd.Series, max_len: int) -> np.ndarray:
-    """Parse pipe-separated weight strings into padded float arrays."""
-    result = np.zeros((len(series), max_len), dtype=np.float32)
-    for i, val in enumerate(series.fillna("")):
-        val = str(val)
-        if not val or val == "nan":
-            continue
-        parts = val.split("|")
-        for j, w in enumerate(parts[:max_len]):
-            w = w.strip()
-            if w:
-                try:
-                    result[i, j] = float(w)
-                except ValueError:
-                    pass
-    return result
-
 
 def compute_sample_weights(ratings: np.ndarray) -> np.ndarray:
     """Compute per-sample weights so high-rating errors cost more.
@@ -119,9 +76,6 @@ def compute_sample_weights(ratings: np.ndarray) -> np.ndarray:
     return weights.astype(np.float32)
 
 
-# ==========================================================
-# Weighted MSE Loss
-# ==========================================================
 class WeightedMSELoss(nn.Module):
     """MSE loss that accepts per-sample weights."""
 
@@ -189,7 +143,7 @@ def finetune(args):
     # ------------------------------------------------------------------
     # 2. Load fine-tuning dataset
     # ------------------------------------------------------------------
-    csv_path = Path(args.data_path) if args.data_path else DEFAULT_DATA_PATH
+    csv_path = Path(args.data_path) if args.data_path else RETRAIN_CSV_PATH
     if not csv_path.exists():
         print(f"[ERROR] {csv_path} not found!")
         print("   Please build training data first:")
@@ -411,33 +365,16 @@ def finetune(args):
     # ------------------------------------------------------------------
     # 8. Build feature columns (must match baseline architecture)
     # ------------------------------------------------------------------
-    fixlen_feature_columns = []
-    varlen_feature_columns = []
-
-    for feat in base_sparse_features:
-        if feat in vocab_sizes:
-            fixlen_feature_columns.append(
-                SparseFeat(feat, vocabulary_size=vocab_sizes[feat], embedding_dim=EMBEDDING_DIM)
-            )
-
-    if has_varlen:
-        for field_name, weight_name, vocab, vsize, maxlen in varlen_feature_defs:
-            varlen_feature_columns.append(
-                VarLenSparseFeat(
-                    SparseFeat(field_name, vocabulary_size=vsize, embedding_dim=EMBEDDING_DIM),
-                    maxlen=maxlen,
-                    combiner="mean",
-                )
-            )
-    else:
-        for feat in binary_features:
-            if feat in df.columns:
-                fixlen_feature_columns.append(DenseFeat(feat, 1))
-
-    for feat in dense_features:
-        fixlen_feature_columns.append(DenseFeat(feat, 1))
-
-    all_feature_columns = fixlen_feature_columns + varlen_feature_columns
+    all_feature_columns, varlen_feature_columns, _ = build_feature_columns(
+        df=df,
+        label_encoders=label_encoders,
+        vocab_sizes=vocab_sizes,
+        embedding_dim=EMBEDDING_DIM,
+        has_varlen=has_varlen,
+        varlen_feature_defs=varlen_feature_defs,
+        binary_features=binary_features,
+        dense_features=dense_features,
+    )
 
     # ------------------------------------------------------------------
     # 9. Build model input
@@ -481,42 +418,22 @@ def finetune(args):
     # ------------------------------------------------------------------
     # 11. Reconstruct model and load baseline weights
     # ------------------------------------------------------------------
-    def _cuda_capable():
-        if not torch.cuda.is_available():
-            return False
-        major, _ = torch.cuda.get_device_capability(0)
-        return major >= 7
-    device = "cuda" if _cuda_capable() else "cpu"
+    device = select_device()
 
     varlen_names = [v.name for v in varlen_feature_columns] if has_varlen else []
     varlen_weight_map = {vd[0]: vd[1] for vd in varlen_feature_defs} if has_varlen else {}
 
     dnn_hidden_units = config.get("dnn_hidden_units", (256, 128))
 
-    if has_varlen and varlen_names:
-        model = WeightedDeepFM(
-            linear_feature_columns=all_feature_columns,
-            dnn_feature_columns=all_feature_columns,
-            varlen_feature_names=varlen_names,
-            varlen_weight_map=varlen_weight_map,
-            task="regression",
-            device=device,
-            dnn_hidden_units=dnn_hidden_units,
-            dnn_dropout=args.dnn_dropout,
-            l2_reg_embedding=args.l2_reg_embedding,
-            l2_reg_dnn=args.l2_reg_dnn,
-        )
-    else:
-        model = DeepFM(
-            linear_feature_columns=all_feature_columns,
-            dnn_feature_columns=all_feature_columns,
-            task="regression",
-            device=device,
-            dnn_hidden_units=dnn_hidden_units,
-            dnn_dropout=args.dnn_dropout,
-            l2_reg_embedding=args.l2_reg_embedding,
-            l2_reg_dnn=args.l2_reg_dnn,
-        )
+    model = build_model(
+        all_feature_columns=all_feature_columns,
+        varlen_feature_defs=varlen_feature_defs,
+        dnn_hidden_units=dnn_hidden_units,
+        dnn_dropout=args.dnn_dropout,
+        l2_reg_embedding=args.l2_reg_embedding,
+        l2_reg_dnn=args.l2_reg_dnn,
+        device=device,
+    )
 
     # Load baseline weights (with size-mismatch handling for extended vocabs)
     if not MODEL_PATH.exists():
