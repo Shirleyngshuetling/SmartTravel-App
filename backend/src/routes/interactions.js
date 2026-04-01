@@ -1,22 +1,27 @@
 import express from "express";
 import {
-  recommendedHandler,
-  weatherAlertsHandler,
-} from "../controllers/feedController.js";
+  addToWishlistHandler,
+  removeFromWishlistHandler,
+  recordViewDetailsHandler,
+  recordUserEventHandler,
+} from "../controllers/interactionController.js";
 import { authenticateToken } from "../middleware/authMiddleware.js";
 
 /**
- * Feed routes for personalized recommendations and content.
- * @author Shirley Ng Shuet Ling
+ * Interaction routes for wishlist, view tracking, and user behaviour events.
  */
 const router = express.Router();
 
-// GET /api/feed/recommended - Gets initial personalized feed of recommended destinations
-// POST /api/feed/recommended - Gets paginated recommendations with excluded items
-router.get("/recommended", authenticateToken, recommendedHandler);
-router.post("/recommended", authenticateToken, recommendedHandler);
+// POST /api/interactions/wishlist - Add a place to the user's wishlist
+router.post("/wishlist", authenticateToken, addToWishlistHandler);
 
-// POST /api/feed/weather_alerts - Gets recommendations for days with significant weather
-router.post("/weather_alerts", authenticateToken, weatherAlertsHandler);
+// DELETE /api/interactions/wishlist - Remove a place from the user's wishlist
+router.delete("/wishlist", authenticateToken, removeFromWishlistHandler);
+
+// PUT /api/interactions/view - Record view/details analytics event
+router.put("/view", authenticateToken, recordViewDetailsHandler);
+
+// PUT /api/interactions/event - Record user behaviour analytics event (-> MongoDB user_events)
+router.put("/event", authenticateToken, recordUserEventHandler);
 
 export default router;

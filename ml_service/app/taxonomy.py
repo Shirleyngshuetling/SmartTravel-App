@@ -1,4 +1,4 @@
-"""taxonomy — single source of truth for category / tag / wants_* mappings
+"""taxonomy - single source of truth for category / tag / wants_* mappings
 ==========================================================================
 
 Every dictionary that maps between PostgreSQL ``tags`` values,
@@ -20,7 +20,7 @@ Consumers
 from typing import Dict, List, Set, Tuple
 
 # ==========================================================================
-#  0. CITY CATALOG — canonical ML-service city definitions
+#  0. CITY CATALOG - canonical ML-service city definitions
 #
 #  These are the supported UK cities used across data fetch, synthetic
 #  generation, and runtime context enrichment.
@@ -84,7 +84,7 @@ OVERPASS_LARGE_CITY_NAMES: Set[str] = {
 }
 
 # ==========================================================================
-#  1. SWIPE CARDS — 8 onboarding cards → fine-grained tags
+#  1. SWIPE CARDS - 8 onboarding cards → fine-grained tags
 #
 #  The onboarding UI presents 8 swipe cards.  PostgreSQL stores these as
 #  8 booleans (wants_chill_cafe … wants_attractions).  The DeepFM model
@@ -158,7 +158,7 @@ ALL_WANTS_TAGS: List[str] = list(
 
 
 # ==========================================================================
-#  2. VALID_WANTS_FEATURES — the 71 wants_* feature names the model uses
+#  2. VALID_WANTS_FEATURES - the 71 wants_* feature names the model uses
 #
 #  Extracted from model_config_multilabel.pkl.  Used to validate that
 #  mapped features actually exist in the trained model.
@@ -181,7 +181,7 @@ VALID_WANTS_FEATURES: Set[str] = {
 
 
 # ==========================================================================
-#  3. CATEGORY_TO_WANTS — display category → fine-grained wants_* features
+#  3. CATEGORY_TO_WANTS - display category → fine-grained wants_* features
 #
 #  Maps the display category arriving from user_events (entity.category)
 #  into the wants_* feature names the model consumes.
@@ -254,7 +254,7 @@ CATEGORY_TO_WANTS: Dict[str, List[str]] = {
 
 
 # ==========================================================================
-#  4. SEMANTIC_MAP — unified semantic tag matching
+#  4. SEMANTIC_MAP - unified semantic tag matching
 #
 #  Maps a wants_* or category name to related tag names for computing
 #  tag-matching features at inference time (deepfm_predict) and for
@@ -264,7 +264,7 @@ CATEGORY_TO_WANTS: Dict[str, List[str]] = {
 # ==========================================================================
 SEMANTIC_MAP: Dict[str, List[str]] = {
     # -----------------------------------------------------------------
-    # Food & Dining — Casual & Quick Service
+    # Food & Dining - Casual & Quick Service
     # -----------------------------------------------------------------
     "cafe":              ["cafe", "food", "social", "casual_dining", "quick_service", "bakery", "sweet"],
     "coffee":            ["cafe", "coffee", "food", "quick_service", "social"],
@@ -280,7 +280,7 @@ SEMANTIC_MAP: Dict[str, List[str]] = {
     "takeaway":          ["takeaway", "fast_food", "quick_service", "food"],
 
     # -----------------------------------------------------------------
-    # Food & Dining — Restaurants & Specialty
+    # Food & Dining - Restaurants & Specialty
     # -----------------------------------------------------------------
     "restaurant":        ["restaurant", "food", "dining", "social", "casual_dining"],
     "deli":              ["deli", "food", "quick_service", "shopping"],
@@ -300,7 +300,7 @@ SEMANTIC_MAP: Dict[str, List[str]] = {
     "social":            ["cafe", "bar", "pub", "social", "restaurant", "nightlife"],
 
     # -----------------------------------------------------------------
-    # Art / Culture / History — Museums & Galleries
+    # Art / Culture / History - Museums & Galleries
     # -----------------------------------------------------------------
     "museum":            ["museum", "cultural", "historic", "art", "attraction"],
     "art_gallery":       ["art_gallery", "gallery", "art", "cultural", "attraction"],
@@ -309,7 +309,7 @@ SEMANTIC_MAP: Dict[str, List[str]] = {
     "cultural":          ["museum", "gallery", "art", "cultural", "historic", "theatre", "library"],
 
     # -----------------------------------------------------------------
-    # Art / Culture / History — Entertainment Venues
+    # Art / Culture / History - Entertainment Venues
     # -----------------------------------------------------------------
     "theatre":           ["theatre", "entertainment", "cultural", "attraction"],
     "theater":           ["theatre", "entertainment", "cultural", "attraction"],
@@ -317,7 +317,7 @@ SEMANTIC_MAP: Dict[str, List[str]] = {
     "arts_centre":       ["arts_centre", "cultural", "entertainment", "art"],
 
     # -----------------------------------------------------------------
-    # Art / Culture / History — Educational & Information
+    # Art / Culture / History - Educational & Information
     # -----------------------------------------------------------------
     "library":           ["library", "cultural", "books", "attraction"],
     "books":             ["library", "books", "cultural", "shopping"],
@@ -325,7 +325,7 @@ SEMANTIC_MAP: Dict[str, List[str]] = {
     "college":           ["college", "cultural", "attraction"],
 
     # -----------------------------------------------------------------
-    # Art / Culture / History — Religious & Heritage Sites
+    # Art / Culture / History - Religious & Heritage Sites
     # -----------------------------------------------------------------
     "church":            ["church", "place_of_worship", "historic", "cultural", "attraction"],
     "place_of_worship":  ["place_of_worship", "historic", "cultural", "church"],
@@ -451,7 +451,7 @@ CATEGORY_KEYWORDS: List[str] = [
 
 
 # ==========================================================================
-#  5. POI environment groups — used by synthetic rating logic & runtime boost
+#  5. POI environment groups - used by synthetic rating logic & runtime boost
 # ==========================================================================
 OUTDOOR_POI_TAGS: Set[str] = {
     "park", "outdoor", "nature", "garden", "zoo", "viewpoint",
@@ -493,7 +493,7 @@ def normalise_category(raw: str) -> str:
     return token.lower().strip().replace(" ", "_")
 
 # ==========================================================================
-#  7. EVENT_CATEGORY_TO_POI_TAGS — runtime event boost mapping
+#  7. EVENT_CATEGORY_TO_POI_TAGS - runtime event boost mapping
 #
 #  Maps event category strings returned by event providers to sets of POI
 #  tags.  When events of a given category are active in a city, POIs whose

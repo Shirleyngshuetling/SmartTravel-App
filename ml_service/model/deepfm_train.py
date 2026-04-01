@@ -19,6 +19,7 @@ Output:
   model/saved_models/dense_scaler_multilabel.pkl
   model/saved_models/model_config_multilabel.pkl
 """
+import argparse
 import numpy as np
 import pandas as pd
 import torch
@@ -40,96 +41,19 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from model.utils import DATA_DIR, MODEL_DIR, seed_everything
-from deepctr_torch.models import DeepFM
-from deepctr_torch.inputs import SparseFeat, DenseFeat, VarLenSparseFeat, get_feature_names
-from model.weighted_deepfm import WeightedDeepFM
-from app.taxonomy import ALL_WANTS_TAGS, CUISINE_KEYWORDS
+from model.training.paths import (
+    MODEL_DIR_SAVED, MODEL_PATH, ENCODER_PATH, SCALER_PATH, CONFIG_PATH,
+    DEFAULT_CSV_PATH,
+)
+from model.training.config import DeepFMConfig
+from model.training.deepfm_common import (
+    WANTS_VOCAB, WANTS_VOCAB_SIZE, CUISINE_VOCAB, CUISINE_VOCAB_SIZE,
+    parse_varlen_column, parse_weight_column,
+    select_dense_features, build_feature_columns, get_varlen_feature_defs,
+    build_model, select_device, ENGINEERED_MATCH_FEATURES,
+)
+from deepctr_torch.inputs import SparseFeat, DenseFeat
 
-# Stable vocabulary for VarLen features (must match generate_users_with_swipes.py)
-WANTS_VOCAB = {tag: idx + 1 for idx, tag in enumerate(sorted(ALL_WANTS_TAGS))}
-WANTS_VOCAB_SIZE = len(WANTS_VOCAB) + 1  # +1 for padding idx 0
-
-# Separate cuisine vocabulary for poi_cuisines VarLen feature
-CUISINE_VOCAB = {tag: idx + 1 for idx, tag in enumerate(sorted(CUISINE_KEYWORDS))}
-CUISINE_VOCAB_SIZE = len(CUISINE_VOCAB) + 1  # +1 for padding idx 0
-
-
-def parse_varlen_column(series: pd.Series, vocab: dict, max_len: int) -> np.ndarray:
-    """Parse pipe-separated tag strings into padded integer index arrays.
-
-    Parameters
-    ----------
-    series : pd.Series
-        Column of pipe-separated tag strings (e.g. "museum|cafe|park").
-    vocab : dict
-        Mapping of tag name → integer index (1-based, 0 = padding).
-    max_len : int
-        Fixed output length; sequences shorter than this are zero-padded,
-        longer ones are truncated.
-
-    Returns
-    -------
-    np.ndarray
-        2-D array of shape (len(series), max_len) with integer indices.
-    """
-    result = np.zeros((len(series), max_len), dtype=np.int64)
-    for i, val in enumerate(series.fillna("")):
-        val = str(val)
-        if not val or val == "nan":
-            continue
-        tags = val.split("|")
-        for j, tag in enumerate(tags[:max_len]):
-            tag = tag.strip()
-            if tag in vocab:
-                result[i, j] = vocab[tag]
-    return result
-
-
-def parse_weight_column(series: pd.Series, max_len: int) -> np.ndarray:
-    """Parse pipe-separated weight strings into padded float arrays.
-
-    Parameters
-    ----------
-    series : pd.Series
-        Column of pipe-separated weight strings (e.g. "0.9|0.5|0.7").
-    max_len : int
-        Fixed output length; shorter sequences are zero-padded.
-
-    Returns
-    -------
-    np.ndarray
-        2-D array of shape (len(series), max_len) with float weights.
-    """
-    result = np.zeros((len(series), max_len), dtype=np.float32)
-    for i, val in enumerate(series.fillna("")):
-        val = str(val)
-        if not val or val == "nan":
-            continue
-        parts = val.split("|")
-        for j, w in enumerate(parts[:max_len]):
-            w = w.strip()
-            if w:
-                try:
-                    result[i, j] = float(w)
-                except ValueError:
-                    pass
-    return result
-
-
-# ==========================================================
-# Paths
-# ==========================================================
-CSV_PATH = DATA_DIR / "processed" / "user_feedback_place.csv"
-MODEL_DIR_SAVED = MODEL_DIR / "saved_models"
-MODEL_DIR_SAVED.mkdir(parents=True, exist_ok=True)
-
-MODEL_PATH = MODEL_DIR_SAVED / "deepfm_smarttravel_multilabel.pth"
-ENCODER_PATH = MODEL_DIR_SAVED / "label_encoders_multilabel.pkl"
-SCALER_PATH = MODEL_DIR_SAVED / "dense_scaler_multilabel.pkl"
-CONFIG_PATH = MODEL_DIR_SAVED / "model_config_multilabel.pkl"
-
-
-import argparse
 
 # ==========================================================
 # Training Function with FULL Feature Set
@@ -159,7 +83,7 @@ def train_multilabel(args):
     seed_everything(42)
 
     # 1 - Load dataset
-    csv_path = Path(args.data_path) if args.data_path else CSV_PATH
+    csv_path = Path(args.data_path) if args.data_path else DEFAULT_CSV_PATH
     if not csv_path.exists():
         print(f"[ERROR] {csv_path} not found!")
         print("   Please run the merge pipeline first:")
@@ -185,25 +109,8 @@ def train_multilabel(args):
     has_legacy = any(col.startswith("wants_") for col in df.columns)
 
     # VarLen feature definitions
-    VARLEN_MAX_LEN = 25  # Max tags per VarLen field
-
-    varlen_feature_defs = []
+    varlen_feature_defs = get_varlen_feature_defs(df, max_len=args.varlen_max_len)
     if has_varlen:
-        # Each entry: (field_name, weight_field_name, vocab, vocab_size, max_len)
-        # travel_plan_onboarding_wants has no weights (binary swipe cards)
-        # learned_general_wants: always present (from null-plan browsing)
-        # learned_plan_wants: only for active plans (from in-plan browsing)
-        varlen_feature_defs = [
-            ("travel_plan_onboarding_wants", None, WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
-            ("learned_general_wants", "learned_general_weights", WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
-            ("learned_plan_wants", "learned_plan_weights", WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
-            ("poi_tags", "poi_tag_weights", WANTS_VOCAB, WANTS_VOCAB_SIZE, VARLEN_MAX_LEN),
-            ("poi_cuisines", "poi_cuisine_weights", CUISINE_VOCAB, CUISINE_VOCAB_SIZE, VARLEN_MAX_LEN),
-        ]
-        # Filter to only fields present in the data
-        varlen_feature_defs = [
-            vd for vd in varlen_feature_defs if vd[0] in df.columns
-        ]
         print(f"\n[INFO] VarLen features detected:")
         for vd in varlen_feature_defs:
             non_empty = (df[vd[0]].fillna("").astype(str).str.len() > 0).sum()
@@ -229,42 +136,8 @@ def train_multilabel(args):
 
         binary_features = wants_features + top_tag_features + cuisine_features
 
-    # Dense features for base model (no clickstream — those go to XGBoost)
-    #
-    # The engineered match features below
-    # are re-computations of the SAME heuristic used to generate synthetic
-    # ratings.  Including them lets the model reverse-engineer the label
-    # function instead of learning genuine preference patterns.  They are
-    # dropped by default (--drop_match_features defaults to True).
-    engineered_match_features = [
-        "tag_match_ratio",
-        "weighted_match_score",
-        "tag_overlap_count",
-        "preference_alignment",
-        "category_group_match",
-        "is_preferred_category_group",
-    ]
-    base_dense_features = [
-        # User features
-        "age", "price_sensitivity",
-
-        # Context features
-        "hour", "temperature",
-
-        # TAG MATCHING FEATURES (from merge pipeline)
-        # These are dropped by default to avoid heuristic leakage.
-        # Re-enable with --no_drop_match_features once real data dominates.
-        "tag_overlap_count", "tag_match_ratio",
-        "weighted_match_score", "preference_alignment",
-        "category_group_match", "is_preferred_category_group",
-    ]
-
-    if args.drop_match_features:
-        base_dense_features = [
-            f for f in base_dense_features if f not in engineered_match_features
-        ]
-
-    dense_features = [f for f in base_dense_features if f in df.columns]
+    # Dense features
+    dense_features = select_dense_features(df, drop_match=args.drop_match_features)
 
     target = "feedback_rating"
 
@@ -319,11 +192,7 @@ def train_multilabel(args):
     
     print("[SUCCESS] Cleaned numeric features")
 
-    # Step 4: Scale dense features
-    scaler = StandardScaler()
-
-
-    # Step 5: Encode categorical features
+    # Step 4: Encode categorical features
     label_encoders = {}
     vocab_sizes = {}
     
@@ -339,6 +208,7 @@ def train_multilabel(args):
         # training data is missing some, so inference never hits an
         # unseen label.
         if feat == "season":
+            from sklearn.preprocessing import LabelEncoder
             all_seasons = ["winter", "spring", "summer", "autumn"]
             le = LabelEncoder()
             le.fit(all_seasons)
@@ -346,6 +216,7 @@ def train_multilabel(args):
                 {cls: idx for idx, cls in enumerate(le.classes_)}
             ).fillna(0).astype(int)
         else:
+            from sklearn.preprocessing import LabelEncoder
             le = LabelEncoder()
             df[feat] = le.fit_transform(df[feat])
 
@@ -359,6 +230,7 @@ def train_multilabel(args):
                 print(f"[WARNING] Skipping missing binary feature: {feat}")
                 continue
             df[feat] = df[feat].fillna(0).astype(int).clip(0, 1)
+            from sklearn.preprocessing import LabelEncoder
             le = LabelEncoder()
             le.classes_ = np.array([0, 1])
             label_encoders[feat] = le
@@ -389,7 +261,7 @@ def train_multilabel(args):
         pickle.dump(label_encoders, f)
     print(f"[SUCCESS] Saved label encoders → {ENCODER_PATH}")
 
-    # Step 6: Split train/test
+    # Step 5: Split train/test
     # Add original index column so VarLen arrays can be sliced after resampling
     df["_orig_idx"] = np.arange(len(df))
     train_df, test_df = train_test_split(df, test_size=0.2, random_state=42)
@@ -413,7 +285,7 @@ def train_multilabel(args):
         print(f"   {bin_name}: {count} samples ({percentage:.1f}%)")
 
     # Intelligent Downsampling + Oversampling Strategy
-    # 1. Keep ALL high-signal ratings (>= 3.5) — these represent genuine interest.
+    # 1. Keep ALL high-signal ratings (>= 3.5) - these represent genuine interest.
     # 2. Downsample 2-star ratings aggressively (they are over-represented noise).
     # 3. Oversample rare high ratings (4.5, 5.0) so they aren't drowned out.
 
@@ -474,6 +346,7 @@ def train_multilabel(args):
     print(f"\n[INFO] Final balanced dataset size: {len(train_df)}")
 
     # Scale using only training data
+    scaler = None
     if dense_features:
         scaler = StandardScaler()
         train_df[dense_features] = scaler.fit_transform(train_df[dense_features])
@@ -486,58 +359,33 @@ def train_multilabel(args):
 
         # Optionally down-weight engineered match features after scaling
         if (not args.drop_match_features) and args.match_feature_weight != 1.0:
-            for feat in engineered_match_features:
+            for feat in ENGINEERED_MATCH_FEATURES:
                 if feat in train_df.columns:
                     train_df[feat] = train_df[feat] * args.match_feature_weight
                     test_df[feat] = test_df[feat] * args.match_feature_weight
             print(
                 f"[INFO] Applied match feature weight: {args.match_feature_weight}"
             )
-    # Step 7: Define DeepFM feature columns
-    EMBEDDING_DIM = 8 
-    fixlen_feature_columns = []
-    varlen_feature_columns = []
 
-    # Add base sparse features
-    for feat in base_sparse_features:
-        if feat in vocab_sizes:
-            fixlen_feature_columns.append(
-                SparseFeat(feat, vocabulary_size=vocab_sizes[feat], embedding_dim=EMBEDDING_DIM)
-            )
-
-    if has_varlen:
-        # VarLenSparseFeat — deepctr-torch 0.2.9 doesn't support weight_name,
-        # so we use unweighted mean pooling.  Weight-based signal is already
-        # captured by dense features (weighted_match_score, preference_alignment).
-        for field_name, weight_name, vocab, vsize, maxlen in varlen_feature_defs:
-            varlen_feature_columns.append(
-                VarLenSparseFeat(
-                    SparseFeat(field_name, vocabulary_size=vsize, embedding_dim=EMBEDDING_DIM),
-                    maxlen=maxlen,
-                    combiner="mean",
-                )
-            )
-        print(f"\n[INFO] VarLenSparseFeat columns: {[v.name for v in varlen_feature_columns]}")
-    else:
-        # Legacy: binary features as DenseFeat
-        for feat in binary_features:
-            if feat in df.columns:
-                fixlen_feature_columns.append(DenseFeat(feat, 1))
-
-    # Add dense features (including tag matching!)
-    for feat in dense_features:
-        fixlen_feature_columns.append(DenseFeat(feat, 1))
-
-    all_feature_columns = fixlen_feature_columns + varlen_feature_columns
-    feature_names = get_feature_names(all_feature_columns)
+    # Step 6: Define DeepFM feature columns
+    all_feature_columns, varlen_feature_columns, feature_names = build_feature_columns(
+        df=df,
+        label_encoders=label_encoders,
+        vocab_sizes=vocab_sizes,
+        embedding_dim=args.embedding_dim,
+        has_varlen=has_varlen,
+        varlen_feature_defs=varlen_feature_defs,
+        binary_features=binary_features,
+        dense_features=dense_features,
+    )
     print(f"\n[INFO] DeepFM architecture:")
     print(f"   • Sparse features: {len([f for f in all_feature_columns if isinstance(f, SparseFeat)])}")
     print(f"   • VarLen features: {len(varlen_feature_columns)}")
     print(f"   • Dense features: {len([f for f in all_feature_columns if isinstance(f, DenseFeat)])}")
     print(f"   • Total input dimension: {len(feature_names)}")
-    print(f"   • Embedding dimension: {EMBEDDING_DIM}")
+    print(f"   • Embedding dimension: {args.embedding_dim}")
 
-    # Step 8: Prepare model input
+    # Step 7: Prepare model input
     # Use _orig_idx to slice VarLen arrays (handles balanced sampling with duplicates)
     train_orig_idx = train_df["_orig_idx"].values
     test_orig_idx = test_df["_orig_idx"].values
@@ -554,14 +402,14 @@ def train_multilabel(args):
         
         for name in feature_names:
             if has_varlen and name in varlen_arrays:
-                idx_arr, wt_arr = varlen_arrays[name]  # ← Now we keep weights!
+                idx_arr, wt_arr = varlen_arrays[name]
                 mi[name] = idx_arr[orig_idx]
                 # Use the weight field name from config; if None, use "{name}_weights" with uniform values
                 weight_key = weight_field_map.get(name)
                 if weight_key is None:
                     # Uniform weights - still need to provide weight array for model
                     weight_key = f"{name}_weights"
-                mi[weight_key] = wt_arr[orig_idx]  # ← Add weights with correct name
+                mi[weight_key] = wt_arr[orig_idx]
             elif name == "_orig_idx":
                 continue
             elif name in data_df.columns:
@@ -620,13 +468,7 @@ def train_multilabel(args):
     print(f"   [SUCCESS] Data checks passed")
 
     print("\n[INFO] Using Optimized Hyperparameters...")
-    def _cuda_capable():
-        if not torch.cuda.is_available():
-            return False
-        major, _ = torch.cuda.get_device_capability(0)
-        return major >= 7  # sm_70+ required by this PyTorch build
-    device = "cuda" if _cuda_capable() else "cpu"
-
+    device = select_device()
 
     # Construct hidden units from args
     dnn_hidden_units = []
@@ -642,14 +484,14 @@ def train_multilabel(args):
 
     # Save model configuration WITH hardcoded best params
     MODEL_CONFIG = {
-        "embedding_dim": EMBEDDING_DIM,
+        "embedding_dim": args.embedding_dim,
         "base_sparse_features": base_sparse_features,
         "wants_features": wants_features,
         "tag_features": top_tag_features,
         "cuisine_features": cuisine_features,
         "binary_features": binary_features,
         "dense_features": dense_features,
-        "engineered_match_features": engineered_match_features,
+        "engineered_match_features": ENGINEERED_MATCH_FEATURES,
         "match_feature_weight": args.match_feature_weight,
         "drop_match_features": args.drop_match_features,
         "vocab_sizes": vocab_sizes,
@@ -672,40 +514,16 @@ def train_multilabel(args):
         pickle.dump(MODEL_CONFIG, f)
     print(f"[SUCCESS] Saved model configuration with best params → {CONFIG_PATH}")
 
-
-    # Step 9: Build & compile model with BEST parameters
-    # Get VarLen feature names for weighted pooling
-    varlen_names = [v.name for v in varlen_feature_columns] if has_varlen else []
-    varlen_weight_map = {vd[0]: vd[1] for vd in varlen_feature_defs} if has_varlen else {}
-    
-    # Use WeightedDeepFM if we have VarLen features with weights
-    if has_varlen and varlen_names:
-        print(f"\n[INFO] Using WeightedDeepFM with weighted pooling for: {varlen_names}")
-        print(f"       Weight field mapping: {varlen_weight_map}")
-        model = WeightedDeepFM(
-            linear_feature_columns=all_feature_columns,
-            dnn_feature_columns=all_feature_columns,
-            varlen_feature_names=varlen_names,
-            varlen_weight_map=varlen_weight_map,
-            task="regression",
-            device=device,
-            dnn_hidden_units=tuple(dnn_hidden_units),
-            dnn_dropout=args.dnn_dropout,
-            l2_reg_embedding=args.l2_reg_embedding,
-            l2_reg_dnn=args.l2_reg_dnn,
-        )
-    else:
-        print(f"\n[INFO] Using standard DeepFM (no weighted pooling)")
-        model = DeepFM(
-            linear_feature_columns=all_feature_columns,
-            dnn_feature_columns=all_feature_columns,
-            task="regression",
-            device=device,
-            dnn_hidden_units=tuple(dnn_hidden_units),
-            dnn_dropout=args.dnn_dropout,
-            l2_reg_embedding=args.l2_reg_embedding,
-            l2_reg_dnn=args.l2_reg_dnn,
-        )
+    # Step 8: Build & compile model with BEST parameters
+    model = build_model(
+        all_feature_columns=all_feature_columns,
+        varlen_feature_defs=varlen_feature_defs,
+        dnn_hidden_units=tuple(dnn_hidden_units),
+        dnn_dropout=args.dnn_dropout,
+        l2_reg_embedding=args.l2_reg_embedding,
+        l2_reg_dnn=args.l2_reg_dnn,
+        device=device,
+    )
     
     total_params = sum(p.numel() for p in model.parameters())
     trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -714,7 +532,7 @@ def train_multilabel(args):
     print(f"   Total: {total_params:,}")
     print(f"   Trainable: {trainable_params:,}")
 
-        # --- Per-group parameter breakdown ---
+    # --- Per-group parameter breakdown ---
     emb_params   = sum(p.numel() for n, p in model.named_parameters() if "embedding" in n)
     dnn_params   = sum(p.numel() for n, p in model.named_parameters() if "dnn" in n.lower())
     linear_params = sum(p.numel() for n, p in model.named_parameters() if "linear" in n.lower())
@@ -724,7 +542,7 @@ def train_multilabel(args):
     n_sparse    = len([c for c in all_feature_columns if isinstance(c, SparseFeat)])
     n_varlen    = len(varlen_feature_columns)
     n_dense     = len([c for c in all_feature_columns if isinstance(c, DenseFeat)])
-    dnn_input_size = (n_sparse + n_varlen) * EMBEDDING_DIM + n_dense
+    dnn_input_size = (n_sparse + n_varlen) * args.embedding_dim + n_dense
 
     print(f"\n[INFO] Parameter breakdown by component:")
     print(f"   {'Component':<28} {'Params':>10}  {'% of total':>10}")
@@ -740,7 +558,7 @@ def train_multilabel(args):
         print(f"   {label:<28} {count:>10,}  {pct:>9.1f}%  {bar}")
 
     print(f"\n[INFO] DNN sizing analysis:")
-    print(f"   DNN input size  = ({n_sparse} sparse + {n_varlen} varlen) × {EMBEDDING_DIM} emb + {n_dense} dense = {dnn_input_size}")
+    print(f"   DNN input size  = ({n_sparse} sparse + {n_varlen} varlen) × {args.embedding_dim} emb + {n_dense} dense = {dnn_input_size}")
     print(f"   DNN hidden units: {tuple(dnn_hidden_units)}")
     prev = dnn_input_size
     for i, units in enumerate(dnn_hidden_units):
@@ -810,7 +628,7 @@ def train_multilabel(args):
     # Train model with early stopping
     print("\n[INFO] Training DeepFM with enhanced features...")
     print(f"   Device: {device}")
-    print(f"   Embedding dim: {EMBEDDING_DIM}")
+    print(f"   Embedding dim: {args.embedding_dim}")
     print(f"   DNN architecture: {tuple(dnn_hidden_units)} with {args.dnn_dropout:.2f} dropout")
     print(f"   Batch size: {args.batch_size}")
     print(f"   Max epochs: 20 (with early stopping)")
@@ -915,7 +733,7 @@ def train_multilabel(args):
         }
     })()
 
-    # Step 11: Print training metrics
+    # Step 9: Print training metrics
     print("\n[INFO] Training History:")
     epochs = len(all_train_loss)
     print(f"{ 'Epoch':<7} { 'Train Loss':<12} { 'Train MSE':<12} { 'Val MSE':<12} { 'Status':<10}")
@@ -930,11 +748,11 @@ def train_multilabel(args):
             f"{status:<10}"
         )
 
-    # Step 12: Save model
+    # Step 10: Save model
     torch.save(model.state_dict(), MODEL_PATH)
     print(f"\n[SUCCESS] Model saved → {MODEL_PATH}")
 
-    # Step 13: Evaluate on test set
+    # Step 11: Evaluate on test set
     print("\n[INFO] Final Evaluation:")
     preds = model.predict(test_model_input)
     preds = pd.Series(preds.reshape(-1)).replace([float("inf"), -float("inf")], np.nan).fillna(0)
@@ -959,17 +777,14 @@ def train_multilabel(args):
     print(f"   Pearson Correlation: {corr_coef:.4f} (p-value: {p_value:.2e})")
     print(f"   Best Epoch: {best_epoch}")
     
-    # Step 14: Feature importance analysis
+    # Step 12: Feature importance analysis
     print("\n" + "="*70)
     print("[INFO] FEATURE CONTRIBUTION ANALYSIS")
     print("="*70)
 
     model.eval()
 
-    # --- 14a: Linear weights for dense features ---
-    # DeepFM's linear part has a weight vector over the flattened input.
-    # For DenseFeat(f, 1) the corresponding linear weight directly reflects
-    # how much that feature shifts the output in the linear component.
+    # --- 12a: Linear weights for dense features ---
     try:
         linear_weights = {}
         linear_model = model.linear_model  # deepctr-torch LinearModel
@@ -998,9 +813,7 @@ def train_multilabel(args):
     except Exception as e:
         print(f"[WARNING] Could not extract linear weights: {e}")
 
-    # --- 14b: Embedding L2 norms for sparse / VarLen features ---
-    # A larger average embedding norm means the model is using that feature's
-    # embedding space more heavily to capture interactions.
+    # --- 12b: Embedding L2 norms for sparse / VarLen features ---
     try:
         print("\n[INFO] Embedding L2 norms (sparse / VarLen features):")
         embedding_norms = {}
@@ -1027,9 +840,7 @@ def train_multilabel(args):
     except Exception as e:
         print(f"[WARNING] Could not extract embedding norms: {e}")
 
-    # --- 14c: Permutation importance on the test set ---
-    # For each feature we shuffle its values and measure the MSE increase.
-    # Larger ΔMSE = the model relies on that feature more.
+    # --- 12c: Permutation importance on the test set ---
     try:
         print("\n[INFO] Permutation importance (test set, ΔMSE ↑ = more important):")
         base_mse = mean_squared_error(true_labels, preds)
@@ -1094,7 +905,7 @@ def train_multilabel(args):
     if tag_match_features:
         print(f"\n[INFO] Tag Matching Feature Statistics (before scaling):")
         # Load original unscaled data for interpretation
-        df_orig = pd.read_csv(CSV_PATH)
+        df_orig = pd.read_csv(csv_path)
         for feat in tag_match_features:
             if feat in df_orig.columns:
                 mean_val = df_orig[feat].mean()
@@ -1103,7 +914,7 @@ def train_multilabel(args):
                 max_val = df_orig[feat].max()
                 print(f"   {feat:<30}: mean={mean_val:.4f}, std={std_val:.4f}, range=[{min_val:.2f}, {max_val:.2f}]")
     
-    # Step 15: Visualization
+    # Step 13: Visualization
     try:
         plt.figure(figsize=(15, 5))
         
@@ -1175,6 +986,8 @@ if __name__ == "__main__":
     parser.add_argument('--l2_reg_embedding', type=float, default=0.000058, help='L2 regularization for embeddings.')
     parser.add_argument('--l2_reg_dnn', type=float, default=0.001048, help='L2 regularization for DNN.')
     parser.add_argument('--batch_size', type=int, default=128, help='Batch size for training.')
+    parser.add_argument('--embedding_dim', type=int, default=8, help='Embedding dimension.')
+    parser.add_argument('--varlen_max_len', type=int, default=25, help='Max tokens per VarLen field.')
     parser.add_argument(
         '--drop_match_features',
         action='store_true',

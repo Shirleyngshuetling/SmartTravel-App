@@ -91,9 +91,9 @@ def process_exploration_radius(responses: pd.Series) -> Dict[str, float]:
     """
     radius_map = {
         "< 1 km (walking only)": 1,
-        "1–3 km (short transit/bike ride)": 2,
-        "3–5 km": 4,
-        "5–10 km": 7.5,
+        "1-3 km (short transit/bike ride)": 2,
+        "3-5 km": 4,
+        "5-10 km": 7.5,
         "10+ km (distance not a concern)": 15
     }
     
@@ -122,12 +122,12 @@ def process_active_hours(responses_df: pd.DataFrame) -> Dict[str, float]:
         Mapping of time-period label -> empirical probability.
     """
     time_periods = [
-        "6am–9am",
-        "9am–12pm",
-        "12pm–3pm",
-        "3pm–6pm",
-        "6pm–9pm",
-        "9pm–12am",
+        "6am-9am",
+        "9am-12pm",
+        "12pm-3pm",
+        "3pm-6pm",
+        "6pm-9pm",
+        "9pm-12am",
         "After 12am"
     ]
     

@@ -13,13 +13,13 @@ most common label (2.0 = no interaction).
 Relevance mapping
 -----------------
     feedback_score >= 4.5  → relevance 3  (tripbag_add / navigate) 1
-    feedback_score 3.5–4.0 → relevance 2  (click + dwell) 2
+    feedback_score 3.5-4.0 → relevance 2  (click + dwell) 2
     feedback_score == 2.5  → relevance 1  (impression + low dwell) 6
     feedback_score <= 2.0  → relevance 0  (ignored / removed)
 
 Data requirements
 -----------------
-- ``data/processed/xgboost_training_data.csv``  — XGBoost features + labels
+- ``data/processed/xgboost_training_data.csv``  - XGBoost features + labels
 - A trained DeepFM model  (``model/saved_models/deepfm_*``)
 - A trained XGBoost model (``model/saved_models/xgboost_*``)
 
@@ -53,20 +53,18 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from model.utils import DATA_DIR, MODEL_DIR, seed_everything, chronological_user_split
-from model.xgboost_train import ALL_FEATURES, LABEL_COL
+from model.xgboost_config import ALL_FEATURES, LABEL_COL
+from model.training.paths import XGBOOST_CSV_PATH, ALPHA_TUNING_RESULTS_PATH, PROCESSED_DIR
 
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
-
-PROCESSED_DIR = DATA_DIR / "processed"
-CSV_PATH = PROCESSED_DIR / "xgboost_training_data.csv"
 
 
 # ---------------------------------------------------------------------------
 # Relevance mapping
 # ---------------------------------------------------------------------------
 def feedback_to_relevance(score: float) -> int:
-    """Map a feedback score (1–5) to NDCG relevance grade (0–3)."""
+    """Map a feedback score (1-5) to NDCG relevance grade (0-3)."""
     if score >= 4.5:
         return 3
     if score >= 3.5:
@@ -202,7 +200,7 @@ def main(args=None):
     parser = argparse.ArgumentParser(
         description="Tune ensemble alpha using NDCG with relevance mapping."
     )
-    parser.add_argument("--input", type=str, default=str(CSV_PATH), help="Training CSV path")
+    parser.add_argument("--input", type=str, default=str(XGBOOST_CSV_PATH), help="Training CSV path")
     parser.add_argument("--step", type=float, default=0.05, help="Alpha step size")
     parser.add_argument("--top_k", type=int, default=10, help="NDCG cutoff position")
     parser.add_argument("--seed", type=int, default=42)
@@ -211,7 +209,7 @@ def main(args=None):
     seed_everything(args.seed)
 
     logger.info("=" * 60)
-    logger.info("ALPHA TUNING — Late-Fusion Ensemble")
+    logger.info("ALPHA TUNING - Late-Fusion Ensemble")
     logger.info("=" * 60)
 
     # Load data
@@ -225,7 +223,7 @@ def main(args=None):
 
     # Use only the held-out tune split (last 20% of each user's
     # chronological interactions) so XGBoost scores are evaluated on
-    # data it was NOT trained on — prevents memorised labels from
+    # data it was NOT trained on - prevents memorised labels from
     # artificially driving alpha toward 0.
     _, df = chronological_user_split(full_df, train_frac=0.8)
     logger.info("Using tune split: %d rows", len(df))
