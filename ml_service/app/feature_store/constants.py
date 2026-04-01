@@ -61,7 +61,7 @@ EVENT_WEIGHTS: Dict[str, float] = {
 CARD_DWELL_CLICK_WEIGHT = 0.3      # dwell + click → full dwell weight
 CARD_DWELL_NO_CLICK_WEIGHT = 0.15  # dwell without click → half weight
 
-# Feedback rating scale (assumes 1–5 stars)
+# Feedback rating scale (assumes 1-5 stars)
 # Weight is linearly scaled: rating=5 → +1.5, rating=3 → 0.0, rating=1 → -1.5
 FEEDBACK_RATING_NEUTRAL = 3.0           # midpoint of 1-5 scale
 FEEDBACK_RATING_MAX = 5.0               # maximum rating value

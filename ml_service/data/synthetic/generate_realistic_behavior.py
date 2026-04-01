@@ -517,12 +517,12 @@ def generate_context(trip_date: datetime, season: str, city: str) -> Dict[str, A
         
         # Map to hour
         hour_map = {
-            "6am–9am": random.randint(6, 9),
-            "9am–12pm": random.randint(9, 12),
-            "12pm–3pm": random.randint(12, 15),
-            "3pm–6pm": random.randint(15, 18),
-            "6pm–9pm": random.randint(18, 21),
-            "9pm–12am": random.randint(21, 24),
+            "6am-9am": random.randint(6, 9),
+            "9am-12pm": random.randint(9, 12),
+            "12pm-3pm": random.randint(12, 15),
+            "3pm-6pm": random.randint(15, 18),
+            "6pm-9pm": random.randint(18, 21),
+            "9pm-12am": random.randint(21, 24),
             "After 12am": random.randint(0, 3)
         }
         hour = hour_map.get(time_period, random.randint(9, 18))

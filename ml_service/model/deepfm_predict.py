@@ -74,7 +74,7 @@ class DeepFMPredictor:
         self.encoder = FeatureEncoder(self.loader)
 
     # ======================================================
-    #  Predict single user–place record
+    #  Predict single user-place record
     # ======================================================
 
     def predict_score(self, row_dict: dict) -> float:

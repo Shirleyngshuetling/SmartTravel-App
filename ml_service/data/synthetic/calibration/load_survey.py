@@ -320,12 +320,12 @@ def get_preferred_time_periods(survey: Optional[Dict]) -> Dict[str, float]:
 
     # Default distribution (balanced across day)
     return {
-        "6am–9am": 0.1,
-        "9am–12pm": 0.2,
-        "12pm–3pm": 0.2,
-        "3pm–6pm": 0.2,
-        "6pm–9pm": 0.2,
-        "9pm–12am": 0.1,
+        "6am-9am": 0.1,
+        "9am-12pm": 0.2,
+        "12pm-3pm": 0.2,
+        "3pm-6pm": 0.2,
+        "6pm-9pm": 0.2,
+        "9pm-12am": 0.1,
         "After 12am": 0.0
     }
 

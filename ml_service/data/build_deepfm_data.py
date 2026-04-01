@@ -7,13 +7,13 @@ compatible with ``deepfm_train.py``.
 
 Data sources
 ------------
-- MongoDB ``user_events``          – behavioural clickstream
-- MongoDB ``recommendation_logs``  – model predictions (for implicit negatives)
-- MongoDB ``feature_store``        – learned preference VarLen features
-- PostgreSQL ``users``             – user demographics
-- PostgreSQL ``places_of_interest``– POI metadata
-- PostgreSQL ``user_place_interactions`` – explicit pre/post visit ratings
-- PostgreSQL ``travel_plans``      – onboarding swipe card preferences
+- MongoDB ``user_events``          - behavioural clickstream
+- MongoDB ``recommendation_logs``  - model predictions (for implicit negatives)
+- MongoDB ``feature_store``        - learned preference VarLen features
+- PostgreSQL ``users``             - user demographics
+- PostgreSQL ``places_of_interest``- POI metadata
+- PostgreSQL ``user_place_interactions`` - explicit pre/post visit ratings
+- PostgreSQL ``travel_plans``      - onboarding swipe card preferences
 
 Output
 ------
@@ -112,7 +112,7 @@ _CARD_KEY_MAP = {
     "wants_attractions": "attractions",
 }
 
-# CSV column order – must match what deepfm_train.py expects
+# CSV column order - must match what deepfm_train.py expects
 CSV_COLUMNS = [
     "user_id", "plan_id", "poi_id", "osm_id",
     "age", "price_sensitivity",

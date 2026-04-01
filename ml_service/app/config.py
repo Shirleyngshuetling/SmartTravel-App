@@ -12,7 +12,7 @@ DEFAULT_ALPHA: float = 0.85
 
 SCORE_MIN: float = 1.0
 SCORE_MAX: float = 5.0
-"""Valid prediction range (1–5 star rating)."""
+"""Valid prediction range (1-5 star rating)."""
 
 SCORE_RANGE: float = SCORE_MAX - SCORE_MIN
 """Span of the prediction range (4.0). Used for normalisation."""

@@ -1,5 +1,5 @@
 """
-SmartTravel – Model Utilities
+SmartTravel - Model Utilities
 -----------------------------
 Defines global paths, reproducibility helpers, and data-splitting utilities.
 Used across training, inference, and pipelines.

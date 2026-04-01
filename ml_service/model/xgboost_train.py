@@ -3,7 +3,7 @@
 
 Trains an XGBoost regression model on user behavioural features extracted
 from ``recommendation_logs``.  The model learns to predict a feedback score
-(1–5 scale, same as DeepFM) from continuous behavioural signals that DeepFM
+(1-5 scale, same as DeepFM) from continuous behavioural signals that DeepFM
 is not designed to exploit — dwell times, CTRs, retention rates, planning
 intensity, session patterns, and category-level engagement.
 

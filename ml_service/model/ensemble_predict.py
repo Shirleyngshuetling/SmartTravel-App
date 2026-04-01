@@ -75,7 +75,7 @@ class EnsemblePredictor:
         ----------
         alpha : float
             Weight for DeepFM score.  ``1 - alpha`` is applied to XGBoost.
-            Must be in [0, 1].  Typical values: 0.6–0.9.
+            Must be in [0, 1].  Typical values: 0.6-0.9.
             Higher alpha = more emphasis on tag matching.
             Lower alpha = more emphasis on behavioural signals.
         """

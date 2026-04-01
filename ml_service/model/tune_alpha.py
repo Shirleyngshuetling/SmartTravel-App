@@ -13,7 +13,7 @@ most common label (2.0 = no interaction).
 Relevance mapping
 -----------------
     feedback_score >= 4.5  → relevance 3  (tripbag_add / navigate) 1
-    feedback_score 3.5–4.0 → relevance 2  (click + dwell) 2
+    feedback_score 3.5-4.0 → relevance 2  (click + dwell) 2
     feedback_score == 2.5  → relevance 1  (impression + low dwell) 6
     feedback_score <= 2.0  → relevance 0  (ignored / removed)
 
@@ -66,7 +66,7 @@ CSV_PATH = PROCESSED_DIR / "xgboost_training_data.csv"
 # Relevance mapping
 # ---------------------------------------------------------------------------
 def feedback_to_relevance(score: float) -> int:
-    """Map a feedback score (1–5) to NDCG relevance grade (0–3)."""
+    """Map a feedback score (1-5) to NDCG relevance grade (0-3)."""
     if score >= 4.5:
         return 3
     if score >= 3.5:

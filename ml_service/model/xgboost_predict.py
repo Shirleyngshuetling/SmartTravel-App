@@ -5,7 +5,7 @@ Inference wrapper for the trained XGBoost behavioural model.
 
 Loads the saved model and feature list, accepts a user's behavioural
 snapshot (from ``feature_store``) plus per-candidate POI metadata, and
-returns a predicted feedback score (1–5) for each candidate.
+returns a predicted feedback score (1-5) for each candidate.
 
 This forms the **behavioural tower** of the late-fusion ensemble::
 
@@ -228,7 +228,7 @@ class XGBoostPredictor:
         candidates_df: pd.DataFrame,
         poi_ctr_lookup: dict | None = None,
     ) -> np.ndarray:
-        """Return an array of predicted scores (1–5) for each candidate row.
+        """Return an array of predicted scores (1-5) for each candidate row.
 
         Parameters
         ----------
