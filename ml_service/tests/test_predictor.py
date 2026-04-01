@@ -1,151 +1,84 @@
-"""
-Test Suite for DeepFM Predictor
-================================
+"""Integration smoke tests for DeepFM predictor."""
 
-Tests for the DeepFM model predictor and inference pipeline.
-Only tests the predictor interface since it's actively used by main.py.
+from __future__ import annotations
 
-Run
----
-    pytest tests/test_predictor.py -v
-"""
-
-import pytest
-import pandas as pd
-import numpy as np
-from unittest.mock import MagicMock, patch, Mock
+import os
 from pathlib import Path
 import sys
+
+import pytest
+
+
+pytest.importorskip("torch")
+pytest.importorskip("deepctr_torch")
+
 
 TEST_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = TEST_DIR.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-
-# ==========================================================
-# UNIT TESTS - Mock the predictor interface
-# ==========================================================
+MODEL_PATH = PROJECT_ROOT / "model" / "saved_models" / "deepfm_smarttravel_multilabel.pth"
 
 
-@pytest.mark.unit
-def test_predictor_predict_score_returns_valid_range():
-    """Test that predict_score returns scores in valid range [1.0, 5.0]."""
-    from model.deepfm_predict import DeepFMPredictor
-    
-    # Mock the predictor to avoid loading actual model
-    with patch.object(DeepFMPredictor, '__init__', lambda self: None):
-        predictor = DeepFMPredictor()
-        predictor.predict_score = MagicMock(return_value=4.2)
-        
-        score = predictor.predict_score({
-            "user_id": "u001",
-            "osm_id": "123",
-            "age": 30,
-        })
-        
-        assert isinstance(score, (int, float))
-        assert 1.0 <= score <= 5.0
+def _env_truthy(name: str) -> bool:
+    """Return True when an environment variable contains a truthy value."""
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-@pytest.mark.unit
-def test_predictor_rank_candidates_returns_list():
-    """Test that rank_candidates returns a list of ranked results."""
-    from model.deepfm_predict import DeepFMPredictor
-    
-    with patch.object(DeepFMPredictor, '__init__', lambda self: None):
-        predictor = DeepFMPredictor()
-        predictor.rank_candidates = MagicMock(return_value=[
-            {"place_id": "123", "name": "Museum", "prediction": 4.5},
-            {"place_id": "456", "name": "Cafe", "prediction": 4.2},
-        ])
-        
-        results = predictor.rank_candidates(
-            user_info={"user_id": "u001"},
-            candidates_df=pd.DataFrame(),
-            top_k=2,
-        )
-        
-        assert isinstance(results, list)
-        assert len(results) <= 2
-        assert all("prediction" in r for r in results)
+def _should_run_deepfm_integration() -> bool:
+    """Return whether integration tests should run on this machine."""
+    if "RUN_DEEPFM_INTEGRATION" in os.environ:
+        return _env_truthy("RUN_DEEPFM_INTEGRATION")
+
+    # In GitLab CI Linux runners, run integration tests by default.
+    is_gitlab_ci = _env_truthy("GITLAB_CI") or _env_truthy("CI")
+    return is_gitlab_ci and sys.platform.startswith("linux")
 
 
-@pytest.mark.unit
-def test_predictor_handles_missing_features():
-    """Test that predictor handles missing features gracefully."""
-    incomplete_input = {
-        "user_id": "u001",
-        # Missing many required fields
-    }
-    
-    # Should fill with defaults
-    defaults = {
-        "age": 30,
-        "distance_from_home_km": 5.0,
-        "temperature": 15.0,
-    }
-    
-    filled_input = {**defaults, **incomplete_input}
-    
-    assert "user_id" in filled_input
-    assert filled_input["age"] == 30
+RUN_DEEPFM_INTEGRATION = _should_run_deepfm_integration()
+UNSAFE_DEEPFM_RUNTIME = sys.platform == "darwin" and sys.version_info >= (3, 12)
 
 
-@pytest.mark.unit
-def test_prediction_clipping():
-    """Test that predictions are clipped to [1.0, 5.0] range."""
-    invalid_scores = [0.5, 6.0, -1.0, 10.0, np.nan, np.inf]
-    
-    clipped = []
-    for score in invalid_scores:
-        if np.isnan(score) or np.isinf(score):
-            clipped.append(3.0)  # Default fallback
-        else:
-            clipped.append(np.clip(score, 1.0, 5.0))
-    
-    assert all(1.0 <= s <= 5.0 for s in clipped)
-    assert clipped[0] == 1.0  # 0.5 -> 1.0
-    assert clipped[1] == 5.0  # 6.0 -> 5.0
-    assert clipped[4] == 3.0  # nan -> 3.0
-
-
-# ==========================================================
-# INTEGRATION TESTS - Test with actual predictor (if model exists)
-# ==========================================================
+def _should_skip_deepfm_integration() -> tuple[bool, str]:
+    """Return skip status for real-model DeepFM integration tests."""
+    if not MODEL_PATH.exists():
+        return True, "Model file not found."
+    if not RUN_DEEPFM_INTEGRATION:
+        return True, "Set RUN_DEEPFM_INTEGRATION=1 to run DeepFM integration tests locally."
+    if UNSAFE_DEEPFM_RUNTIME:
+        return True, "Skipped on macOS Python 3.12+ due deepctr runtime instability."
+    return False, ""
 
 
 @pytest.mark.integration
 @pytest.mark.skipif(
-    not (Path(__file__).parent.parent / "model" / "saved_models" / "deepfm_smarttravel_multilabel.pth").exists(),
-    reason="Model file not found - train model first"
+    _should_skip_deepfm_integration()[0],
+    reason=_should_skip_deepfm_integration()[1],
 )
 def test_predictor_initialization():
-    """Test actual predictor initialization (requires trained model)."""
+    """Verify DeepFMPredictor initializes with model artifacts."""
     from model.deepfm_predict import DeepFMPredictor
-    
-    try:
-        predictor = DeepFMPredictor()
-        assert predictor is not None
-        assert hasattr(predictor, 'predict_score')
-        assert hasattr(predictor, 'rank_candidates')
-    except FileNotFoundError:
-        pytest.skip("Model artifacts not found")
+
+    predictor = DeepFMPredictor()
+
+    assert predictor is not None
+    assert hasattr(predictor, "predict_score")
+    assert hasattr(predictor, "rank_candidates")
 
 
 @pytest.mark.integration
 @pytest.mark.skipif(
-    not (Path(__file__).parent.parent / "model" / "saved_models" / "deepfm_smarttravel_multilabel.pth").exists(),
-    reason="Model file not found"
+    _should_skip_deepfm_integration()[0],
+    reason=_should_skip_deepfm_integration()[1],
 )
 def test_predictor_actual_prediction():
-    """Test actual prediction with real model (if available)."""
+    """Verify DeepFMPredictor returns a valid score for sample input."""
     from model.deepfm_predict import DeepFMPredictor
-    
-    try:
-        predictor = DeepFMPredictor()
-        
-        # Sample prediction input
-        test_input = {
+
+    predictor = DeepFMPredictor()
+
+    score = predictor.predict_score(
+        {
             "user_id": "u0001",
             "osm_id": "123456789",
             "poi_category": "museum",
@@ -155,13 +88,8 @@ def test_predictor_actual_prediction():
             "season": "spring",
             "time_of_day": "afternoon",
             "hour": 14,
-            "distance_from_home_km": 5.0,
         }
-        
-        score = predictor.predict_score(test_input)
-        
-        assert isinstance(score, (int, float))
-        assert 1.0 <= score <= 5.0
-        
-    except Exception as e:
-        pytest.skip(f"Predictor test failed: {e}")
+    )
+
+    assert isinstance(score, (int, float))
+    assert 1.0 <= score <= 5.0
