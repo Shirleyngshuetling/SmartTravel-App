@@ -22,6 +22,7 @@ tests/
 │   ├── test_feature_store_rollups.py
 │   ├── test_feature_store_scoring.py
 │   ├── test_main_utils_and_services.py
+│   ├── test_model_utils.py
 │   ├── test_db_connect.py
 │   ├── test_place_service.py
 │   ├── test_recommendation_service.py
@@ -57,6 +58,7 @@ Individual test plans with Test ID tables are in [`docs/`](docs/).
 | `unit/test_deepfm_feature_encoder.py` | [deepfm_feature_encoder_test.md](docs/deepfm_feature_encoder_test.md) | 5 | `model/deepfm/feature_encoder.py` |
 | `unit/test_deepfm_tag_matcher.py` | [deepfm_tag_matcher_test.md](docs/deepfm_tag_matcher_test.md) | 4 | `model/deepfm/tag_matcher.py` |
 | `unit/test_deepfm_model_loader.py` | [deepfm_model_loader_test.md](docs/deepfm_model_loader_test.md) | 6 | `model/deepfm/model_loader.py` helper methods |
+| `unit/test_model_utils.py` | [model_utils_test.md](docs/model_utils_test.md) | 4 | `model/utils.py` |
 | `unit/test_db_connect.py` | [db_connect_test.md](docs/db_connect_test.md) | 4 | `database/db_connect.py` |
 | `test_predictor.py` | [predictor_test.md](docs/predictor_test.md) | 2 | Real-model DeepFM integration smoke |
 
@@ -132,7 +134,6 @@ pytest tests/ --cov=app --cov-report=html
 | `model/ensemble_predict.py` | `test_ensemble_predict.py` | `docs/ensemble_predict_test.md` |
 | `model/xgboost_predict.py` | `test_xgboost_predict.py` | `docs/xgboost_predict_test.md` |
 | `model/xgboost_train.py` | `test_xgboost_train.py` | `docs/xgboost_train_test.md` |
-| `model/utils.py` | `test_model_utils.py` | `docs/model_utils_test.md` |
 | `model/deepfm/` helpers | `test_deepfm_helpers.py` | `docs/deepfm_helpers_test.md` |
 | `data/build_xgboost_data.py` | `test_build_xgboost_data.py` | `docs/build_xgboost_data_test.md` |
 | `data/data_fetch/training/fetch_overpass.py` | `test_training_fetch_overpass.py` | `docs/training_fetch_overpass_test.md` |
