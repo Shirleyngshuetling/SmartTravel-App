@@ -106,12 +106,10 @@ def _compute_binary_matches(df: pd.DataFrame, match_counts, match_ratios, weight
     cuisine_cols = [col for col in df.columns if col.startswith("cuisine_")]
 
     if not wants_cols:
-        df["tag_overlap_count"] = 0.0
-        df["tag_match_ratio"] = 0.0
-        df["weighted_match_score"] = 0.0
-        df["preference_alignment"] = 0.0
-        df["category_group_match"] = 0.0
-        df["is_preferred_category_group"] = 0
+        n_rows = len(df)
+        match_counts.extend([0.0] * n_rows)
+        match_ratios.extend([0.0] * n_rows)
+        weighted_scores.extend([0.0] * n_rows)
         return
 
     for _, row in df.iterrows():
