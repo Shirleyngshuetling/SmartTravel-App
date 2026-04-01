@@ -10,6 +10,16 @@ At startup both sub-predictors are loaded.  The recommendation endpoint
 calls ``rank_candidates()`` which internally runs both models and merges
 their outputs.
 
+Why late-fusion?
+----------------
+DeepFM excels at matching user preferences (onboarding + learned) to POI
+tags, while XGBoost excels at modelling behavioural signals (dwell time,
+CTR, session patterns).  By keeping them separate and fusing at the score
+level we get:
+- Independent model updates (retrain one without the other)
+- Graceful degradation (if XGBoost fails, DeepFM alone still works)
+- Interpretable per-tower scores for debugging
+
 Usage::
 
     ensemble = EnsemblePredictor(alpha=0.6)
@@ -36,17 +46,38 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_ALPHA = 0.85
 
+# Default XGBoost score when a POI has no behavioural data.
+# 2.0 is below the midpoint (3.0) — we prefer POIs the user has
+# shown some behavioural signal for.
+XGB_SCORE_FALLBACK = 2.0
+
 
 class EnsemblePredictor:
-    """Late-fusion weighted ensemble of DeepFM + XGBoost."""
+    """Late-fusion weighted ensemble of DeepFM + XGBoost.
+
+    The ensemble runs both towers independently and fuses their scores::
+
+        final_score = alpha * deepfm_score + (1 - alpha) * xgboost_score
+
+    Where:
+    - ``alpha`` (default 0.85) is the DeepFM weight, tuned via NDCG
+    - DeepFM scores user-POI preference match (onboarding + learned tags)
+    - XGBoost scores behavioural alignment (dwell, CTR, session patterns)
+
+    If XGBoost is unavailable (model file missing), the ensemble falls
+    back to DeepFM-only scoring.
+    """
 
     def __init__(self, alpha: float = DEFAULT_ALPHA):
-        """
+        """Initialize both sub-predictors and set the fusion weight.
+
         Parameters
         ----------
         alpha : float
             Weight for DeepFM score.  ``1 - alpha`` is applied to XGBoost.
-            Must be in [0, 1].
+            Must be in [0, 1].  Typical values: 0.6–0.9.
+            Higher alpha = more emphasis on tag matching.
+            Lower alpha = more emphasis on behavioural signals.
         """
         if not 0.0 <= alpha <= 1.0:
             raise ValueError(f"alpha must be in [0, 1], got {alpha}")
@@ -55,6 +86,7 @@ class EnsemblePredictor:
         print(f"\n[ENSEMBLE] Initializing with alpha={alpha:.2f} "
               f"(DeepFM={alpha:.0%}, XGBoost={1-alpha:.0%})")
 
+        # Load both towers — DeepFM is required, XGBoost is optional
         self.deepfm = DeepFMPredictor()
         self.xgboost = XGBoostPredictor()
 
@@ -62,7 +94,16 @@ class EnsemblePredictor:
 
     # ------------------------------------------------------------------
     def set_alpha(self, alpha: float) -> None:
-        """Update the fusion weight at runtime."""
+        """Update the fusion weight at runtime without reloading models.
+
+        Useful for A/B testing different alpha values or adjusting
+        the balance based on user feedback.
+
+        Parameters
+        ----------
+        alpha : float
+            New DeepFM weight (must be in [0, 1]).
+        """
         if not 0.0 <= alpha <= 1.0:
             raise ValueError(f"alpha must be in [0, 1], got {alpha}")
         self.alpha = alpha
@@ -79,6 +120,12 @@ class EnsemblePredictor:
         compute_tag_matching: bool = True,
     ) -> list[dict]:
         """Run both towers and return fused top-k results.
+
+        Pipeline:
+        1. DeepFM tower: scores all candidates based on tag/preference matching
+        2. XGBoost tower: scores all candidates based on behavioural signals
+        3. Fusion: weighted average of both scores
+        4. Sort by fused score and return top-k
 
         Parameters
         ----------
@@ -105,12 +152,13 @@ class EnsemblePredictor:
         """
         import pandas as pd
 
-        # --- DeepFM tower ---
+        # --- DeepFM tower: preference/tag-matching scoring ---
+        # Request ALL candidates (not just top_k) so we can fuse with XGBoost
         deepfm_results = self.deepfm.rank_candidates(
             user_info=user_info,
             candidates_df=candidates_df,
             context=context,
-            top_k=len(candidates_df),  # get all scores, not just top_k
+            top_k=len(candidates_df),
             compute_tag_matching=compute_tag_matching,
         )
         deepfm_scores = {
@@ -118,7 +166,8 @@ class EnsemblePredictor:
             for r in deepfm_results
         }
 
-        # --- XGBoost tower ---
+        # --- XGBoost tower: behavioural scoring ---
+        # Scores based on dwell time, CTR, session patterns, etc.
         xgb_scores_arr = self.xgboost.predict_candidates(
             behavioral=behavioral,
             candidates_df=candidates_df,
@@ -130,25 +179,65 @@ class EnsemblePredictor:
             for pid, s in zip(candidates_df[place_id_col], xgb_scores_arr)
         }
 
-        # --- Fuse ---
-        alpha = self.alpha
-        fused: list[dict] = []
+        # --- Late-fusion: weighted average of both tower scores ---
+        fused = _fuse_scores(
+            deepfm_results, xgb_scores, self.alpha
+        )
 
-        for r in deepfm_results:
-            pid = str(r["place_id"])
-            d_score = r["prediction"]
-            x_score = xgb_scores.get(pid, 2.0)  # fallback for missing
-            final = alpha * d_score + (1.0 - alpha) * x_score
-
-            fused.append({
-                "place_id": pid,
-                "prediction": float(np.clip(final, 1.0, 5.0)),
-                "deepfm_score": float(d_score),
-                "xgb_score": float(x_score),
-                "score": float(np.clip(final, 1.0, 5.0)),
-                "tag_match_ratio": r.get("tag_match_ratio", 0.0),
-                "weighted_match_score": r.get("weighted_match_score", 0.0),
-            })
-
+        # Sort by fused score descending and return top-k
         fused.sort(key=lambda r: r["prediction"], reverse=True)
         return fused[:top_k]
+
+
+def _fuse_scores(
+    deepfm_results: list[dict],
+    xgb_scores: dict[str, float],
+    alpha: float,
+) -> list[dict]:
+    """Fuse DeepFM and XGBoost scores into a single prediction.
+
+    For each candidate POI, computes::
+
+        final = alpha * deepfm_score + (1 - alpha) * xgb_score
+
+    If a POI has no XGBoost score (e.g. no behavioural data), uses
+    ``XGB_SCORE_FALLBACK`` (2.0) as a conservative default.
+
+    Parameters
+    ----------
+    deepfm_results : list[dict]
+        Results from DeepFM tower (must have ``place_id`` and ``prediction``).
+    xgb_scores : dict
+        ``{place_id: xgboost_score}`` mapping.
+    alpha : float
+        DeepFM weight in [0, 1].
+
+    Returns
+    -------
+    list[dict]
+        Fused results with ``prediction``, ``deepfm_score``, ``xgb_score``,
+        and tag-matching metadata.
+    """
+    fused: list[dict] = []
+
+    for r in deepfm_results:
+        pid = str(r["place_id"])
+        d_score = r["prediction"]
+        x_score = xgb_scores.get(pid, XGB_SCORE_FALLBACK)
+
+        # Weighted fusion
+        final = alpha * d_score + (1.0 - alpha) * x_score
+
+        fused.append({
+            "place_id": pid,
+            # Clip to valid rating range [1.0, 5.0]
+            "prediction": float(np.clip(final, 1.0, 5.0)),
+            "deepfm_score": float(d_score),
+            "xgb_score": float(x_score),
+            "score": float(np.clip(final, 1.0, 5.0)),
+            # Pass through tag-matching metadata from DeepFM
+            "tag_match_ratio": r.get("tag_match_ratio", 0.0),
+            "weighted_match_score": r.get("weighted_match_score", 0.0),
+        })
+
+    return fused
