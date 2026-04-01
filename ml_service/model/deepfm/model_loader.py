@@ -1,4 +1,4 @@
-"""model.deepfm.model_loader — load config, artifacts, and construct the DeepFM model.
+"""model.deepfm.model_loader - load config, artifacts, and construct the DeepFM model.
 
 Extracted from the 195-line ``DeepFMPredictor.__init__``.  The
 ``ModelLoader`` class encapsulates all file I/O, checkpoint reconciliation,

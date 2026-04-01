@@ -1,4 +1,4 @@
-"""app.feature_store.scoring — pure scoring functions.
+"""app.feature_store.scoring - pure scoring functions.
 
 All functions here are pure (no side effects, no I/O) and depend only
 on constants from ``app.feature_store.constants``.

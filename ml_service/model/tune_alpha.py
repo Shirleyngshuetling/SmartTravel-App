@@ -19,7 +19,7 @@ Relevance mapping
 
 Data requirements
 -----------------
-- ``data/processed/xgboost_training_data.csv``  — XGBoost features + labels
+- ``data/processed/xgboost_training_data.csv``  - XGBoost features + labels
 - A trained DeepFM model  (``model/saved_models/deepfm_*``)
 - A trained XGBoost model (``model/saved_models/xgboost_*``)
 
@@ -209,7 +209,7 @@ def main(args=None):
     seed_everything(args.seed)
 
     logger.info("=" * 60)
-    logger.info("ALPHA TUNING — Late-Fusion Ensemble")
+    logger.info("ALPHA TUNING - Late-Fusion Ensemble")
     logger.info("=" * 60)
 
     # Load data
@@ -223,7 +223,7 @@ def main(args=None):
 
     # Use only the held-out tune split (last 20% of each user's
     # chronological interactions) so XGBoost scores are evaluated on
-    # data it was NOT trained on — prevents memorised labels from
+    # data it was NOT trained on - prevents memorised labels from
     # artificially driving alpha toward 0.
     _, df = chronological_user_split(full_df, train_frac=0.8)
     logger.info("Using tune split: %d rows", len(df))

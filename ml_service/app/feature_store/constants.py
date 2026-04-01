@@ -1,4 +1,4 @@
-"""app.feature_store.constants — all tunable parameters and event weights.
+"""app.feature_store.constants - all tunable parameters and event weights.
 
 This module is the single source of truth for every magic number, weight,
 and threshold used in the feature aggregation pipeline.  Extracted from
@@ -26,13 +26,13 @@ from typing import Dict
 # weights indicate disinterest.
 #
 # Weight rationale:
-#   - card_click (1.0):     Baseline positive signal — user tapped the card
-#   - card_dwell (0.3):     Passive signal — user looked but didn't click
-#   - modal_dwell (0.5):    Stronger passive — user opened the detail modal
-#   - card_impression (0.1): Very passive — card was merely shown
-#   - tripbag_add (1.2):    Strong positive — user saved to trip
-#   - tripbag_remove (-1.2): Strong negative — user removed from trip
-#   - poi_completed (2.5):  Ground truth — user physically visited the place
+#   - card_click (1.0):     Baseline positive signal - user tapped the card
+#   - card_dwell (0.3):     Passive signal - user looked but didn't click
+#   - modal_dwell (0.5):    Stronger passive - user opened the detail modal
+#   - card_impression (0.1): Very passive - card was merely shown
+#   - tripbag_add (1.2):    Strong positive - user saved to trip
+#   - tripbag_remove (-1.2): Strong negative - user removed from trip
+#   - poi_completed (2.5):  Ground truth - user physically visited the place
 #   - visit_navigate_click (1.8): Real-world navigation intent
 # ==========================================================================
 EVENT_WEIGHTS: Dict[str, float] = {
@@ -66,7 +66,7 @@ CARD_DWELL_NO_CLICK_WEIGHT = 0.15  # dwell without click → half weight
 FEEDBACK_RATING_NEUTRAL = 3.0           # midpoint of 1-5 scale
 FEEDBACK_RATING_MAX = 5.0               # maximum rating value
 FEEDBACK_BASE_WEIGHT = 1.5              # magnitude at extremes for pre-visit ratings
-FEEDBACK_POST_VISIT_BASE_WEIGHT = 1.0   # post-visit gets lower weight — pre-visit takes priority
+FEEDBACK_POST_VISIT_BASE_WEIGHT = 1.0   # post-visit gets lower weight - pre-visit takes priority
 FEEDBACK_NO_RATING_WEIGHT = 0.5         # mild positive when feedback has no rating (just tags)
 
 # Time-decay half-life in days.  Events older than this contribute ~50%
@@ -118,7 +118,7 @@ IMPRESSION_PENALTY_STRENGTH = 0.5  # How much to penalize low engagement
 # Per-tag confidence measures how much evidence we have for the learned weight.
 # Uses a Beta(alpha, beta) posterior where alpha counts positive evidence and
 # beta counts negative evidence.  The uninformative prior Beta(1,1) represents
-# "we know nothing" — confidence grows as observations accumulate.
+# "we know nothing" - confidence grows as observations accumulate.
 #
 # Positive events (alpha increments) use the same magnitude as EVENT_WEIGHTS.
 # Negative events (beta increments) use the absolute value.
@@ -132,11 +132,11 @@ IMPRESSION_PENALTY_STRENGTH = 0.5  # How much to penalize low engagement
 # so that DeepFM doesn't over-commit to an unreliable signal:
 #   effective_weight = confidence × learned_score + (1 - confidence) × PRIOR_WEIGHT
 # ==========================================================================
-BETA_PRIOR_ALPHA = 1.0   # Uninformative prior — 1 pseudo-success
-BETA_PRIOR_BETA = 1.0    # Uninformative prior — 1 pseudo-failure
+BETA_PRIOR_ALPHA = 1.0   # Uninformative prior - 1 pseudo-success
+BETA_PRIOR_BETA = 1.0    # Uninformative prior - 1 pseudo-failure
 PRIOR_WEIGHT = 0.5       # Neutral weight to shrink toward when uncertain
 
-# alpha/beta increment mapping — derived from EVENT_WEIGHTS.
+# alpha/beta increment mapping - derived from EVENT_WEIGHTS.
 # Positive-weight events contribute to alpha (evidence of interest).
 # Negative-weight events contribute to beta (evidence of disinterest).
 # Impression is a special case: passive exposure without action -> weak beta.
@@ -148,9 +148,9 @@ BETA_ALPHA_INCREMENTS: Dict[str, float] = {
     "tripbag_add":         1.2,
     "schedule_navigate_click":      1.5,
     "itinerary_add":       1.6,
-    # feedback_submitted is handled dynamically — weight depends on the rating value
+    # feedback_submitted is handled dynamically - weight depends on the rating value
     # Visit execution signals
-    "poi_completed":       2.5,   # ground truth visit — strong positive evidence
+    "poi_completed":       2.5,   # ground truth visit - strong positive evidence
     "visit_navigate_click":      1.8,   # real-world navigation intent
     "media_pin_drop":      1.3,   # emotional engagement at location
     "media_pin_share":     1.8,   # social sharing = satisfaction

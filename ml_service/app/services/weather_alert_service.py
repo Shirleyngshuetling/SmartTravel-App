@@ -1,4 +1,4 @@
-"""app.services.weather_alert_service — weather-alert recommendation logic.
+"""app.services.weather_alert_service - weather-alert recommendation logic.
 
 Extracted from main.py ``get_weather_alert_recommendations``.
 """

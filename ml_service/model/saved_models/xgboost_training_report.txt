@@ -1,4 +1,4 @@
-XGBoost Behavioral Model — Training Report
+XGBoost Behavioral Model - Training Report
 ==================================================
 
 Train samples:   268

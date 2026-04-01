@@ -1,4 +1,4 @@
-"""app.services.tripbag_service — tripbag recommendation logic.
+"""app.services.tripbag_service - tripbag recommendation logic.
 
 Extracted from main.py ``smart_recommend`` and ``also_added`` endpoints.
 """

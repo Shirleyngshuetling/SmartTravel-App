@@ -11,19 +11,19 @@ Architecture: Thin routing layer.  Business logic lives in app.services/*.
 
 Endpoints
 ---------
-- POST /api/feed/recommended  — Fully context-aware DeepFM recommendations
-- GET  /api/feed/recommended  — Same as POST but via query params
-- GET  /api/feed/nearby       — Random POIs in a city
-- GET  /api/destination/details — Single POI details by osm_id
-- GET  /api/destination/related — Related POIs by category & city
-- GET  /api/destination/search  — Keyword search for POIs
-- POST /api/tripbag/smart_recommend — Two-stage hybrid (content + DeepFM)
-- POST /api/tripbag/also_added      — Co-occurrence-based recommendations
-- POST /api/feed/weather_alerts     — Weather-aware recommendations
-- POST /api/user/onboarding         — Save user preferences (mocked)
-- POST /api/features/aggregate      — Trigger feature aggregation
-- POST /api/ml/aggregation/trigger  — Background aggregation job
-- POST /api/ml/training/trigger     — Background training job
+- POST /api/feed/recommended  - Fully context-aware DeepFM recommendations
+- GET  /api/feed/recommended  - Same as POST but via query params
+- GET  /api/feed/nearby       - Random POIs in a city
+- GET  /api/destination/details - Single POI details by osm_id
+- GET  /api/destination/related - Related POIs by category & city
+- GET  /api/destination/search  - Keyword search for POIs
+- POST /api/tripbag/smart_recommend - Two-stage hybrid (content + DeepFM)
+- POST /api/tripbag/also_added      - Co-occurrence-based recommendations
+- POST /api/feed/weather_alerts     - Weather-aware recommendations
+- POST /api/user/onboarding         - Save user preferences (mocked)
+- POST /api/features/aggregate      - Trigger feature aggregation
+- POST /api/ml/aggregation/trigger  - Background aggregation job
+- POST /api/ml/training/trigger     - Background training job
 """
 
 import os
@@ -198,7 +198,7 @@ def _reload_predictor() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """FastAPI lifespan handler — loads models and starts background scheduler.
+    """FastAPI lifespan handler - loads models and starts background scheduler.
 
     On startup:
     1. Load the DeepFM + XGBoost ensemble (or DeepFM-only fallback).
@@ -231,7 +231,7 @@ async def lifespan(app: FastAPI):
     _scheduler.add_job(_training_runner.trigger, "interval", minutes=train_mins,
                        id="model_training", replace_existing=True)
     _scheduler.start()
-    print(f"[PIPELINE] Scheduler started — aggregation every {agg_mins}min | training every {train_mins}min")
+    print(f"[PIPELINE] Scheduler started - aggregation every {agg_mins}min | training every {train_mins}min")
 
     yield
 
@@ -477,7 +477,7 @@ def _get_recommended(
     limit: int = DEFAULT_LIMIT,
     exclude_ids: str | None = None,
 ) -> dict:
-    """Core recommendation logic — shared by GET and POST routes.
+    """Core recommendation logic - shared by GET and POST routes.
 
     Pipeline:
     1. Load user → expand preferences → apply learned features

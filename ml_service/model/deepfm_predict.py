@@ -20,9 +20,9 @@ Input Files:
     - model/saved_models/model_config_multilabel.pkl
 
 Architecture: Thin facade.  Heavy lifting lives in model.deepfm.*:
-    - model_loader.py     — Load config, encoders, scaler, build columns, construct model
-    - feature_encoder.py  — Encode categoricals, handle missing, scale, VarLen parsing
-    - tag_matcher.py      — Compute tag-matching features
+    - model_loader.py     - Load config, encoders, scaler, build columns, construct model
+    - feature_encoder.py  - Encode categoricals, handle missing, scale, VarLen parsing
+    - tag_matcher.py      - Compute tag-matching features
 
 Usage:
     predictor = DeepFMPredictor()
@@ -80,7 +80,7 @@ class DeepFMPredictor:
     def predict_score(self, row_dict: dict) -> float:
         """Predict a feedback score for a single (user, place) record.
 
-        This is the simplest prediction interface — pass a flat dict with
+        This is the simplest prediction interface - pass a flat dict with
         all user and POI attributes, and get back a predicted rating.
 
         Parameters
@@ -106,7 +106,7 @@ class DeepFMPredictor:
         pred = self.loader.model.predict(model_input)
         result = np.clip(pred[0], 1.0, 5.0)
 
-        # Handle NaN/Inf gracefully — return neutral rating as fallback
+        # Handle NaN/Inf gracefully - return neutral rating as fallback
         if not np.isfinite(result):
             return 3.0
         return float(result.item()) if hasattr(result, "item") else float(result)
@@ -199,7 +199,7 @@ class DeepFMPredictor:
             raise
 
         # Return top-k with POI metadata for analytics
-        # Include poi_tags and poi_cuisines if available — these are useful
+        # Include poi_tags and poi_cuisines if available - these are useful
         # for the frontend to display why a POI was recommended.
         top_results = final_results_df.sort_values("prediction", ascending=False).head(top_k)
 

@@ -1,4 +1,4 @@
-"""model.deepfm.tag_matcher — compute tag-matching features.
+"""model.deepfm.tag_matcher - compute tag-matching features.
 
 Extracted from ``DeepFMPredictor._compute_tag_matching_features``.
 Supports both VarLen (pipe-separated strings) and legacy binary (wants_*/tag_*) formats.

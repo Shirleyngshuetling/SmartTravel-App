@@ -1,4 +1,4 @@
-"""app.services.place_service — simple place lookup endpoints.
+"""app.services.place_service - simple place lookup endpoints.
 
 Extracted from main.py: nearby, details, related, search.
 """

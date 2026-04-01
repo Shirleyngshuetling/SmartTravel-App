@@ -98,7 +98,7 @@ def parse_weight_column(series: pd.Series, max_len: int) -> np.ndarray:
 # Feature column construction
 # ---------------------------------------------------------------------------
 
-# Engineered match features (heuristic leakage — dropped by default).
+# Engineered match features (heuristic leakage - dropped by default).
 ENGINEERED_MATCH_FEATURES = [
     "tag_match_ratio",
     "weighted_match_score",

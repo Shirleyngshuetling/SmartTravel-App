@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_ALPHA = 0.85
 
 # Default XGBoost score when a POI has no behavioural data.
-# 2.0 is below the midpoint (3.0) — we prefer POIs the user has
+# 2.0 is below the midpoint (3.0) - we prefer POIs the user has
 # shown some behavioural signal for.
 XGB_SCORE_FALLBACK = 2.0
 
@@ -86,7 +86,7 @@ class EnsemblePredictor:
         print(f"\n[ENSEMBLE] Initializing with alpha={alpha:.2f} "
               f"(DeepFM={alpha:.0%}, XGBoost={1-alpha:.0%})")
 
-        # Load both towers — DeepFM is required, XGBoost is optional
+        # Load both towers - DeepFM is required, XGBoost is optional
         self.deepfm = DeepFMPredictor()
         self.xgboost = XGBoostPredictor()
 

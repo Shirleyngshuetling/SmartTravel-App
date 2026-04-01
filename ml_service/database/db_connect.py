@@ -49,7 +49,7 @@ def get_mongo_db():
     """Return a handle to the ``smarttravel`` MongoDB database.
 
     Uses the MONGO_URI environment variable.  The client is created on
-    every call — for high-throughput scenarios consider caching the client.
+    every call - for high-throughput scenarios consider caching the client.
 
     Returns
     -------

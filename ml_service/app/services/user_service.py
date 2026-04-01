@@ -1,4 +1,4 @@
-"""app.services.user_service — user data loading and preference helpers.
+"""app.services.user_service - user data loading and preference helpers.
 
 Extracted from main.py to separate user-related logic from routing.
 """
@@ -130,7 +130,7 @@ def load_excluded_place_ids(user_id: str, plan_id: str = None) -> set:
 def expand_swipe_preferences(user_info: dict) -> dict:
     """Expand 8 high-level wants_* into 71 fine-grained wants_* features.
 
-    Idempotent — calling twice has no extra effect.
+    Idempotent - calling twice has no extra effect.
     """
     if "wants_pub" in user_info:
         return user_info

@@ -1,4 +1,4 @@
-"""app.services.recommendation_service — core recommendation logic.
+"""app.services.recommendation_service - core recommendation logic.
 
 Extracted from main.py ``get_recommended``.  Contains cold-start detection,
 ensemble ranking, event boosting, and Thompson sampling.
@@ -348,7 +348,7 @@ def load_behavioral_features(user_id: str, candidate_ids: list[str]) -> tuple[di
             behavioral = fs_doc
             print(f"[XGB] Loaded behavioral features for user {user_id}")
         else:
-            print(f"[XGB] No behavioral features for user {user_id} — using defaults")
+            print(f"[XGB] No behavioral features for user {user_id} - using defaults")
 
         poi_stats = db["poi_behavioral_stats"].find(
             {"place_id": {"$in": candidate_ids}},

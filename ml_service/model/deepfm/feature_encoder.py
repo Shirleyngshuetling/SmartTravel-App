@@ -1,4 +1,4 @@
-"""model.deepfm.feature_encoder — encode features for DeepFM inference.
+"""model.deepfm.feature_encoder - encode features for DeepFM inference.
 
 Handles all feature preparation shared between ``predict_score`` and
 ``rank_candidates``:

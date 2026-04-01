@@ -1,4 +1,4 @@
-"""app.utils.response_formatter — response shaping helpers.
+"""app.utils.response_formatter - response shaping helpers.
 
 Extracted from main.py to keep formatting logic separate from business logic.
 """

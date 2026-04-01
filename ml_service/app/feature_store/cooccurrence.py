@@ -1,4 +1,4 @@
-"""app.feature_store.cooccurrence — place co-occurrence computation.
+"""app.feature_store.cooccurrence - place co-occurrence computation.
 
 Extracted from ``feature_aggregator.py`` without logic changes.
 """

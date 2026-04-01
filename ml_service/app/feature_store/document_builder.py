@@ -1,4 +1,4 @@
-"""app.feature_store.document_builder — build feature_store documents.
+"""app.feature_store.document_builder - build feature_store documents.
 
 Takes processed event data from ``EventAccumulator`` and produces the
 MongoDB ``feature_store`` document.  Applies evidence-based scoring,

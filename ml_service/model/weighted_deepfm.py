@@ -12,7 +12,7 @@ Note: ``travel_plan_onboarding_wants`` uses uniform weights (all 1.0), not varia
 Why weighted pooling?
 ---------------------
 Standard DeepFM treats all tags in a VarLen field equally (mean pooling).
-But a user's learned preferences have different strengths — "museum" at 0.95
+But a user's learned preferences have different strengths - "museum" at 0.95
 should influence the embedding much more than "cafe" at 0.15.  Weighted
 pooling preserves this signal.
 
@@ -80,7 +80,7 @@ class WeightedDeepFM(DeepFM):
     to distinguish between strong preferences (e.g. "museum" at 0.95) and
     weak ones (e.g. "cafe" at 0.15) when computing the user embedding.
 
-    The model intentionally does NOT override ``forward()`` — it only
+    The model intentionally does NOT override ``forward()`` - it only
     overrides ``input_from_feature_columns()`` to return weighted pooled
     embeddings as (Batch, 1, Dim) tensors, which the parent DeepFM
     correctly routes to the Factorization Machine for pairwise interactions.
@@ -248,18 +248,18 @@ class WeightedDeepFM(DeepFM):
         Parameters
         ----------
         emb_tensor : torch.Tensor
-            Shape ``(batch, max_len, emb_dim)`` — raw embeddings.
+            Shape ``(batch, max_len, emb_dim)`` - raw embeddings.
         feat_name : str
             Feature name (used to look up weight field).
         seq_input : torch.Tensor
-            Shape ``(batch, max_len)`` — token indices (for mask creation).
+            Shape ``(batch, max_len)`` - token indices (for mask creation).
         X : torch.Tensor
             Full concatenated input tensor (for weight extraction).
 
         Returns
         -------
         torch.Tensor
-            Shape ``(batch, emb_dim)`` — pooled embeddings.
+            Shape ``(batch, emb_dim)`` - pooled embeddings.
         """
         weights = self._resolve_weights(feat_name, X)
 
@@ -310,7 +310,7 @@ class WeightedDeepFM(DeepFM):
         Returns
         -------
         tuple[list[torch.Tensor], list[torch.Tensor]]
-            (sparse_embedding_list, dense_value_list) — each embedding is
+            (sparse_embedding_list, dense_value_list) - each embedding is
             shaped (Batch, 1, Dim) for FM compatibility.
         """
         sparse_embedding_list: list[torch.Tensor] = []
@@ -352,7 +352,7 @@ class WeightedDeepFM(DeepFM):
                     dense_val = X[:, feat_idx[0]:feat_idx[1]]
                     dense_value_list.append(dense_val)
 
-        # Return lists (not concatenated) — parent DeepFM handles
+        # Return lists (not concatenated) - parent DeepFM handles
         # concatenation separately for DNN and FM paths.
         return sparse_embedding_list, dense_value_list
 

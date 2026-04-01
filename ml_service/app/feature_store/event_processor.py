@@ -1,4 +1,4 @@
-"""app.feature_store.event_processor — event loop and accumulator.
+"""app.feature_store.event_processor - event loop and accumulator.
 
 Encapsulates all 30+ accumulator variables and the event processing loop
 into an ``EventAccumulator`` class.  Extracted from the 650-line

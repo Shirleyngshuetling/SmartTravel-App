@@ -1,4 +1,4 @@
-"""app.feature_store.poi_stats — POI behavioral stats computation.
+"""app.feature_store.poi_stats - POI behavioral stats computation.
 
 Extracted from ``feature_aggregator.py`` without logic changes.
 """

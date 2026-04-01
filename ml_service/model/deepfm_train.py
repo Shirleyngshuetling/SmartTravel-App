@@ -285,7 +285,7 @@ def train_multilabel(args):
         print(f"   {bin_name}: {count} samples ({percentage:.1f}%)")
 
     # Intelligent Downsampling + Oversampling Strategy
-    # 1. Keep ALL high-signal ratings (>= 3.5) — these represent genuine interest.
+    # 1. Keep ALL high-signal ratings (>= 3.5) - these represent genuine interest.
     # 2. Downsample 2-star ratings aggressively (they are over-represented noise).
     # 3. Oversample rare high ratings (4.5, 5.0) so they aren't drowned out.
 

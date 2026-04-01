@@ -1,4 +1,4 @@
-"""feature_aggregator — thin facade over ``app.feature_store``.
+"""feature_aggregator - thin facade over ``app.feature_store``.
 
 Background aggregation job that reads ``user_events`` from MongoDB,
 computes per-user behavioural features, and upserts them into the
@@ -60,17 +60,17 @@ Or call from FastAPI (main.py) on a schedule / endpoint::
     from app.feature_aggregator import aggregate_all_users
     await aggregate_all_users()
 
-The job is idempotent — each run fully recomputes from raw events.
+The job is idempotent - each run fully recomputes from raw events.
 
 Architecture
 ------------
 All heavy lifting lives in the ``app.feature_store`` sub-package:
-- ``constants.py``       — Event weights, scoring thresholds, beta priors
-- ``scoring.py``         — Pure scoring functions (time decay, evidence scoring)
-- ``event_processor.py`` — EventAccumulator class (event loop + accumulators)
-- ``document_builder.py``— Build feature_store doc from processed data
-- ``cooccurrence.py``    — Place co-occurrence computation
-- ``poi_stats.py``       — POI behavioral stats (global CTR)
+- ``constants.py``       - Event weights, scoring thresholds, beta priors
+- ``scoring.py``         - Pure scoring functions (time decay, evidence scoring)
+- ``event_processor.py`` - EventAccumulator class (event loop + accumulators)
+- ``document_builder.py``- Build feature_store doc from processed data
+- ``cooccurrence.py``    - Place co-occurrence computation
+- ``poi_stats.py``       - POI behavioral stats (global CTR)
 
 This module re-exports constants and functions for backward compatibility
 so that existing imports (e.g. from ``main.py`` and tests) continue to work.

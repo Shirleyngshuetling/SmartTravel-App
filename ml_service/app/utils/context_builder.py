@@ -1,4 +1,4 @@
-"""app.utils.context_builder — helpers for building runtime context.
+"""app.utils.context_builder - helpers for building runtime context.
 
 Extracted from main.py to eliminate duplicated weather/season/time-of-day
 logic across multiple endpoints.

@@ -1,4 +1,4 @@
-"""app.config — Centralised configuration constants for the ML service.
+"""app.config - Centralised configuration constants for the ML service.
 
 All magic numbers, default values, and tunable parameters live here.
 Import from this module instead of hardcoding values across the codebase.

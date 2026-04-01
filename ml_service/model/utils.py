@@ -6,9 +6,9 @@ Used across training, inference, and pipelines.
 
 Exports
 -------
-DATA_DIR, MODEL_DIR  — Resolved Path objects for data and model directories
-seed_everything      — Set random seeds for reproducible results
-chronological_user_split — Per-user chronological train/tune split
+DATA_DIR, MODEL_DIR  - Resolved Path objects for data and model directories
+seed_everything      - Set random seeds for reproducible results
+chronological_user_split - Per-user chronological train/tune split
 """
 
 from __future__ import annotations
@@ -76,8 +76,8 @@ def _sort_key(row: pd.Series) -> tuple:
     """Return (time_window, rec_id_timestamp) for chronological ordering.
 
     Uses a two-level sort key:
-    1. ``time_window`` — coarse-grained date bucket
-    2. Timestamp from ``rec_id`` — fine-grained ordering within the same window
+    1. ``time_window`` - coarse-grained date bucket
+    2. Timestamp from ``rec_id`` - fine-grained ordering within the same window
 
     This ensures interactions are sorted chronologically even when the
     time_window alone is not unique.
@@ -100,7 +100,7 @@ def chronological_user_split(
     *train_frac* fraction of each user's interactions go into the training
     set; the remainder go into the tuning set.
 
-    This approach prevents data leakage — the model never trains on
+    This approach prevents data leakage - the model never trains on
     interactions that occurred after tuning-set interactions for the same user.
 
     Users with fewer than 2 interactions are placed entirely in the
@@ -116,7 +116,7 @@ def chronological_user_split(
     Returns
     -------
     tuple[pd.DataFrame, pd.DataFrame]
-        (train_df, tune_df) — chronologically split DataFrames.
+        (train_df, tune_df) - chronologically split DataFrames.
     """
     df = df.copy()
     df["_sort_key"] = df.apply(_sort_key, axis=1)
@@ -129,7 +129,7 @@ def chronological_user_split(
         group = group.sort_values("_sort_key")
         n = len(group)
         if n < 2:
-            # Not enough data to split — put everything in training
+            # Not enough data to split - put everything in training
             train_parts.append(group)
             continue
         cut = max(1, int(n * train_frac))

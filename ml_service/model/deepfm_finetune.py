@@ -458,7 +458,7 @@ def finetune(args):
                 else:
                     model_state[key][:min_rows] = checkpoint[key][:min_rows]
             else:
-                # Exact match — copy checkpoint weight into model_state
+                # Exact match - copy checkpoint weight into model_state
                 model_state[key] = checkpoint[key]
 
     if mismatched:

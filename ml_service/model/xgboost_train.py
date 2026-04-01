@@ -4,7 +4,7 @@
 Trains an XGBoost regression model on user behavioural features extracted
 from ``recommendation_logs``.  The model learns to predict a feedback score
 (1-5 scale, same as DeepFM) from continuous behavioural signals that DeepFM
-is not designed to exploit — dwell times, CTRs, retention rates, planning
+is not designed to exploit - dwell times, CTRs, retention rates, planning
 intensity, session patterns, and category-level engagement.
 
 This model forms the **behavioural tower** of a late-fusion ensemble::
@@ -19,9 +19,9 @@ generate it automatically (requires MongoDB access).
 
 Outputs
 -------
-- ``model/saved_models/xgboost_behavioral.json``  — trained model
-- ``model/saved_models/xgboost_feature_names.pkl`` — ordered feature list
-- ``model/saved_models/xgboost_training_report.txt`` — metrics summary
+- ``model/saved_models/xgboost_behavioral.json``  - trained model
+- ``model/saved_models/xgboost_feature_names.pkl`` - ordered feature list
+- ``model/saved_models/xgboost_training_report.txt`` - metrics summary
 
 Usage::
 
@@ -127,12 +127,12 @@ def preprocess(df: pd.DataFrame) -> tuple:  # type: ignore[type-arg]
     Returns
     -------
     tuple
-        (X, y, feature_names) — feature matrix, labels, and ordered feature names.
+        (X, y, feature_names) - feature matrix, labels, and ordered feature names.
     """
     # Ensure all expected columns exist
     for col in ALL_FEATURES:
         if col not in df.columns:
-            logger.warning("Missing feature column '%s' — filling with 0", col)
+            logger.warning("Missing feature column '%s' - filling with 0", col)
             df[col] = 0.0
 
     if LABEL_COL not in df.columns:
@@ -208,7 +208,7 @@ def train_xgboost(
     Returns
     -------
     tuple[xgb.XGBRegressor, dict]
-        (trained_model, metrics_dict) — metrics include train/val RMSE, MAE, R².
+        (trained_model, metrics_dict) - metrics include train/val RMSE, MAE, R².
     """
     seed_everything(seed)
 
@@ -291,9 +291,9 @@ def save_model_artifacts(
     """Persist the trained model, feature names, and training report.
 
     Saves three artifacts:
-    1. ``xgboost_behavioral.json`` — the trained model (JSON format)
-    2. ``xgboost_feature_names.pkl`` — ordered feature list for inference
-    3. ``xgboost_training_report.txt`` — human-readable metrics summary
+    1. ``xgboost_behavioral.json`` - the trained model (JSON format)
+    2. ``xgboost_feature_names.pkl`` - ordered feature list for inference
+    3. ``xgboost_training_report.txt`` - human-readable metrics summary
 
     Parameters
     ----------
@@ -329,7 +329,7 @@ def _save_training_report(metrics: dict) -> None:
         Training metrics including RMSE, MAE, R², and feature importance.
     """
     with open(XGBOOST_REPORT_PATH, "w") as f:
-        f.write("XGBoost Behavioral Model — Training Report\n")
+        f.write("XGBoost Behavioral Model - Training Report\n")
         f.write("=" * 50 + "\n\n")
         f.write(f"Train samples:   {metrics['n_train']}\n")
         f.write(f"Val samples:     {metrics['n_val']}\n")
