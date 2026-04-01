@@ -6,10 +6,20 @@ and the model training code use the same tag matching logic.
 
 from __future__ import annotations
 
+import math
 from typing import Any, Dict
 
 from app.taxonomy import SEMANTIC_MAP
 
+
+def _safe_str(value: object) -> str:
+    """Return *value* as a string, treating ``NaN`` / ``None`` as empty."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and math.isnan(value):
+        return ""
+    s = str(value)
+    return "" if s == "nan" else s
 
 def compute_tag_match_features(row: Dict[str, Any]) -> Dict[str, Any]:
     """Compute tag matching features for a single row.
@@ -34,11 +44,11 @@ def compute_tag_match_features(row: Dict[str, Any]) -> Dict[str, Any]:
         ``{tag_overlap_count, tag_match_ratio, weighted_match_score,
         preference_alignment, category_group_match, is_preferred_category_group}``
     """
-    wants_str = row.get("travel_plan_onboarding_wants", "")
-    if not wants_str or wants_str == "nan":
-        wants_str = row.get("learned_general_wants", "")
+    wants_str = _safe_str(row.get("travel_plan_onboarding_wants"))
+    if not wants_str:
+        wants_str = _safe_str(row.get("learned_general_wants"))
 
-    if not wants_str or wants_str == "nan":
+    if not wants_str:
         return {
             "tag_overlap_count": 0,
             "tag_match_ratio": 0.0,
@@ -51,12 +61,12 @@ def compute_tag_match_features(row: Dict[str, Any]) -> Dict[str, Any]:
     wants_tags = [t.strip() for t in wants_str.split("|") if t.strip()]
     poi_tags = set(
         t.strip()
-        for t in row.get("poi_tags", "").split("|")
+        for t in _safe_str(row.get("poi_tags")).split("|")
         if t.strip()
     )
     poi_cuisines = set(
         t.strip()
-        for t in row.get("poi_cuisines", "").split("|")
+        for t in _safe_str(row.get("poi_cuisines")).split("|")
         if t.strip()
     )
     all_poi = poi_tags | poi_cuisines
