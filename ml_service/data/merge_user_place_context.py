@@ -8,11 +8,11 @@ for DeepFM:
   - Feedback (realistic trip-based interactions)
 
 This is a thin orchestrator.  All heavy lifting lives in sub-packages:
-- ``data.merge.loaders`` — Dataset loading and format detection
-- ``data.merge.merger`` — Merge logic and column standardization
-- ``data.merge.feature_engineering`` — Tag matching and temporal features
-- ``data.merge.validation`` — Missing value handling and quality checks
-- ``data.merge.output`` — Column selection and CSV saving
+- ``data.merge.loaders`` - Dataset loading and format detection
+- ``data.merge.merger`` - Merge logic and column standardization
+- ``data.merge.feature_engineering`` - Tag matching and temporal features
+- ``data.merge.validation`` - Missing value handling and quality checks
+- ``data.merge.output`` - Column selection and CSV saving
 
 Output:
     user_feedback_place.csv: Merged dataset with tag matching features
