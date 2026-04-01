@@ -29,7 +29,6 @@ import BottomNavigationBar from "../components/BottomNavigationBar";
 import ScheduleOverviewSection from "../components/ScheduleOverviewSection";
 import RoadmapDay from "../components/RoadmapDay";
 import MapSection from "../components/MapSection";
-import SaveStatusIndicator from "../components/SaveStatusIndicator";
 import { useTripContext } from "../contexts/TripContext";
 import { useFavorites } from "../contexts/FavoritesContext";
 import { usePlaces } from "../contexts/PlacesContext";
@@ -192,7 +191,7 @@ const ScheduleScreen = () => {
     loadPlanSchedule, getActivePlanName, currentCity,
     activePlan, fetchPlanDetails, fetchUserPlans,
     savedPlans, isLoadingPlans, switchToPlan,
-    saveStatus, retrySave, addPlaceToTrip, movePlace
+    saveStatus, addPlaceToTrip, movePlace
   } = useTripContext();
 
   const { isVisitActive, visitedPlaceIds, completedDays, loadVisitData, loadPlanCompletion, isPlanCompleted, isPaused, endTrip, reopenPlan } = useVisit();
@@ -705,11 +704,6 @@ const ScheduleScreen = () => {
             </TouchableOpacity>
           </View>
         )}
-        {scheduleMode === "planning" && !tripCompleted && (
-          <View style={s.saveIndicatorContainer}>
-            <SaveStatusIndicator status={saveStatus} onRetry={retrySave} />
-          </View>
-        )}
       </View>
 
       {/* ── Swipeable Content ── */}
@@ -892,7 +886,6 @@ const s = StyleSheet.create({
   visitWarningIconBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#F0E6FA', alignItems: 'center', justifyContent: 'center' },
   visitWarningActionBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#E8F5E9', borderRadius: 16, paddingVertical: 7, paddingHorizontal: 12, minWidth: 80, justifyContent: 'center' },
   visitWarningActionText: { fontSize: 12, fontWeight: '600', color: '#388E3C', marginLeft: 4 },
-  saveIndicatorContainer: { position: 'absolute', right: 16, top: 10 },
 
   // Sub Tabs
   subTabsContainer: { backgroundColor: "white", paddingTop: 12, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
