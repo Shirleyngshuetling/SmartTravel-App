@@ -29,7 +29,7 @@ export default {
     },
     android: {
       adaptiveIcon: {
-        foregroundImage: "./appPhoto/V1_logo_adaptive.JPG",
+        foregroundImage: "./appPhoto/V1_logo_adaptive.png",
         backgroundColor: "#FFFFFF"
       },
       package: "com.smarttravel.app",
