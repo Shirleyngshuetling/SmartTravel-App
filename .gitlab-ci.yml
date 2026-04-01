@@ -231,11 +231,11 @@ ml_service_tests:
   image: docker:latest
   services:
     - docker:dind
-  environment:                             
-    RUN_DEEPFM_INTEGRATION: "1" 
+  variables:
+    RUN_DEEPFM_INTEGRATION: "1"
   before_script:
     - cd ml_service
     - docker build -f Dockerfile.test -t ml-service-test .
   script:
-    - docker run --rm ml-service-test
+    - docker run --rm -e RUN_DEEPFM_INTEGRATION="${RUN_DEEPFM_INTEGRATION}" -e CI="${CI}" -e GITLAB_CI="${GITLAB_CI}" ml-service-test
   allow_failure: false
