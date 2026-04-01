@@ -21,6 +21,7 @@ import logging
 import pickle
 import sys
 from pathlib import Path
+from typing import Any, Dict, Optional
 
 import numpy as np
 import pandas as pd
@@ -35,39 +36,197 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from model.utils import MODEL_DIR
+from model.training.paths import XGBOOST_MODEL_PATH, XGBOOST_FEATURE_NAMES_PATH
 from app.taxonomy import normalise_category
 
 logger = logging.getLogger(__name__)
 
-SAVED_MODELS_DIR = MODEL_DIR / "saved_models"
-MODEL_PATH = SAVED_MODELS_DIR / "xgboost_behavioral.json"
-FEATURE_NAMES_PATH = SAVED_MODELS_DIR / "xgboost_feature_names.pkl"
 
+# ---------------------------------------------------------------------------
+# Category feature extraction
+# ---------------------------------------------------------------------------
+
+def _extract_category_features(
+    behavioral: Dict[str, Any],
+    poi_category: str,
+    poi_tags: str = "",
+) -> Dict[str, float]:
+    """Extract per-category behavioural signals for a specific POI category.
+
+    Looks up the user's historical interactions with POIs in the same
+    category as the candidate POI.  Returns dwell times, click/impression
+    counts, contradiction score, and CTR for that category.
+
+    Parameters
+    ----------
+    behavioral : dict
+        User behavioural snapshot from ``feature_store``.
+    poi_category : str
+        The candidate POI's category (e.g. "museum", "restaurant").
+    poi_tags : str, optional
+        Pipe-separated POI tags (used as fallback for contradiction lookup).
+
+    Returns
+    -------
+    dict[str, float]
+        Category-specific features: ``cat_avg_dwell_ms``, ``cat_clicks``,
+        ``cat_impressions``, ``cat_adds``, ``cat_removes``,
+        ``cat_contradiction_score``, ``cat_ctr``.
+    """
+    raw_cat = str(poi_category or "unknown")
+    cat_key = normalise_category(raw_cat) or raw_cat
+    raw_first_tag = str((poi_tags or "").split("|")[0]).strip()
+    first_tag = normalise_category(raw_first_tag) or raw_first_tag
+
+    # Average dwell time for this category
+    dwell_by_cat = behavioral.get("avg_dwell_ms_by_category") or {}
+    cat_avg_dwell = dwell_by_cat.get(cat_key, 0.0) if isinstance(dwell_by_cat, dict) else 0.0
+
+    # Category interaction counts
+    cat_inter = behavioral.get("category_interactions") or {}
+    cat_data = cat_inter.get(cat_key, {}) if isinstance(cat_inter, dict) else {}
+    impressions = int(cat_data.get("impressions", 0))
+    clicks = int(cat_data.get("clicks", 0))
+    adds = int(cat_data.get("adds", 0))
+    removes = int(cat_data.get("removes", 0))
+
+    # Contradiction score: how often user added then removed this category
+    cat_contradiction = _resolve_contradiction_score(
+        behavioral, first_tag, raw_first_tag, adds, removes,
+    )
+
+    return {
+        "cat_avg_dwell_ms": float(cat_avg_dwell),
+        "cat_clicks": clicks,
+        "cat_impressions": impressions,
+        "cat_adds": adds,
+        "cat_removes": removes,
+        "cat_contradiction_score": cat_contradiction,
+        "cat_ctr": clicks / impressions if impressions > 0 else 0.0,
+    }
+
+
+def _resolve_contradiction_score(
+    behavioral: Dict[str, Any],
+    first_tag: str,
+    raw_first_tag: str,
+    adds: int,
+    removes: int,
+) -> float:
+    """Resolve the contradiction score for a category from multiple sources.
+
+    Tries these sources in order:
+    1. ``contradiction_scores`` dict in behavioral data (with various key formats)
+    2. Fallback: ``removes / adds`` ratio
+
+    Parameters
+    ----------
+    behavioral : dict
+        User behavioural snapshot.
+    first_tag : str
+        Normalised first POI tag.
+    raw_first_tag : str
+        Raw first POI tag (before normalisation).
+    adds : int
+        Number of add events for this category.
+    removes : int
+        Number of remove events for this category.
+
+    Returns
+    -------
+    float
+        Contradiction score in [0.0, 1.0].
+    """
+    contradiction_scores = behavioral.get("contradiction_scores") or {}
+    if not isinstance(contradiction_scores, dict):
+        return _compute_fallback_contradiction(adds, removes)
+
+    # Try multiple key formats for the contradiction score
+    candidates = [
+        first_tag,
+        raw_first_tag,
+        first_tag.lower() if first_tag else "",
+        raw_first_tag.lower() if raw_first_tag else "",
+    ]
+
+    for candidate in candidates:
+        if not candidate:
+            continue
+        raw_score = contradiction_scores.get(candidate)
+        if raw_score is None:
+            continue
+
+        # Handle nested dict format
+        if isinstance(raw_score, dict):
+            raw_score = (
+                raw_score.get("contradiction_score")
+                if raw_score.get("contradiction_score") is not None
+                else raw_score.get("score", raw_score.get("value", 0.0))
+            )
+
+        try:
+            return max(0.0, min(float(raw_score), 1.0))
+        except (TypeError, ValueError):
+            continue
+
+    # Fallback: compute from add/remove ratio
+    return _compute_fallback_contradiction(adds, removes)
+
+
+def _compute_fallback_contradiction(adds: int, removes: int) -> float:
+    """Compute contradiction score from add/remove ratio.
+
+    Returns ``removes / adds`` clamped to [0.0, 1.0].
+    """
+    if adds <= 0:
+        return 0.0
+    return max(0.0, min(removes / adds, 1.0))
+
+
+# ---------------------------------------------------------------------------
+# Predictor class
+# ---------------------------------------------------------------------------
 
 class XGBoostPredictor:
-    """Inference wrapper for the XGBoost behavioural model."""
+    """Inference wrapper for the XGBoost behavioural model.
 
-    def __init__(self):
+    Loads the trained model and feature list, then builds feature matrices
+    from a user's behavioural snapshot and candidate POI metadata.
+
+    The model predicts a feedback score (1-5) based on:
+    - User-level behavioural signals (dwell, CTR, session patterns)
+    - Per-category signals relative to each candidate's category
+    - POI-level signals (popularity, global CTR)
+    """
+
+    def __init__(self) -> None:
+        """Load the trained XGBoost model and feature names from disk.
+
+        Raises
+        ------
+        FileNotFoundError
+            If the model or feature names file is not found.
+        """
         print("\n" + "=" * 70)
         print("Initializing XGBoost Behavioral Predictor")
         print("=" * 70)
 
-        if not MODEL_PATH.exists():
+        if not XGBOOST_MODEL_PATH.exists():
             raise FileNotFoundError(
-                f"XGBoost model not found at {MODEL_PATH}. "
+                f"XGBoost model not found at {XGBOOST_MODEL_PATH}. "
                 "Train it first: python -m model.xgboost_train"
             )
-        if not FEATURE_NAMES_PATH.exists():
+        if not XGBOOST_FEATURE_NAMES_PATH.exists():
             raise FileNotFoundError(
-                f"Feature names not found at {FEATURE_NAMES_PATH}. "
+                f"Feature names not found at {XGBOOST_FEATURE_NAMES_PATH}. "
                 "Train it first: python -m model.xgboost_train"
             )
 
         self.model = xgb.XGBRegressor()
-        self.model.load_model(str(MODEL_PATH))
-        print(f"[INFO] XGBoost model loaded from {MODEL_PATH}")
+        self.model.load_model(str(XGBOOST_MODEL_PATH))
+        print(f"[INFO] XGBoost model loaded from {XGBOOST_MODEL_PATH}")
 
-        with open(FEATURE_NAMES_PATH, "rb") as f:
+        with open(XGBOOST_FEATURE_NAMES_PATH, "rb") as f:
             self.feature_names: list[str] = pickle.load(f)
         print(f"[INFO] {len(self.feature_names)} features loaded")
 
@@ -88,99 +247,43 @@ class XGBoostPredictor:
         print("=" * 70 + "\n")
 
     # ------------------------------------------------------------------
-    # Category-specific features
-    # ------------------------------------------------------------------
-    @staticmethod
-    def _extract_category_features(
-        behavioral: dict,
-        poi_category: str,
-        poi_tags: str = "",
-    ) -> dict:
-        """Extract per-category behavioural signals for a specific POI category."""
-        raw_cat = str(poi_category or "unknown")
-        cat_key = normalise_category(raw_cat) or raw_cat
-        raw_first_tag = str((poi_tags or "").split("|")[0]).strip()
-        first_tag = normalise_category(raw_first_tag) or raw_first_tag
-
-        dwell_by_cat = behavioral.get("avg_dwell_ms_by_category") or {}
-        cat_avg_dwell = dwell_by_cat.get(cat_key, 0.0) if isinstance(dwell_by_cat, dict) else 0.0
-
-        cat_inter = behavioral.get("category_interactions") or {}
-        cat_data = cat_inter.get(cat_key, {}) if isinstance(cat_inter, dict) else {}
-        contradiction_scores = behavioral.get("contradiction_scores") or {}
-        contradiction_candidates = [
-            first_tag,
-            raw_first_tag,
-            first_tag.lower() if first_tag else "",
-            raw_first_tag.lower() if raw_first_tag else "",
-        ]
-
-        impressions = int(cat_data.get("impressions", 0))
-        clicks = int(cat_data.get("clicks", 0))
-        adds = int(cat_data.get("adds", 0))
-        removes = int(cat_data.get("removes", 0))
-
-        cat_contradiction = None
-        if isinstance(contradiction_scores, dict):
-            for candidate in contradiction_candidates:
-                if not candidate:
-                    continue
-                if candidate in contradiction_scores:
-                    raw_score = contradiction_scores.get(candidate)
-                    if isinstance(raw_score, dict):
-                        raw_score = (
-                            raw_score.get("contradiction_score")
-                            if raw_score.get("contradiction_score") is not None
-                            else raw_score.get("score", raw_score.get("value", 0.0))
-                        )
-                    try:
-                        cat_contradiction = float(raw_score)
-                    except (TypeError, ValueError):
-                        cat_contradiction = 0.0
-                    break
-
-        if cat_contradiction is None:
-            cat_contradiction = (removes / adds) if adds > 0 else 0.0
-
-        cat_contradiction = max(0.0, min(cat_contradiction, 1.0))
-
-        return {
-            "cat_avg_dwell_ms": float(cat_avg_dwell),
-            "cat_clicks": clicks,
-            "cat_impressions": impressions,
-            "cat_adds": adds,
-            "cat_removes": removes,
-            "cat_contradiction_score": cat_contradiction,
-            "cat_ctr": clicks / impressions if impressions > 0 else 0.0,
-        }
-
-    # ------------------------------------------------------------------
     # Build feature matrix for a batch of candidates
     # ------------------------------------------------------------------
+
     def _build_feature_matrix(
         self,
-        behavioral: dict,
+        behavioral: Dict[str, Any],
         candidates_df: pd.DataFrame,
-        poi_ctr_lookup: dict | None = None,
+        poi_ctr_lookup: Optional[Dict[str, float]] = None,
     ) -> pd.DataFrame:
         """Build a DataFrame aligned to ``self.feature_names`` for all candidates.
+
+        For each candidate POI, constructs a feature vector combining:
+        - User-level behavioural signals (from ``behavioral`` dict)
+        - Per-category signals (from ``behavioral`` + candidate's category)
+        - POI-level signals (from candidate metadata or ``poi_ctr_lookup``)
 
         Parameters
         ----------
         behavioral : dict
             User behavioural snapshot from ``feature_store``.
-        candidates_df : DataFrame
+        candidates_df : pd.DataFrame
             Must contain ``category`` (or ``poi_category``) and
             ``popularity_score`` (or ``poi_popularity_score``) columns.
         poi_ctr_lookup : dict, optional
             ``{place_id: global_poi_ctr}`` fallback when candidates lack the
             column.
+
+        Returns
+        -------
+        pd.DataFrame
+            Feature matrix with columns in ``self.feature_names`` order.
         """
         poi_ctr_lookup = poi_ctr_lookup or {}
-        rows = []
+        rows: list[Dict[str, float]] = []
 
         for _, cand in candidates_df.iterrows():
-            row: dict = {}
+            row: Dict[str, float] = {}
 
             # User-level scalar features
             for key in self._user_behavioral_keys:
@@ -192,7 +295,7 @@ class XGBoostPredictor:
             poi_tags = cand.get("poi_tags") or cand.get("tags") or ""
             if isinstance(poi_tags, list):
                 poi_tags = "|".join(str(t) for t in poi_tags)
-            cat_feats = self._extract_category_features(behavioral, poi_cat, str(poi_tags))
+            cat_feats = _extract_category_features(behavioral, poi_cat, str(poi_tags))
             row.update(cat_feats)
 
             # POI-level features
@@ -222,11 +325,12 @@ class XGBoostPredictor:
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
+
     def predict_candidates(
         self,
-        behavioral: dict,
+        behavioral: Dict[str, Any],
         candidates_df: pd.DataFrame,
-        poi_ctr_lookup: dict | None = None,
+        poi_ctr_lookup: Optional[Dict[str, float]] = None,
     ) -> np.ndarray:
         """Return an array of predicted scores (1-5) for each candidate row.
 
@@ -234,7 +338,7 @@ class XGBoostPredictor:
         ----------
         behavioral : dict
             User behavioural snapshot from ``feature_store``.
-        candidates_df : DataFrame
+        candidates_df : pd.DataFrame
             Candidate POIs (one row per place).
         poi_ctr_lookup : dict, optional
             ``{place_id: global_poi_ctr}`` fallback.
@@ -250,15 +354,29 @@ class XGBoostPredictor:
 
     def rank_candidates(
         self,
-        behavioral: dict,
+        behavioral: Dict[str, Any],
         candidates_df: pd.DataFrame,
-        poi_ctr_lookup: dict | None = None,
+        poi_ctr_lookup: Optional[Dict[str, float]] = None,
         top_k: int = 50,
     ) -> list[dict]:
         """Rank candidates by XGBoost predicted score.
 
-        Returns a list of dicts with ``place_id`` and ``xgb_score``,
-        sorted descending.
+        Parameters
+        ----------
+        behavioral : dict
+            User behavioural snapshot from ``feature_store``.
+        candidates_df : pd.DataFrame
+            Candidate POIs (one row per place).
+        poi_ctr_lookup : dict, optional
+            ``{place_id: global_poi_ctr}`` fallback.
+        top_k : int, default=50
+            Number of top results to return.
+
+        Returns
+        -------
+        list[dict]
+            List of dicts with ``place_id`` and ``xgb_score``,
+            sorted descending by score.
         """
         scores = self.predict_candidates(behavioral, candidates_df, poi_ctr_lookup)
 

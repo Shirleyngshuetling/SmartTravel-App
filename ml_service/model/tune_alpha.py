@@ -53,13 +53,11 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from model.utils import DATA_DIR, MODEL_DIR, seed_everything, chronological_user_split
-from model.xgboost_train import ALL_FEATURES, LABEL_COL
+from model.xgboost_config import ALL_FEATURES, LABEL_COL
+from model.training.paths import XGBOOST_CSV_PATH, ALPHA_TUNING_RESULTS_PATH, PROCESSED_DIR
 
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
-
-PROCESSED_DIR = DATA_DIR / "processed"
-CSV_PATH = PROCESSED_DIR / "xgboost_training_data.csv"
 
 
 # ---------------------------------------------------------------------------
@@ -202,7 +200,7 @@ def main(args=None):
     parser = argparse.ArgumentParser(
         description="Tune ensemble alpha using NDCG with relevance mapping."
     )
-    parser.add_argument("--input", type=str, default=str(CSV_PATH), help="Training CSV path")
+    parser.add_argument("--input", type=str, default=str(XGBOOST_CSV_PATH), help="Training CSV path")
     parser.add_argument("--step", type=float, default=0.05, help="Alpha step size")
     parser.add_argument("--top_k", type=int, default=10, help="NDCG cutoff position")
     parser.add_argument("--seed", type=int, default=42)
