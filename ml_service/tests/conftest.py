@@ -11,7 +11,9 @@ import pandas as pd
 import numpy as np
 from pathlib import Path
 from unittest.mock import MagicMock
+import importlib
 import sys
+import types
 
 # Add project root to path
 TEST_DIR = Path(__file__).resolve().parent
@@ -97,6 +99,122 @@ def mock_predictor():
     ]
     mock.predict_score.return_value = 4.3
     return mock
+
+
+@pytest.fixture
+def deepfm_import_stubs(monkeypatch):
+    """Install lightweight module stubs for DeepFM unit tests.
+
+    The production DeepFM modules import torch/deepctr at module import time.
+    These stubs keep unit tests fast and deterministic in environments where
+    heavy ML dependencies are unavailable.
+    """
+
+    class _StubModel:
+        """Small prediction stub matching DeepFM interfaces used in tests."""
+
+        def __init__(self, *args, **kwargs):
+            self.args = args
+            self.kwargs = kwargs
+            self.state_dict_loaded = None
+
+        def load_state_dict(self, state_dict):
+            self.state_dict_loaded = state_dict
+
+        def eval(self):
+            return self
+
+        def predict(self, model_input, batch_size=None):
+            if not model_input:
+                return np.array([3.0], dtype=np.float32)
+            first_value = next(iter(model_input.values()))
+            n_rows = len(first_value) if hasattr(first_value, "__len__") else 1
+            return np.full(n_rows, 3.0, dtype=np.float32)
+
+    class _SparseFeat:
+        def __init__(self, name, vocabulary_size=None, embedding_dim=None):
+            self.name = name
+            self.vocabulary_size = vocabulary_size
+            self.embedding_dim = embedding_dim
+
+    class _DenseFeat:
+        def __init__(self, name, dimension=1):
+            self.name = name
+            self.dimension = dimension
+
+    class _VarLenSparseFeat:
+        def __init__(self, sparsefeat, maxlen, combiner="mean"):
+            self.sparsefeat = sparsefeat
+            self.name = sparsefeat.name
+            self.maxlen = maxlen
+            self.combiner = combiner
+
+    torch_stub = types.ModuleType("torch")
+    torch_stub.load = lambda *args, **kwargs: {}
+    torch_stub.manual_seed = lambda *_args, **_kwargs: None
+    torch_stub.cuda = types.SimpleNamespace(
+        is_available=lambda: False,
+        manual_seed_all=lambda *_args, **_kwargs: None,
+    )
+
+    deepctr_pkg = types.ModuleType("deepctr_torch")
+    deepctr_models = types.ModuleType("deepctr_torch.models")
+    deepctr_inputs = types.ModuleType("deepctr_torch.inputs")
+    deepctr_models.DeepFM = _StubModel
+    deepctr_inputs.SparseFeat = _SparseFeat
+    deepctr_inputs.DenseFeat = _DenseFeat
+    deepctr_inputs.VarLenSparseFeat = _VarLenSparseFeat
+    deepctr_pkg.models = deepctr_models
+    deepctr_pkg.inputs = deepctr_inputs
+
+    weighted_module = types.ModuleType("model.weighted_deepfm")
+
+    class _WeightedDeepFM(_StubModel):
+        pass
+
+    weighted_module.WeightedDeepFM = _WeightedDeepFM
+
+    monkeypatch.setitem(sys.modules, "torch", torch_stub)
+    monkeypatch.setitem(sys.modules, "deepctr_torch", deepctr_pkg)
+    monkeypatch.setitem(sys.modules, "deepctr_torch.models", deepctr_models)
+    monkeypatch.setitem(sys.modules, "deepctr_torch.inputs", deepctr_inputs)
+    monkeypatch.setitem(sys.modules, "model.weighted_deepfm", weighted_module)
+
+    return {
+        "DeepFM": _StubModel,
+        "WeightedDeepFM": _WeightedDeepFM,
+        "SparseFeat": _SparseFeat,
+        "DenseFeat": _DenseFeat,
+        "VarLenSparseFeat": _VarLenSparseFeat,
+    }
+
+
+@pytest.fixture
+def import_deepfm_module(deepfm_import_stubs):
+    """Return a helper for importing DeepFM modules with clean module state."""
+
+    def _import(module_name: str, purge_prefixes=("model.deepfm", "model.deepfm_predict", "model.utils")):
+        """Import module_name after purging related cached modules.
+
+        Parameters
+        ----------
+        module_name : str
+            Fully qualified module name to import.
+        purge_prefixes : tuple[str, ...]
+            Module prefixes removed from sys.modules before import so tests
+            always exercise a fresh import path.
+
+        Returns
+        -------
+        types.ModuleType
+            The imported Python module.
+        """
+        for loaded_name in list(sys.modules):
+            if loaded_name == module_name or any(loaded_name.startswith(prefix) for prefix in purge_prefixes):
+                sys.modules.pop(loaded_name, None)
+        return importlib.import_module(module_name)
+
+    return _import
 
 
 # ==========================================================
