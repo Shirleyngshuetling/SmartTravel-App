@@ -4,404 +4,314 @@ Comprehensive pytest test suite for the SmartTravel ML API service covering all 
 
 ## Test Coverage
 
-**24 tests** covering:
--  FastAPI endpoints (12 tests)
--  Utility functions (3 tests)
--  Data loaders (2 tests)
--  ML predictor interface (6 tests)
--  Error handling and edge cases (1 test)
+The suite covers:
+- FastAPI endpoints
+- Service and utility helpers
+- Training/data-processing scripts
+- Predictor and ensemble behavior
+- Error handling and fallback logic
 
 ## Test Structure
 
 ```
 tests/
 ├── __init__.py
-├── conftest.py               # Shared fixtures and pytest configuration
-├── test_main.py              # FastAPI endpoints and utilities (18 tests)
-├── test_predictor.py         # DeepFM model inference tests (6 tests)
-└── README.md                 # This file
+├── conftest.py                    # Shared fixtures and pytest configuration
+├── api/
+│   └── test_main_endpoints.py    # FastAPI endpoint tests
+├── unit/
+│   ├── test_context_builder.py
+│   ├── test_main_utils_and_services.py
+│   ├── test_place_service.py
+│   ├── test_recommendation_service.py
+│   ├── test_tripbag_service.py
+│   ├── test_user_service.py
+│   └── test_weather_alert_service.py
+├── test_predictor.py
+└── README.md                     
 ```
+---
 
-### Test Files Overview
+## Test Files Overview
 
-**`test_main.py`** (18 tests)
-- API endpoint testing for `/api/feed/*`, `/api/destination/*`, `/api/tripbag/*`
-- Utility function tests: `sanitize_df`, `determine_season`, `determine_time_of_day`
-- Data loader tests: `load_users`, `load_places`, `load_feedback`
-- Error handling: 404 responses, invalid parameters, missing users
+### `api/test_main_endpoints.py` (26 tests)
 
-**`test_predictor.py`** (6 tests)
-- Unit tests: Predictor interface validation (4 tests)
-- Integration tests: Real model inference (2 tests, conditional on model file existence)
-- Tests: `predict_score`, `rank_candidates`, missing features, prediction clipping
+FastAPI endpoint tests. Uses a lifespan-disabled `TestClient` fixture so the full model stack is mocked.
 
-**`conftest.py`**
-- Shared fixtures: `project_root`, `sample_user_data`, `sample_place_data`, `sample_context`, `mock_predictor`
-- Pytest hooks: Auto-marker assignment, custom markers registration
+| Test | Description |
+|------|-------------|
+| `test_get_nearby_endpoint` | `/api/destination/nearby` returns nearby places |
+| `test_get_destination_details_endpoint` | `/api/destination/details` returns matching place |
+| `test_destination_details_not_found` | Returns 404 for unknown place |
+| `test_search_destination_endpoint` | `/api/destination/search` filters by city + keyword |
+| `test_search_destination_not_found` | Returns empty list when no match |
+| `test_related_destinations_endpoint` | `/api/destination/related` matches tags/cuisine/category |
+| `test_smart_recommend_missing_params` | Returns 422 when required params absent |
+| `test_onboarding_endpoint` | `/api/user/onboarding` processes binary preference flags |
+| `test_root_endpoint` | Root `/` returns health check |
+| `test_get_recommended_endpoint_delegates_to_core` | GET `/api/feed/recommended` delegates correctly |
+| `test_post_recommended_endpoint_delegates_to_core` | POST `/api/feed/recommended` delegates correctly |
+| `test_recommendation_score_not_found` | Returns 404 when user or place missing |
+| `test_recommendation_score_success` | Returns score for valid user+place |
+| `test_also_added_missing_params_returns_400` | `/api/tripbag/also-added` returns 400 without params |
+| `test_also_added_returns_message_when_no_cooccurrence` | Returns empty payload for no co-occurrence |
+| `test_features_aggregate_single_user_success` | `/api/ml/features/aggregate` works for single user |
+| `test_features_aggregate_single_user_not_found` | Returns 404 when user not found |
+| `test_features_aggregate_all_users_success` | `/api/ml/features/aggregate/all` triggers successfully |
+| `test_ml_aggregation_trigger_success` | ML aggregation job starts correctly |
+| `test_ml_aggregation_trigger_conflict` | Returns 409 when aggregation already running |
+| `test_ml_status_endpoints_return_runner_payload` | Status endpoints return runner state |
+| `test_ml_training_trigger_success` | ML training job starts correctly |
+| `test_ml_training_trigger_conflict` | Returns 409 when training already running |
+| `test_weather_alerts_invalid_date_returns_400` | Returns 400 for malformed date |
+| *(+ 2 more)* | Additional edge-case coverage |
+
+---
+
+### `unit/test_context_builder.py` (3 tests)
+
+Tests for `app.context_builder` — builds context dicts used by ranking.
+
+| Test | Description |
+|------|-------------|
+| `test_build_context_single_day_uses_weather_forecast` | Single-day context uses real weather forecast |
+| `test_build_context_range_uses_monthly_average_and_fallback_when_weather_missing` | Date-range context falls back to monthly averages |
+| `test_build_context_for_tripbag_uses_fallback_on_weather_error` | Tripbag context falls back gracefully on weather error |
+
+---
+
+### `unit/test_main_utils_and_services.py` (17 tests)
+
+Unit tests for utility and service helpers in `app.main`.
+
+| Test | Description |
+|------|-------------|
+| `test_sanitize_df` | DataFrame sanitization removes nulls and bad types |
+| `test_determine_season` | Season detection from month |
+| `test_determine_time_of_day` | Time-of-day bucketing |
+| `test_dedupe_ranked_results_preserves_first_seen_order` | Deduplication keeps first occurrence |
+| `test_expand_swipe_preferences_builds_fine_grained_flags` | Swipe prefs expand to binary feature flags |
+| `test_expand_swipe_preferences_noop_when_already_expanded` | No double-expansion |
+| `test_build_travel_plan_onboarding_wants_varlen_from_binary_flags` | Onboarding builds varlen want-list |
+| `test_apply_learned_features_sets_empty_when_no_feature_store_docs` | Empty feature store returns empty features |
+| `test_apply_learned_features_combines_general_and_plan_docs` | General + plan docs merged correctly |
+| `test_load_user_for_recommendation_sets_default_wants_without_plan` | Defaults applied when no plan |
+| `test_load_user_for_recommendation_merges_plan_preferences` | Plan preferences merged into user row |
+| `test_apply_event_boost_applies_category_weight_and_resorts` | Event boost re-weights and re-sorts candidates |
+| `test_thompson_resample_blends_prediction_and_affinity` | Thompson sampling blends score and affinity |
+| `test_get_weather_alert_label_uses_template_for_significant_weather` | Alert label template applied for significant weather |
+| *(+ 3 more)* | Additional helper coverage |
+
+---
+
+### `unit/test_place_service.py` (5 tests)
+
+Tests for `app.place_service`.
+
+| Test | Description |
+|------|-------------|
+| `test_get_destination_details_returns_match_and_none_for_unknown` | Details lookup returns match or None |
+| `test_get_nearby_returns_records_for_city` | Nearby query filters by city |
+| `test_search_destination_filters_city_and_keyword_with_limit` | Search respects city, keyword, and limit |
+| `test_get_related_destinations_matches_tag_cuisine_or_category` | Related uses tag/cuisine/category overlap |
+| `test_get_related_destinations_returns_empty_when_city_not_found` | Returns empty for unknown city |
+
+---
+
+### `unit/test_recommendation_service.py` (6 tests)
+
+Tests for `app.recommendation_service`.
+
+| Test | Description |
+|------|-------------|
+| `test_prepare_candidates_filters_excluded_ids_and_dedupes` | Excluded IDs removed before ranking |
+| `test_rank_cold_start_sorts_by_popularity_and_scales_prediction` | Cold-start path sorts by popularity |
+| `test_rank_with_ensemble_uses_predictor_when_available` | Uses ensemble predictor when loaded |
+| `test_rank_with_ensemble_uses_deepfm_fallback_when_predictor_none` | Falls back to DeepFM when predictor is None |
+| `test_load_behavioral_features_reads_feature_store_and_poi_ctr` | Reads feature store + POI CTR correctly |
+| `test_load_thompson_doc_prefers_plan_doc_then_fallback_to_behavioral` | Thompson doc prefers plan, falls back to behavioral |
+
+---
+
+### `unit/test_tripbag_service.py` (4 tests)
+
+Tests for `app.tripbag_service`.
+
+| Test | Description |
+|------|-------------|
+| `test_smart_recommend_returns_none_when_saved_places_not_found` | Returns None when no saved places |
+| `test_smart_recommend_returns_ranked_payload_on_success` | Returns ranked payload on success |
+| `test_also_added_returns_empty_when_no_cooccurrence` | Returns empty list for no co-occurrence |
+| `test_also_added_returns_ranked_payload_when_cooccurrence_exists` | Returns ranked payload for co-occurrence |
+
+---
+
+### `unit/test_user_service.py` (4 tests)
+
+Tests for `app.user_service`.
+
+| Test | Description |
+|------|-------------|
+| `test_load_user_from_postgres_returns_defaults_for_null_age_and_price` | Null age/price replaced with defaults |
+| `test_load_user_from_postgres_returns_none_when_missing` | Returns None for unknown user |
+| `test_load_plan_preferences_from_postgres_maps_bools_to_binary_flags` | Boolean columns mapped to binary flags |
+| `test_load_excluded_place_ids_merges_tripbag_and_plan_ids` | Tripbag + plan IDs merged for exclusion |
+
+---
+
+### `unit/test_weather_alert_service.py` (3 tests)
+
+Tests for `app.weather_alert_service`.
+
+| Test | Description |
+|------|-------------|
+| `test_get_weather_alerts_raises_on_invalid_date` | Raises on malformed date string |
+| `test_get_weather_alerts_returns_alerts_with_predictor` | Returns alert list when weather is significant |
+| `test_get_weather_alerts_returns_empty_for_non_significant_weather` | Returns empty list for mild weather |
+
+---
+
+### `test_predictor.py` (6 tests)
+
+| Test | Description |
+|------|-------------|
+| `test_predict_score` | `predict_score` returns valid float |
+| `test_rank_candidates` | `rank_candidates` returns sorted list |
+| `test_missing_features` | Missing features handled gracefully |
+| `test_prediction_clipping` | Score is clipped to valid range |
+| *(2 integration)* | Real model inference — skipped if model file absent |
+
+---
+
+### `conftest.py`
+
+Shared fixtures available to all tests.
+
+| Fixture | Scope | Description |
+|---------|-------|-------------|
+| `project_root` | session | Path to `ml_service/` directory |
+| `sample_user_data` | function | Minimal user DataFrame (3 users) |
+| `sample_place_data` | function | Minimal POI DataFrame (3 places) |
+| `sample_context` | function | Context dict (season, weather, time) |
+| `mock_predictor` | function | Mocked DeepFMPredictor |
+| `mock_places_df` | function | Full POI dataset with features |
+| `mock_feedback_df` | function | Feedback records with ratings |
+| `test_client` | function | FastAPI TestClient (lifespan disabled) |
+
+---
 
 ## Running Tests
 
-### Quick Start
 ```bash
 # Run all tests
 cd ml_service
 pytest tests/ -v
 
-# Expected output: 24 passed in ~10s
-```
+# Run by file
+pytest tests/api/test_main_endpoints.py -v
+pytest tests/unit/test_place_service.py -v
+pytest tests/test_predictor.py -v
 
-### Common Test Commands
+# Run by marker
+pytest tests/ -m unit           # unit tests only
+pytest tests/ -m integration    # integration tests (requires model file)
+pytest tests/ -m api            # API endpoint tests only
+pytest tests/ -m "not integration"  # skip integration tests
 
-```bash
-# Run with coverage report
+# With coverage
 pytest tests/ --cov=app --cov-report=html
-# View coverage: open htmlcov/index.html
+# open htmlcov/index.html
 
-# Run specific test file
-pytest tests/test_main.py -v                    # API endpoint tests
-pytest tests/test_predictor.py -v               # ML model tests
-
-# Run specific test
-pytest tests/test_main.py::test_sanitize_df -v
-
-# Run tests by marker
-pytest tests/ -m unit                           # Unit tests only
-pytest tests/ -m integration                    # Integration tests only
-pytest tests/ -m api                            # API endpoint tests only
-
-# Show warnings (usually hidden in pytest.ini)
-pytest tests/ -o addopts="-v --tb=short" -W default
-
-# Parallel execution (faster)
-pytest tests/ -n auto                           # Requires pytest-xdist
+# Parallel (requires pytest-xdist)
+pytest tests/ -n auto
 ```
 
-### Using the Test Runner Script
-
-```bash
-# Local test runner (if available)
-./ml_service/run_tests.sh                      # All tests
-./ml_service/run_tests.sh --unit               # Unit tests only
-./ml_service/run_tests.sh --coverage           # With coverage report
-./ml_service/run_tests.sh --verbose            # Detailed output
-```
-
-### Docker Test Execution
-
-```bash
-# From project root
-docker-compose -f docker-compose.test.yml run --rm ml-service-test
-
-# Run all services tests (backend + ML)
-docker-compose -f docker-compose.test.yml up --abort-on-container-exit
-
-# Clean up
-docker-compose -f docker-compose.test.yml down -v
-```
+---
 
 ## Test Markers
 
-Tests are organized with pytest markers for selective execution:
+| Marker | Description |
+|--------|-------------|
+| `unit` | Unit tests with mocked dependencies |
+| `integration` | Integration tests requiring model files |
+| `api` | FastAPI endpoint tests |
+| `loader` | Data loader tests (users, places, feedback) |
 
-### Available Markers
-
-| Marker | Description | Test Count | Run Command |
-|--------|-------------|------------|-------------|
-| `unit` | Unit tests with mocked dependencies | 4 | `pytest -m unit` |
-| `integration` | Integration tests requiring model files | 2 | `pytest -m integration` |
-| `api` | FastAPI endpoint tests | 15 | `pytest -m api` |
-| `loader` | Data loader tests (users, places, feedback) | 2 | `pytest -m loader` |
-
-### Marker Examples
-
-```bash
-# Run only unit tests (fast, no external dependencies)
-pytest tests/ -m unit -v
-
-# Run integration tests (requires trained model)
-pytest tests/ -m integration -v
-
-# Run all API endpoint tests
-pytest tests/ -m api -v
-
-# Combine markers
-pytest tests/ -m "unit or api" -v
-pytest tests/ -m "not integration" -v        # Skip integration tests
-```
-
-## Test Fixtures
-
-Fixtures are defined in `conftest.py` and available to all tests.
-
-### Core Fixtures
-
-| Fixture | Scope | Description |
-|---------|-------|-------------|
-| `project_root` | session | Path to ml_service directory |
-| `sample_user_data` | function | Minimal user DataFrame (3 users) |
-| `sample_place_data` | function | Minimal POI DataFrame (3 places) |
-| `sample_context` | function | Context dict (season, weather, time) |
-| `mock_predictor` | function | Mocked DeepFMPredictor for testing |
-
-### test_main.py Fixtures
-
-| Fixture | Description |
-|---------|-------------|
-| `mock_users_df` | Complete user dataset with all fields |
-| `mock_places_df` | Complete POI dataset with features |
-| `mock_feedback_df` | Feedback records with ratings |
-| `test_client` | FastAPI TestClient for endpoint testing |
-
-### Using Fixtures
-
-```python
-def test_example(sample_user_data, mock_predictor):
-    """Example test using fixtures."""
-    assert len(sample_user_data) == 3
-    mock_predictor.predict_score.return_value = 4.5
-    score = mock_predictor.predict_score({"user_id": "u001"})
-    assert score == 4.5
-```
-
-## Test Coverage Status
-
-### Current Coverage
-
-**Module Coverage:**
-- `app/main.py`: ~85% (all endpoints, utilities, loaders tested)
-- `model/deepfm_predict.py`: ~60% (interface tested, internal logic partially covered)
-
-**Critical Paths Tested:**
--  All API endpoints (`/api/feed/*`, `/api/destination/*`, `/api/tripbag/*`)
--  Data loaders with caching (`load_users`, `load_places`, `load_feedback`)
--  Context helpers (`determine_season`, `determine_time_of_day`, `sanitize_df`)
--  ML predictor interface (`predict_score`, `rank_candidates`)
--  Error handling (404s, invalid params, missing data)
-
-**Not Yet Tested (Future Development):**
--  Other app/ modules (abandonment_detector, clickstream_analyzer, etc.)
--  Data generation scripts (synthetic data generators)
--  Model training pipeline (deepfm_train.py)
-
-### Coverage Goals
-
-- **Current**: 85% for actively used modules 
-- **Target**: Maintain 80%+ coverage as new modules are developed
-- **Focus**: Prioritize testing actively used code over future development modules
-
-## Writing New Tests
-
-### Test Naming Convention
-```python
-def test_<function_name>_<scenario>():
-    """Test <what is being tested>."""
-    # Arrange
-    # Act
-    # Assert
-```
-
-### Example Test Pattern
-```python
-@patch("app.main.load_places")
-def test_endpoint_success(mock_load_places, test_client, mock_places_df):
-    """Test successful endpoint response."""
-    # Arrange
-    mock_load_places.return_value = mock_places_df
-    
-    # Act
-    response = test_client.get("/api/endpoint", params={"city": "London"})
-    
-    # Assert
-    assert response.status_code == 200
-    assert "data" in response.json()
-```
+---
 
 ## Mocking Strategy
 
-### What We Mock
+**What we mock:**
+- File I/O: `load_users()`, `load_places()`, `load_feedback()` via `@patch`
+- Weather API: `get_weather_for_date()` → mock forecast
+- Events API: `fetch_events_with_fallback()` → empty list
+- ML Model: DeepFMPredictor → canned scores
+- Postgres/Mongo connections: cursor/connection mocks
 
-**External Dependencies:**
--  File I/O: `load_users()`, `load_places()`, `load_feedback()` with `@patch`
--  Weather API: `get_weather_for_date()` → Returns mock forecast
--  Events API: `fetch_events_with_fallback()` → Returns empty list
--  ML Model: DeepFMPredictor in API tests → Returns canned scores
+**What we don't mock:**
+- `sanitize_df()`, `determine_season()`, `determine_time_of_day()` — tested directly
+- Pandas operations — real transformations
+- Data validation and sanitization logic
 
-**Example Mocking Pattern:**
+**Patch target rule:** Always patch where the symbol is *imported*, not where it is *defined*.
 ```python
+# Wrong
+@patch("app.services.load_places")
+# Correct
 @patch("app.main.load_places")
-@patch("app.main.predictor")
-def test_endpoint(mock_predictor, mock_load_places, test_client):
-    """Test endpoint with mocked dependencies."""
-    # Arrange
-    mock_load_places.return_value = pd.DataFrame([...])
-    mock_predictor.rank_candidates.return_value = [...]
-    
-    # Act
-    response = test_client.get("/api/feed/recommended", params={...})
-    
-    # Assert
-    assert response.status_code == 200
-    mock_predictor.rank_candidates.assert_called_once()
 ```
 
-### What We DON'T Mock
+---
 
-**Internal Logic (tested directly):**
--  Don't mock: `sanitize_df()`, `determine_season()`, `determine_time_of_day()`
--  Don't mock: Pandas operations (test real transformations)
--  Don't mock: Data validation and sanitization logic
+## Planned / Future Tests
 
-This ensures we test real business logic while avoiding slow external calls.
+The following modules are not yet covered and are candidates for future test files:
 
-## Docker Test Execution
+| Module | Planned file |
+|--------|-------------|
+| `model/deepfm_predict.py` (internals) | extend `test_predictor.py` |
+| `model/ensemble_predict.py` | `test_ensemble_predict.py` |
+| `model/xgboost_predict.py` | `test_xgboost_predict.py` |
+| `model/xgboost_train.py` | `test_xgboost_train.py` |
+| `training/build_xgboost_data.py` | `test_build_xgboost_data.py` |
+| `training/fetch_overpass.py` | `test_training_fetch_overpass.py` |
+| `training/fetch_wikidata.py` | `test_training_fetch_wikidata.py` |
+| `training/merge_overpass_wikidata.py` | `test_training_merge_overpass_wikidata.py` |
+| `training/add_google_place_id.py` | `test_training_add_google_place_id.py` |
+| `training/tune_alpha.py` | `test_tune_alpha.py` |
+| `app/deepfm_helpers.py` | `test_deepfm_helpers.py` |
+| `app/feature_aggregator.py` | `test_feature_aggregator.py` |
+| `app/model_utils.py` | `test_model_utils.py` |
+| `app/abandonment_detector.py` | `test_abandonment_detector.py` |
+| `app/clickstream_analyzer.py` | `test_clickstream_analyzer.py` |
 
-The test suite integrates with `docker-compose.test.yml` for containerized testing.
-
-### Docker Compose Test Services
-
-**Services:**
-- `ml-service-test`: Runs pytest in isolated container
-- `ml-service-api`: Runs ML API server for backend integration tests
-- Supporting services: `mongo-test`, `postgres-test`, `redis-test`
-
-### Docker Test Commands
-
-```bash
-# Run ML service tests only
-docker-compose -f docker-compose.test.yml run --rm ml-service-test
-
-# Run all tests (backend + ML) with dependencies
-docker-compose -f docker-compose.test.yml up --abort-on-container-exit
-
-# View logs
-docker-compose -f docker-compose.test.yml logs ml-service-test
-
-# Clean up containers and volumes
-docker-compose -f docker-compose.test.yml down -v
-```
-
-### Docker Test Configuration
-
-The test container is configured in `docker-compose.test.yml`:
-```yaml
-ml-service-test:
-  build: ./ml_service
-  command: pytest tests/ -v --tb=short --color=yes
-  environment:
-    - PYTEST_RUNNING=1
-  volumes:
-    - ./ml_service:/app
-  working_dir: /app
-```
-
-## Warning Fixes
-
-**Recent Improvements:**
--  Fixed FastAPI deprecation: Migrated from `@app.on_event("startup")` to lifespan handler
--  Fixed Pandas performance warnings: Eliminated DataFrame fragmentation (~51 warnings removed)
--  Fixed NumPy deprecation: Updated scalar conversion to use `.item()` method
-
-**Result:** Reduced from **56 warnings** to **2 warnings** (external Google Protocol Buffers library only)
-
-Run tests with warnings visible:
-```bash
-pytest tests/ -o addopts="-v --tb=short" -W default
-```
+---
 
 ## Troubleshooting
 
-### Common Issues
+**`ModuleNotFoundError: No module named 'app'`**
+Tests add `PROJECT_ROOT` to `sys.path` automatically. Run `pytest tests/ --collect-only` to verify collection works.
 
-**1. Import Errors**
+**Mock not applied**
+Patch where the symbol is imported, not defined. See the patch target rule above.
+
+**Missing test dependencies**
 ```bash
-# Error: ModuleNotFoundError: No module named 'app'
-# Solution: Tests add PROJECT_ROOT to sys.path automatically
-# Verify: pytest tests/ --collect-only
-```
-
-**2. Mock Not Applied**
-```python
-#  Wrong: @patch("load_places")
-#  Correct: @patch("app.main.load_places")
-# Rule: Patch where it's imported, not where it's defined
-```
-
-**3. Missing Test Dependencies**
-```bash
-# Error: ModuleNotFoundError: No module named 'pytest'
-# Solution: Install test dependencies
 pip install -r requirements.txt -r requirements-test.txt
 ```
 
-**4. Model File Not Found (Integration Tests)**
-```bash
-# Integration tests skip automatically if model file missing
-# Expected: 4 unit tests pass, 2 integration tests skipped
-# To enable: Train model and place in model/saved_models/
-```
+**Integration tests skipped**
+Expected behaviour when model file is absent. Place trained model in `model/saved_models/` to enable them.
 
-**5. FastAPI TestClient Hanging**
-```bash
-# Issue: Test hangs on first API call
-# Solution: Ensure lifespan handler completes
-# Check: Model loads successfully in startup logs
-```
+**FastAPI TestClient hanging**
+Ensure the lifespan handler completes. The `test_client` fixture disables lifespan for unit/API tests.
 
-## Adding New Tests
-
-### Quick Start Template
-
-```python
-"""Test for new feature."""
-import pytest
-from unittest.mock import patch, MagicMock
-
-@pytest.mark.unit
-def test_new_feature(sample_user_data):
-    """Test new feature description."""
-    # Arrange
-    input_data = sample_user_data
-    
-    # Act
-    result = your_function(input_data)
-    
-    # Assert
-    assert result is not None
-    assert len(result) > 0
-```
-
-### Test Naming Conventions
-
-- **File**: `test_<module_name>.py` (e.g., `test_main.py`)
-- **Function**: `test_<function>_<scenario>` (e.g., `test_endpoint_returns_200`)
-- **Markers**: Add `@pytest.mark.unit`, `@pytest.mark.api`, or `@pytest.mark.integration`
-
-### Best Practices
-
-1. **Arrange-Act-Assert Pattern**: Structure all tests clearly
-2. **One Assertion Per Test**: Focus on testing one behavior
-3. **Use Fixtures**: Reuse test data with fixtures
-4. **Mock External Calls**: Keep tests fast and deterministic
-5. **Descriptive Names**: Test names should explain what's being tested
-
-## Future Test Development
-
-As new modules become active, add tests for:
-
--  `app/abandonment_detector.py` → `test_abandonment_detector.py`
--  `app/clickstream_analyzer.py` → `test_clickstream_analyzer.py`
--  `app/context_reranker.py` → `test_context_reranker.py`
--  `app/feedback_learner.py` → `test_feedback_learner.py`
--  `app/monitoring.py` → `test_monitoring.py`
-
-**Current Focus:** Maintain test coverage for actively used modules (`main.py`, `deepfm_predict.py`)
+---
 
 ## Resources
 
 - [Pytest Documentation](https://docs.pytest.org/)
 - [FastAPI Testing Guide](https://fastapi.tiangolo.com/tutorial/testing/)
 - [pytest-mock Plugin](https://pytest-mock.readthedocs.io/)
-- [Pytest Markers Documentation](https://docs.pytest.org/en/stable/example/markers.html)
-- [FastAPI Testing](https://fastapi.tiangolo.com/tutorial/testing/)
-- [pytest-cov](https://pytest-cov.readthedocs.io/)
 - [unittest.mock](https://docs.python.org/3/library/unittest.mock.html)
+- [pytest-cov](https://pytest-cov.readthedocs.io/)
