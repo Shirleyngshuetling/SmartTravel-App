@@ -158,7 +158,7 @@ describe('Filtering', () => {
     mockFavorites(places);
     mockPlacesContext(places);
 
-    const { UNSAFE_getAllByType } = render(<TripbagScreen />);
+    const { UNSAFE_getAllByType } = render(<TripbagScreen />); //found this in other test files for frontend -> apparently in react-testing-library, the prefix UNSAFE_ is a bit of a warning sign. It works, but it's "unsafe" as it relies on internal component types rather than how a user actually interacting with the screen.
 
     expect(UNSAFE_getAllByType('TripbagPlaceCard')).toHaveLength(2);
   });
