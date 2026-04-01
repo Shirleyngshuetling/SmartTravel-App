@@ -378,7 +378,7 @@ def generate_travel_plans(
             plan_config = PLAN_PERSONAS[plan_persona_name]
 
             if is_null_plan:
-                # Null plan: planless browsing — no swipe cards
+                # Null plan: planless browsing - no swipe cards
                 plan_tags = []
                 swiped_cards = []
                 negative_tags = []
@@ -516,4 +516,4 @@ if __name__ == "__main__":
         print(f"    Plan ID: {sample['plan_id']}")
         print(f"    User: {sample['user_id']}")
         print(f"    Is Null Plan: True")
-        print(f"    Onboarding Wants: (empty — learned_general_wants computed from behavior)")
+        print(f"    Onboarding Wants: (empty - learned_general_wants computed from behavior)")

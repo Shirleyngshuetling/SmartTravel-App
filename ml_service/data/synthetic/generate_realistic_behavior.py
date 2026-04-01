@@ -1243,7 +1243,7 @@ def generate_realistic_behavior() -> pd.DataFrame:
                     # Per-plan swipe card results (empty for null plans)
                     "travel_plan_onboarding_wants": plan.get("travel_plan_onboarding_wants", ""),
                     "is_null_plan": is_null_plan,
-                    # Learned preferences — populated in post-processing
+                    # Learned preferences - populated in post-processing
                     "learned_general_wants": "",
                     "learned_general_weights": "",
                     "learned_plan_wants": "",

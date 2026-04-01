@@ -383,7 +383,7 @@ def merge_enhanced_data():
     # ==========================================================
     print("\nSelecting final features...")
     
-    # Core features for DeepFM (base model — no clickstream signals)
+    # Core features for DeepFM (base model - no clickstream signals)
     core_features = [
         # Identifiers
         "user_id", "poi_id", "osm_id",
