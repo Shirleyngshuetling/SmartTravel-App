@@ -209,7 +209,7 @@ const RoadmapDay = ({
   onSwitchToTripbag,
 }) => {
   const { t } = useTranslation();
-  const { dayAssignments, reorderPlaces, removePlaceFromTrip, calculateLegStats, updatePlaceNote, updatePlaceDwellTime, movePlace, convertDistance, dayStartTimes, updateDayStartTime } = useTripContext();
+  const { dayAssignments, reorderPlaces, removePlaceFromTrip, calculateLegStats, updatePlaceNote, updatePlaceDwellTime, movePlace, convertDistance, dayStartTimes, updateDayStartTime, aiOptimizeDay} = useTripContext();
   const { getPlace, fetchPlaceDetails } = usePlaces();
   const theme = useThemeColor();
   const rawPlaces = dayAssignments.days[dayIndex];
@@ -328,6 +328,8 @@ const RoadmapDay = ({
       return;
     }
     analyticsService.trackAiSortUsed('optimize_day', dayIndex);
+    await aiOptimizeDay(dayIndex);
+    Alert.alert(t('dayOptimizedTitle'), t('dayOptimizedMessage', { day: dayIndex + 1 }));
   };
 
   const formatTime = (minutes) => minutes < 60 ? t('min', { minutes }) : t('h', { hours: Math.floor(minutes / 60) }) + (minutes % 60 > 0 ? t('m', { minutes: minutes % 60 }) : '');
