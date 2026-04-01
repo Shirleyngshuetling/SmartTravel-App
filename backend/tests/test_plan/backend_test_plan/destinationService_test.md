@@ -33,3 +33,20 @@ This document outlines the `destinationService.js` for SmartTravel, including it
 | T10b | searchDestinations    | No matches as query string is not in db               | Returns an empty array.                                                   |          |
 | T11b | getDestinationDetails | Handles Google API failure                            | Returns DB data only, logs the warning.                                   |          |
 | T12b | getDestinationDetails | Handles missing optional fields                       | Destination missing fields like category_type or image_urls               |          |
+
+
+## Test allocations:
+| Test id|Who created item in test plan|Who is assigned|
+| ------|-----------------------------|---------------|
+| T1b    | @psyeh8 |  |
+| T2b    | @psyeh8 |  |
+| T3b    | @psyeh8 |  |
+| T4b    | @psyeh8 |  | 
+| T5b    | @psyeh8 |  | 
+| T6b    | @psyeh8 |  | 
+| T7b   | @psyeh8 |  | 
+| T8b    | @psyeh8 |  | 
+| T9b    | @psyeh8 |  | 
+| T10b   | @psyeh8 |  | 
+| T11b   | @psyeh8 |  | 
+| T12b   | @psyeh8 |  | 

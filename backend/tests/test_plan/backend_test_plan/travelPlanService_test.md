@@ -32,3 +32,20 @@ This document outlines the `travelPlanService.js` for SmartTravel test plan. It 
 - Will need to mock the database
 - Use jest 
 - Need to clean after each test due to shared database
+
+## Test allocations:
+| Test id|Who created item in test plan|Who is assigned|
+| ------|-----------------------------|---------------|
+| T1e    | @psyeh8 |  |
+| T2e    | @psyeh8 |  |
+| T3e    | @psyeh8 |  |
+| T4e    | @psyeh8 |  | 
+| T5e    | @psyeh8 |  | 
+| T6e    | @psyeh8 |  | 
+| T7e   | @psyeh8 |  | 
+| T8e   | @psyeh8 |  | 
+| T9e   | @psyeh8 |  | 
+| T10e   | @psyeh8 |  | 
+| T11e   | @psyeh8 |  | 
+| T12e   | @psyeh8 |  | 
+| T13e   | @psyeh8 |  | 
