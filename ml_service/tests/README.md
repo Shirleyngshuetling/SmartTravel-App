@@ -26,8 +26,11 @@ tests/
 │   ├── test_db_connect.py
 │   ├── test_place_service.py
 │   ├── test_recommendation_service.py
+│   ├── test_weighted_deepfm.py
+│   ├── test_weighted_embedding.py
 │   ├── test_tripbag_service.py
 │   ├── test_user_service.py
+│   ├── test_xgboost_config.py
 │   └── test_weather_alert_service.py
 ├── test_predictor.py             # DeepFM integration smoke tests
 ├── docs/                         # Per-file test plan documents
@@ -60,6 +63,9 @@ Individual test plans with Test ID tables are in [`docs/`](docs/).
 | `unit/test_deepfm_model_loader.py` | [deepfm_model_loader_test.md](docs/deepfm_model_loader_test.md) | 6 | `model/deepfm/model_loader.py` helper methods |
 | `unit/test_model_utils.py` | [model_utils_test.md](docs/model_utils_test.md) | 4 | `model/utils.py` |
 | `unit/test_db_connect.py` | [db_connect_test.md](docs/db_connect_test.md) | 4 | `database/db_connect.py` |
+| `unit/test_weighted_embedding.py` | [weighted_embedding_test.md](docs/weighted_embedding_test.md) | 4 | `model/weighted_embedding.py` |
+| `unit/test_weighted_deepfm.py` | [weighted_deepfm_test.md](docs/weighted_deepfm_test.md) | 5 | `model/weighted_deepfm.py` helper methods |
+| `unit/test_xgboost_config.py` | [xgboost_config_test.md](docs/xgboost_config_test.md) | 3 | `model/xgboost_config.py` |
 | `test_predictor.py` | [predictor_test.md](docs/predictor_test.md) | 2 | Real-model DeepFM integration smoke |
 
 ---
