@@ -105,6 +105,8 @@ export const TripProvider = ({ children }) => {
   const saveTimeoutRef = useRef(null);
   const saveStatusTimeoutRef = useRef(null);
   const skipNextAutoSave = useRef(true); // Skip on initial load
+  const saveRetryCountRef = useRef(0);
+  const saveRetryTimeoutRef = useRef(null);
 
   // ============================================
   // PLAN FUNCTIONS (formerly from PlanContext)
@@ -1586,7 +1588,7 @@ export const TripProvider = ({ children }) => {
   // AUTO-SAVE EFFECT
   // ============================================
 
-  // Helper to perform the actual save
+  // Helper to perform the actual save with automatic retry
   const performAutoSave = useCallback(async () => {
     const plan = activePlan;
     if (!plan?.backendId) return;
@@ -1606,13 +1608,31 @@ export const TripProvider = ({ children }) => {
 
       await saveTripToBackend(planInfo);
       setSaveStatus('saved');
+      saveRetryCountRef.current = 0; // Reset retry count on success
       // Clear 'saved' indicator after 2s
       if (saveStatusTimeoutRef.current) clearTimeout(saveStatusTimeoutRef.current);
       saveStatusTimeoutRef.current = setTimeout(() => setSaveStatus('idle'), 2000);
       console.log('[AUTO-SAVE] Saved successfully');
     } catch (error) {
       console.error('[AUTO-SAVE] Failed:', error);
-      setSaveStatus('error');
+      const retryCount = saveRetryCountRef.current;
+      const maxRetries = 3;
+
+      if (retryCount < maxRetries) {
+        // Retry with exponential backoff: 1s, 2s, 4s
+        const delayMs = Math.pow(2, retryCount) * 1000;
+        saveRetryCountRef.current = retryCount + 1;
+        console.log(`[AUTO-SAVE] Retrying in ${delayMs}ms (attempt ${retryCount + 1}/${maxRetries})`);
+
+        if (saveRetryTimeoutRef.current) clearTimeout(saveRetryTimeoutRef.current);
+        saveRetryTimeoutRef.current = setTimeout(() => {
+          performAutoSave();
+        }, delayMs);
+      } else {
+        // Max retries exceeded, set error state
+        setSaveStatus('error');
+        console.error('[AUTO-SAVE] Max retries exceeded');
+      }
     }
   }, [activePlan, startDate, endDate, saveTripToBackend]);
 
@@ -1639,12 +1659,7 @@ export const TripProvider = ({ children }) => {
     };
   }, [dayAssignments.days, dayStartTimes]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Retry save (for error state)
-  const retrySave = useCallback(() => {
-    performAutoSave();
-  }, [performAutoSave]);
-
-  const resetTripContext = useCallback(() => {
+const resetTripContext = useCallback(() => {
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
       saveTimeoutRef.current = null;
@@ -1735,7 +1750,6 @@ export const TripProvider = ({ children }) => {
 
     // Auto-save
     saveStatus,
-    retrySave,
 
     temperatureUnit,
     setTemperatureUnit,
