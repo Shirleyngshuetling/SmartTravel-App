@@ -1,5 +1,5 @@
 """
-SmartTravel — POI Statistics Calibrator (OSM/Wikidata Edition)
+SmartTravel - POI Statistics Calibrator (OSM/Wikidata Edition)
 --------------------------------------------------------------
 Builds poi_calibration.pkl from OSM/Wikidata data (deepfm_training_dataset.csv).
 
@@ -452,7 +452,7 @@ def calibrate_poi_statistics() -> bool:
         return False
     
     if pois_df.empty:
-        print("\ndeepfm_training_dataset.csv is empty — cannot calibrate.")
+        print("\ndeepfm_training_dataset.csv is empty - cannot calibrate.")
         return False
     
     # Run calibrations

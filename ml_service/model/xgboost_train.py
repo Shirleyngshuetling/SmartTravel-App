@@ -3,8 +3,8 @@
 
 Trains an XGBoost regression model on user behavioural features extracted
 from ``recommendation_logs``.  The model learns to predict a feedback score
-(1–5 scale, same as DeepFM) from continuous behavioural signals that DeepFM
-is not designed to exploit — dwell times, CTRs, retention rates, planning
+(1-5 scale, same as DeepFM) from continuous behavioural signals that DeepFM
+is not designed to exploit - dwell times, CTRs, retention rates, planning
 intensity, session patterns, and category-level engagement.
 
 This model forms the **behavioural tower** of a late-fusion ensemble::
@@ -19,9 +19,9 @@ generate it automatically (requires MongoDB access).
 
 Outputs
 -------
-- ``model/saved_models/xgboost_behavioral.json``  — trained model
-- ``model/saved_models/xgboost_feature_names.pkl`` — ordered feature list
-- ``model/saved_models/xgboost_training_report.txt`` — metrics summary
+- ``model/saved_models/xgboost_behavioral.json``  - trained model
+- ``model/saved_models/xgboost_feature_names.pkl`` - ordered feature list
+- ``model/saved_models/xgboost_training_report.txt`` - metrics summary
 
 Usage::
 
@@ -55,76 +55,14 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from model.utils import DATA_DIR, MODEL_DIR, seed_everything, chronological_user_split
+from model.training.paths import (
+    MODEL_DIR_SAVED, XGBOOST_MODEL_PATH, XGBOOST_FEATURE_NAMES_PATH,
+    XGBOOST_REPORT_PATH, XGBOOST_CSV_PATH,
+)
+from model.xgboost_config import ALL_FEATURES, LABEL_COL
 
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
-
-PROCESSED_DIR = DATA_DIR / "processed"
-CSV_PATH = PROCESSED_DIR / "xgboost_training_data.csv"
-SAVED_MODELS_DIR = MODEL_DIR / "saved_models"
-
-# ---------------------------------------------------------------------------
-# Feature configuration
-# ---------------------------------------------------------------------------
-
-# Behavioural features (user-level, from feature_store snapshot in rec logs)
-USER_BEHAVIORAL_FEATURES = [
-    "avg_dwell_ms",
-    "avg_card_dwell_ms",
-    "avg_modal_dwell_ms",
-    "avg_roadmap_dwell_ms",
-    "total_clicks",
-    "total_impressions",
-    "tripbag_retention_rate",
-    "navigate_count",
-    "manual_reorder_count",
-    "ai_sort_count",
-    "avg_session_duration_ms",
-    "total_sessions",
-    "ctr_7d",
-    "last_modal_dwell_ms",
-    "clicks_last_session",
-    "user_age",
-    "total_events",
-    "navigate_rate",
-    "planning_intensity_ratio",
-    "ctr_last_session",
-    # Visit execution features
-    "total_pois_completed",
-    "avg_completion_ratio",
-    "total_visit_sessions",
-    "total_media_pins",
-    "total_pin_shares",
-    "has_exported_calendar",
-    "visit_navigate_click_count",
-]
-
-# Per-category features (relative to the recommended POI's category)
-CATEGORY_FEATURES = [
-    "cat_avg_dwell_ms",
-    "cat_clicks",
-    "cat_impressions",
-    "cat_adds",
-    "cat_removes",
-    "cat_contradiction_score",
-    "cat_ctr",
-]
-
-# Contextual time features (cyclical encoding of recommendation-time hour)
-CONTEXT_FEATURES = [
-    "rec_hour_sin",
-    "rec_hour_cos",
-]
-
-# POI-level features
-POI_FEATURES = [
-    "poi_popularity_score",
-    "global_poi_ctr",
-]
-
-ALL_FEATURES = USER_BEHAVIORAL_FEATURES + CATEGORY_FEATURES + CONTEXT_FEATURES + POI_FEATURES
-
-LABEL_COL = "feedback_score"
 
 
 # ---------------------------------------------------------------------------
@@ -136,6 +74,18 @@ def load_data(csv_path: Path, rebuild: bool = False) -> pd.DataFrame:
     The full CSV is split per-user chronologically: the first 80 % of
     each user's interactions are returned for training; the last 20 %
     are reserved for alpha tuning (see ``tune_alpha.py``).
+
+    Parameters
+    ----------
+    csv_path : Path
+        Path to the XGBoost training CSV.
+    rebuild : bool, default=False
+        If True, rebuild the CSV from MongoDB before loading.
+
+    Returns
+    -------
+    pd.DataFrame
+        Training data (first 80% of each user's chronological interactions).
     """
     if rebuild or not csv_path.exists():
         logger.info("Building XGBoost training data from MongoDB ...")
@@ -162,15 +112,27 @@ def load_data(csv_path: Path, rebuild: bool = False) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 # Preprocessing
 # ---------------------------------------------------------------------------
-def preprocess(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, list[str]]:
+def preprocess(df: pd.DataFrame) -> tuple:  # type: ignore[type-arg]
     """Clean and prepare features + labels.
 
-    Returns (X, y, feature_names).
+    Ensures all expected feature columns exist, coerces to numeric,
+    drops rows with missing labels, and fills missing features with 0
+    (cold-start users have null behavioural data).
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Raw training data.
+
+    Returns
+    -------
+    tuple
+        (X, y, feature_names) - feature matrix, labels, and ordered feature names.
     """
     # Ensure all expected columns exist
     for col in ALL_FEATURES:
         if col not in df.columns:
-            logger.warning("Missing feature column '%s' — filling with 0", col)
+            logger.warning("Missing feature column '%s' - filling with 0", col)
             df[col] = 0.0
 
     if LABEL_COL not in df.columns:
@@ -218,7 +180,35 @@ def train_xgboost(
 ) -> tuple[xgb.XGBRegressor, dict]:
     """Train XGBoost regressor with early stopping.
 
-    Returns (model, metrics_dict).
+    Parameters
+    ----------
+    X : pd.DataFrame
+        Feature matrix.
+    y : pd.Series
+        Labels (feedback scores 1-5).
+    feature_names : list[str]
+        Ordered list of feature names (must match X columns).
+    n_estimators : int, default=300
+        Number of boosting rounds.
+    max_depth : int, default=5
+        Maximum tree depth.
+    learning_rate : float, default=0.05
+        Step size shrinkage.
+    subsample : float, default=0.8
+        Row subsample ratio.
+    colsample_bytree : float, default=0.8
+        Column subsample ratio.
+    early_stopping_rounds : int, default=20
+        Stop if validation score doesn't improve for this many rounds.
+    test_size : float, default=0.2
+        Fraction of data to hold out for validation.
+    seed : int, default=42
+        Random seed for reproducibility.
+
+    Returns
+    -------
+    tuple[xgb.XGBRegressor, dict]
+        (trained_model, metrics_dict) - metrics include train/val RMSE, MAE, R².
     """
     seed_everything(seed)
 
@@ -292,29 +282,54 @@ def train_xgboost(
 # ---------------------------------------------------------------------------
 # Save artifacts
 # ---------------------------------------------------------------------------
-def save_model(
+
+def save_model_artifacts(
     model: xgb.XGBRegressor,
     feature_names: list[str],
     metrics: dict,
 ) -> None:
-    """Persist the trained model and metadata."""
-    SAVED_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    """Persist the trained model, feature names, and training report.
 
-    # Model
-    model_path = SAVED_MODELS_DIR / "xgboost_behavioral.json"
-    model.save_model(str(model_path))
-    logger.info("Model saved to %s", model_path)
+    Saves three artifacts:
+    1. ``xgboost_behavioral.json`` - the trained model (JSON format)
+    2. ``xgboost_feature_names.pkl`` - ordered feature list for inference
+    3. ``xgboost_training_report.txt`` - human-readable metrics summary
 
-    # Feature names (needed at inference time for column alignment)
-    feat_path = SAVED_MODELS_DIR / "xgboost_feature_names.pkl"
-    with open(feat_path, "wb") as f:
+    Parameters
+    ----------
+    model : xgb.XGBRegressor
+        Trained XGBoost model.
+    feature_names : list[str]
+        Ordered list of feature names used during training.
+    metrics : dict
+        Training metrics from ``train_xgboost()``.
+    """
+    MODEL_DIR_SAVED.mkdir(parents=True, exist_ok=True)
+
+    # 1. Model
+    model.save_model(str(XGBOOST_MODEL_PATH))
+    logger.info("Model saved to %s", XGBOOST_MODEL_PATH)
+
+    # 2. Feature names (needed at inference time for column alignment)
+    with open(XGBOOST_FEATURE_NAMES_PATH, "wb") as f:
         pickle.dump(feature_names, f)
-    logger.info("Feature names saved to %s", feat_path)
+    logger.info("Feature names saved to %s", XGBOOST_FEATURE_NAMES_PATH)
 
-    # Human-readable report
-    report_path = SAVED_MODELS_DIR / "xgboost_training_report.txt"
-    with open(report_path, "w") as f:
-        f.write("XGBoost Behavioral Model — Training Report\n")
+    # 3. Human-readable report
+    _save_training_report(metrics)
+    logger.info("Report saved to %s", XGBOOST_REPORT_PATH)
+
+
+def _save_training_report(metrics: dict) -> None:
+    """Write a human-readable training report to disk.
+
+    Parameters
+    ----------
+    metrics : dict
+        Training metrics including RMSE, MAE, R², and feature importance.
+    """
+    with open(XGBOOST_REPORT_PATH, "w") as f:
+        f.write("XGBoost Behavioral Model - Training Report\n")
         f.write("=" * 50 + "\n\n")
         f.write(f"Train samples:   {metrics['n_train']}\n")
         f.write(f"Val samples:     {metrics['n_val']}\n")
@@ -329,17 +344,17 @@ def save_model(
         f.write("-" * 50 + "\n")
         for fname, imp in metrics["feature_importance"]:
             f.write(f"  {fname:<30s} {imp:.4f}\n")
-    logger.info("Report saved to %s", report_path)
 
 
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 def main(args=None):
+    """CLI entry point for XGBoost training."""
     parser = argparse.ArgumentParser(
         description="Train XGBoost behavioural model for late-fusion ensemble."
     )
-    parser.add_argument("--input", type=str, default=str(CSV_PATH), help="Training CSV path")
+    parser.add_argument("--input", type=str, default=str(XGBOOST_CSV_PATH), help="Training CSV path")
     parser.add_argument("--rebuild_data", action="store_true", help="Rebuild CSV from MongoDB before training")
     parser.add_argument("--n_estimators", type=int, default=300)
     parser.add_argument("--max_depth", type=int, default=5)
@@ -380,7 +395,7 @@ def main(args=None):
     )
 
     # Save
-    save_model(model, feature_names, metrics)
+    save_model_artifacts(model, feature_names, metrics)
 
     logger.info("\n" + "=" * 60)
     logger.info("TRAINING COMPLETE")
