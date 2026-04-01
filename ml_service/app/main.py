@@ -8,9 +8,26 @@ Provides AI-driven recommendations and place info to the main backend.
 [SUCCESS] Integrates with trained DeepFM model
 
 Architecture: Thin routing layer.  Business logic lives in app.services/*.
+
+Endpoints
+---------
+- POST /api/feed/recommended  — Fully context-aware DeepFM recommendations
+- GET  /api/feed/recommended  — Same as POST but via query params
+- GET  /api/feed/nearby       — Random POIs in a city
+- GET  /api/destination/details — Single POI details by osm_id
+- GET  /api/destination/related — Related POIs by category & city
+- GET  /api/destination/search  — Keyword search for POIs
+- POST /api/tripbag/smart_recommend — Two-stage hybrid (content + DeepFM)
+- POST /api/tripbag/also_added      — Co-occurrence-based recommendations
+- POST /api/feed/weather_alerts     — Weather-aware recommendations
+- POST /api/user/onboarding         — Save user preferences (mocked)
+- POST /api/features/aggregate      — Trigger feature aggregation
+- POST /api/ml/aggregation/trigger  — Background aggregation job
+- POST /api/ml/training/trigger     — Background training job
 """
 
 import os
+import re
 import random
 import sys
 from pathlib import Path
@@ -103,13 +120,13 @@ from app.services.user_service import (
     build_travel_plan_onboarding_wants_varlen,
     apply_learned_features,
 )
-from app.services.tripbag_service import smart_recommend, also_added
+from app.services.tripbag_service import smart_recommend as do_smart_recommend, also_added as do_also_added
 from app.services.weather_alert_service import get_weather_alerts, get_weather_alert_label
 from app.services.place_service import (
-    get_nearby,
-    get_destination_details,
-    get_related_destinations,
-    search_destination,
+    get_nearby as get_nearby_places,
+    get_destination_details as get_place_details,
+    get_related_destinations as get_related_places,
+    search_destination as search_places,
 )
 from app.utils.context_builder import determine_season, determine_time_of_day, build_context, build_context_for_tripbag
 from app.utils.response_formatter import sanitize_df, dedupe_ranked_results
@@ -120,20 +137,30 @@ from app.utils.response_formatter import sanitize_df, dedupe_ranked_results
 DATA_DIR = PROJECT_ROOT / "data" / "processed"
 
 # [OPTIMIZATION] Global singleton predictor (loaded once at startup)
+# This avoids reloading the heavy DeepFM/XGBoost models on every request.
 predictor = None      # EnsemblePredictor (DeepFM + XGBoost)
-deepfm_only = None    # Standalone DeepFM fallback
+deepfm_only = None    # Standalone DeepFM fallback (used when XGBoost unavailable)
 
 # [BACKGROUND] ML pipeline runners
+# These manage the scheduled feature aggregation and model retraining jobs.
 _aggregation_runner = AggregationRunner()
 _training_runner = TrainingRunner()
 _scheduler: BackgroundScheduler | None = None
 
 # [BACKGROUND] In-memory places cache
+# Loaded once from PostgreSQL at startup to avoid repeated DB queries.
 _cached_places: pd.DataFrame | None = None
 
 
 def _get_optimal_alpha() -> float:
-    """Load optimal alpha from tuning results CSV."""
+    """Load optimal alpha from tuning results CSV.
+
+    Alpha controls the DeepFM/XGBoost ensemble weighting:
+      prediction = alpha * deepfm_score + (1 - alpha) * xgboost_score
+
+    The optimal value is determined offline via NDCG-based tuning.
+    Falls back to DEFAULT_ALPHA if the tuning CSV is unavailable.
+    """
     try:
         results_path = DATA_DIR / "alpha_tuning_results.csv"
         if results_path.exists():
@@ -149,7 +176,12 @@ def _get_optimal_alpha() -> float:
 
 
 def _reload_predictor() -> None:
-    """Reinitialise the in-memory predictor after a retraining run."""
+    """Reinitialise the in-memory predictor after a retraining run.
+
+    Called by the TrainingRunner when a new model checkpoint is saved.
+    Swaps the old predictor for the new one without restarting the server.
+    Falls back to DeepFM-only if the XGBoost model is unavailable.
+    """
     global predictor, deepfm_only
 
     alpha = _get_optimal_alpha()
@@ -166,7 +198,16 @@ def _reload_predictor() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """FastAPI lifespan handler - loads ensemble model singleton and places data on startup."""
+    """FastAPI lifespan handler — loads models and starts background scheduler.
+
+    On startup:
+    1. Load the DeepFM + XGBoost ensemble (or DeepFM-only fallback).
+    2. Cache the POI dataset from PostgreSQL into memory.
+    3. Start the background scheduler for periodic aggregation/training.
+
+    On shutdown:
+    1. Stop the background scheduler.
+    """
     global predictor, deepfm_only, _scheduler
 
     alpha = _get_optimal_alpha()
@@ -203,6 +244,8 @@ app = FastAPI(title="SmartTravel ML Service", version="3.0", lifespan=lifespan)
 # ========================================================
 # RATE LIMITING
 # ========================================================
+# Protects endpoints from abuse.  Currently applied to the
+# /api/tripbag/smart_recommend endpoint (10 requests/minute).
 limiter = Limiter(key_func=get_remote_address)
 app.state.limiter = limiter
 
@@ -224,7 +267,18 @@ async def rate_limit_handler(request: Request, exc: RateLimitExceeded):
 # ==========================================================
 
 def _load_places() -> pd.DataFrame:
-    """Load POI dataset from PostgreSQL with in-memory caching."""
+    """Load POI dataset from PostgreSQL with in-memory caching.
+
+    The first call fetches all places with their tags and cuisines
+    via a single query (with LATERAL joins for array aggregation).
+    Subsequent calls return the cached DataFrame.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: osm_id, name, category, city, latitude, longitude,
+        popularity_score, tags, cuisine, description, poi_tags, poi_cuisines.
+    """
     global _cached_places
     if _cached_places is None:
         try:
@@ -272,11 +326,14 @@ def _load_places() -> pd.DataFrame:
             df['osm_id'] = df['osm_id'].astype(str)
             df['popularity_score'] = df['popularity_score'].fillna(0.5)
 
+            # Convert tag/cuisine arrays to pipe-separated VarLen strings
+            # for DeepFM multi-hot encoding
             df['poi_tags'] = df['tags'].apply(
                 lambda x: '|'.join(x) if x and isinstance(x, list) else ''
             )
 
             def cuisines_to_varlen(value):
+                """Normalise cuisine field to pipe-separated lowercase tokens."""
                 if isinstance(value, list):
                     return '|'.join(str(v).strip().lower() for v in value if str(v).strip())
                 if isinstance(value, str) and value.strip():
@@ -325,7 +382,11 @@ load_places = _load_places
 # ==========================================================
 
 class RecommendedRequest(BaseModel):
-    """Body model for POST /api/feed/recommended."""
+    """Body model for POST /api/feed/recommended.
+
+    Mirrors the GET query parameters but allows longer payloads
+    (e.g. large exclude_ids lists) without URL-length limits.
+    """
     user_id: str
     city: str
     travel_date: str | None = None
@@ -337,6 +398,7 @@ class RecommendedRequest(BaseModel):
 
 
 class WeatherAlertRequest(BaseModel):
+    """Body model for POST /api/feed/weather_alerts."""
     user_id: str
     city: str
     start_date: str
@@ -350,7 +412,12 @@ class WeatherAlertRequest(BaseModel):
 
 @app.post("/api/feed/recommended")
 def post_recommended(body: RecommendedRequest):
-    """POST variant — reads all params from JSON body to avoid URL-length limits."""
+    """POST variant of the recommendation endpoint.
+
+    Reads all parameters from the JSON body to avoid URL-length limits
+    when the client sends a large exclude_ids list.
+    Delegates to the shared ``_get_recommended`` implementation.
+    """
     return _get_recommended(
         user_id=body.user_id,
         city=body.city,
@@ -374,7 +441,20 @@ def get_recommended(
     limit: int = Query(DEFAULT_LIMIT, description="Max number of ranked POIs to return"),
     exclude_ids: str = Query(None, description="Comma-separated place IDs to exclude (already seen by client)"),
 ):
-    """Fully context-aware, DeepFM-compatible recommendation endpoint."""
+    """Fully context-aware, DeepFM-compatible recommendation endpoint.
+
+    This is the core recommendation endpoint.  It:
+    1. Loads user profile from PostgreSQL (age, price sensitivity, plan prefs).
+    2. Expands 8 high-level wants_* into 71 fine-grained features.
+    3. Applies learned features from MongoDB feature_store (if available).
+    4. Builds context (weather, season, time-of-day).
+    5. Fetches active events for the destination.
+    6. Ranks candidates via DeepFM + XGBoost ensemble (or cold-start fallback).
+    7. Applies event-based score boosts and Thompson Sampling re-ranking.
+
+    Returns a minimal response with place_id, scores, and feature snapshots
+    for debugging / observability.
+    """
     return _get_recommended(
         user_id=user_id,
         city=city,
@@ -397,7 +477,17 @@ def _get_recommended(
     limit: int = DEFAULT_LIMIT,
     exclude_ids: str | None = None,
 ) -> dict:
-    """Core recommendation logic — delegated to service layer."""
+    """Core recommendation logic — shared by GET and POST routes.
+
+    Pipeline:
+    1. Load user → expand preferences → apply learned features
+    2. Build context (weather/season/time)
+    3. Fetch events
+    4. Filter candidates (city, exclusions)
+    5. Detect cold-start → rank (popularity vs ensemble)
+    6. Apply event boost + Thompson Sampling
+    7. Dedupe and format minimal response
+    """
 
     # --- Load user ---
     user_info = load_user_for_recommendation(user_id, plan_id=plan_id)
@@ -405,11 +495,15 @@ def _get_recommended(
         raise HTTPException(status_code=404, detail=f"User '{user_id}' not found")
 
     # --- Expand preferences ---
+    # Expand 8 high-level wants_* (e.g. wants_chill_cafe) into 71 fine-grained
+    # wants_* features (e.g. wants_cafe, wants_park, wants_pub) using the taxonomy.
     user_info = expand_swipe_preferences(user_info)
     user_info = apply_learned_features(user_info, user_id, plan_id=plan_id)
     user_info = build_travel_plan_onboarding_wants_varlen(user_info)
 
     # --- FEATURE VERIFICATION ---
+    # Debug output showing exactly what VarLen features DeepFM will receive.
+    # This is critical for diagnosing why recommendations may not match expectations.
     print("\n" + "=" * 80)
     print("[DEEPFM INPUT VERIFICATION]")
     print("=" * 80)
@@ -426,6 +520,7 @@ def _get_recommended(
     print("=" * 80 + "\n")
 
     # --- Date ---
+    # Default to today if no travel date specified (general browsing mode).
     effective_travel_date = travel_date or datetime.now().date().isoformat()
     try:
         datetime.fromisoformat(effective_travel_date)
@@ -433,9 +528,13 @@ def _get_recommended(
         raise HTTPException(status_code=400, detail="Invalid travel_date format")
 
     # --- Context ---
+    # Build context dict: season, weather, time-of-day.
+    # Uses monthly average weather if travel_end_date differs from travel_date.
     context = build_context(city, effective_travel_date, travel_end_date)
 
     # --- Events ---
+    # Fetch active events for the destination.  These are used to boost
+    # POI scores for categories that match event types (e.g. "festival" → "attraction").
     is_date_range = travel_end_date and travel_end_date != effective_travel_date
     try:
         events = fetch_events_with_fallback(
@@ -452,19 +551,25 @@ def _get_recommended(
     places = load_places()
 
     # --- Client exclude IDs ---
+    # Place IDs the client has already shown (to avoid duplicates in infinite scroll).
     client_exclude_ids = None
     if exclude_ids:
         client_exclude_ids = [eid.strip() for eid in exclude_ids.split(",") if eid.strip()]
 
     # --- Excluded place IDs ---
+    # Place IDs already saved in the user's tripbag or scheduled in their travel plan.
     excluded_ids = load_excluded_place_ids(user_id, plan_id=plan_id)
 
     # --- Prepare candidates ---
+    # Filter to city, remove excluded IDs, ensure required columns.
     candidates = prepare_candidates(places, city, excluded_ids, client_exclude_ids)
     if candidates.empty:
         raise HTTPException(status_code=404, detail=f"No places found in {city}")
 
     # --- Cold-start detection ---
+    # A user is "cold start" if they have no learned features (MongoDB),
+    # no onboarding preferences (PostgreSQL), and no plan preferences.
+    # Cold-start users get popularity-based ranking instead of DeepFM.
     has_learned = user_info.get("has_learned_features", False)
     has_plan_prefs = user_info.get("travel_plan_onboarding_wants", "").strip() != ""
     has_learned_prefs = (
@@ -479,8 +584,14 @@ def _get_recommended(
 
     # --- Rank ---
     if is_cold_start:
+        # Fallback: rank by popularity_score (no DeepFM/XGBoost needed).
         results = rank_cold_start(candidates, ranked_limit)
     else:
+        # Full ensemble ranking:
+        # 1. Load behavioral features (XGBoost tower input) and POI CTR.
+        # 2. Rank with DeepFM + XGBoost ensemble (or DeepFM-only fallback).
+        # 3. Apply event-based score boosts.
+        # 4. Re-rank with Thompson Sampling for exploration.
         behavioral, poi_ctr_lookup = load_behavioral_features(
             user_id, candidates["osm_id"].astype(str).tolist()
         )
@@ -489,17 +600,19 @@ def _get_recommended(
             behavioral, poi_ctr_lookup, thompson_pool_size,
         )
 
-        # Event boost
+        # Event boost: increase scores for POIs whose tags match active events.
         results = apply_event_boost(results, candidates, events)
 
-        # Thompson sampling
+        # Thompson sampling: blend deterministic ensemble scores with
+        # stochastic per-tag affinity samples for exploration.
         fs_doc_for_thompson = load_thompson_doc(user_id, plan_id, behavioral)
         results = thompson_resample(results, candidates, fs_doc_for_thompson, epsilon=THOMPSON_EPSILON, top_k=limit)
 
-    # Dedupe
+    # Dedupe: remove duplicate place_ids while preserving rank order.
     results = dedupe_ranked_results(results)
 
-    # Minimal response
+    # Minimal response: only include fields the client needs.
+    # Full POI details are fetched separately via /api/destination/details.
     minimal_results = [
         {
             "place_id": item["place_id"],
@@ -514,6 +627,8 @@ def _get_recommended(
         for item in results
     ]
 
+    # Snapshot of user features used for this recommendation.
+    # Useful for debugging why a user got certain recommendations.
     user_features_snapshot = {
         "user_id": user_id,
         "age": user_info.get("age"),
@@ -556,6 +671,11 @@ def _get_recommended(
 
 @app.get("/api/feed/nearby")
 def get_nearby(city: str):
+    """Return a random sample of POIs in the given city.
+
+    Used for initial exploration / browsing when the user hasn't
+    specified preferences.  Returns DEFAULT_NEARBY_COUNT places.
+    """
     places = load_places()
     subset = places[places["city"].str.lower() == city.lower()].sample(
         n=min(DEFAULT_NEARBY_COUNT, len(places))
@@ -569,6 +689,11 @@ def get_nearby(city: str):
 
 @app.get("/api/destination/details")
 def get_destination_details(place_id: str):
+    """Return full details for a single POI by osm_id.
+
+    Used when the client needs complete information about a place
+    (name, category, tags, coordinates, description, etc.).
+    """
     places = load_places()
     place = places[places["osm_id"].astype(str) == str(place_id)]
     if place.empty:
@@ -578,9 +703,13 @@ def get_destination_details(place_id: str):
 
 @app.get("/api/destination/related")
 def get_related_destinations(category: str, city: str):
-    """Return related places by category & city using VarLen tags."""
+    """Return related places by category & city using VarLen tags.
+
+    Searches for POIs whose tags or cuisines contain the given category
+    keyword.  Used for "more like this" recommendations.
+    """
     places = load_places()
-    results = get_related_destinations(places, category, city, limit=DEFAULT_RELATED_COUNT)
+    results = get_related_places(places, category, city, limit=DEFAULT_RELATED_COUNT)
     if not results:
         raise HTTPException(404, f"No related destinations for '{category}' in {city}")
     return sanitize_df(pd.DataFrame(results)).to_dict(orient="records")
@@ -592,6 +721,11 @@ def get_recommendation_score(
     place_id: str,
     travel_date: str = Query(None, description="ISO date for destination context (e.g. '2026-07-15'); defaults to today"),
 ):
+    """Return a single DeepFM prediction score for a (user, place) pair.
+
+    Used for A/B testing, debugging, or when the client needs to
+    evaluate a specific POI without running the full ranking pipeline.
+    """
     user_info = load_user_for_recommendation(user_id)
     places = load_places()
     p = places[places["osm_id"].astype(str) == str(place_id)]
@@ -631,9 +765,13 @@ def get_recommendation_score(
 
 @app.get("/api/destination/search")
 def search_destination(city: str, keyword: str):
-    """Simple keyword search for POIs."""
+    """Simple keyword search for POIs by name.
+
+    Case-insensitive substring match on the POI name field.
+    Used for the destination search bar in the client.
+    """
     places = load_places()
-    results = search_destination(places, city, keyword, limit=DEFAULT_SEARCH_COUNT)
+    results = search_places(places, city, keyword, limit=DEFAULT_SEARCH_COUNT)
     if not results:
         raise HTTPException(status_code=404, detail="No matching destinations found")
     return sanitize_df(pd.DataFrame(results)).to_dict(orient="records")
@@ -646,7 +784,14 @@ def search_destination(city: str, keyword: str):
 @app.post("/api/tripbag/smart_recommend")
 @limiter.limit("10/minute")
 def smart_recommend_endpoint(request: Request, data: dict = Body(...)):
-    """Recommend additional destinations based on trip bag items."""
+    """Recommend additional destinations based on trip bag items.
+
+    Two-stage hybrid recommendation:
+    1. Content-based filtering: tag similarity + proximity to saved places
+    2. DeepFM collaborative filtering: re-rank top content-based candidates
+
+    Rate-limited to 10 requests/minute due to computational cost.
+    """
     user_id = data.get("user_id")
     saved_place_ids = data.get("saved_places", [])
     travel_date = data.get("travel_date")
@@ -671,7 +816,7 @@ def smart_recommend_endpoint(request: Request, data: dict = Body(...)):
     user_city = saved_places.iloc[0]["city"]
     context = build_context_for_tripbag(user_city, travel_date)
 
-    result = smart_recommend(
+    result = do_smart_recommend(
         predictor, deepfm_only, user_info, places,
         saved_place_ids, context, max_radius_km,
     )
@@ -687,7 +832,12 @@ def smart_recommend_endpoint(request: Request, data: dict = Body(...)):
 
 @app.post("/api/tripbag/also_added")
 def also_added_endpoint(data: dict = Body(...)):
-    """Recommend places that frequently co-occur in other users' tripbags."""
+    """Recommend places that frequently co-occur in other users' tripbags.
+
+    Uses the place_cooccurrence collection (computed during feature aggregation)
+    to find places that are often saved together with the user's current tripbag.
+    Then re-ranks via DeepFM with the user's context.
+    """
     user_id = data.get("user_id")
     saved_place_ids = data.get("saved_places", [])
     travel_date = data.get("travel_date")
@@ -744,7 +894,7 @@ def also_added_endpoint(data: dict = Body(...)):
         "time_of_day": determine_time_of_day(hour),
     }
 
-    result = also_added(
+    result = do_also_added(
         predictor, deepfm_only, user_info, places,
         saved_place_ids, context, cooccurrence,
     )
@@ -764,7 +914,12 @@ def also_added_endpoint(data: dict = Body(...)):
 
 @app.post("/api/user/onboarding")
 def user_onboarding(data: dict = Body(...)):
-    """Save user onboarding preferences. Currently mocked."""
+    """Save user onboarding preferences. Currently mocked.
+
+    In production, this would persist the user's initial preference
+    selections (e.g. from the swipe card onboarding flow) to PostgreSQL
+    so they are available for the first recommendation call.
+    """
     user_id = data.get("user_id", "new_user")
     preferences = data.get("preferences", [])
     print(f"[INFO] Onboarding received for {user_id}: {preferences}")
@@ -777,7 +932,15 @@ def user_onboarding(data: dict = Body(...)):
 
 @app.post("/api/features/aggregate")
 def trigger_aggregation(data: dict = Body({})):
-    """Recompute feature_store for one user or all users."""
+    """Recompute feature_store for one user or all users.
+
+    Triggers the feature aggregation pipeline which reads raw user_events
+    from MongoDB, computes behavioral features (dwell, CTR, learned preferences,
+    etc.), and upserts them into the feature_store collection.
+
+    If user_id is provided, aggregates only that user (optionally one plan).
+    If omitted, aggregates all users.
+    """
     user_id = data.get("user_id")
     plan_id = data.get("plan_id")
     if user_id:
@@ -808,7 +971,12 @@ def trigger_aggregation(data: dict = Body({})):
 
 @app.post("/api/ml/aggregation/trigger")
 def trigger_aggregation_job():
-    """Manually trigger feature aggregation for all users (runs in background)."""
+    """Manually trigger feature aggregation for all users (runs in background).
+
+    Starts the AggregationRunner which processes all users' events
+    and updates the feature_store collection.  Returns 409 if a run
+    is already in progress.
+    """
     started = _aggregation_runner.trigger()
     if not started:
         raise HTTPException(status_code=409, detail="Aggregation already running")
@@ -817,13 +985,25 @@ def trigger_aggregation_job():
 
 @app.get("/api/ml/aggregation/status")
 def aggregation_job_status():
-    """Return current status of the background aggregation job."""
+    """Return current status of the background aggregation job.
+
+    Returns: {status, started_at, finished_at, users_processed, error}
+    """
     return _aggregation_runner.get_status()
 
 
 @app.post("/api/ml/training/trigger")
 def trigger_training_job():
-    """Manually trigger the full retraining pipeline (runs in background)."""
+    """Manually trigger the full retraining pipeline (runs in background).
+
+    Starts the TrainingRunner which:
+    1. Aggregates features for all users.
+    2. Trains the DeepFM model on the latest feature data.
+    3. Trains the XGBoost model (if enabled).
+    4. Reloads the in-memory predictor with the new model.
+
+    Returns 409 if a run is already in progress.
+    """
     started = _training_runner.trigger()
     if not started:
         raise HTTPException(status_code=409, detail="Training already running")
@@ -832,7 +1012,10 @@ def trigger_training_job():
 
 @app.get("/api/ml/training/status")
 def training_job_status():
-    """Return current status of the background training job."""
+    """Return current status of the background training job.
+
+    Returns: {status, started_at, finished_at, error}
+    """
     return _training_runner.get_status()
 
 
@@ -842,7 +1025,15 @@ def training_job_status():
 
 @app.post("/api/feed/weather_alerts")
 def get_weather_alert_recommendations(body: WeatherAlertRequest):
-    """Return recommendations for days with significant weather events."""
+    """Return recommendations for days with significant weather events.
+
+    For each day in the date range that has significant weather
+    (rain, thunderstorm, snow, or extreme heat), returns a set of
+    POI recommendations suitable for that weather condition.
+
+    Uses the weather forecast API to check conditions for each day.
+    Only generates alerts for days within WEATHER_ALERT_LOOKAHEAD_DAYS.
+    """
     user_info = load_user_for_recommendation(body.user_id, plan_id=body.plan_id)
     if user_info is None:
         raise HTTPException(status_code=404, detail=f"User '{body.user_id}' not found")
@@ -883,6 +1074,7 @@ def get_weather_alert_recommendations(body: WeatherAlertRequest):
 
 @app.get("/")
 def root():
+    """Health check endpoint.  Returns service status and available endpoints."""
     return {
         "message": "SmartTravel ML API running",
         "endpoints": [
