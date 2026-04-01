@@ -22,6 +22,7 @@ tests/
 │   ├── test_feature_store_rollups.py
 │   ├── test_feature_store_scoring.py
 │   ├── test_main_utils_and_services.py
+│   ├── test_db_connect.py
 │   ├── test_place_service.py
 │   ├── test_recommendation_service.py
 │   ├── test_tripbag_service.py
@@ -56,6 +57,7 @@ Individual test plans with Test ID tables are in [`docs/`](docs/).
 | `unit/test_deepfm_feature_encoder.py` | [deepfm_feature_encoder_test.md](docs/deepfm_feature_encoder_test.md) | 5 | `model/deepfm/feature_encoder.py` |
 | `unit/test_deepfm_tag_matcher.py` | [deepfm_tag_matcher_test.md](docs/deepfm_tag_matcher_test.md) | 4 | `model/deepfm/tag_matcher.py` |
 | `unit/test_deepfm_model_loader.py` | [deepfm_model_loader_test.md](docs/deepfm_model_loader_test.md) | 6 | `model/deepfm/model_loader.py` helper methods |
+| `unit/test_db_connect.py` | [db_connect_test.md](docs/db_connect_test.md) | 4 | `database/db_connect.py` |
 | `test_predictor.py` | [predictor_test.md](docs/predictor_test.md) | 2 | Real-model DeepFM integration smoke |
 
 ---
@@ -111,7 +113,7 @@ pytest tests/ --cov=app --cov-report=html
 
 ## Adding New Tests
 
-1. Create `tests/unit/test_<module_name>.py` (or `tests/test_<module_name>.py` for model/data/runner modules)
+1. Create `tests/unit/test_<module_name>.py` for unit tests (use `tests/` root only for integration/smoke tests)
 2. Create a matching `tests/docs/<module_name>_test.md` following the format of any existing doc in `docs/`
 3. Add a row to the **Test Documents** table above
 
