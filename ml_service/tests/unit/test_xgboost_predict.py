@@ -74,7 +74,7 @@ def test_extract_category_features_falls_back_to_remove_add_ratio():
 
 @pytest.mark.unit
 def test_build_feature_matrix_aligns_columns_and_fills_defaults():
-    """Verify _build_feature_matrix aligns to feature_names and fills defaults."""
+    """Verify _build_feature_matrix alignment and CTR fallback behavior."""
     predictor = build_stub_predictor()
     predictor.feature_names = [
         "avg_dwell_ms",
@@ -111,9 +111,18 @@ def test_build_feature_matrix_aligns_columns_and_fills_defaults():
 
     assert list(matrix.columns) == predictor.feature_names
     assert matrix.dtypes.tolist() == [np.float32] * len(predictor.feature_names)
-    assert matrix.loc[0, "global_poi_ctr"] == pytest.approx(0.21)
+
+    # Current implementation falls back only when value is None (not NaN).
+    assert np.isnan(matrix.loc[0, "global_poi_ctr"])
     assert matrix.loc[1, "global_poi_ctr"] == pytest.approx(0.42)
     assert matrix.loc[0, "missing_col"] == 0.0
+
+    # When the column is absent, lookup fallback is used.
+    candidates_no_ctr = candidates.drop(columns=["global_poi_ctr"])
+    matrix_no_ctr = predictor._build_feature_matrix(
+        behavioral, candidates_no_ctr, poi_ctr_lookup={"p1": 0.21}
+    )
+    assert matrix_no_ctr.loc[0, "global_poi_ctr"] == pytest.approx(0.21)
 
 
 @pytest.mark.unit

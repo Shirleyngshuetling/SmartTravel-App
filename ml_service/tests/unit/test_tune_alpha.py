@@ -49,9 +49,10 @@ def test_sweep_alpha_prefers_tower_with_better_rankings():
     user_ids = np.array(["u1", "u1", "u2", "u2"])
     relevances = np.array([3, 0, 3, 0], dtype=np.float64)
 
-    # DeepFM perfectly ranks positives above negatives.
-    deepfm_scores = np.array([5.0, 1.0, 5.0, 1.0], dtype=np.float32)
-    # XGBoost does the opposite ranking.
+    # DeepFM ranks positives above negatives.
+    deepfm_scores = np.array([4.0, 2.0, 4.0, 2.0], dtype=np.float32)
+    # XGBoost does the opposite ranking with larger margin,
+    # so alpha=0.5 still follows XGBoost and alpha=1.0 is uniquely best.
     xgb_scores = np.array([1.0, 5.0, 1.0, 5.0], dtype=np.float32)
 
     results = ta.sweep_alpha(

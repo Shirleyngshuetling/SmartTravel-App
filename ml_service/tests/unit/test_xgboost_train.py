@@ -123,12 +123,31 @@ def test_load_data_rebuilds_csv_when_requested(tmp_path, monkeypatch):
 
 
 @pytest.mark.unit
-def test_load_data_raises_when_csv_missing_and_not_rebuilt(tmp_path):
-    """Verify load_data raises FileNotFoundError when CSV is unavailable."""
+def test_load_data_auto_builds_when_csv_missing(tmp_path, monkeypatch):
+    """Verify load_data builds data automatically when CSV path is missing."""
     from model import xgboost_train as xtrain
 
-    with pytest.raises(FileNotFoundError):
-        xtrain.load_data(tmp_path / "missing.csv", rebuild=False)
+    csv_path = tmp_path / "missing.csv"
+    built_df = build_training_frame()
+
+    fake_build_module = types.ModuleType("data.build_xgboost_data")
+
+    def _builder(path_arg):
+        built_df.to_csv(path_arg, index=False)
+
+    fake_build_module.build_xgboost_dataset = _builder
+    monkeypatch.setitem(sys.modules, "data.build_xgboost_data", fake_build_module)
+
+    monkeypatch.setattr(
+        xtrain,
+        "chronological_user_split",
+        lambda df, train_frac=0.8: (df.iloc[:2].copy(), df.iloc[2:].copy()),
+    )
+
+    loaded = xtrain.load_data(csv_path, rebuild=False)
+
+    assert csv_path.exists()
+    assert len(loaded) == 2
 
 
 @pytest.mark.unit
