@@ -1,6 +1,6 @@
 # ML Service - Predictor Integration Test Plan
 
-This document outlines the test plan for `tests/test_predictor.py`, covering integration smoke tests for `model/deepfm_predict.py`.
+This document outlines the test plan for `tests/integration/test_predictor.py`, covering integration smoke tests for `model/deepfm_predict.py`.
 
 ## Module: `model/deepfm_predict.py` (integration smoke)
 
