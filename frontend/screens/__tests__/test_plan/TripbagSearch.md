@@ -30,7 +30,7 @@ This document outlines the test plan for the testing of TripbagScreen. Unit test
 | ------|---------|---------|
 | T1    | @psyeh8 | @psyeh8 |
 | T2    | @psyeh8 | @psyeh8 |
-| T2.1  | @psyeh8 | @psyeh8 |
+| T2a   | @psyeh8 | @psyeh8 |
 | T3    | @psyeh8 | @psyeh8 | 
 | T4    | @psyeh8 | @psyeh8 | 
 | T5    | @psyeh8 | @psyeh8 | 
