@@ -96,10 +96,10 @@ Test plans for the data/ module covering data fetching, synthetic generation, me
 | Test File | Document | Tests | Covers |
 |-----------|----------|-------|--------|
 | `unit/test_data_shared.py` | [data_shared_test.md](docs/data_shared_test.md) | 20 | `data/shared/tag_matching.py`, `data/shared/label_derivation.py` |
-| `unit/test_data_deepfm.py` | [data_deepfm_test.md](docs/data_deepfm_test.md) | 19 | `data/deepfm/mongo_fetchers.py`, `postgres_fetchers.py`, `row_assembly.py`, `synthetic_merge.py` |
+| `unit/test_data_deepfm.py` | [data_deepfm_test.md](docs/data_deepfm_test.md) | 22 | `data/deepfm/mongo_fetchers.py`, `postgres_fetchers.py`, `row_assembly.py`, `synthetic_merge.py` |
 | `unit/test_data_xgboost.py` | [data_xgboost_test.md](docs/data_xgboost_test.md) | 8 | `data/xgboost/mongo_fetchers.py` |
-| `unit/test_data_merge.py` | [data_merge_test.md](docs/data_merge_test.md) | 19 | `data/merge/loaders.py`, `merger.py`, `feature_engineering.py`, `validation.py`, `output.py` |
-| `unit/test_data_synthetic.py` | [data_synthetic_test.md](docs/data_synthetic_test.md) | 26 | `data/synthetic/users/`, `behavior/`, `calibration/`, `shared/` |
+| `unit/test_data_merge.py` | [data_merge_test.md](docs/data_merge_test.md) | 29 | `data/merge/loaders.py`, `merger.py`, `feature_engineering.py`, `validation.py`, `output.py` |
+| `unit/test_data_synthetic.py` | [data_synthetic_test.md](docs/data_synthetic_test.md) | 33 | `data/synthetic/users/`, `behavior/`, `calibration/`, `shared/` |
 | `unit/test_data_fetch_runtime.py` | [data_fetch_runtime_test.md](docs/data_fetch_runtime_test.md) | 10 | `data/data_fetch/runtime/weather_router.py`, `cache.py` |
 
 ---
