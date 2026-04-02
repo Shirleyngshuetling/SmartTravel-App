@@ -14,7 +14,7 @@ pytest.importorskip("deepctr_torch")
 
 
 TEST_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = TEST_DIR.parent
+PROJECT_ROOT = TEST_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 MODEL_PATH = PROJECT_ROOT / "model" / "saved_models" / "deepfm_smarttravel_multilabel.pth"
