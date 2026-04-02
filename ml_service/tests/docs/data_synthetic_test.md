@@ -10,6 +10,7 @@ Generates synthetic users with global personas. Key functions: generate_users, s
 ### Plan
 - User generation tested with controlled seed for reproducibility
 - Persona attribute ranges verified against GLOBAL_PERSONAS definitions
+- CSV save path tested for round-trip persistence
 
 ## Module: data/synthetic/users/plan_generator.py
 
@@ -19,6 +20,7 @@ Generates travel plans with swipe card preferences. Key functions: generate_trav
 ### Plan
 - Null plan ratio tested for correct proportion
 - Active plan swipe card simulation tested for persona-consistent tags
+- CSV save path tested for round-trip persistence
 
 ## Module: data/synthetic/shared/personas.py
 
@@ -35,6 +37,8 @@ Loads POI dataset and computes tag match/quality scores. Key functions: load_poi
 
 ### Plan
 - File-not-found error tested for missing POI dataset
+- Successful CSV loading tested via explicit path
+- Feature extraction tested for missing/empty osm_id handling and defaults
 - Tag match scoring tested with positive/negative/semantic matches
 - Quality score weighted combination tested
 
@@ -47,6 +51,7 @@ Generates user-POI interaction feedback rows. Key functions: generate_feedback, 
 - Feedback generation tested with controlled users/plans/POIs
 - Null plan latent tastes tested
 - Context (season, time, weather, distance) populated correctly
+- CSV save path tested for round-trip persistence
 
 ## Module: data/synthetic/behavior/rating_simulator.py
 
@@ -116,3 +121,10 @@ Builds POI calibration from OSM/Wikidata data. Key functions: calibrate_poi_stat
 | DSY-24 | test_build_rating_proxy_fallback_formula | build_rating_proxy | Verify fallback formula when no OSM rating | Returns 3.0 + quality*1.7 + (popularity-0.5)*0.6 + wiki*0.15, clipped to [1.0, 5.0] |
 | DSY-25 | test_calibrate_poi_statistics_missing_file | calibrate_poi_statistics | Verify missing POI dataset returns False | Returns False without raising exception |
 | DSY-26 | test_plan_persona_tag_weights_valid | PLAN_PERSONAS | Verify all plan personas have valid tag weights | All weights in [0.0, 1.0]; explore_radius_km > 0 |
+| DSY-27 | test_save_users_writes_csv | save_users | Verify generated users are saved and round-trip correctly to CSV | Saved CSV exists and preserves row count and columns |
+| DSY-28 | test_save_travel_plans_writes_csv | save_travel_plans | Verify generated travel plans are saved and round-trip correctly to CSV | Saved CSV exists and preserves row count and columns |
+| DSY-29 | test_save_feedback_writes_csv | save_feedback | Verify generated feedback rows are saved to CSV | Saved CSV exists and preserves row count and columns |
+| DSY-30 | test_load_poi_dataset_reads_csv | load_poi_dataset | Verify POI CSV loads successfully from explicit path | Returns DataFrame with expected POI columns |
+| DSY-31 | test_load_poi_dataset_missing_file_raises | load_poi_dataset | Verify missing POI dataset raises file-not-found | Raises FileNotFoundError with pipeline hint |
+| DSY-32 | test_extract_poi_features_builds_lookup_and_skips_empty_osm_id | extract_poi_features | Verify POI feature lookup built and empty-string osm_id rows skipped | Returns lookup containing valid osm_id entries with extracted tags/cuisines |
+| DSY-33 | test_extract_poi_features_defaults_missing_numeric_fields | extract_poi_features | Verify missing quality numeric fields fall back to defaults | popularity/destination_quality/osm_completeness/wiki fields default safely |

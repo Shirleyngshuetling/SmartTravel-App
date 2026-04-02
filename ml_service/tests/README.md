@@ -41,9 +41,12 @@ tests/
 │   ├── test_data_shared.py        # tag_matching, label_derivation
 │   ├── test_data_deepfm.py        # DeepFM data pipeline
 │   ├── test_data_xgboost.py       # XGBoost data pipeline
+│   ├── test_build_deepfm_data.py  # DeepFM build orchestrator
+│   ├── test_build_xgboost_data.py # XGBoost build orchestrator
 │   ├── test_data_merge.py         # Merge pipeline
 │   ├── test_data_synthetic.py     # Synthetic data generation
-│   └── test_data_fetch_runtime.py # Weather router, cache
+│   ├── test_data_fetch_runtime.py # Weather router, cache
+│   └── test_training_merge_overpass_wikidata.py # Overpass/Wikidata training merge
 ├── integration/                  # model integration smoke tests
 │   └── test_predictor.py         # DeepFM integration smoke tests
 ├── docs/                         # Per-file test plan documents
@@ -74,7 +77,7 @@ Individual test plans with Test ID tables are in [`docs/`](docs/).
 | `unit/test_deepfm_feature_encoder.py` | [deepfm_feature_encoder_test.md](docs/deepfm_feature_encoder_test.md) | 5 | `model/deepfm/feature_encoder.py` |
 | `unit/test_deepfm_tag_matcher.py` | [deepfm_tag_matcher_test.md](docs/deepfm_tag_matcher_test.md) | 4 | `model/deepfm/tag_matcher.py` |
 | `unit/test_deepfm_model_loader.py` | [deepfm_model_loader_test.md](docs/deepfm_model_loader_test.md) | 6 | `model/deepfm/model_loader.py` helper methods |
-| `unit/test_deepfm_train.py` | [deepfm_train_test.md](docs/deepfm_train_test.md) | 1 | `model/deepfm_train.py` guard behavior |
+| `unit/test_deepfm_train.py` | [deepfm_train_test.md](docs/deepfm_train_test.md) | 6 | `model/deepfm_train.py` guard + preprocessing behavior |
 | `unit/test_deepfm_finetune.py` | [deepfm_finetune_test.md](docs/deepfm_finetune_test.md) | 2 | `model/deepfm_finetune.py` guard behavior |
 | `unit/test_model_utils.py` | [model_utils_test.md](docs/model_utils_test.md) | 4 | `model/utils.py` |
 | `unit/test_db_connect.py` | [db_connect_test.md](docs/db_connect_test.md) | 4 | `database/db_connect.py` |
@@ -96,11 +99,14 @@ Test plans for the data/ module covering data fetching, synthetic generation, me
 | Test File | Document | Tests | Covers |
 |-----------|----------|-------|--------|
 | `unit/test_data_shared.py` | [data_shared_test.md](docs/data_shared_test.md) | 20 | `data/shared/tag_matching.py`, `data/shared/label_derivation.py` |
-| `unit/test_data_deepfm.py` | [data_deepfm_test.md](docs/data_deepfm_test.md) | 19 | `data/deepfm/mongo_fetchers.py`, `postgres_fetchers.py`, `row_assembly.py`, `synthetic_merge.py` |
+| `unit/test_data_deepfm.py` | [data_deepfm_test.md](docs/data_deepfm_test.md) | 22 | `data/deepfm/mongo_fetchers.py`, `postgres_fetchers.py`, `row_assembly.py`, `synthetic_merge.py` |
 | `unit/test_data_xgboost.py` | [data_xgboost_test.md](docs/data_xgboost_test.md) | 8 | `data/xgboost/mongo_fetchers.py` |
-| `unit/test_data_merge.py` | [data_merge_test.md](docs/data_merge_test.md) | 19 | `data/merge/loaders.py`, `merger.py`, `feature_engineering.py`, `validation.py`, `output.py` |
-| `unit/test_data_synthetic.py` | [data_synthetic_test.md](docs/data_synthetic_test.md) | 26 | `data/synthetic/users/`, `behavior/`, `calibration/`, `shared/` |
+| `unit/test_build_deepfm_data.py` | [build_deepfm_data_test.md](docs/build_deepfm_data_test.md) | 3 | `data/build_deepfm_data.py` orchestrator flow |
+| `unit/test_build_xgboost_data.py` | [build_xgboost_data_test.md](docs/build_xgboost_data_test.md) | 3 | `data/build_xgboost_data.py` orchestrator flow |
+| `unit/test_data_merge.py` | [data_merge_test.md](docs/data_merge_test.md) | 29 | `data/merge/loaders.py`, `merger.py`, `feature_engineering.py`, `validation.py`, `output.py` |
+| `unit/test_data_synthetic.py` | [data_synthetic_test.md](docs/data_synthetic_test.md) | 33 | `data/synthetic/users/`, `behavior/`, `calibration/`, `shared/` |
 | `unit/test_data_fetch_runtime.py` | [data_fetch_runtime_test.md](docs/data_fetch_runtime_test.md) | 10 | `data/data_fetch/runtime/weather_router.py`, `cache.py` |
+| `unit/test_training_merge_overpass_wikidata.py` | [training_merge_overpass_wikidata_test.md](docs/training_merge_overpass_wikidata_test.md) | 14 | `data/data_fetch/training/merge_overpass_wikidata.py` |
 
 ---
 
@@ -136,7 +142,7 @@ pytest tests/ --cov=app --cov=data --cov-report=html
 | `integration` | Integration tests requiring model files — skipped automatically if absent |
 | `api` | FastAPI endpoint tests |
 | `loader` | Data loader tests |
-| `data` | Data pipeline tests (planned) |
+| `data` | Data pipeline tests |
 
 ---
 
@@ -166,19 +172,6 @@ pytest tests/ --cov=app --cov=data --cov-report=html
 - File: `test_<module_name>.py`
 - Function: `test_<function>_<scenario>`
 - Marker: `@pytest.mark.unit`, `@pytest.mark.api`, or `@pytest.mark.integration`
-
----
-
-## Planned Tests
-
-| Module | Test file | Doc |
-|--------|-----------|-----|
-| `model/deepfm/` helpers | `test_deepfm_helpers.py` | `docs/deepfm_helpers_test.md` |
-| `data/build_xgboost_data.py` | `test_build_xgboost_data.py` | `docs/build_xgboost_data_test.md` |
-| `data/data_fetch/training/fetch_overpass.py` | `test_training_fetch_overpass.py` | `docs/training_fetch_overpass_test.md` |
-| `data/data_fetch/training/fetch_wikidata.py` | `test_training_fetch_wikidata.py` | `docs/training_fetch_wikidata_test.md` |
-| `data/data_fetch/training/merge_overpass_wikidata.py` | `test_training_merge_overpass_wikidata.py` | `docs/training_merge_overpass_wikidata_test.md` |
-| `data/data_fetch/training/add_google_place_id.py` | `test_training_add_google_place_id.py` | `docs/training_add_google_place_id_test.md` |
 
 ---
 
