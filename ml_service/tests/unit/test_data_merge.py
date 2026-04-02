@@ -360,3 +360,185 @@ def test_save_dataset_writes_csv(tmp_path):
     loaded = pd.read_csv(out_path)
     assert len(loaded) == 2
     assert list(loaded.columns) == list(df.columns)
+
+
+# ---------------------------------------------------------------------------
+# DM-20 to DM-29: branch coverage gaps
+# ---------------------------------------------------------------------------
+
+def test_compute_tag_matching_binary_handles_cuisine_semantic_and_category_paths():
+    """Binary matcher handles cuisine, semantic, and category fallback branches."""
+    from app.taxonomy import CATEGORY_KEYWORDS, CUISINE_KEYWORDS, SEMANTIC_MAP
+    from data.merge.feature_engineering import compute_tag_matching
+
+    cuisine_tag = CUISINE_KEYWORDS[0]
+    semantic_tag = next(iter(SEMANTIC_MAP.keys()))
+    semantic_match = SEMANTIC_MAP[semantic_tag][0]
+    category_only = next(
+        (c for c in CATEGORY_KEYWORDS if c not in SEMANTIC_MAP and c not in CUISINE_KEYWORDS),
+        None,
+    )
+
+    if category_only is None:
+        pytest.skip("No category keyword available outside semantic/cuisine maps")
+
+    df = pd.DataFrame([
+        {
+            f"wants_{cuisine_tag}": 1,
+            f"cuisine_{cuisine_tag}": 1,
+        },
+        {
+            f"wants_{semantic_tag}": 1,
+            f"tag_{semantic_match}": 1,
+        },
+        {
+            f"wants_{category_only}": 1,
+        },
+    ]).fillna(0)
+
+    result = compute_tag_matching(df, fmt="binary")
+
+    # cuisine and semantic paths should each produce a positive match
+    assert result["tag_overlap_count"].iloc[0] == 1
+    assert result["tag_overlap_count"].iloc[1] == 1
+    # category fallback row should execute without raising and keep ratio in range
+    assert 0.0 <= result["tag_match_ratio"].iloc[2] <= 1.0
+
+
+def test_add_temporal_features_without_timestamp_returns_unchanged():
+    """No timestamp column should return DataFrame unchanged."""
+    from data.merge.feature_engineering import add_temporal_features
+
+    df = pd.DataFrame({"user_id": ["u1"], "age": [30]})
+    result = add_temporal_features(df.copy())
+
+    assert list(result.columns) == ["user_id", "age"]
+
+
+def test_add_distance_buckets_without_distance_returns_unchanged():
+    """No distance column should return DataFrame unchanged."""
+    from data.merge.feature_engineering import add_distance_buckets
+
+    df = pd.DataFrame({"user_id": ["u1"], "age": [30]})
+    result = add_distance_buckets(df.copy())
+
+    assert list(result.columns) == ["user_id", "age"]
+
+
+def test_add_price_age_interaction_requires_both_columns():
+    """Interaction feature is not added when either required column is missing."""
+    from data.merge.feature_engineering import add_price_age_interaction
+
+    df_missing_price = pd.DataFrame({"age": [20, 40]})
+    df_missing_age = pd.DataFrame({"price_level": [1, 3]})
+
+    out1 = add_price_age_interaction(df_missing_price.copy())
+    out2 = add_price_age_interaction(df_missing_age.copy())
+
+    assert "price_age_interaction" not in out1.columns
+    assert "price_age_interaction" not in out2.columns
+
+
+def test_add_price_age_interaction_computes_expected_values():
+    """Interaction feature equals price_level * (age / 100)."""
+    from data.merge.feature_engineering import add_price_age_interaction
+
+    df = pd.DataFrame({"price_level": [2, 4], "age": [25, 50]})
+    result = add_price_age_interaction(df.copy())
+
+    assert result["price_age_interaction"].tolist() == [0.5, 2.0]
+
+
+def test_select_features_binary_includes_binary_feature_columns():
+    """Binary format includes wants_*, tag_*, and cuisine_* columns."""
+    from data.merge.output import select_features
+
+    df = pd.DataFrame({
+        "user_id": ["u1"],
+        "feedback_rating": [4.0],
+        "wants_museum": [1],
+        "tag_museum": [1],
+        "cuisine_italian": [0],
+    })
+
+    result = select_features(df, fmt="binary")
+
+    assert "wants_museum" in result.columns
+    assert "tag_museum" in result.columns
+    assert "cuisine_italian" in result.columns
+
+
+def test_print_summary_varlen_includes_persona_and_varlen_sections(capsys):
+    """Summary prints persona and VarLen sections when corresponding columns are present."""
+    from data.merge.output import print_summary
+
+    df = pd.DataFrame({
+        "user_id": ["u1", "u2"],
+        "poi_id": ["p1", "p2"],
+        "poi_city": ["London", "Manchester"],
+        "feedback_rating": [4.0, 3.0],
+        "preference": ["culture", "nature"],
+        "travel_plan_onboarding_wants": ["museum", "park"],
+        "poi_tags": ["museum", "park"],
+    })
+
+    print_summary(df, fmt="varlen")
+    output = capsys.readouterr().out
+
+    assert "TRAINING DATA PREPARATION COMPLETE" in output
+    assert "User Personas:" in output
+    assert "VarLen preference columns:" in output
+    assert "Unique POIs:" in output
+    assert "Cities:" in output
+
+
+def test_print_summary_binary_includes_binary_feature_counts(capsys):
+    """Binary summary prints wants/tag/cuisine feature count lines."""
+    from data.merge.output import print_summary
+
+    df = pd.DataFrame({
+        "user_id": ["u1"],
+        "feedback_rating": [4.0],
+        "wants_museum": [1],
+        "tag_museum": [1],
+        "cuisine_italian": [0],
+    })
+
+    print_summary(df, fmt="binary")
+    output = capsys.readouterr().out
+
+    assert "User wants_* features:" in output
+    assert "POI tag_* features:" in output
+    assert "POI cuisine_* features:" in output
+
+
+def test_fill_missing_values_fills_categorical_unknown():
+    """Non-VarLen categorical columns are filled with 'unknown'."""
+    from data.merge.validation import fill_missing_values
+
+    df = pd.DataFrame({
+        "poi_category": [None, "museum"],
+        "travel_plan_onboarding_wants": [None, "park"],
+    })
+    result = fill_missing_values(df)
+
+    assert result["poi_category"].iloc[0] == "unknown"
+    # VarLen columns should still be empty-string filled, not "unknown"
+    assert result["travel_plan_onboarding_wants"].iloc[0] == ""
+
+
+def test_check_data_quality_no_nans_and_tag_stats():
+    """Quality report includes no-NaN branch and tag matching aggregate stats."""
+    from data.merge.validation import check_data_quality
+
+    df = pd.DataFrame({
+        "feedback_rating": [4.0, 2.0],
+        "tag_match_ratio": [0.5, 1.0],
+        "tag_overlap_count": [1, 2],
+    })
+    report = check_data_quality(df)
+
+    assert report["nan_total"] == 0
+    assert "nan_by_column" not in report
+    assert report["avg_match_ratio"] == pytest.approx(0.75)
+    assert report["avg_overlap"] == pytest.approx(1.5)
