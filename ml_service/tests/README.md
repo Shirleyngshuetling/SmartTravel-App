@@ -13,9 +13,11 @@ tests/
 ├── unit/                         # app/ module unit tests
 │   ├── test_context_builder.py
 │   ├── test_deepfm_feature_encoder.py
+│   ├── test_deepfm_finetune.py
 │   ├── test_deepfm_model_loader.py
 │   ├── test_deepfm_predictor.py
 │   ├── test_deepfm_tag_matcher.py
+│   ├── test_deepfm_train.py
 │   ├── test_feature_aggregator.py
 │   ├── test_feature_store_document_builder.py
 │   ├── test_feature_store_event_processor.py
@@ -30,9 +32,14 @@ tests/
 │   ├── test_weighted_embedding.py
 │   ├── test_tripbag_service.py
 │   ├── test_user_service.py
+│   ├── test_ensemble_predict.py
+│   ├── test_tune_alpha.py
 │   ├── test_xgboost_config.py
+│   ├── test_xgboost_predict.py
+│   ├── test_xgboost_train.py
 │   └── test_weather_alert_service.py
-├── test_predictor.py             # DeepFM integration smoke tests
+├── integration/                  # model integration smoke tests
+│   └── test_predictor.py         # DeepFM integration smoke tests
 ├── docs/                         # Per-file test plan documents
 └── README.md
 ```
@@ -61,12 +68,18 @@ Individual test plans with Test ID tables are in [`docs/`](docs/).
 | `unit/test_deepfm_feature_encoder.py` | [deepfm_feature_encoder_test.md](docs/deepfm_feature_encoder_test.md) | 5 | `model/deepfm/feature_encoder.py` |
 | `unit/test_deepfm_tag_matcher.py` | [deepfm_tag_matcher_test.md](docs/deepfm_tag_matcher_test.md) | 4 | `model/deepfm/tag_matcher.py` |
 | `unit/test_deepfm_model_loader.py` | [deepfm_model_loader_test.md](docs/deepfm_model_loader_test.md) | 6 | `model/deepfm/model_loader.py` helper methods |
+| `unit/test_deepfm_train.py` | [deepfm_train_test.md](docs/deepfm_train_test.md) | 1 | `model/deepfm_train.py` guard behavior |
+| `unit/test_deepfm_finetune.py` | [deepfm_finetune_test.md](docs/deepfm_finetune_test.md) | 2 | `model/deepfm_finetune.py` guard behavior |
 | `unit/test_model_utils.py` | [model_utils_test.md](docs/model_utils_test.md) | 4 | `model/utils.py` |
 | `unit/test_db_connect.py` | [db_connect_test.md](docs/db_connect_test.md) | 4 | `database/db_connect.py` |
 | `unit/test_weighted_embedding.py` | [weighted_embedding_test.md](docs/weighted_embedding_test.md) | 4 | `model/weighted_embedding.py` |
 | `unit/test_weighted_deepfm.py` | [weighted_deepfm_test.md](docs/weighted_deepfm_test.md) | 5 | `model/weighted_deepfm.py` helper methods |
+| `unit/test_ensemble_predict.py` | [ensemble_predict_test.md](docs/ensemble_predict_test.md) | 4 | `model/ensemble_predict.py` |
+| `unit/test_tune_alpha.py` | [tune_alpha_test.md](docs/tune_alpha_test.md) | 7 | `model/tune_alpha.py` |
 | `unit/test_xgboost_config.py` | [xgboost_config_test.md](docs/xgboost_config_test.md) | 3 | `model/xgboost_config.py` |
-| `test_predictor.py` | [predictor_test.md](docs/predictor_test.md) | 2 | Real-model DeepFM integration smoke |
+| `unit/test_xgboost_predict.py` | [xgboost_predict_test.md](docs/xgboost_predict_test.md) | 5 | `model/xgboost_predict.py` |
+| `unit/test_xgboost_train.py` | [xgboost_train_test.md](docs/xgboost_train_test.md) | 6 | `model/xgboost_train.py` |
+| `integration/test_predictor.py` | [predictor_test.md](docs/predictor_test.md) | 2 | Real-model DeepFM integration smoke |
 
 ---
 
@@ -81,6 +94,7 @@ pytest tests/ -v
 # By subdirectory
 pytest tests/unit/ -v
 pytest tests/api/ -v
+pytest tests/integration/ -v
 
 # By marker
 pytest tests/ -m unit
@@ -121,7 +135,7 @@ pytest tests/ --cov=app --cov-report=html
 
 ## Adding New Tests
 
-1. Create `tests/unit/test_<module_name>.py` for unit tests (use `tests/` root only for integration/smoke tests)
+1. Create `tests/unit/test_<module_name>.py` for unit tests, or `tests/integration/test_<module_name>.py` for integration/smoke tests
 2. Create a matching `tests/docs/<module_name>_test.md` following the format of any existing doc in `docs/`
 3. Add a row to the **Test Documents** table above
 
@@ -137,16 +151,12 @@ pytest tests/ --cov=app --cov-report=html
 
 | Module | Test file | Doc |
 |--------|-----------|-----|
-| `model/ensemble_predict.py` | `test_ensemble_predict.py` | `docs/ensemble_predict_test.md` |
-| `model/xgboost_predict.py` | `test_xgboost_predict.py` | `docs/xgboost_predict_test.md` |
-| `model/xgboost_train.py` | `test_xgboost_train.py` | `docs/xgboost_train_test.md` |
 | `model/deepfm/` helpers | `test_deepfm_helpers.py` | `docs/deepfm_helpers_test.md` |
 | `data/build_xgboost_data.py` | `test_build_xgboost_data.py` | `docs/build_xgboost_data_test.md` |
 | `data/data_fetch/training/fetch_overpass.py` | `test_training_fetch_overpass.py` | `docs/training_fetch_overpass_test.md` |
 | `data/data_fetch/training/fetch_wikidata.py` | `test_training_fetch_wikidata.py` | `docs/training_fetch_wikidata_test.md` |
 | `data/data_fetch/training/merge_overpass_wikidata.py` | `test_training_merge_overpass_wikidata.py` | `docs/training_merge_overpass_wikidata_test.md` |
 | `data/data_fetch/training/add_google_place_id.py` | `test_training_add_google_place_id.py` | `docs/training_add_google_place_id_test.md` |
-| `model/tune_alpha.py` | `test_tune_alpha.py` | `docs/tune_alpha_test.md` |
 
 ---
 
