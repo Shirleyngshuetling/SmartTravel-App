@@ -10,7 +10,7 @@ tests/
 ├── conftest.py                    # Shared fixtures and pytest configuration
 ├── api/
 │   └── test_main_endpoints.py    # FastAPI endpoint tests
-├── unit/                         # app/ module unit tests
+├── unit/                         # app/ model/ data/ module unit tests
 │   ├── test_context_builder.py
 │   ├── test_deepfm_feature_encoder.py
 │   ├── test_deepfm_finetune.py
@@ -37,7 +37,13 @@ tests/
 │   ├── test_xgboost_config.py
 │   ├── test_xgboost_predict.py
 │   ├── test_xgboost_train.py
-│   └── test_weather_alert_service.py
+│   ├── test_weather_alert_service.py
+│   ├── test_data_shared.py        # tag_matching, label_derivation
+│   ├── test_data_deepfm.py        # DeepFM data pipeline
+│   ├── test_data_xgboost.py       # XGBoost data pipeline
+│   ├── test_data_merge.py         # Merge pipeline
+│   ├── test_data_synthetic.py     # Synthetic data generation
+│   └── test_data_fetch_runtime.py # Weather router, cache
 ├── integration/                  # model integration smoke tests
 │   └── test_predictor.py         # DeepFM integration smoke tests
 ├── docs/                         # Per-file test plan documents
@@ -83,6 +89,21 @@ Individual test plans with Test ID tables are in [`docs/`](docs/).
 
 ---
 
+## Data Pipeline Test Documents
+
+Test plans for the data/ module covering data fetching, synthetic generation, merge pipelines, and shared utilities.
+
+| Test File | Document | Tests | Covers |
+|-----------|----------|-------|--------|
+| `unit/test_data_shared.py` | [data_shared_test.md](docs/data_shared_test.md) | 20 | `data/shared/tag_matching.py`, `data/shared/label_derivation.py` |
+| `unit/test_data_deepfm.py` | [data_deepfm_test.md](docs/data_deepfm_test.md) | 19 | `data/deepfm/mongo_fetchers.py`, `postgres_fetchers.py`, `row_assembly.py`, `synthetic_merge.py` |
+| `unit/test_data_xgboost.py` | [data_xgboost_test.md](docs/data_xgboost_test.md) | 8 | `data/xgboost/mongo_fetchers.py` |
+| `unit/test_data_merge.py` | [data_merge_test.md](docs/data_merge_test.md) | 19 | `data/merge/loaders.py`, `merger.py`, `feature_engineering.py`, `validation.py`, `output.py` |
+| `unit/test_data_synthetic.py` | [data_synthetic_test.md](docs/data_synthetic_test.md) | 26 | `data/synthetic/users/`, `behavior/`, `calibration/`, `shared/` |
+| `unit/test_data_fetch_runtime.py` | [data_fetch_runtime_test.md](docs/data_fetch_runtime_test.md) | 10 | `data/data_fetch/runtime/weather_router.py`, `cache.py` |
+
+---
+
 ## Running Tests
 
 ```bash
@@ -102,7 +123,7 @@ pytest tests/ -m integration       # requires trained model file
 pytest tests/ -m "not integration"
 
 # With coverage
-pytest tests/ --cov=app --cov-report=html
+pytest tests/ --cov=app --cov=data --cov-report=html
 ```
 
 ---
@@ -115,6 +136,7 @@ pytest tests/ --cov=app --cov-report=html
 | `integration` | Integration tests requiring model files — skipped automatically if absent |
 | `api` | FastAPI endpoint tests |
 | `loader` | Data loader tests |
+| `data` | Data pipeline tests (planned) |
 
 ---
 

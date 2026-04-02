@@ -264,7 +264,7 @@ def derive_label_from_events(
     if by_type.get("card_click"):
         return LABEL_SCORES["click_only"], "click_only", details, context
 
-    if by_type.get("card_impression") and max_card_dwell < LOW_DWELL_THRESHOLD_MS:
+    if by_type.get("card_impression") and by_type.get("card_dwell") and max_card_dwell < LOW_DWELL_THRESHOLD_MS:
         return LABEL_SCORES["impression_low_dwell"], "impression_low_dwell", details, context
 
     # Default: some impression/dwell but no strong interaction
