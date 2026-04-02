@@ -77,7 +77,7 @@ Individual test plans with Test ID tables are in [`docs/`](docs/).
 | `unit/test_deepfm_feature_encoder.py` | [deepfm_feature_encoder_test.md](docs/deepfm_feature_encoder_test.md) | 5 | `model/deepfm/feature_encoder.py` |
 | `unit/test_deepfm_tag_matcher.py` | [deepfm_tag_matcher_test.md](docs/deepfm_tag_matcher_test.md) | 4 | `model/deepfm/tag_matcher.py` |
 | `unit/test_deepfm_model_loader.py` | [deepfm_model_loader_test.md](docs/deepfm_model_loader_test.md) | 6 | `model/deepfm/model_loader.py` helper methods |
-| `unit/test_deepfm_train.py` | [deepfm_train_test.md](docs/deepfm_train_test.md) | 1 | `model/deepfm_train.py` guard behavior |
+| `unit/test_deepfm_train.py` | [deepfm_train_test.md](docs/deepfm_train_test.md) | 6 | `model/deepfm_train.py` guard + preprocessing behavior |
 | `unit/test_deepfm_finetune.py` | [deepfm_finetune_test.md](docs/deepfm_finetune_test.md) | 2 | `model/deepfm_finetune.py` guard behavior |
 | `unit/test_model_utils.py` | [model_utils_test.md](docs/model_utils_test.md) | 4 | `model/utils.py` |
 | `unit/test_db_connect.py` | [db_connect_test.md](docs/db_connect_test.md) | 4 | `database/db_connect.py` |
@@ -142,7 +142,7 @@ pytest tests/ --cov=app --cov=data --cov-report=html
 | `integration` | Integration tests requiring model files — skipped automatically if absent |
 | `api` | FastAPI endpoint tests |
 | `loader` | Data loader tests |
-| `data` | Data pipeline tests (planned) |
+| `data` | Data pipeline tests |
 
 ---
 
@@ -172,17 +172,6 @@ pytest tests/ --cov=app --cov=data --cov-report=html
 - File: `test_<module_name>.py`
 - Function: `test_<function>_<scenario>`
 - Marker: `@pytest.mark.unit`, `@pytest.mark.api`, or `@pytest.mark.integration`
-
----
-
-## Planned Tests
-
-| Module | Test file | Doc |
-|--------|-----------|-----|
-| `model/deepfm/` helpers | `test_deepfm_helpers.py` | `docs/deepfm_helpers_test.md` |
-| `data/data_fetch/training/fetch_overpass.py` | `test_training_fetch_overpass.py` | `docs/training_fetch_overpass_test.md` |
-| `data/data_fetch/training/fetch_wikidata.py` | `test_training_fetch_wikidata.py` | `docs/training_fetch_wikidata_test.md` |
-| `data/data_fetch/training/add_google_place_id.py` | `test_training_add_google_place_id.py` | `docs/training_add_google_place_id_test.md` |
 
 ---
 
