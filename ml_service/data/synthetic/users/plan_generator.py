@@ -77,7 +77,8 @@ def generate_travel_plans(
                 wanted_tags: list[str] = []
                 rejected_tags: list[str] = []
 
-                for card_name, card_tags in SWIPE_CARDS.items():
+                for card_name, card_info in SWIPE_CARDS.items():
+                    card_tags = card_info.get("tags", [])
                     # Check if any card tags match persona interests
                     card_interest = max(
                         persona.tag_weights.get(tag, 0.0) for tag in card_tags
