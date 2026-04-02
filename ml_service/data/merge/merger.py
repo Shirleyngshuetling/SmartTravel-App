@@ -10,6 +10,7 @@ import logging
 from typing import Tuple
 
 import pandas as pd
+from pandas.api.types import is_bool_dtype, is_object_dtype, is_string_dtype
 
 logger = logging.getLogger(__name__)
 
@@ -115,25 +116,26 @@ def fix_boolean_columns(df: pd.DataFrame) -> pd.DataFrame:
     Handles both native bool dtype and string representations
     (``"True"``/``"False"``).
     """
-    bool_cols = [
-        c for c in df.columns
-        if df[c].dtype == "bool"
-        or (
-            df[c].dtype == "object"
-            and df[c].isin([True, False, "True", "False"]).any()
-        )
-    ]
+    bool_cols = []
+    for col in df.columns:
+        series = df[col]
+        if is_bool_dtype(series.dtype):
+            bool_cols.append(col)
+            continue
+
+        if is_object_dtype(series.dtype) or is_string_dtype(series.dtype):
+            non_null = series.dropna()
+            if non_null.empty:
+                continue
+            normalized = non_null.astype(str).str.strip().str.lower()
+            if normalized.isin(["true", "false", "1", "0"]).all():
+                bool_cols.append(col)
 
     if not bool_cols:
         return df
 
     logger.info("Converting %d boolean columns to int", len(bool_cols))
     for col in bool_cols:
-        df[col] = (
-            df[col]
-            .replace({True: 1, False: 0, "True": 1, "False": 0})
-            .pipe(pd.to_numeric, errors="coerce")
-            .fillna(0)
-            .astype(int)
-        )
+        normalized = df[col].astype(str).str.strip().str.lower()
+        df[col] = normalized.map({"true": 1, "false": 0, "1": 1, "0": 0}).fillna(0).astype(int)
     return df

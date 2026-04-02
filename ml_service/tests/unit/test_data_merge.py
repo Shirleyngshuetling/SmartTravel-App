@@ -1,0 +1,362 @@
+"""Unit tests for data.merge modules (loaders, merger, feature_engineering, validation, output)."""
+
+import tempfile
+from io import StringIO
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+pytestmark = pytest.mark.unit
+
+
+# ---------------------------------------------------------------------------
+# DM-01: load_datasets
+# ---------------------------------------------------------------------------
+
+def test_load_datasets_returns_three_frames(tmp_path):
+    """load_datasets returns (users, feedback, places) DataFrames with correct row counts."""
+    from data.merge.loaders import load_datasets
+
+    users = pd.DataFrame({"user_id": ["u1", "u2"], "age": [25, 35]})
+    feedback = pd.DataFrame({"user_id": ["u1"], "osm_id": ["poi1"], "feedback_rating": [4.0]})
+    places = pd.DataFrame({"osm_id": ["poi1", "poi2"], "name": ["Museum", "Park"]})
+
+    u_path = tmp_path / "users.csv"
+    f_path = tmp_path / "feedback.csv"
+    p_path = tmp_path / "places.csv"
+    users.to_csv(u_path, index=False)
+    feedback.to_csv(f_path, index=False)
+    places.to_csv(p_path, index=False)
+
+    u, f, p = load_datasets(users_path=u_path, feedback_path=f_path, places_path=p_path)
+
+    assert len(u) == 2
+    assert len(f) == 1
+    assert len(p) == 2
+
+
+# ---------------------------------------------------------------------------
+# DM-02 to DM-03: detect_feature_format
+# ---------------------------------------------------------------------------
+
+def test_detect_feature_format_varlen():
+    """VarLen format detected by travel_plan_onboarding_wants column."""
+    from data.merge.loaders import detect_feature_format
+
+    df = pd.DataFrame({"travel_plan_onboarding_wants": ["museum|park"]})
+    assert detect_feature_format(df) == "varlen"
+
+
+def test_detect_feature_format_binary():
+    """Binary format detected by wants_* columns."""
+    from data.merge.loaders import detect_feature_format
+
+    df = pd.DataFrame({"wants_museum": [1], "wants_cafe": [0]})
+    assert detect_feature_format(df) == "binary"
+
+
+# ---------------------------------------------------------------------------
+# DM-04: get_feature_columns
+# ---------------------------------------------------------------------------
+
+def test_get_feature_columns_groups_by_type():
+    """Columns grouped into varlen/tag/cuisine/wants lists."""
+    from data.merge.loaders import get_feature_columns
+
+    df = pd.DataFrame({
+        "travel_plan_onboarding_wants": ["museum"],
+        "poi_tags": ["museum|park"],
+        "poi_cuisines": [""],
+        "tag_museum": [1],
+        "tag_park": [0],
+        "cuisine_italian": [1],
+        "wants_nature": [1],
+    })
+    result = get_feature_columns(df, fmt="varlen")
+
+    assert "travel_plan_onboarding_wants" in result["varlen"]
+    assert "tag_museum" in result["tag"]
+    assert "cuisine_italian" in result["cuisine"]
+    assert "wants_nature" in result["wants"]
+
+
+# ---------------------------------------------------------------------------
+# DM-05 to DM-06: merge_datasets
+# ---------------------------------------------------------------------------
+
+def test_merge_datasets_skips_existing_poi_features():
+    """Place merge is skipped when feedback already has POI tag features."""
+    from data.merge.merger import merge_datasets
+
+    users = pd.DataFrame({"user_id": ["u1"], "age": [30], "price_sensitivity": [3]})
+    feedback = pd.DataFrame({
+        "user_id": ["u1"],
+        "osm_id": ["poi1"],
+        "feedback_rating": [4.0],
+        "tag_cafe": [1],     # POI feature already present
+        "age": [30],
+    })
+    places = pd.DataFrame({"osm_id": ["poi1"], "name": ["Cafe"]})
+
+    result = merge_datasets(users, feedback, places)
+
+    # Row count should match feedback (no rows dropped by place merge)
+    assert len(result) == 1
+
+
+def test_merge_datasets_drops_orphaned_feedback():
+    """Feedback rows with no matching place are dropped."""
+    from data.merge.merger import merge_datasets
+
+    users = pd.DataFrame({"user_id": ["u1"], "age": [30], "price_sensitivity": [3]})
+    feedback = pd.DataFrame({
+        "user_id": ["u1", "u1"],
+        "osm_id": ["poi1", "poi_orphan"],
+        "feedback_rating": [4.0, 3.0],
+    })
+    places = pd.DataFrame({"osm_id": ["poi1"], "name": ["Museum"]})
+
+    result = merge_datasets(users, feedback, places)
+
+    # Orphaned row (poi_orphan has no matching place → name=NaN) should be dropped
+    assert len(result) == 1
+    assert "poi1" in result["osm_id"].values
+
+
+# ---------------------------------------------------------------------------
+# DM-07: _standardize_columns
+# ---------------------------------------------------------------------------
+
+def test_standardize_columns_renames_poi_id():
+    """poi_id is renamed to osm_id and poi_id is added when osm_id exists."""
+    from data.merge.merger import _standardize_columns
+
+    df = pd.DataFrame({"osm_id": ["poi1"], "name": ["Museum"]})
+    result = _standardize_columns(df)
+
+    assert "osm_id" in result.columns
+    assert "poi_id" in result.columns
+    assert result["poi_id"].iloc[0] == "poi1"
+
+
+# ---------------------------------------------------------------------------
+# DM-08: fix_boolean_columns
+# ---------------------------------------------------------------------------
+
+def test_fix_boolean_columns_converts_to_int():
+    """Bool and string booleans converted to 0/1 int."""
+    from data.merge.merger import fix_boolean_columns
+
+    df = pd.DataFrame({
+        "flag_native": [True, False, True],
+        "flag_str": ["True", "False", "True"],
+    })
+    result = fix_boolean_columns(df)
+
+    assert result["flag_native"].tolist() == [1, 0, 1]
+    assert result["flag_str"].tolist() == [1, 0, 1]
+    assert result["flag_native"].dtype == int
+    assert result["flag_str"].dtype == int
+
+
+# ---------------------------------------------------------------------------
+# DM-09: compute_tag_matching (varlen mode)
+# ---------------------------------------------------------------------------
+
+def test_compute_tag_matching_varlen_mode():
+    """VarLen tag matching computes overlap and ratio columns."""
+    from data.merge.feature_engineering import compute_tag_matching
+
+    df = pd.DataFrame({
+        "travel_plan_onboarding_wants": ["museum|park"],
+        "learned_general_wants": [""],
+        "poi_tags": ["museum"],
+        "poi_cuisines": [""],
+    })
+    result = compute_tag_matching(df, fmt="varlen")
+
+    assert "tag_overlap_count" in result.columns
+    assert "tag_match_ratio" in result.columns
+    assert result["tag_overlap_count"].iloc[0] >= 1
+    assert result["tag_match_ratio"].iloc[0] > 0.0
+
+
+# ---------------------------------------------------------------------------
+# DM-10: compute_tag_matching (binary mode)
+# ---------------------------------------------------------------------------
+
+def test_compute_tag_matching_binary_mode():
+    """Binary tag matching compares wants_* vs tag_* columns."""
+    from data.merge.feature_engineering import compute_tag_matching
+
+    df = pd.DataFrame({
+        "wants_museum": [1, 0],
+        "wants_cafe": [0, 1],
+        "tag_museum": [1, 0],
+        "tag_cafe": [0, 1],
+    })
+    result = compute_tag_matching(df, fmt="binary")
+
+    assert "tag_overlap_count" in result.columns
+    assert "tag_match_ratio" in result.columns
+    assert result["tag_match_ratio"].iloc[0] == 1.0
+    assert result["tag_match_ratio"].iloc[1] == 1.0
+
+
+# ---------------------------------------------------------------------------
+# DM-11: add_temporal_features
+# ---------------------------------------------------------------------------
+
+def test_add_temporal_features_extracts_from_timestamp():
+    """hour, day_of_week, month are extracted from timestamp column."""
+    from data.merge.feature_engineering import add_temporal_features
+
+    df = pd.DataFrame({"timestamp": ["2024-06-15 14:30:00", "2024-12-25 09:00:00"]})
+    result = add_temporal_features(df)
+
+    assert "hour" in result.columns
+    assert "day_of_week" in result.columns
+    assert "month" in result.columns
+    assert result["hour"].iloc[0] == 14
+    assert result["month"].iloc[0] == 6
+    assert result["month"].iloc[1] == 12
+
+
+# ---------------------------------------------------------------------------
+# DM-12: add_distance_buckets
+# ---------------------------------------------------------------------------
+
+def test_add_distance_buckets_categorizes_distance():
+    """Distance values binned into categorical bucket labels."""
+    from data.merge.feature_engineering import add_distance_buckets
+
+    df = pd.DataFrame({"distance_from_home_km": [5.0, 25.0, 150.0]})
+    result = add_distance_buckets(df)
+
+    assert "distance_bucket" in result.columns
+    buckets = result["distance_bucket"].tolist()
+    assert buckets[0] == "very_close"
+    assert buckets[1] == "close"
+    assert buckets[2] == "very_far"
+
+
+# ---------------------------------------------------------------------------
+# DM-13 to DM-15: fill_missing_values
+# ---------------------------------------------------------------------------
+
+def test_fill_missing_values_binary_columns():
+    """Binary features (wants_*, is_*) NaN filled with 0."""
+    from data.merge.validation import fill_missing_values
+
+    df = pd.DataFrame({
+        "wants_museum": [1.0, float("nan")],
+        "is_weekend": [float("nan"), 0.0],
+    })
+    result = fill_missing_values(df)
+
+    assert result["wants_museum"].tolist() == [1, 0]
+    assert result["is_weekend"].tolist() == [0, 0]
+    assert result["wants_museum"].dtype == int
+
+
+def test_fill_missing_values_varlen_string_columns():
+    """VarLen string columns NaN filled with empty string."""
+    from data.merge.validation import fill_missing_values
+
+    df = pd.DataFrame({
+        "travel_plan_onboarding_wants": ["museum|park", None],
+        "poi_tags": [None, "cafe"],
+    })
+    result = fill_missing_values(df)
+
+    assert result["travel_plan_onboarding_wants"].iloc[1] == ""
+    assert result["poi_tags"].iloc[0] == ""
+
+
+def test_fill_missing_values_numeric_columns():
+    """Numeric features NaN filled with column median."""
+    from data.merge.validation import fill_missing_values
+
+    df = pd.DataFrame({
+        "age": [20.0, float("nan"), 40.0],
+    })
+    result = fill_missing_values(df)
+
+    assert not result["age"].isna().any()
+    # Median of [20, 40] = 30.0
+    assert result["age"].iloc[1] == 30.0
+
+
+# ---------------------------------------------------------------------------
+# DM-16: check_data_quality
+# ---------------------------------------------------------------------------
+
+def test_check_data_quality_reports_nans_and_ratings():
+    """Quality report includes nan_total, rating_mean, rating_std."""
+    from data.merge.validation import check_data_quality
+
+    df = pd.DataFrame({
+        "feedback_rating": [4.0, 3.5, 5.0, float("nan")],
+        "age": [25, float("nan"), 35, 45],
+    })
+    report = check_data_quality(df)
+
+    assert "nan_total" in report
+    assert report["nan_total"] == 2
+    assert "rating_mean" in report
+    assert "rating_std" in report
+    assert abs(report["rating_mean"] - (4.0 + 3.5 + 5.0) / 3) < 0.01
+
+
+# ---------------------------------------------------------------------------
+# DM-17 to DM-18: select_features
+# ---------------------------------------------------------------------------
+
+def test_select_features_varlen_includes_varlen_cols():
+    """VarLen format output contains CORE_FEATURES + VARLEN_FEATURE_COLS."""
+    from data.merge.output import select_features, CORE_FEATURES, VARLEN_FEATURE_COLS
+
+    # Build a DataFrame with all required columns
+    all_cols = list(set(CORE_FEATURES + VARLEN_FEATURE_COLS))
+    df = pd.DataFrame({col: [1] for col in all_cols})
+
+    result = select_features(df, fmt="varlen")
+
+    for col in VARLEN_FEATURE_COLS:
+        if col in df.columns:
+            assert col in result.columns
+
+
+def test_select_features_excludes_raw_columns():
+    """Raw computation columns are excluded from output."""
+    from data.merge.output import select_features, CORE_FEATURES, VARLEN_FEATURE_COLS, RAW_COLS
+
+    all_cols = list(set(CORE_FEATURES + VARLEN_FEATURE_COLS + RAW_COLS))
+    df = pd.DataFrame({col: [1] for col in all_cols})
+
+    result = select_features(df, fmt="varlen")
+
+    for raw_col in RAW_COLS:
+        assert raw_col not in result.columns
+
+
+# ---------------------------------------------------------------------------
+# DM-19: save_dataset
+# ---------------------------------------------------------------------------
+
+def test_save_dataset_writes_csv(tmp_path):
+    """DataFrame is saved to CSV at the specified path."""
+    from data.merge.output import save_dataset
+
+    df = pd.DataFrame({"user_id": ["u1", "u2"], "feedback_rating": [4.0, 3.5]})
+    out_path = tmp_path / "output.csv"
+
+    returned_path = save_dataset(df, output_path=out_path)
+
+    assert returned_path == out_path
+    assert out_path.exists()
+    loaded = pd.read_csv(out_path)
+    assert len(loaded) == 2
+    assert list(loaded.columns) == list(df.columns)
