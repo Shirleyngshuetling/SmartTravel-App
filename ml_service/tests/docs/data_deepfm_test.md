@@ -64,3 +64,6 @@ Merges real training data with synthetic data at a configurable ratio. Key funct
 | DDF-17 | test_merge_with_synthetic_zero_ratio | merge_with_synthetic | Verify ratio=0 returns real data unchanged | Returns real_df with is_synthetic=0 |
 | DDF-18 | test_merge_with_synthetic_samples_and_dedupes | merge_with_synthetic | Verify synthetic rows sampled at ratio and deduplicated | Combined DF has correct count; duplicates removed keeping real rows first |
 | DDF-19 | test_merge_with_synthetic_missing_file | merge_with_synthetic | Verify missing synthetic file returns real data unchanged | Returns real_df with warning logged |
+| DDF-20 | test_fetch_postgres_places_parses_string_cuisine_field | fetch_postgres_places | Verify string cuisine payloads using separators are normalized and filtered | Supported cuisines retained in pipe-separated order with 1.0 weights |
+| DDF-21 | test_load_poi_quality_lookup_successful_load | load_poi_quality_lookup | Verify quality CSV loads into osm_id-indexed lookup when file exists | Returns dict keyed by osm_id with expected quality fields loaded |
+| DDF-22 | test_load_poi_quality_lookup_missing_osm_id_column | load_poi_quality_lookup | Verify CSV missing osm_id is handled gracefully | Returns empty dict with missing-key guard path |
