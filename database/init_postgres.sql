@@ -76,21 +76,29 @@ CREATE TABLE travel_plans (
     start_date DATE,
     end_date DATE,
 
-    wants_chill_cafe BOOLEAN DEFAULT FALSE,
-    wants_dining_nightlife BOOLEAN DEFAULT FALSE,
-    wants_art_history BOOLEAN DEFAULT FALSE,
-    wants_entertainment BOOLEAN DEFAULT FALSE,
-    wants_nature BOOLEAN DEFAULT FALSE,
-    wants_shopping BOOLEAN DEFAULT FALSE,
-    wants_accommodation BOOLEAN DEFAULT FALSE,
-    wants_attractions BOOLEAN DEFAULT FALSE,
-
     plan_icon VARCHAR(100),
     plan_icon_lib VARCHAR(100),
     plan_icon_color VARCHAR(7),
 
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE travel_plan_preferences (
+    plan_id TEXT NOT NULL REFERENCES travel_plans(plan_id) ON DELETE CASCADE,
+    preference_key VARCHAR(50) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (plan_id, preference_key),
+    CHECK (preference_key IN (
+        'chill_cafe',
+        'dining_nightlife',
+        'art_history',
+        'entertainment',
+        'nature',
+        'shopping',
+        'accommodation',
+        'attractions'
+    ))
 );
 
 CREATE TABLE trip_days (
@@ -182,6 +190,8 @@ CREATE INDEX idx_poi_tags_place ON poi_tags(place_id);
 CREATE INDEX idx_poi_tags_name ON poi_tags(tag_name);
 CREATE INDEX idx_poi_cuisines_place ON poi_cuisines(place_id);
 CREATE INDEX idx_poi_cuisines_name ON poi_cuisines(cuisine_name);
+CREATE INDEX idx_travel_plan_preferences_plan ON travel_plan_preferences(plan_id);
+CREATE INDEX idx_travel_plan_preferences_key ON travel_plan_preferences(preference_key);
 CREATE INDEX idx_tripbag_plan ON tripbag_items(user_id);
 CREATE INDEX idx_days_plan ON trip_days(plan_id);
 CREATE INDEX idx_schedule_day ON schedule_entries(day_id);
