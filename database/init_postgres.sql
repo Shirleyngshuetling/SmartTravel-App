@@ -44,7 +44,6 @@ CREATE TABLE places_of_interest (
     google_id TEXT DEFAULT NULL,
     city_id TEXT NOT NULL REFERENCES cities(city_id) ON DELETE CASCADE,
     place_name VARCHAR(255) NOT NULL,
-    description TEXT,
     category VARCHAR(100),
     popularity_score DECIMAL(4,3),
     image_urls TEXT,
@@ -113,9 +112,6 @@ CREATE TABLE tripbag_items (
     user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     place_id TEXT NOT NULL REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
     added_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    notes TEXT,
-    user_rating INTEGER CHECK (user_rating BETWEEN 1 AND 5),
-    removed_at TIMESTAMP WITH TIME ZONE,
     UNIQUE(user_id, place_id)
 );
 
@@ -135,15 +131,6 @@ CREATE TABLE schedule_entries (
 
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE search_history (
-    search_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    search_query VARCHAR(500) NOT NULL,
-    search_filters JSONB,
-    result_count INTEGER,
-    searched_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
 -- AI Insights Cache Table - permanently stores LLM-generated content per preference tag
