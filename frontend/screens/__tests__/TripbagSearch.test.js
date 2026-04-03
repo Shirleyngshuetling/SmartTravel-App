@@ -107,7 +107,7 @@ beforeEach(() => {
 });
 
 /**
- * T1 - Basic Rendering
+ * Basic Rendering
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
@@ -122,6 +122,9 @@ describe('Basic Rendering', () => {
     expect(screen).toBeTruthy();
   });
 
+  /**
+   * T1 - shows empty state when no places exist
+   */
   it('shows empty state when no places exist', () => {
     mockFavorites([]);
     mockPlacesContext([]);
@@ -132,6 +135,9 @@ describe('Basic Rendering', () => {
     expect(getByText('Go_to_Explore_to_add_some_places')).toBeTruthy();
   });
 
+  /**
+   * T2 - displays current city in header
+   */
   it('displays current city in header', () => {
     mockFavorites([]);
     mockPlacesContext([]);
@@ -142,7 +148,7 @@ describe('Basic Rendering', () => {
 });
 
 /**
- * T2 - Tripbag filtering
+ * Tripbag filtering
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
@@ -154,6 +160,9 @@ describe('Filtering', () => {
     { place_id: '2', title: 'Museum', tag: 'museums' },
   ];
 
+  /**
+   * T3 - shows all places by default
+   */
   it('shows all places by default', () => {
     mockFavorites(places);
     mockPlacesContext(places);
@@ -163,6 +172,9 @@ describe('Filtering', () => {
     expect(UNSAFE_getAllByType('TripbagPlaceCard')).toHaveLength(2);
   });
 
+  /**
+   * T4 - filters places when category is selected
+   */
   it('filters places when category is selected', async () => {
     mockFavorites(places);
     mockPlacesContext(places);
@@ -178,7 +190,7 @@ describe('Filtering', () => {
 });
 
 /**
- * T3 - Tripbag Search
+ * Tripbag Search
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
@@ -190,6 +202,9 @@ describe('Search', () => {
     { place_id: '2', title: 'Sushi', cuisine: ['Japanese'], tag: 'restaurants' },
   ];
 
+  /**
+   * T5 - filters by name
+   */
   it('filters by name', async () => {
     mockFavorites(places);
     mockPlacesContext(places);
@@ -203,6 +218,9 @@ describe('Search', () => {
     });
   });
 
+  /**
+   * T6 - filters by cuisine
+   */
   it('filters by cuisine', async () => {
     mockFavorites(places);
     mockPlacesContext(places);
@@ -218,13 +236,16 @@ describe('Search', () => {
 });
 
 /**
- * T4 - Fetch Logic
+ * Fetch Logic
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('Fetching', () => {
 
+  /**
+   * T7 - fetches using currentCityId
+   */
   it('fetches using currentCityId', async () => {
     const fetchMock = jest.fn();
 
@@ -252,13 +273,16 @@ describe('Fetching', () => {
 });
 
 /**
- * T5 - Edge Cases
+ * Edge Cases
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('Tripbag Edge Cases', () => {
 
+  /**
+   * T8 - handles missing image
+   */
   it('handles missing image', () => {
     const places = [{ place_id: '1', title: 'No Image', tag: 'restaurants' }];
 
@@ -269,6 +293,9 @@ describe('Tripbag Edge Cases', () => {
     expect(UNSAFE_getByType('TripbagPlaceCard')).toBeTruthy();
   });
 
+  /**
+   * T9 - handles cases in-sensitive search
+   */
   it('handles case-insensitive search', async () => {
     const places = [{ place_id: '1', title: 'FRENCH BISTRO', tag: 'restaurants' }];
 
@@ -286,13 +313,16 @@ describe('Tripbag Edge Cases', () => {
 });
 
 /**
- * T6 - Translations
+ * Translations
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('Tripbag Translations', () => {
 
+  /**
+   * T10 - uses translated text 
+   */
   it('uses translated text', () => {
     mockFavorites([]);
     mockPlacesContext([]);
@@ -301,6 +331,9 @@ describe('Tripbag Translations', () => {
     expect(getByText('Your_Tripbag_is_empty')).toBeTruthy();
   });
 
+  /**
+   * T11 - handles custom translation
+   */
   it('handles custom translation', () => {
     useTranslation.mockReturnValue({
       t: (key) => key === 'Your_Tripbag_is_empty' ? 'Empty!' : key,

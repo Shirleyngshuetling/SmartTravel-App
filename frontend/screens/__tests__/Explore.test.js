@@ -151,18 +151,24 @@ afterEach(() => {
 });
 
 /**
- * T1 - Basic Rendering
+ * Basic Rendering tests
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('ExploreScreen Basic Rendering', () => {
 
+  /**
+   * T1 - renders without crashing
+   */
   it('renders without crashing', async () => {
     const screen = render(<ExploreScreen />);
     expect(screen).toBeTruthy();
   });
 
+  /**
+   * T2- displays current city name in header
+   */
   it('displays current city name in header', async () => {
     const { getByText } = render(<ExploreScreen />);
 
@@ -171,11 +177,17 @@ describe('ExploreScreen Basic Rendering', () => {
     });
   });
 
+  /**
+   * T3- shows loading state initially 
+   */
   it('shows loading state initially', () => {
     const { getByText } = render(<ExploreScreen />);
     expect(getByText('Loading_recommendations')).toBeTruthy();
   });
 
+  /**
+   * T4- displays SmartTravel title
+   */
   it('displays SmartTravel title', () => {
     const { getByText } = render(<ExploreScreen />);
     expect(getByText('SmartTravel')).toBeTruthy();
@@ -183,13 +195,16 @@ describe('ExploreScreen Basic Rendering', () => {
 });
 
 /**
- * T2 - Recommendations Fetching
+ * Recommendations Fetching tests
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('Recommendations Fetching', () => {
 
+  /**
+   * T5 - fetches recommendations when component mounts
+   */
   it('fetches recommendations when component mounts', async () => {
     const apiFetchMock = jest.fn(() => Promise.resolve(mockRecommendations));
     useApiClient.mockReturnValue({ apiFetch: apiFetchMock });
@@ -205,6 +220,9 @@ describe('Recommendations Fetching', () => {
     expect(apiFetchMock).toHaveBeenCalled();
   });
 
+  /**
+   * T6 - fetches recommendations with current city parameter
+   */
   it('fetches recommendations with current city parameter', async () => {
     const apiFetchMock = jest.fn(() => Promise.resolve(mockRecommendations));
     useApiClient.mockReturnValue({ apiFetch: apiFetchMock });
@@ -221,6 +239,9 @@ describe('Recommendations Fetching', () => {
     );
   });
 
+  /**
+   * T7- displays recommendations after fetch completes
+   */
   it('displays recommendations after fetch completes', async () => {
     const { UNSAFE_getAllByType } = render(<ExploreScreen />);
 
@@ -234,7 +255,10 @@ describe('Recommendations Fetching', () => {
     });
   });
 
-  it('handles fetch error gracefully', async () => {
+  /**
+   * T8 - handles fetch error 
+   */
+  it('handles fetch error', async () => {
     const apiFetchMock = jest.fn(() => Promise.reject(new Error('Fetch failed')));
     useApiClient.mockReturnValue({ apiFetch: apiFetchMock });
 
@@ -250,6 +274,9 @@ describe('Recommendations Fetching', () => {
     });
   });
 
+  /**
+   * T9 - shows retry button on error
+   */
   it('shows retry button on error', async () => {
     const apiFetchMock = jest.fn(() => Promise.reject(new Error('Network error')));
     useApiClient.mockReturnValue({ apiFetch: apiFetchMock });
@@ -268,14 +295,17 @@ describe('Recommendations Fetching', () => {
 });
 
 /**
- * T3 - Filter Functionality
+ * Filter Functionality tests
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('Filter Functionality', () => {
 
-  it('displays All filter by default', async () => {
+  /**
+   * T10 - displays all filters by default
+   */
+  it('displays all filter by default', async () => {
     const { getByText } = render(<ExploreScreen />);
 
     await act(async () => {
@@ -288,6 +318,9 @@ describe('Filter Functionality', () => {
     });
   });
 
+  /**
+   * T11- shows category filters after recommendations load
+   */
   it('shows category filters after recommendations load', async () => {
     const { getByText } = render(<ExploreScreen />);
 
@@ -303,14 +336,17 @@ describe('Filter Functionality', () => {
 });
 
 /**
- * T4 - Sorting Functionality
+ * Sorting Functionality tests
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('Sorting Functionality', () => {
 
-  it('displays Sort button', async () => {
+  /**
+   * T12- displays sort button
+   */
+  it('displays sort button', async () => {
     const { getByText } = render(<ExploreScreen />);
 
     await act(async () => {
@@ -325,13 +361,16 @@ describe('Sorting Functionality', () => {
 });
 
 /**
- * T5 - Favorite Toggle
+ * Favorite Toggle tests
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('Favorite Functionality', () => {
 
+  /**
+   * T13 - calls addToTripBag when favouriting a place
+   */
   it('calls addToTripbag when favoriting a place', async () => {
     const addToTripbagMock = jest.fn(() => Promise.resolve(true));
     useFavorites.mockReturnValue({
@@ -356,6 +395,9 @@ describe('Favorite Functionality', () => {
     });
   });
 
+  /**
+   * T14 - calls removeFromTripbag when unfavouriting a place
+   */
   it('calls removeFromTripbag when unfavoriting a place', async () => {
     const removeFromTripbagMock = jest.fn(() => Promise.resolve(true));
     useFavorites.mockReturnValue({
@@ -379,13 +421,16 @@ describe('Favorite Functionality', () => {
 });
 
 /**
- * T6 - City Selection
+ * City Selection tests
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('City Selection', () => {
 
+  /**
+   * T15 - displays current city in header
+   */
   it('displays current city in header', async () => {
     useTripContext.mockReturnValue({
       currentCity: 'Paris',
@@ -411,6 +456,9 @@ describe('City Selection', () => {
     });
   });
 
+  /**
+   * T16- fetches new recommendations when city changes
+   */
   it('fetches new recommendations when city changes', async () => {
     const apiFetchMock = jest.fn(() => Promise.resolve(mockRecommendations));
     useApiClient.mockReturnValue({ apiFetch: apiFetchMock });
@@ -441,13 +489,16 @@ describe('City Selection', () => {
 });
 
 /**
- * T7 - Search Functionality
+ * Search Functionality tests 
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('Search Functionality', () => {
 
+  /**
+   * T17 - displays search bar
+   */
   it('displays search bar', async () => {
     const { getByPlaceholderText } = render(<ExploreScreen />);
 
@@ -465,13 +516,16 @@ describe('Search Functionality', () => {
 });
 
 /**
- * T8 - Date Range Selection
+ * Date Range Selection tests
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('Date Range Selection', () => {
 
+  /**
+   * T18 - displays date picker button
+   */
   it('displays date picker button', async () => {
     const { getByText } = render(<ExploreScreen />);
 
@@ -485,6 +539,9 @@ describe('Date Range Selection', () => {
     });
   });
 
+  /**
+   * T19- displays selected date range in button
+   */
   it('displays selected date range in button', async () => {
     const startDate = new Date('2024-01-15');
     const endDate = new Date('2024-01-20');
@@ -514,13 +571,16 @@ describe('Date Range Selection', () => {
 });
 
 /**
- * T9 - Weather Display
+ * Weather Display tests
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('Weather Display', () => {
 
+  /**
+   * T20 - fetches weather for current city 
+   */
   it('fetches weather for current city', async () => {
     const apiFetchMock = jest.fn()
       .mockResolvedValueOnce(mockRecommendations)
@@ -539,13 +599,16 @@ describe('Weather Display', () => {
 });
 
 /**
- * T10 - Empty State Handling
+ * Empty State Handling Tests
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('Empty State Handling', () => {
 
+  /**
+   * T21 - shows empty state when no recommendations exist
+   */
   it('shows empty state when no recommendations exist', async () => {
     useApiClient.mockReturnValue({
       apiFetch: jest.fn(() => Promise.resolve({ recommendations: [], category_list: [] })),
@@ -563,6 +626,9 @@ describe('Empty State Handling', () => {
     });
   });
 
+  /**
+   * T22 - shows empty subset
+   */
   it('shows empty subtext', async () => {
     useApiClient.mockReturnValue({
       apiFetch: jest.fn(() => Promise.resolve({ recommendations: [], category_list: [] })),
@@ -582,14 +648,17 @@ describe('Empty State Handling', () => {
 });
 
 /**
- * T11 - Edge Cases - missing/invalid
+ *  Edge Cases Tests
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('ExploreScreen Edge Cases', () => {
 
-  it('handles missing image URLs gracefully', async () => {
+  /**
+   * T23 - handles missing image URLs 
+   */
+  it('handles missing image URLs', async () => {
     const placeWithoutImage = { ...mockPlace, image: null };
     useApiClient.mockReturnValue({
       apiFetch: jest.fn(() => Promise.resolve({
@@ -610,7 +679,10 @@ describe('ExploreScreen Edge Cases', () => {
     });
   });
 
-  it('handles missing rating gracefully', async () => {
+  /**
+   * T24 - handles missing rating
+   */
+  it('handles missing rating', async () => {
     const placeWithoutRating = { ...mockPlace, rating: null };
     useApiClient.mockReturnValue({
       apiFetch: jest.fn(() => Promise.resolve({
@@ -631,7 +703,10 @@ describe('ExploreScreen Edge Cases', () => {
     });
   });
 
-  it('handles invalid coordinates gracefully', async () => {
+  /**
+   * T25 - handles invalid coordinates
+   */
+  it('handles invalid coordinates', async () => {
     const placeWithInvalidCoords = { ...mockPlace, lat: null, lon: null };
     useApiClient.mockReturnValue({
       apiFetch: jest.fn(() => Promise.resolve({
@@ -650,6 +725,9 @@ describe('ExploreScreen Edge Cases', () => {
     expect(screen).toBeTruthy();
   });
 
+  /**
+   * T26- handles empty category list
+   */
   it('handles empty category list', async () => {
     useApiClient.mockReturnValue({
       apiFetch: jest.fn(() => Promise.resolve({
@@ -672,13 +750,16 @@ describe('ExploreScreen Edge Cases', () => {
 });
 
 /**
- * T12 - Analytics Integration
+ * Analytics Integration Tests
  * Test plan created by: @psyeh8
  * 
  * @author @psyeh8
  */
 describe('Analytics Integration', () => {
 
+  /**
+   * T27 - initialises analytics with token on mount
+   */
   it('initializes analytics with token on mount', async () => {
     render(<ExploreScreen />);
 
@@ -691,6 +772,9 @@ describe('Analytics Integration', () => {
     expect(render(<ExploreScreen />)).toBeTruthy();
   });
 
+  /**
+   * T28 - sets plan ID in analytics when active plan exists
+   */
   it('sets plan ID in analytics when active plan exists', async () => {
     useTripContext.mockReturnValue({
       currentCity: 'London',
