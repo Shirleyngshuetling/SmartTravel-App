@@ -1,7 +1,6 @@
 import {
     addToWishlist,
     removeFromWishlist,
-    recordViewDetails,
     recordUserEvent,
 } from "../services/interactionService.js";
 import logger from '../utils/logger.js';
@@ -57,71 +56,6 @@ export async function removeFromWishlistHandler(req, res) {
   } catch (err) {
     const log = (req && req.log) ? req.log : logger;
     log.error('/api/interactions/wishlist DELETE error', {
-      error: err && err.message,
-      stack: err && err.stack,
-    });
-    return res.status(500).json({ error: "Internal server error" });
-  }
-}
-
-
-/**
- * Records view and details events for analytics tracking.
- * @param {Object} req - Express request (expects rec_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface in body)
- * @param {Object} res - Express response
- * @returns {Promise<void>} JSON success message or error response
- * @author Ethan Williamson
- */
-export async function recordViewDetailsHandler(req, res) {
-  try {
-    const user_id = req.user.user_id;
-    const {
-      rec_id,
-      session_id,
-      event,
-      entity_type,
-      entity_id,
-      city_id,
-      metrics,
-      device,
-      ab,
-      surface,
-    } = req.body;
-
-    if (
-      !user_id
-      || !rec_id
-      || !session_id
-      || !event
-      || !entity_type
-      || !entity_id
-      || !city_id
-      || !metrics
-      || !device
-      || !ab
-      || !surface
-    ) {
-      return res.status(400).json({ error: "Missing required fields" });
-    }
-
-    await recordViewDetails(
-      rec_id,
-      user_id,
-      session_id,
-      event,
-      entity_type,
-      entity_id,
-      city_id,
-      metrics,
-      device,
-      ab,
-      surface,
-    );
-
-    return res.status(200).json({ message: "View details recorded" });
-  } catch (err) {
-    const log = (req && req.log) ? req.log : logger;
-    log.error('/api/interactions/view error', {
       error: err && err.message,
       stack: err && err.stack,
     });
