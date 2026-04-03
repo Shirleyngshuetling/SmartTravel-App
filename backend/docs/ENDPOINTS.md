@@ -26,7 +26,7 @@ Notes: the tables below reflect the current `backend/src/routes` definitions. Wh
 
 | Method | Path | Description | Inputs | Outputs |
 | :---- | :---- | :---- | :---- | :---- |
-| PUT | /api/interactions/wishlist | Add a place to authenticated user's wishlist | Auth: Bearer JWT; JSON body: { place_id, note?, user_rating? } | { message } |
+| PUT | /api/interactions/wishlist | Add a place to authenticated user's wishlist | Auth: Bearer JWT; JSON body: { place_id } | { message } |
 | DELETE | /api/interactions/wishlist | Remove a place from authenticated user's wishlist | Auth: Bearer JWT; JSON body: { place_id } | { message } |
 | PUT | /api/interactions/view | Record view/click interaction and related context | Auth: Bearer JWT; JSON body: { rec_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface } | { message } |
 | PUT | /api/interactions/event | Record Explore-page user behaviour event (analytics) | Auth: Bearer JWT; JSON body: { ts, user_id, session_id, event, page, entity?, ui?, metrics?, device? } | { message } (see [ANALYTICS_EVENT_ENDPOINT.md](./ANALYTICS_EVENT_ENDPOINT.md)) |
@@ -37,7 +37,7 @@ Notes: the tables below reflect the current `backend/src/routes` definitions. Wh
 | :---- | :---- | :---- | :---- | :---- |
 | GET | /api/tripbag | Get all tripbag items for authenticated user | Auth: Bearer JWT; Query: city_id?, city_name? | Array of tripbag items |
 | GET | /api/tripbag/:userId | Get tripbag items for a user (deprecated — prefer GET /api/tripbag) | Auth: Bearer JWT; Query: city_id?, city_name? | Array of tripbag items |
-| POST | /api/tripbag | Add a place to the user's tripbag | Auth: Bearer JWT; JSON body: { place_id, notes? } | { message } |
+| POST | /api/tripbag | Add a place to the user's tripbag | Auth: Bearer JWT; JSON body: { place_id } | { message } |
 | DELETE | /api/tripbag/:placeId | Remove a place from the user's tripbag | Auth: Bearer JWT | { message } |
 | POST | /api/tripbag/smart_recommend | Get smart recommendations based on saved places in tripbag | Auth: Bearer JWT; JSON body: { saved_places: [place_ids], plan_id? } | { recommendations } |
 
@@ -84,5 +84,5 @@ Notes: the tables below reflect the current `backend/src/routes` definitions. Wh
 
 The backend expects the ML service to expose endpoints such as `/api/feed/recommended` that return recommendation objects with context including:
 - Weather
-- Location and description
+- Location
 - Rating / confidence score
