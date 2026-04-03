@@ -56,76 +56,76 @@ echo ""
 # STEP 1: Fetch training data from OSM and Wikidata
 # ----------------------------------------------------------
 if [ "$SKIP_FETCH" = false ]; then
-    echo "[1/8] Fetching POI data from OpenStreetMap..."
+    echo "[1/13] Fetching POI data from OpenStreetMap..."
     "$PYTHON_BIN" data/data_fetch/training/fetch_overpass.py
 
-    echo "[2/8] Fetching POI data from Wikidata..."
+    echo "[2/13] Fetching POI data from Wikidata..."
     "$PYTHON_BIN" data/data_fetch/training/fetch_wikidata.py
 
-    echo "[3/8] Merging OpenStreetMap and Wikidata..."
+    echo "[3/13] Merging OpenStreetMap and Wikidata..."
     "$PYTHON_BIN" data/data_fetch/training/merge_overpass_wikidata.py
 
-    echo "[4/8] Adding Google Place IDs..."
+    echo "[4/13] Adding Google Place IDs..."
     "$PYTHON_BIN" data/data_fetch/training/add_google_place_id.py
 else
-    echo "[1/8] Skipping data fetching (--skip-fetch enabled)"
+    echo "[1/13] Skipping data fetching (--skip-fetch enabled)"
 fi
 
 # ----------------------------------------------------------
 # STEP 2: Calibrate synthetic data to real distributions
 # ----------------------------------------------------------
-echo "[5/8] Calibrating POI statistics..."
+echo "[5/13] Calibrating POI statistics..."
 "$PYTHON_BIN" data/synthetic/calibration/calibrate_poi_statistics.py
 
-echo "[6/8] Loading survey reference data..."
+echo "[6/13] Loading survey reference data..."
 "$PYTHON_BIN" data/synthetic/calibration/load_survey.py
 
-echo "[7/8] Processing survey data..."
+echo "[7/13] Processing survey data..."
 "$PYTHON_BIN" data/synthetic/calibration/survey_processor.py
 
 # ----------------------------------------------------------
 # STEP 3: Generate synthetic users and travel plans
 # ----------------------------------------------------------
-echo "[8/8] Generating synthetic users and travel plans..."
+echo "[8/13] Generating synthetic users and travel plans..."
 "$PYTHON_BIN" -m data.synthetic.generate_users_with_swipes --seed 42
 
 # ----------------------------------------------------------
 # STEP 4: Generate user-POI interactions (feedback)
 # ----------------------------------------------------------
-echo "[9/8] Generating user-POI interactions..."
+echo "[9/13] Generating user-POI interactions..."
 "$PYTHON_BIN" -m data.synthetic.generate_realistic_behavior --seed 42
 
 # ----------------------------------------------------------
 # STEP 5: Merge users + feedback + POIs → DeepFM training data
 # ----------------------------------------------------------
-echo "[10/8] Merging user, feedback, and POI data..."
+echo "[10/13] Merging user, feedback, and POI data..."
 "$PYTHON_BIN" data/merge_user_place_context.py
 
 # ----------------------------------------------------------
 # STEP 6: Train DeepFM model
 # ----------------------------------------------------------
 if [ "$SKIP_TRAINING" = false ]; then
-    echo "[11/8] Training DeepFM model..."
+    echo "[11/13] Training DeepFM model..."
     # Saves to: model/saved_models/deepfm_smarttravel_multilabel.pth
     #           model/saved_models/label_encoders_multilabel.pkl
     #           model/saved_models/dense_scaler_multilabel.pkl
     "$PYTHON_BIN" model/deepfm_train.py
 else
-    echo "[11/8] Skipping training (--skip-training enabled)"
+    echo "[11/13] Skipping training (--skip-training enabled)"
 fi
 
 # ----------------------------------------------------------
 # STEP 7: Evaluate model
 # ----------------------------------------------------------
 if [ "$SKIP_TRAINING" = false ]; then
-    echo "[12/8] Evaluating trained model..."
+    echo "[12/13] Evaluating trained model..."
     "$PYTHON_BIN" model/deepfm_evaluate.py
 fi
 
 # ----------------------------------------------------------
 # STEP 8: Generate runtime context (weather & events)
 # ----------------------------------------------------------
-echo "[13/8] Fetching runtime context (weather & events)..."
+echo "[13/13] Fetching runtime context (weather & events)..."
 echo "  Note: This step requires runtime API keys"
 "$PYTHON_BIN" data/data_fetch/runtime/fetch_weather_forecast.py
 "$PYTHON_BIN" data/data_fetch/runtime/fetch_events.py
