@@ -125,15 +125,22 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhos
       container: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 4,
-        marginTop: 5,
+        width: '100%',
+        marginTop: 6,
         marginBottom: 2,
-        paddingHorizontal: 4,
+        paddingHorizontal: 12,
+        paddingRight: 16,
+      },
+      icon: {
+        marginRight: 6,
+        flexShrink: 0,
       },
       text: {
         fontSize: 12,
+        lineHeight: 16,
         color: '#e74c3c',
         fontFamily: 'Inter-Regular',
+        flex: 1,
         flexShrink: 1,
       },
     });
@@ -144,9 +151,14 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhos
     const FieldError = ({ message }) => {
       if (!message) return null;
       return (
-        <View style ={errorStyles.contrainer}>
-          <Ionicons name="alert-circle-outline" size ={13} color = "#e74c3c" />
-          <Text style ={errorStyles.text}> {message}</Text>
+        <View style={errorStyles.container}>
+          <Ionicons
+            name="alert-circle-outline"
+            size={13}
+            color="#e74c3c"
+            style={errorStyles.icon}
+          />
+          <Text style={errorStyles.text}>{message}</Text>
         </View>
       );
     };
