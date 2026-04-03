@@ -107,7 +107,7 @@ def load_excluded_place_ids(user_id: str, plan_id: str = None) -> set:
         cur = conn.cursor()
 
         cur.execute(
-            "SELECT place_id FROM tripbag_items WHERE user_id = %s AND removed_at IS NULL",
+            "SELECT place_id FROM tripbag_items WHERE user_id = %s",
             (user_id,),
         )
         excluded.update(row[0] for row in cur.fetchall())
