@@ -23,51 +23,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColor } from '../utils/themeUtils';
 import { useApiClient } from '../utils/apiClient.js';
 import { useTripContext } from '../contexts/TripContext.js';
+import { parsePointGeometry, getPoiCoordinates } from '../utils/geoUtils.js';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
-
-const parsePointGeometry = (geom) => {
-  if (!geom) return null;
-
-  if (typeof geom === 'string') {
-    const match = geom.match(/POINT\s*\(([-+]?\d*\.?\d+)\s+([-+]?\d*\.?\d+)\)/i);
-    if (match) {
-      const lon = Number(match[1]);
-      const lat = Number(match[2]);
-      if (Number.isFinite(lat) && Number.isFinite(lon)) {
-        return { lat, lon };
-      }
-    }
-  }
-
-  if (typeof geom === 'object') {
-    const lat = Number(geom.lat ?? geom.latitude ?? geom.y);
-    const lon = Number(geom.lon ?? geom.longitude ?? geom.x);
-    if (Number.isFinite(lat) && Number.isFinite(lon)) {
-      return { lat, lon };
-    }
-
-    if (Array.isArray(geom.coordinates) && geom.coordinates.length >= 2) {
-      const arrayLon = Number(geom.coordinates[0]);
-      const arrayLat = Number(geom.coordinates[1]);
-      if (Number.isFinite(arrayLat) && Number.isFinite(arrayLon)) {
-        return { lat: arrayLat, lon: arrayLon };
-      }
-    }
-  }
-
-  return null;
-};
-
-const getPoiCoordinates = (place) => {
-  const lat = Number(place?.lat ?? place?.latitude);
-  const lon = Number(place?.lon ?? place?.longitude);
-  if (Number.isFinite(lat) && Number.isFinite(lon)) {
-    return { lat, lon };
-  }
-
-  return parsePointGeometry(place?.geom);
-};
 
 // ─── Quick-search chip data ───────────────────────────────────────────────────
 

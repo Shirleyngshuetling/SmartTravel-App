@@ -631,7 +631,7 @@ def train_multilabel(args):
     print(f"   Embedding dim: {args.embedding_dim}")
     print(f"   DNN architecture: {tuple(dnn_hidden_units)} with {args.dnn_dropout:.2f} dropout")
     print(f"   Batch size: {args.batch_size}")
-    print(f"   Max epochs: 20 (with early stopping)")
+    print(f"   Max epochs: {args.max_epochs} (with early stopping)")
     print(f"   Learning rate: {args.lr:.5f}")
     print(f"   L2 regularization: {args.l2_reg_dnn:.5f}")
 
@@ -667,7 +667,7 @@ def train_multilabel(args):
     all_train_mse = []
     all_val_mse = []
 
-    for epoch in range(500):  # Max 50 epochs
+    for epoch in range(args.max_epochs):
         history = model.fit(
             train_model_input,
             y_train,
@@ -700,7 +700,13 @@ def train_multilabel(args):
         all_val_mse.append(current_val_mse)
     
         
-        print(f"Epoch {epoch+1:2d}/20 | Train Loss: {current_train_loss:.4f} | Train MSE: {current_train_mse:.4f} | Val MSE: {current_val_mse:.4f}", end="")
+        print(
+            f"Epoch {epoch+1:2d}/{args.max_epochs} | "
+            f"Train Loss: {current_train_loss:.4f} | "
+            f"Train MSE: {current_train_mse:.4f} | "
+            f"Val MSE: {current_val_mse:.4f}",
+            end="",
+        )
         
         # Compare CURRENT values
         if current_val_mse < best_val_mse:
@@ -987,6 +993,7 @@ if __name__ == "__main__":
     parser.add_argument('--l2_reg_dnn', type=float, default=0.001048, help='L2 regularization for DNN.')
     parser.add_argument('--batch_size', type=int, default=128, help='Batch size for training.')
     parser.add_argument('--embedding_dim', type=int, default=8, help='Embedding dimension.')
+    parser.add_argument('--max_epochs', type=int, default=500, help='Maximum training epochs before early stopping.')
     parser.add_argument('--varlen_max_len', type=int, default=25, help='Max tokens per VarLen field.')
     parser.add_argument(
         '--drop_match_features',

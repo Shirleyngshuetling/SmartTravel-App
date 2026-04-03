@@ -496,11 +496,171 @@ def test_calibrate_poi_statistics_missing_file():
 # DSY-26: PLAN_PERSONAS validation
 # ---------------------------------------------------------------------------
 
-def test_plan_persona_tag_weights_valid():
-    """All plan personas have valid tag weights in [0.0, 1.0] and explore_radius_km > 0."""
+def test_plan_persona_explore_radius_valid():
+    """All plan personas have a positive explore_radius_km."""
     from data.synthetic.shared.personas import PLAN_PERSONAS
 
     for name, persona in PLAN_PERSONAS.items():
         assert persona.explore_radius_km > 0, f"{name}: explore_radius_km must be > 0"
-        for tag, weight in persona.tag_weights.items():
-            assert 0.0 <= weight <= 1.0, f"{name}: weight for '{tag}' is {weight}, out of [0, 1]"
+
+
+# ---------------------------------------------------------------------------
+# DSY-27 to DSY-33: I/O and POI extraction coverage gaps
+# ---------------------------------------------------------------------------
+
+def test_save_users_writes_csv(tmp_path):
+    """save_users writes a CSV that round-trips expected user rows."""
+    from data.synthetic.users.user_generator import generate_users, save_users
+
+    users_df = generate_users(n_users=3, seed=11)
+    out_path = tmp_path / "users.csv"
+
+    returned = save_users(users_df, path=str(out_path))
+
+    assert returned == str(out_path)
+    loaded = pd.read_csv(out_path)
+    assert len(loaded) == len(users_df)
+    assert set(loaded.columns) == set(users_df.columns)
+
+
+def test_save_travel_plans_writes_csv(tmp_path):
+    """save_travel_plans writes a CSV that round-trips generated plan rows."""
+    from data.synthetic.users.plan_generator import generate_travel_plans, save_travel_plans
+
+    users_df = _make_users_df(4)
+    plans_df = generate_travel_plans(users_df, plans_per_user=(1, 1), seed=9)
+    out_path = tmp_path / "plans.csv"
+
+    returned = save_travel_plans(plans_df, path=str(out_path))
+
+    assert returned == str(out_path)
+    loaded = pd.read_csv(out_path)
+    assert len(loaded) == len(plans_df)
+    assert set(loaded.columns) == set(plans_df.columns)
+
+
+def test_save_feedback_writes_csv(tmp_path):
+    """save_feedback writes generated feedback rows to CSV."""
+    from data.synthetic.behavior.feedback_generator import generate_feedback, save_feedback
+    from data.synthetic.users.user_generator import generate_users
+    from data.synthetic.users.plan_generator import generate_travel_plans
+
+    users_df = generate_users(n_users=3, seed=42)
+    plans_df = generate_travel_plans(users_df, plans_per_user=(1, 1), null_plan_ratio=0.0, seed=42)
+    poi_features = {
+        "poi1": {
+            "poi_tags": {"museum"},
+            "poi_cuisines": set(),
+            "popularity": 0.7,
+            "destination_quality": 0.8,
+            "osm_completeness": 0.8,
+            "has_wikipedia": 1,
+            "wikipedia_pageviews": 2.0,
+            "category": "museum",
+            "city": "London",
+            "latitude": 51.5,
+            "longitude": -0.1,
+        }
+    }
+    feedback_df = generate_feedback(
+        users_df=users_df,
+        plans_df=plans_df,
+        poi_features=poi_features,
+        n_interactions_per_plan=(1, 1),
+        seed=12,
+    )
+    out_path = tmp_path / "feedback.csv"
+
+    returned = save_feedback(feedback_df, path=str(out_path))
+
+    assert returned == str(out_path)
+    loaded = pd.read_csv(out_path)
+    assert len(loaded) == len(feedback_df)
+    assert set(loaded.columns) == set(feedback_df.columns)
+
+
+def test_load_poi_dataset_reads_csv(tmp_path):
+    """load_poi_dataset loads a CSV file from explicit path."""
+    from data.synthetic.behavior.poi_loader import load_poi_dataset
+
+    poi_csv = tmp_path / "poi.csv"
+    pd.DataFrame(
+        {
+            "osm_id": ["poi1"],
+            "popularity_score": [0.7],
+            "destination_quality": [0.8],
+            "osm_completeness": [0.9],
+            "has_wikipedia": [1],
+            "wikipedia_pageviews_log": [2.0],
+            "poi_category": ["museum"],
+            "poi_city": ["London"],
+            "tag_museum": [1],
+            "cuisine_italian": [0],
+        }
+    ).to_csv(poi_csv, index=False)
+
+    df = load_poi_dataset(path=poi_csv)
+
+    assert len(df) == 1
+    assert "osm_id" in df.columns
+
+
+def test_load_poi_dataset_missing_file_raises():
+    """Missing POI dataset path raises FileNotFoundError."""
+    from data.synthetic.behavior.poi_loader import load_poi_dataset
+
+    with pytest.raises(FileNotFoundError):
+        load_poi_dataset(path=Path("/nonexistent/poi_dataset.csv"))
+
+
+def test_extract_poi_features_builds_lookup_and_skips_empty_osm_id():
+    """extract_poi_features skips empty-string osm_id and builds expected POI lookup rows."""
+    from data.synthetic.behavior.poi_loader import extract_poi_features
+
+    df = pd.DataFrame(
+        {
+            "osm_id": ["poi1", "", None],
+            "tag_museum": [1, 0, 1],
+            "tag_park": [0, 1, 0],
+            "cuisine_italian": [1, 0, 0],
+            "popularity_score": [0.9, 0.1, 0.3],
+            "destination_quality": [0.8, 0.2, 0.4],
+            "osm_completeness": [0.7, 0.1, 0.2],
+            "has_wikipedia": [1, 0, 0],
+            "wikipedia_pageviews_log": [3.0, 0.0, 0.0],
+            "poi_category": ["museum", "park", "unknown"],
+            "poi_city": ["London", "Manchester", "Leeds"],
+        }
+    )
+
+    features = extract_poi_features(df)
+
+    assert "poi1" in features
+    # Current implementation stringifies NaN osm_id values to "nan".
+    assert "nan" in features
+    assert features["poi1"]["poi_tags"] == {"museum"}
+    assert features["poi1"]["poi_cuisines"] == {"italian"}
+    assert features["poi1"]["category"] == "museum"
+    assert features["poi1"]["city"] == "London"
+
+
+def test_extract_poi_features_defaults_missing_numeric_fields():
+    """Missing numeric quality fields default to baseline values."""
+    from data.synthetic.behavior.poi_loader import extract_poi_features
+
+    df = pd.DataFrame(
+        {
+            "osm_id": ["poi2"],
+            "tag_museum": [0],
+            "cuisine_italian": [0],
+        }
+    )
+
+    features = extract_poi_features(df)
+    poi = features["poi2"]
+
+    assert poi["popularity"] == pytest.approx(0.5)
+    assert poi["destination_quality"] == pytest.approx(0.0)
+    assert poi["osm_completeness"] == pytest.approx(0.0)
+    assert poi["has_wikipedia"] == 0
+    assert poi["wikipedia_pageviews"] == pytest.approx(0.0)

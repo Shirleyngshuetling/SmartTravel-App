@@ -67,7 +67,7 @@ export async function getTravelPlanHandler(req, res) {
  *   - city_id or city: string (one is required)
  *   - start_date: string
  *   - end_date: string
- *   - wants_chill_cafe, wants_dining_nightlife, etc.: boolean preferences
+ *   - selected_preferences: string[] (normalized preference keys)
  *   - entries: array of schedule entry objects
  * @param {Object} res - Express response object
  * @returns {Promise<void>} Created travel plan or error response

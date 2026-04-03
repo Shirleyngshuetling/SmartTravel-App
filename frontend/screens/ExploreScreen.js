@@ -53,6 +53,7 @@ import { resolveImageUrl } from '../utils/imageUtils';
 import { useTranslation } from 'react-i18next';
 import { normalizeCuisineArray } from '../utils/placeDataNormalization';
 import CITIES from '../utils/cities';
+import { parsePointGeometry, getPoiCoordinates } from '../utils/geoUtils';
 
 // Screen dimensions for responsive layout
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -76,51 +77,6 @@ const TEST_MODE = Constants.expoConfig?.extra?.testModeFrontend === 'true';
 
 // Random chance of feedback modal
 const FEEDBACK_MODAL_CHANCE = 0.5       // the chance of a feedback modal popping up after clicking on a place
-
-const parsePointGeometry = (geom) => {
-  if (!geom) return null;
-
-  if (typeof geom === 'string') {
-    const match = geom.match(/POINT\s*\(([-+]?\d*\.?\d+)\s+([-+]?\d*\.?\d+)\)/i);
-    if (match) {
-      const lon = Number(match[1]);
-      const lat = Number(match[2]);
-      if (Number.isFinite(lat) && Number.isFinite(lon)) {
-        return { lat, lon };
-      }
-    }
-  }
-
-  if (typeof geom === 'object') {
-    const lat = Number(geom.lat ?? geom.latitude ?? geom.y);
-    const lon = Number(geom.lon ?? geom.longitude ?? geom.x);
-    if (Number.isFinite(lat) && Number.isFinite(lon)) {
-      return { lat, lon };
-    }
-
-    if (Array.isArray(geom.coordinates) && geom.coordinates.length >= 2) {
-      const arrayLon = Number(geom.coordinates[0]);
-      const arrayLat = Number(geom.coordinates[1]);
-      if (Number.isFinite(arrayLat) && Number.isFinite(arrayLon)) {
-        return { lat: arrayLat, lon: arrayLon };
-      }
-    }
-  }
-
-  return null;
-};
-
-const getPoiCoordinates = (poi) => {
-  if (!poi) return null;
-
-  const lat = Number(poi.lat ?? poi.latitude);
-  const lon = Number(poi.lon ?? poi.longitude);
-  if (Number.isFinite(lat) && Number.isFinite(lon)) {
-    return { lat, lon };
-  }
-
-  return parsePointGeometry(poi.geom);
-};
 
 /**
  * Convert popularity score (0-1) to 5-star rating rounded to 1 decimal.

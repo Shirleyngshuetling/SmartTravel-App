@@ -6,8 +6,6 @@ CREATE TABLE cities (
     city_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     city_name VARCHAR(255) NOT NULL,
     country VARCHAR(255) NOT NULL,
-    lat DECIMAL(10, 8),
-    lon DECIMAL(11, 8),
     geom GEOGRAPHY(Point, 4326)
 );
 
@@ -26,7 +24,6 @@ CREATE TABLE users (
     preferred_temperature_unit VARCHAR(5) DEFAULT 'C',
     preferred_currency VARCHAR(5) DEFAULT 'USD',
 
-    signup_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     last_login TIMESTAMP WITH TIME ZONE,
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -44,12 +41,9 @@ CREATE TABLE places_of_interest (
     google_id TEXT DEFAULT NULL,
     city_id TEXT NOT NULL REFERENCES cities(city_id) ON DELETE CASCADE,
     place_name VARCHAR(255) NOT NULL,
-    description TEXT,
     category VARCHAR(100),
     popularity_score DECIMAL(4,3),
     image_urls TEXT,
-    lat DECIMAL(10, 8),
-    lon DECIMAL(11, 8),
     geom GEOGRAPHY(Point, 4326),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
@@ -82,21 +76,29 @@ CREATE TABLE travel_plans (
     start_date DATE,
     end_date DATE,
 
-    wants_chill_cafe BOOLEAN DEFAULT FALSE,
-    wants_dining_nightlife BOOLEAN DEFAULT FALSE,
-    wants_art_history BOOLEAN DEFAULT FALSE,
-    wants_entertainment BOOLEAN DEFAULT FALSE,
-    wants_nature BOOLEAN DEFAULT FALSE,
-    wants_shopping BOOLEAN DEFAULT FALSE,
-    wants_accommodation BOOLEAN DEFAULT FALSE,
-    wants_attractions BOOLEAN DEFAULT FALSE,
-
     plan_icon VARCHAR(100),
     plan_icon_lib VARCHAR(100),
     plan_icon_color VARCHAR(7),
 
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE travel_plan_preferences (
+    plan_id TEXT NOT NULL REFERENCES travel_plans(plan_id) ON DELETE CASCADE,
+    preference_key VARCHAR(50) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (plan_id, preference_key),
+    CHECK (preference_key IN (
+        'chill_cafe',
+        'dining_nightlife',
+        'art_history',
+        'entertainment',
+        'nature',
+        'shopping',
+        'accommodation',
+        'attractions'
+    ))
 );
 
 CREATE TABLE trip_days (
@@ -113,9 +115,6 @@ CREATE TABLE tripbag_items (
     user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     place_id TEXT NOT NULL REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
     added_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    notes TEXT,
-    user_rating INTEGER CHECK (user_rating BETWEEN 1 AND 5),
-    removed_at TIMESTAMP WITH TIME ZONE,
     UNIQUE(user_id, place_id)
 );
 
@@ -135,15 +134,6 @@ CREATE TABLE schedule_entries (
 
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE search_history (
-    search_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    search_query VARCHAR(500) NOT NULL,
-    search_filters JSONB,
-    result_count INTEGER,
-    searched_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
 -- AI Insights Cache Table - permanently stores LLM-generated content per preference tag
@@ -168,13 +158,10 @@ CREATE TABLE user_place_interactions (
     place_id TEXT NOT NULL REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
     -- Pre-visit feedback
     pre_visit_interest INTEGER CHECK (pre_visit_interest BETWEEN 1 AND 5),
-    pre_visit_at TIMESTAMP WITH TIME ZONE,
     -- Post-visit feedback
     post_visit_rating INTEGER CHECK (post_visit_rating BETWEEN 1 AND 5),
-    post_visit_at TIMESTAMP WITH TIME ZONE,
     -- Quick feedback tags
     feedback_tags TEXT[],         -- ["Too Expensive", "Perfect Vibe", "Too Crowded", "Hidden Gem"]
-    feedback_notes TEXT,
     -- Tracking
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -190,8 +177,7 @@ CREATE TABLE media_pins (
     photo_data TEXT,                       -- base64-encoded image (like profile_images)
     mood VARCHAR(10),                      -- emoji mood marker
     note TEXT,                             -- freeform text note
-    lat DECIMAL(10, 8),
-    lon DECIMAL(11, 8),
+    geom GEOGRAPHY(Point, 4326),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -204,6 +190,8 @@ CREATE INDEX idx_poi_tags_place ON poi_tags(place_id);
 CREATE INDEX idx_poi_tags_name ON poi_tags(tag_name);
 CREATE INDEX idx_poi_cuisines_place ON poi_cuisines(place_id);
 CREATE INDEX idx_poi_cuisines_name ON poi_cuisines(cuisine_name);
+CREATE INDEX idx_travel_plan_preferences_plan ON travel_plan_preferences(plan_id);
+CREATE INDEX idx_travel_plan_preferences_key ON travel_plan_preferences(preference_key);
 CREATE INDEX idx_tripbag_plan ON tripbag_items(user_id);
 CREATE INDEX idx_days_plan ON trip_days(plan_id);
 CREATE INDEX idx_schedule_day ON schedule_entries(day_id);
@@ -212,6 +200,7 @@ CREATE INDEX idx_ai_cache_preference_tag ON ai_insights_cache(preference_tag);
 CREATE INDEX idx_user_interactions ON user_place_interactions(user_id, place_id);
 CREATE INDEX idx_poi_location ON places_of_interest USING GIST(geom);
 CREATE INDEX idx_media_pins_plan ON media_pins(plan_id);
+CREATE INDEX idx_media_pins_geom ON media_pins USING GIST(geom);
 
 -- Auto-update `updated_at
 -- Function to update 'updated_at' timestamp

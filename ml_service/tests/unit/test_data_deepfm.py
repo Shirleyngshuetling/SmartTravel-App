@@ -276,6 +276,31 @@ def test_fetch_postgres_places_varlen_format():
             assert w == "1.0"
 
 
+def test_fetch_postgres_places_parses_string_cuisine_field():
+    """String cuisine payloads with separators are normalized and filtered."""
+    from data.deepfm.postgres_fetchers import fetch_postgres_places
+    from app.taxonomy import VALID_WANTS_FEATURES, CUISINE_KEYWORDS
+
+    valid_tag = next(iter(VALID_WANTS_FEATURES))
+    c1 = CUISINE_KEYWORDS[0]
+    c2 = CUISINE_KEYWORDS[1]
+
+    mock_conn = MagicMock()
+    mock_cur = MagicMock()
+    mock_conn.cursor.return_value = mock_cur
+    # cuisine value is a single string, includes supported and unsupported tokens
+    mock_cur.fetchall.return_value = [
+        ("p2", "Food Spot", "restaurant", "London", 0.6, [valid_tag], f"{c1};unknown|{c2}")
+    ]
+
+    with patch("data.deepfm.postgres_fetchers.get_postgres_conn", return_value=mock_conn):
+        result = fetch_postgres_places()
+
+    place = result["p2"]
+    assert place["poi_cuisines"] == f"{c1}|{c2}"
+    assert place["poi_cuisine_weights"] == "1.0|1.0"
+
+
 # ---------------------------------------------------------------------------
 # DDF-11: fetch_explicit_ratings
 # ---------------------------------------------------------------------------
@@ -300,34 +325,30 @@ def test_fetch_explicit_ratings_pre_visit_priority():
 # ---------------------------------------------------------------------------
 
 def test_fetch_plan_onboarding_wants_expands_swipe_cards():
-    """Boolean swipe columns are expanded to pipe-separated tag strings."""
+    """Normalized plan preferences are expanded to pipe-separated tag strings."""
     from data.deepfm.postgres_fetchers import fetch_plan_onboarding_wants
     from app.taxonomy import SWIPE_CARD_TAGS
-
-    # Build a row that sets the first swipe card column to True
-    from data.deepfm.postgres_fetchers import _CARD_KEY_MAP
-    wants_cols = list(_CARD_KEY_MAP.keys())
-
-    # Activate first column only
-    row_values = [False] * len(wants_cols)
-    row_values[0] = True
-    row = tuple(["plan1"] + row_values)
 
     mock_conn = MagicMock()
     mock_cur = MagicMock()
     mock_conn.cursor.return_value = mock_cur
-    mock_cur.fetchall.return_value = [row]
+    mock_cur.fetchall.return_value = [
+        ("plan1", "chill_cafe"),
+        ("plan1", "art_history"),
+        ("plan2", None),
+    ]
 
     with patch("data.deepfm.postgres_fetchers.get_postgres_conn", return_value=mock_conn):
         result = fetch_plan_onboarding_wants()
 
     assert "plan1" in result
-    # The first card key's tags should be in the result
-    first_card_key = _CARD_KEY_MAP[wants_cols[0]]
-    expected_tags = SWIPE_CARD_TAGS[first_card_key]
+    assert "plan2" in result
+
+    expected_tags = SWIPE_CARD_TAGS["chill_cafe"] + SWIPE_CARD_TAGS["art_history"]
     returned_tags = result["plan1"].split("|") if result["plan1"] else []
     for tag in expected_tags:
         assert tag in returned_tags
+    assert result["plan2"] == ""
 
 
 # ---------------------------------------------------------------------------
@@ -339,6 +360,52 @@ def test_load_poi_quality_lookup_missing_file():
     from data.deepfm.postgres_fetchers import load_poi_quality_lookup
 
     with patch("data.deepfm.postgres_fetchers.PROCESSED_DIR", Path("/nonexistent/path")):
+        result = load_poi_quality_lookup()
+
+    assert result == {}
+
+
+def test_load_poi_quality_lookup_successful_load(tmp_path):
+    """CSV with expected headers is loaded into osm_id-indexed lookup."""
+    from data.deepfm.postgres_fetchers import load_poi_quality_lookup
+
+    csv_path = tmp_path / "deepfm_training_dataset.csv"
+    pd.DataFrame(
+        {
+            "osm_id": ["poi1", "poi2"],
+            "distance_to_center_km": [1.2, 4.8],
+            "poi_density": [10.0, 5.0],
+            "osm_completeness": [0.9, 0.7],
+            "is_destination_attraction": [1, 0],
+            "destination_quality": [0.8, 0.6],
+            "has_wikipedia": [1, 0],
+            "wikipedia_pageviews_log": [2.2, 0.0],
+            "extra_col": ["x", "y"],
+        }
+    ).to_csv(csv_path, index=False)
+
+    with patch("data.deepfm.postgres_fetchers.PROCESSED_DIR", tmp_path):
+        result = load_poi_quality_lookup()
+
+    assert set(result.keys()) == {"poi1", "poi2"}
+    assert result["poi1"]["distance_to_center_km"] == pytest.approx(1.2)
+    # Ensure only expected columns were loaded (extra_col should be ignored)
+    assert "extra_col" not in result["poi1"]
+
+
+def test_load_poi_quality_lookup_missing_osm_id_column(tmp_path):
+    """CSV without osm_id header returns empty lookup."""
+    from data.deepfm.postgres_fetchers import load_poi_quality_lookup
+
+    csv_path = tmp_path / "deepfm_training_dataset.csv"
+    pd.DataFrame(
+        {
+            "distance_to_center_km": [1.2],
+            "poi_density": [10.0],
+        }
+    ).to_csv(csv_path, index=False)
+
+    with patch("data.deepfm.postgres_fetchers.PROCESSED_DIR", tmp_path):
         result = load_poi_quality_lookup()
 
     assert result == {}

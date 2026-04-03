@@ -133,25 +133,35 @@ export async function createMediaPin(userId, pinData) {
     const client = await pool.connect();
 
     try {
-        const params = [
-            pinData.plan_id,
-            pinData.day_index,
-            pinData.place_id || null,
-            pinData.photo || null,
-            pinData.mood || null,
-            pinData.note || null,
-            pinData.lat || null,
-            pinData.lon || null,
-            userId,
-        ];
+        // Verify plan exists and belongs to user
+        const planCheck = await client.query(
+            `SELECT plan_id FROM travel_plans WHERE plan_id = $1 AND user_id = $2`,
+            [pinData.plan_id, userId]
+        );
+
+        if (planCheck.rows.length === 0) {
+            return null; // Plan not found or doesn't belong to user
+        }
 
         const result = await client.query(
-            `INSERT INTO media_pins (plan_id, day_index, place_id, photo_data, mood, note, lat, lon)
-                SELECT tp.plan_id, $2, $3, $4, $5, $6, $7, $8
-                FROM travel_plans tp
-                WHERE tp.plan_id = $1 AND tp.user_id = $9
-                RETURNING *`,
-            params
+            `INSERT INTO media_pins (plan_id, day_index, place_id, photo_data, mood, note, geom)
+             VALUES ($1, $2, $3, $4, $5, $6,
+                     CASE WHEN $7::NUMERIC IS NOT NULL AND $8::NUMERIC IS NOT NULL
+                          THEN ST_SetSRID(ST_MakePoint($8::NUMERIC, $7::NUMERIC), 4326)::geography
+                          ELSE NULL
+                     END)
+             RETURNING pin_id, plan_id, day_index, place_id, photo_data, mood, note,
+                       ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon, created_at`,
+            [
+                pinData.plan_id,
+                pinData.day_index,
+                pinData.place_id || null,
+                pinData.photo || null,
+                pinData.mood || null,
+                pinData.note || null,
+                pinData.lat || null,
+                pinData.lon || null
+            ]
         );
         return result.rows[0] || null;
     } finally {
@@ -170,7 +180,10 @@ export async function getMediaPins(planId) {
 
     try {
         const result = await client.query(
-            `SELECT mp.*, poi.place_name
+            `SELECT mp.pin_id, mp.plan_id, mp.day_index, mp.place_id,
+                    mp.photo_data, mp.mood, mp.note,
+                    ST_Y(mp.geom::geometry) AS lat, ST_X(mp.geom::geometry) AS lon,
+                    mp.created_at, poi.place_name
              FROM media_pins mp
              LEFT JOIN places_of_interest poi ON mp.place_id = poi.place_id
              WHERE mp.plan_id = $1

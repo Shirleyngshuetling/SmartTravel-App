@@ -4,8 +4,7 @@ import {
     getTripbagByUserAndCity,
     getTripbagByUser,
     addPlaceToTripbag,
-    removePlaceFromTripbag,
-    updateTripbagItem
+    removePlaceFromTripbag
 } from "../services/tripbagService.js";
 
 /**
@@ -226,13 +225,12 @@ export async function getTripbagHandler(req, res) {
  * @param {express.Request} req - Express request object
  * @param {string} req.body.user_id - The user ID
  * @param {string} req.body.place_id - The place ID to add
- * @param {string} [req.body.notes] - Optional notes for the item
  * @param {express.Response} res - Express response object
  * @returns {Promise<void>} Sends the created tripbag item or an error response
  */
 export async function addToTripbagHandler(req, res) {
     try {
-        const { place_id, notes } = req.body;
+        const { place_id } = req.body;
         // Get user_id from authenticated token (preferred) or body (fallback)
         const user_id = req.user?.user_id || req.body.user_id;
 
@@ -246,7 +244,7 @@ export async function addToTripbagHandler(req, res) {
         const log = (req && req.log) ? req.log : console;
         log.info('Adding to tripbag', { user_id, place_id });
 
-        const item = await addPlaceToTripbag(user_id, place_id, notes);
+        const item = await addPlaceToTripbag(user_id, place_id);
 
         res.status(201).json({
             message: "Place added to tripbag",
@@ -276,8 +274,7 @@ export async function addToTripbagHandler(req, res) {
 }
 
 /**
- * Remove a place from the user's tripbag (soft delete).
- * Sets removed_at timestamp for ML abandonment tracking.
+ * Remove a place from the user's tripbag.
  * User ID is extracted from JWT token.
  * 
  * @param {express.Request} req - Express request object
@@ -328,63 +325,3 @@ export async function removeFromTripbagHandler(req, res) {
     }
 }
 
-/**
- * Update a tripbag item's notes or rating.
- * 
- * @param {express.Request} req - Express request object
- * @param {string} req.params.userId - The user ID
- * @param {string} req.params.placeId - The place ID
- * @param {string} [req.body.notes] - Optional new notes
- * @param {number} [req.body.user_rating] - Optional rating (1-5)
- * @param {express.Response} res - Express response object
- * @returns {Promise<void>} Sends the updated tripbag item or an error response
- */
-export async function updateTripbagItemHandler(req, res) {
-    try {
-        const { userId, placeId } = req.params;
-        const { notes, user_rating } = req.body;
-
-        if (!userId || !placeId) {
-            return res.status(400).json({
-                error: "Missing required parameters",
-                details: "userId and placeId are required"
-            });
-        }
-
-        if (user_rating !== undefined && (user_rating < 1 || user_rating > 5)) {
-            return res.status(400).json({
-                error: "Invalid rating",
-                details: "user_rating must be between 1 and 5"
-            });
-        }
-
-        const log = (req && req.log) ? req.log : console;
-        log.info('Updating tripbag item', { userId, placeId, notes, user_rating });
-
-        const item = await updateTripbagItem(userId, placeId, { notes, user_rating });
-
-        if (!item) {
-            return res.status(404).json({
-                error: "Item not found",
-                details: "The specified place is not in the user's tripbag or was removed"
-            });
-        }
-
-        res.json({
-            message: "Tripbag item updated",
-            item
-        });
-
-    } catch (error) {
-        const log = (req && req.log) ? req.log : console;
-        log.error('Update tripbag item error', {
-            error: error && error.message,
-            stack: error && error.stack
-        });
-
-        res.status(500).json({
-            error: 'Failed to update tripbag item',
-            details: error.message
-        });
-    }
-}

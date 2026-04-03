@@ -124,11 +124,29 @@ def check_data_quality(df: pd.DataFrame) -> dict:
 
     # Tag matching stats
     if "tag_match_ratio" in df.columns:
-        report["avg_match_ratio"] = float(df["tag_match_ratio"].mean())
-        report["avg_overlap"] = float(df["tag_overlap_count"].mean())
-        logger.info(
-            "Tag matching: avg_ratio=%.1f%%, avg_overlap=%.2f",
-            report["avg_match_ratio"] * 100, report["avg_overlap"],
+        # Handle duplicate labels by collapsing to the first non-null numeric value.
+        def _as_numeric_series(col_name: str) -> pd.Series:
+            col = df[col_name]
+            if isinstance(col, pd.DataFrame):
+                numeric = col.apply(pd.to_numeric, errors="coerce")
+                return numeric.bfill(axis=1).iloc[:, 0]
+            return pd.to_numeric(col, errors="coerce")
+
+        match_ratio = _as_numeric_series("tag_match_ratio")
+        overlap_count = (
+            _as_numeric_series("tag_overlap_count")
+            if "tag_overlap_count" in df.columns
+            else pd.Series(np.nan, index=df.index)
         )
+
+        if not match_ratio.isna().all():
+            report["avg_match_ratio"] = float(match_ratio.mean())
+            report["avg_overlap"] = float(overlap_count.mean())
+            logger.info(
+                "Tag matching: avg_ratio=%.1f%%, avg_overlap=%.2f",
+                report["avg_match_ratio"] * 100, report["avg_overlap"],
+            )
+        else:
+            logger.warning("tag_match_ratio contains all NaN values")
 
     return report

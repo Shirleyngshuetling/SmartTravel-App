@@ -42,7 +42,7 @@ async function getAllPlaces(offset = 0) {
   let query = `
     SELECT
       p.place_id, p.place_name as name, p.category, p.description,
-      p.lat, p.lon, p.city_id, p.popularity_score,
+      ST_Y(p.geom::geometry) AS lat, ST_X(p.geom::geometry) AS lon, p.city_id, p.popularity_score,
       COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
       COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine
     FROM places_of_interest p

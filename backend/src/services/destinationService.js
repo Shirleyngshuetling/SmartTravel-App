@@ -18,10 +18,10 @@ export const getDestinationDetails = async (destinationId) => {
   try {
     // Fetch destination info from PostgreSQL with related tags and cuisines
     const res = await client.query(
-      `SELECT poi.place_id, poi.place_name as name, poi.description, poi.category,
+      `SELECT poi.place_id, poi.place_name as name, poi.category,
           poi.city_id, poi.image_urls,
           COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
-          poi.lat, poi.lon,
+          ST_Y(poi.geom::geometry) AS lat, ST_X(poi.geom::geometry) AS lon,
           COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
           popularity_score, google_id
        FROM places_of_interest poi
@@ -155,8 +155,8 @@ export const getNearbyDestinations = async (destinationId) => {
 
         //Query nearby destinations within 5km radius, excluding the source.
         res = await client.query(
-            `SELECT poi.place_id AS id, poi.place_name, poi.city_id, poi.description, poi.category,
-                    poi.image_urls, poi.lat, poi.lon,
+            `SELECT poi.place_id AS id, poi.place_name, poi.city_id, poi.category,
+                    poi.image_urls, ST_Y(poi.geom::geometry) AS lat, ST_X(poi.geom::geometry) AS lon,
                     COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
                     poi.popularity_score,
                     COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine
@@ -223,8 +223,8 @@ export const getSimilarDestinations = async (destinationId) => {
         // Find places in the same city that share tags or category,
         // ordered by number of shared tags (descending), then popularity
         res = await client.query(
-            `SELECT poi.place_id AS id, poi.place_name, poi.city_id, poi.description,
-                    poi.category, poi.image_urls, poi.lat, poi.lon,
+            `SELECT poi.place_id AS id, poi.place_name, poi.city_id,
+                    poi.category, poi.image_urls, ST_Y(poi.geom::geometry) AS lat, ST_X(poi.geom::geometry) AS lon,
                     COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
                     poi.popularity_score,
                     COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
@@ -305,8 +305,8 @@ export const getAlsoSavedDestinations = async (destinationId) => {
     try {
         const placeholders = ranked.map((_, i) => `$${i + 1}`).join(", ");
         const res = await client.query(
-            `SELECT poi.place_id AS id, poi.place_name, poi.city_id, poi.description,
-                    poi.category, poi.image_urls, poi.lat, poi.lon,
+            `SELECT poi.place_id AS id, poi.place_name, poi.city_id,
+                    poi.category, poi.image_urls, ST_Y(poi.geom::geometry) AS lat, ST_X(poi.geom::geometry) AS lon,
                     poi.popularity_score,
                     COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
                     COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine
@@ -343,8 +343,8 @@ export const searchDestinations = async (query, city) => {
         res = await client.query(
                         `SELECT poi.place_id, poi.place_name, poi.city_id, poi.category,
                                         poi.image_urls AS image,
-                                        COALESCE(poi.lat, ST_Y(poi.geom::geometry)) AS lat,
-                                        COALESCE(poi.lon, ST_X(poi.geom::geometry)) AS lon,
+                                        ST_Y(poi.geom::geometry) AS lat,
+                                        ST_X(poi.geom::geometry) AS lon,
                                         ST_AsText(poi.geom::geometry) AS geom,
                                         CASE
                                             WHEN poi.popularity_score IS NULL THEN NULL

@@ -26,36 +26,27 @@ INSERT INTO places_of_interest (
     google_id,
     city_id,
     place_name,
-    description,
     category,
     popularity_score,
     image_urls,
-    lat,
-    lon,
     geom
 ) VALUES (
     %(place_id)s,
     %(google_id)s,
     %(city_id)s,
     %(place_name)s,
-    %(description)s,
     %(category)s,
     %(popularity_score)s,
     %(image_urls)s,
-    %(lat)s,
-    %(lon)s,
     ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)
 )
 ON CONFLICT (place_id) DO UPDATE SET
     google_id = EXCLUDED.google_id,
     city_id = EXCLUDED.city_id,
     place_name = EXCLUDED.place_name,
-    description = EXCLUDED.description,
     category = EXCLUDED.category,
     popularity_score = EXCLUDED.popularity_score,
     image_urls = EXCLUDED.image_urls,
-    lat = EXCLUDED.lat,
-    lon = EXCLUDED.lon,
     geom = EXCLUDED.geom;
 """
 
@@ -173,7 +164,6 @@ def insert_pois():
                     "google_id": row.get("google_place_id"),  # No google_id in our dataset
                     "city_id": int(row.get("city_id")) if row.get("city_id") else None,
                     "place_name": row.get("place_name"),
-                    "description": None,                         # CSV has no description column
                     "category": row.get("category"),
                     # CSV provides `place_popularity` (0-1); use it as place_rating when available
                     "popularity_score": (float(row.get("place_popularity"))

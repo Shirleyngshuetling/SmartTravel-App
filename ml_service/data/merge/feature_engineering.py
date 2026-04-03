@@ -50,12 +50,23 @@ def _compute_varlen_matching(df: pd.DataFrame) -> pd.DataFrame:
     logger.info("Using travel_plan_onboarding_wants for active plans, learned_general_wants for null plans")
 
     results = df.apply(compute_tag_match_features, axis=1, result_type="expand")
+
+    # Ensure results columns are numeric
+    for col in results.columns:
+        results[col] = pd.to_numeric(results[col], errors="coerce")
+
+    # Overwrite any pre-existing engineered columns to avoid duplicate labels.
+    df = df.drop(columns=[c for c in results.columns if c in df.columns], errors="ignore")
     df = pd.concat([df, results], axis=1)
+
+    # Safely compute stats with NaN handling
+    match_ratio_mean = results["tag_match_ratio"].mean()
+    overlap_nonzero = (results["tag_overlap_count"] > 0).sum()
 
     logger.info(
         "  Average match ratio: %.3f | Non-zero: %d / %d",
-        df["tag_match_ratio"].mean(),
-        (df["tag_overlap_count"] > 0).sum(),
+        match_ratio_mean,
+        overlap_nonzero,
         len(df),
     )
     return df
@@ -118,6 +129,11 @@ def _compute_binary_matching(df: pd.DataFrame) -> pd.DataFrame:
     df["preference_alignment"] = match_ratios
     df["category_group_match"] = match_counts
     df["is_preferred_category_group"] = (pd.Series(match_ratios) > 0.5).astype(int).values
+
+    # Ensure numeric dtypes
+    df["tag_match_ratio"] = pd.to_numeric(df["tag_match_ratio"], errors="coerce")
+    df["tag_overlap_count"] = pd.to_numeric(df["tag_overlap_count"], errors="coerce")
+    df["weighted_match_score"] = pd.to_numeric(df["weighted_match_score"], errors="coerce")
 
     logger.info(
         "  Average match ratio: %.3f | Non-zero: %d / %d",

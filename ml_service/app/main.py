@@ -277,7 +277,7 @@ def _load_places() -> pd.DataFrame:
     -------
     pd.DataFrame
         Columns: osm_id, name, category, city, latitude, longitude,
-        popularity_score, tags, cuisine, description, poi_tags, poi_cuisines.
+        popularity_score, tags, cuisine, poi_tags, poi_cuisines.
     """
     global _cached_places
     if _cached_places is None:
@@ -291,12 +291,11 @@ def _load_places() -> pd.DataFrame:
                     p.place_name as name,
                     p.category,
                     c.city_name as city,
-                    p.lat as latitude,
-                    p.lon as longitude,
+                    ST_Y(p.geom::geometry) as latitude,
+                    ST_X(p.geom::geometry) as longitude,
                     p.popularity_score,
                     COALESCE(tags_agg.tags, ARRAY[]::text[]) as tags,
-                    COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) as cuisine,
-                    p.description
+                    COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) as cuisine
                 FROM places_of_interest p
                 JOIN cities c ON p.city_id = c.city_id
                 LEFT JOIN LATERAL (
@@ -320,7 +319,7 @@ def _load_places() -> pd.DataFrame:
 
             df = pd.DataFrame(rows, columns=[
                 'osm_id', 'name', 'category', 'city',
-                'latitude', 'longitude', 'popularity_score', 'tags', 'cuisine', 'description'
+                'latitude', 'longitude', 'popularity_score', 'tags', 'cuisine'
             ])
 
             df['osm_id'] = df['osm_id'].astype(str)
@@ -692,7 +691,7 @@ def get_destination_details(place_id: str):
     """Return full details for a single POI by osm_id.
 
     Used when the client needs complete information about a place
-    (name, category, tags, coordinates, description, etc.).
+    (name, category, tags, coordinates, etc.).
     """
     places = load_places()
     place = places[places["osm_id"].astype(str) == str(place_id)]
@@ -719,6 +718,7 @@ def get_related_destinations(category: str, city: str):
 def get_recommendation_score(
     user_id: str,
     place_id: str,
+    plan_id: str = Query(None, description="Optional active travel plan ID for plan-specific preferences"),
     travel_date: str = Query(None, description="ISO date for destination context (e.g. '2026-07-15'); defaults to today"),
 ):
     """Return a single DeepFM prediction score for a (user, place) pair.
@@ -726,12 +726,18 @@ def get_recommendation_score(
     Used for A/B testing, debugging, or when the client needs to
     evaluate a specific POI without running the full ranking pipeline.
     """
-    user_info = load_user_for_recommendation(user_id)
+    user_info = load_user_for_recommendation(user_id, plan_id=plan_id)
     places = load_places()
     p = places[places["osm_id"].astype(str) == str(place_id)]
 
     if user_info is None or p.empty:
         raise HTTPException(404, "User or place not found")
+
+    # Keep parity with the main recommendation pipeline by converting
+    # selected_preferences into model-ready wants_* and VarLen features.
+    user_info = expand_swipe_preferences(user_info)
+    user_info = apply_learned_features(user_info, user_id, plan_id=plan_id)
+    user_info = build_travel_plan_onboarding_wants_varlen(user_info)
 
     try:
         date_obj = datetime.fromisoformat(travel_date) if travel_date else datetime.now()
@@ -808,6 +814,7 @@ def smart_recommend_endpoint(request: Request, data: dict = Body(...)):
 
     user_info = expand_swipe_preferences(user_info)
     user_info = apply_learned_features(user_info, user_id, plan_id=plan_id)
+    user_info = build_travel_plan_onboarding_wants_varlen(user_info)
 
     saved_places = places[places["osm_id"].astype(str).isin([str(x) for x in saved_place_ids])]
     if saved_places.empty:
@@ -867,6 +874,7 @@ def also_added_endpoint(data: dict = Body(...)):
         raise HTTPException(404, "User not found")
     user_info = expand_swipe_preferences(user_info)
     user_info = apply_learned_features(user_info, user_id, plan_id=plan_id)
+    user_info = build_travel_plan_onboarding_wants_varlen(user_info)
 
     saved_places = places[places["osm_id"].astype(str).isin([str(x) for x in saved_place_ids])]
     if saved_places.empty:
