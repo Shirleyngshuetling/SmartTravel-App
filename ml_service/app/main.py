@@ -718,6 +718,7 @@ def get_related_destinations(category: str, city: str):
 def get_recommendation_score(
     user_id: str,
     place_id: str,
+    plan_id: str = Query(None, description="Optional active travel plan ID for plan-specific preferences"),
     travel_date: str = Query(None, description="ISO date for destination context (e.g. '2026-07-15'); defaults to today"),
 ):
     """Return a single DeepFM prediction score for a (user, place) pair.
@@ -725,12 +726,18 @@ def get_recommendation_score(
     Used for A/B testing, debugging, or when the client needs to
     evaluate a specific POI without running the full ranking pipeline.
     """
-    user_info = load_user_for_recommendation(user_id)
+    user_info = load_user_for_recommendation(user_id, plan_id=plan_id)
     places = load_places()
     p = places[places["osm_id"].astype(str) == str(place_id)]
 
     if user_info is None or p.empty:
         raise HTTPException(404, "User or place not found")
+
+    # Keep parity with the main recommendation pipeline by converting
+    # selected_preferences into model-ready wants_* and VarLen features.
+    user_info = expand_swipe_preferences(user_info)
+    user_info = apply_learned_features(user_info, user_id, plan_id=plan_id)
+    user_info = build_travel_plan_onboarding_wants_varlen(user_info)
 
     try:
         date_obj = datetime.fromisoformat(travel_date) if travel_date else datetime.now()
