@@ -237,6 +237,128 @@ def calculate_distance_km(
         return 9999.0
 
 
+def compute_tag_match_score(
+    user_wants: set,
+    poi_tags: set,
+    poi_cuisines: set,
+    negative_tags: set | None = None,
+) -> float:
+    """Score how well POI tags match user wants.
+
+    Direct matches score 1.0, semantic matches score 0.5 each.
+    Each negative tag found in the POI deducts 0.5.
+
+    Parameters
+    ----------
+    user_wants : set
+        Tags the user is interested in.
+    poi_tags : set
+        Tags present on the POI.
+    poi_cuisines : set
+        Cuisine tags present on the POI.
+    negative_tags : set, optional
+        Tags the user dislikes.
+
+    Returns
+    -------
+    float
+        Raw match score (can be negative if penalised).
+    """
+    score = 0.0
+    all_poi = poi_tags | poi_cuisines
+
+    for tag in user_wants:
+        if tag in all_poi:
+            score += 1.0
+        elif tag in SEMANTIC_MAP:
+            for synonym in SEMANTIC_MAP[tag]:
+                if synonym in all_poi:
+                    score += 0.5
+                    break
+
+    if negative_tags:
+        for neg in negative_tags:
+            if neg in all_poi:
+                score -= 0.5
+
+    return score
+
+
+def compute_poi_quality_score(poi: dict) -> float:
+    """Weighted quality score for a POI.
+
+    Formula: 0.35*quality + 0.20*completeness + 0.25*popularity
+             + 0.10*has_wikipedia + 0.10*min(pageviews/10, 1)
+
+    Parameters
+    ----------
+    poi : dict
+        POI feature dict with keys: destination_quality, osm_completeness,
+        popularity, has_wikipedia, wikipedia_pageviews.
+
+    Returns
+    -------
+    float
+        Quality score in [0.0, 1.0].
+    """
+    q = float(poi.get("destination_quality", 0.0))
+    c = float(poi.get("osm_completeness", 0.0))
+    p = float(poi.get("popularity", 0.0))
+    w = float(poi.get("has_wikipedia", 0))
+    v = min(float(poi.get("wikipedia_pageviews", 0.0)) / 10.0, 1.0)
+    return 0.35 * q + 0.20 * c + 0.25 * p + 0.10 * w + 0.10 * v
+
+
+def extract_poi_features(df: pd.DataFrame) -> dict:
+    """Build a POI feature lookup dict from a DataFrame.
+
+    Rows with an empty-string osm_id are skipped.  NaN/None osm_ids are
+    stringified to ``"nan"``.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        POI DataFrame with tag_*, cuisine_*, and quality columns.
+
+    Returns
+    -------
+    dict
+        Mapping from osm_id string → feature dict.
+    """
+    tag_cols = [c for c in df.columns if c.startswith("tag_")]
+    cuisine_cols = [c for c in df.columns if c.startswith("cuisine_")]
+
+    features: dict = {}
+    for _, row in df.iterrows():
+        raw_id = row.get("osm_id", "")
+        osm_id = str(raw_id)
+        if osm_id == "":
+            continue
+
+        poi_tags = {c[4:] for c in tag_cols if row.get(c, 0) == 1}
+        poi_cuisines = {c[8:] for c in cuisine_cols if row.get(c, 0) == 1}
+
+        pop_raw = row.get("popularity_score")
+        dest_raw = row.get("destination_quality")
+        comp_raw = row.get("osm_completeness")
+        wiki_raw = row.get("has_wikipedia")
+        views_raw = row.get("wikipedia_pageviews_log")
+
+        features[osm_id] = {
+            "poi_tags": poi_tags,
+            "poi_cuisines": poi_cuisines,
+            "popularity": 0.5 if pop_raw is None else float(pop_raw),
+            "destination_quality": 0.0 if dest_raw is None else float(dest_raw),
+            "osm_completeness": 0.0 if comp_raw is None else float(comp_raw),
+            "has_wikipedia": 0 if wiki_raw is None else int(wiki_raw),
+            "wikipedia_pageviews": 0.0 if views_raw is None else float(views_raw),
+            "category": str(row.get("poi_category", "")),
+            "city": str(row.get("poi_city", "")),
+        }
+
+    return features
+
+
 def compute_haversine_distances(
     lat_deg: float, lon_deg: float,
     poi_lat_rad: np.ndarray, poi_lon_rad: np.ndarray,

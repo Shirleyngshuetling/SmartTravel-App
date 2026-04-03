@@ -73,57 +73,70 @@ GLOBAL_PERSONAS: Dict[str, GlobalPersona] = {
 }
 
 # =========================================================================
+# PlanPersona dataclass
+# =========================================================================
+@dataclass
+class PlanPersona:
+    """Per-trip interest configuration."""
+
+    preferred_cards: List[str]
+    explore_radius_km: int
+    destination_type: str
+    description: str
+
+
+# =========================================================================
 # Plan personas: Interest-focused per-trip configurations
 # =========================================================================
-PLAN_PERSONAS: Dict[str, Dict[str, Any]] = {
-    "culture_seeker": {
-        "preferred_cards": ["art_history", "entertainment", "attractions"],
-        "explore_radius_km": 100,
-        "destination_type": "city_break",
-        "description": "Museums, galleries, historic sites",
-    },
-    "foodie_trip": {
-        "preferred_cards": ["dining_nightlife", "chill_cafe", "shopping"],
-        "explore_radius_km": 50,
-        "destination_type": "culinary",
-        "description": "Restaurants, cafes, markets",
-    },
-    "nature_escape": {
-        "preferred_cards": ["nature", "attractions"],
-        "explore_radius_km": 150,
-        "destination_type": "countryside",
-        "description": "Parks, outdoor activities, scenic views",
-    },
-    "family_fun": {
-        "preferred_cards": ["nature", "entertainment", "attractions", "chill_cafe"],
-        "explore_radius_km": 80,
-        "destination_type": "family",
-        "description": "Kid-friendly attractions, parks, family dining",
-    },
-    "nightlife_social": {
-        "preferred_cards": ["dining_nightlife", "entertainment"],
-        "explore_radius_km": 30,
-        "destination_type": "nightlife",
-        "description": "Bars, clubs, social venues",
-    },
-    "relaxation_wellness": {
-        "preferred_cards": ["chill_cafe", "accommodation", "nature"],
-        "explore_radius_km": 60,
-        "destination_type": "wellness",
-        "description": "Spas, quiet cafes, peaceful retreats",
-    },
-    "shopping_spree": {
-        "preferred_cards": ["shopping", "chill_cafe", "dining_nightlife"],
-        "explore_radius_km": 40,
-        "destination_type": "shopping",
-        "description": "Markets, malls, boutiques",
-    },
-    "quick_local": {
-        "preferred_cards": ["chill_cafe", "dining_nightlife"],
-        "explore_radius_km": 15,
-        "destination_type": "local",
-        "description": "Nearby casual outings",
-    },
+PLAN_PERSONAS: Dict[str, PlanPersona] = {
+    "culture_seeker": PlanPersona(
+        preferred_cards=["art_history", "entertainment", "attractions"],
+        explore_radius_km=100,
+        destination_type="city_break",
+        description="Museums, galleries, historic sites",
+    ),
+    "foodie_trip": PlanPersona(
+        preferred_cards=["dining_nightlife", "chill_cafe", "shopping"],
+        explore_radius_km=50,
+        destination_type="culinary",
+        description="Restaurants, cafes, markets",
+    ),
+    "nature_escape": PlanPersona(
+        preferred_cards=["nature", "attractions"],
+        explore_radius_km=150,
+        destination_type="countryside",
+        description="Parks, outdoor activities, scenic views",
+    ),
+    "family_fun": PlanPersona(
+        preferred_cards=["nature", "entertainment", "attractions", "chill_cafe"],
+        explore_radius_km=80,
+        destination_type="family",
+        description="Kid-friendly attractions, parks, family dining",
+    ),
+    "nightlife_social": PlanPersona(
+        preferred_cards=["dining_nightlife", "entertainment"],
+        explore_radius_km=30,
+        destination_type="nightlife",
+        description="Bars, clubs, social venues",
+    ),
+    "relaxation_wellness": PlanPersona(
+        preferred_cards=["chill_cafe", "accommodation", "nature"],
+        explore_radius_km=60,
+        destination_type="wellness",
+        description="Spas, quiet cafes, peaceful retreats",
+    ),
+    "shopping_spree": PlanPersona(
+        preferred_cards=["shopping", "chill_cafe", "dining_nightlife"],
+        explore_radius_km=40,
+        destination_type="shopping",
+        description="Markets, malls, boutiques",
+    ),
+    "quick_local": PlanPersona(
+        preferred_cards=["chill_cafe", "dining_nightlife"],
+        explore_radius_km=15,
+        destination_type="local",
+        description="Nearby casual outings",
+    ),
 }
 
 # =========================================================================

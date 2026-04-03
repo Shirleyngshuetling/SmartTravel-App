@@ -19,7 +19,7 @@ from data.synthetic.shared.personas import GLOBAL_PERSONAS
 UK_CITIES = dict(UK_CITY_COORDS)
 
 
-def generate_users(n: int = 1500) -> pd.DataFrame:
+def generate_users(n_users: int = 1500, seed: int | None = None) -> pd.DataFrame:
     """Generate users with global persona attributes.
 
     Learned preferences (learned_general_wants, learned_plan_wants) are
@@ -27,8 +27,10 @@ def generate_users(n: int = 1500) -> pd.DataFrame:
 
     Parameters
     ----------
-    n : int
+    n_users : int
         Number of users to generate.
+    seed : int, optional
+        Random seed for reproducibility.
 
     Returns
     -------
@@ -37,11 +39,15 @@ def generate_users(n: int = 1500) -> pd.DataFrame:
         price_sensitivity, trip_frequency, card_swipe_enthusiasm,
         booking_rate, interactions_per_trip_min, interactions_per_trip_max
     """
+    if seed is not None:
+        random.seed(seed)
+        np.random.seed(seed)
+
     users = []
 
-    print(f"[INFO] Generating {n} users with global personas...")
+    print(f"[INFO] Generating {n_users} users with global personas...")
 
-    for i in range(n):
+    for i in range(n_users):
         global_persona_name = random.choice(list(GLOBAL_PERSONAS.keys()))
         persona_config = GLOBAL_PERSONAS[global_persona_name]
 
@@ -63,7 +69,7 @@ def generate_users(n: int = 1500) -> pd.DataFrame:
         users.append(user)
 
         if (i + 1) % 500 == 0:
-            print(f"  Generated {i + 1}/{n} users...")
+            print(f"  Generated {i + 1}/{n_users} users...")
 
     df = pd.DataFrame(users)
     print(f"[SUCCESS] Generated {len(df)} users")

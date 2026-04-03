@@ -59,7 +59,7 @@ def simulate_plan_swipe_session(
     negative_cards = []
     preference_strength = Counter()
 
-    preferred_cards = plan_config["preferred_cards"]
+    preferred_cards = plan_config.preferred_cards
 
     for card_id, card_info in SWIPE_CARDS.items():
         if card_id in preferred_cards:
@@ -119,6 +119,8 @@ def select_plan_persona(global_persona_name: str) -> str:
 def generate_travel_plans(
     users_df: pd.DataFrame,
     plans_per_user: Tuple[int, int] = (1, 4),
+    null_plan_ratio: float | None = None,
+    seed: int | None = None,
 ) -> pd.DataFrame:
     """Generate travel plans with per-plan swipe preferences.
 
@@ -132,6 +134,11 @@ def generate_travel_plans(
         DataFrame of users (from generate_users).
     plans_per_user : tuple
         Range of plans per user (min, max).
+    null_plan_ratio : float, optional
+        Fraction of plans that are null (planless).  Overrides
+        ``NULL_PLAN_PROBABILITY`` when provided.
+    seed : int, optional
+        Random seed for reproducibility.
 
     Returns
     -------
@@ -141,6 +148,12 @@ def generate_travel_plans(
         negative_wants, explore_radius_km,
         destination_type, is_null_plan
     """
+    if seed is not None:
+        random.seed(seed)
+        np.random.seed(seed)
+
+    null_prob = null_plan_ratio if null_plan_ratio is not None else NULL_PLAN_PROBABILITY
+
     plans = []
     plan_counter = 0
 
@@ -159,7 +172,7 @@ def generate_travel_plans(
 
         for plan_idx in range(n_plans):
             # All plans use NULL_PLAN_PROBABILITY to determine if planless browsing
-            is_null_plan = random.random() < NULL_PLAN_PROBABILITY
+            is_null_plan = random.random() < null_prob
 
             # Select plan persona based on affinity
             plan_persona_name = select_plan_persona(global_persona)
@@ -198,8 +211,8 @@ def generate_travel_plans(
                 "user_id": user_id,
                 "plan_persona": plan_persona_name if not is_null_plan else "null",
                 "destination_city": destination_city,
-                "destination_type": plan_config["destination_type"] if not is_null_plan else "general",
-                "explore_radius_km": plan_config["explore_radius_km"],
+                "destination_type": plan_config.destination_type if not is_null_plan else "general",
+                "explore_radius_km": plan_config.explore_radius_km,
                 "swiped_cards": "|".join(swiped_cards),
                 "is_null_plan": is_null_plan,
 

@@ -538,6 +538,116 @@ def generate_realistic_behavior() -> pd.DataFrame:
     return feedback_df
 
 
+def generate_feedback(
+    users_df: pd.DataFrame,
+    plans_df: pd.DataFrame,
+    poi_features: Dict[str, Dict],
+    n_interactions_per_plan: Tuple[int, int] = (3, 10),
+    seed: int | None = None,
+) -> pd.DataFrame:
+    """Generate synthetic user-POI feedback rows.
+
+    For each plan, selects POIs from ``poi_features``, derives user wants
+    (from travel plan tags for active plans, from latent tastes for null
+    plans), simulates a rating, and returns a feedback DataFrame.
+
+    Parameters
+    ----------
+    users_df : pd.DataFrame
+        Users DataFrame (from :func:`generate_users`).
+    plans_df : pd.DataFrame
+        Travel plans DataFrame (from :func:`generate_travel_plans`).
+    poi_features : dict
+        POI feature lookup (from :func:`extract_poi_features` or manually
+        constructed).
+    n_interactions_per_plan : tuple
+        (min, max) number of POI interactions per plan.
+    seed : int, optional
+        Random seed for reproducibility.
+
+    Returns
+    -------
+    pd.DataFrame
+        Feedback rows with columns: user_id, plan_id, poi_id, rating,
+        user_wants, season, time_of_day, weather, distance_km.
+    """
+    from data.synthetic.behavior.poi_loader import compute_tag_match_score
+    from data.synthetic.behavior.rating_simulator import compute_context_score, simulate_rating, get_season
+
+    if seed is not None:
+        random.seed(seed)
+        np.random.seed(seed)
+
+    user_map = users_df.set_index("user_id").to_dict("index")
+    poi_ids = list(poi_features.keys())
+    if not poi_ids:
+        return pd.DataFrame()
+
+    seasons = ["winter", "spring", "summer", "autumn"]
+    times_of_day = ["morning", "afternoon", "evening"]
+    weather_options = ["Clear", "Clouds", "Rain"]
+
+    rows: List[Dict] = []
+
+    for _, plan in plans_df.iterrows():
+        user_id = plan["user_id"]
+        plan_id = plan["plan_id"]
+        user = user_map.get(user_id, {})
+        global_persona = user.get("global_persona", "young_budget")
+
+        is_null = bool(plan.get("is_null_plan", False))
+
+        # Resolve user wants for this plan
+        if is_null:
+            latent = GLOBAL_PERSONA_LATENT_TASTES.get(global_persona, {})
+            user_wants = set(latent.keys())
+        else:
+            wants_str = str(plan.get("travel_plan_onboarding_wants", ""))
+            user_wants = {t.strip() for t in wants_str.split("|") if t.strip()} if wants_str else set()
+
+        negative_str = str(plan.get("negative_wants", ""))
+        negative_tags = {t.strip() for t in negative_str.split("|") if t.strip()} if negative_str else set()
+
+        n_interactions = random.randint(*n_interactions_per_plan)
+        selected_pois = random.choices(poi_ids, k=n_interactions)
+
+        season = random.choice(seasons)
+        time_of_day = random.choice(times_of_day)
+        weather = random.choice(weather_options)
+
+        for poi_id in selected_pois:
+            poi = poi_features[poi_id]
+            poi_tags = poi.get("poi_tags", set())
+            poi_cuisines = poi.get("poi_cuisines", set())
+            distance_km = random.uniform(0.5, 20.0)
+
+            rating = simulate_rating(
+                user_wants=user_wants,
+                negative_tags=negative_tags,
+                poi_tags=poi_tags,
+                poi_cuisines=poi_cuisines,
+                poi_quality=poi,
+                season=season,
+                time_of_day=time_of_day,
+                weather=weather,
+                distance_km=distance_km,
+            )
+
+            rows.append({
+                "user_id": user_id,
+                "plan_id": plan_id,
+                "poi_id": poi_id,
+                "rating": rating,
+                "user_wants": "|".join(sorted(user_wants)),
+                "season": season,
+                "time_of_day": time_of_day,
+                "weather": weather,
+                "distance_km": round(distance_km, 2),
+            })
+
+    return pd.DataFrame(rows)
+
+
 def save_feedback(df: pd.DataFrame, path: str | None = None) -> str:
     """Save feedback DataFrame to CSV.
 

@@ -23,6 +23,7 @@ from app.taxonomy import (
     MORNING_POI_TAGS,
     HIGH_EVENT_DENSITY_CITIES,
 )
+from data.synthetic.behavior.poi_loader import compute_tag_match_score, compute_poi_quality_score
 from data.synthetic.shared.config import (
     SEASONAL_PREFERENCES,
     WEATHER_CONDITIONS,
@@ -34,6 +35,133 @@ from data.synthetic.shared.config import (
     CONTEXT_TEMP_NOISE_STD,
     RATING_NOISE_STD,
 )
+
+
+def compute_context_score(
+    poi_tags: set,
+    poi_cuisines: set,
+    season: str,
+    time_of_day: str,
+    weather: str,
+) -> float:
+    """Compute a context multiplier for a POI given situational factors.
+
+    Returns a multiplier around 1.0:  >1.0 means the context boosts the POI,
+    <1.0 means it penalises it.
+
+    Parameters
+    ----------
+    poi_tags : set
+        Tags present on the POI.
+    poi_cuisines : set
+        Cuisine tags present on the POI.
+    season : str
+        One of ``"winter", "spring", "summer", "autumn"``.
+    time_of_day : str
+        One of ``"morning", "afternoon", "evening"``.
+    weather : str
+        Weather condition string (e.g. ``"Clear"``, ``"Rain"``, ``"Snow"``).
+
+    Returns
+    -------
+    float
+        Context score multiplier.
+    """
+    score = 1.0
+    all_tags = poi_tags | poi_cuisines
+
+    # Seasonal boost/penalty — apply the first matching tag's multiplier
+    seasonal_prefs = SEASONAL_PREFERENCES.get(season, {})
+    for tag in poi_tags:
+        if tag in seasonal_prefs:
+            score *= seasonal_prefs[tag]
+            break
+
+    # Weather effect
+    is_outdoor = bool(all_tags & OUTDOOR_POI_TAGS)
+    is_indoor = bool(all_tags & INDOOR_POI_TAGS)
+    if weather in ["Rain", "Snow"]:
+        if is_outdoor:
+            score *= 0.5  # Strong penalty — overrides seasonal boosts
+        elif is_indoor:
+            score *= 1.1
+
+    # Time-of-day minor effects
+    if time_of_day == "morning" and bool(all_tags & MORNING_POI_TAGS):
+        score *= 1.1
+    elif time_of_day == "evening" and bool(all_tags & EVENING_POI_TAGS):
+        score *= 1.1
+
+    return score
+
+
+def simulate_rating(
+    user_wants: set,
+    negative_tags: set,
+    poi_tags: set,
+    poi_cuisines: set,
+    poi_quality: dict,
+    season: str,
+    time_of_day: str,
+    weather: str,
+    distance_km: float,
+    noise_std: float = 0.5,
+) -> float:
+    """Simulate a user rating for a POI in [1.0, 5.0].
+
+    Parameters
+    ----------
+    user_wants : set
+        Tags the user is interested in.
+    negative_tags : set
+        Tags the user dislikes.
+    poi_tags : set
+        Tags present on the POI.
+    poi_cuisines : set
+        Cuisine tags present on the POI.
+    poi_quality : dict
+        POI quality dict (see :func:`compute_poi_quality_score`).
+    season : str
+        Season name.
+    time_of_day : str
+        Time of day.
+    weather : str
+        Weather condition.
+    distance_km : float
+        Distance from user to POI in kilometres.
+    noise_std : float
+        Standard deviation of Gaussian noise added to the raw rating.
+
+    Returns
+    -------
+    float
+        Rating clamped to [1.0, 5.0].
+    """
+    base = 3.0
+
+    # Quality contribution: centred around 0.5, scaled to ±0.5
+    quality_score = compute_poi_quality_score(poi_quality)
+    quality_contribution = (quality_score - 0.5) * 1.0
+
+    # Tag match contribution: ratio of matched wants, scaled to ±1.0
+    tag_score = compute_tag_match_score(user_wants, poi_tags, poi_cuisines, negative_tags)
+    max_possible = len(user_wants) if user_wants else 1
+    tag_ratio = float(np.clip(tag_score / max(max_possible, 1), -1.0, 1.0))
+    tag_contribution = tag_ratio * 1.0
+
+    # Context contribution: small multiplier effect
+    context_mult = compute_context_score(poi_tags, poi_cuisines, season, time_of_day, weather)
+    context_contribution = (context_mult - 1.0) * 0.3
+
+    # Distance penalty: up to -1.0 at 50 km
+    max_distance = 50.0
+    distance_penalty = -(distance_km / max_distance) * 1.0
+
+    raw = base + quality_contribution + tag_contribution + context_contribution + distance_penalty
+    if noise_std > 0:
+        raw += random.gauss(0, noise_std)
+
+    return float(np.clip(raw, 1.0, 5.0))
 
 
 def _cat_matches(category_str: str, tag_set: set) -> bool:
