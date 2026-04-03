@@ -291,8 +291,8 @@ def _load_places() -> pd.DataFrame:
                     p.place_name as name,
                     p.category,
                     c.city_name as city,
-                    p.lat as latitude,
-                    p.lon as longitude,
+                    ST_Y(p.geom::geometry) as latitude,
+                    ST_X(p.geom::geometry) as longitude,
                     p.popularity_score,
                     COALESCE(tags_agg.tags, ARRAY[]::text[]) as tags,
                     COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) as cuisine
