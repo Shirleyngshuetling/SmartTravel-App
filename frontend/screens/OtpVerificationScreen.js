@@ -57,34 +57,33 @@ const OtpVerificationScreen = ({ navigation, route }) => {
   return (
     <ImageBackground source={require('../appPhoto/V1_background.png')} style={styles.background} imageStyle={styles.bgImageStyle}>
       <SafeAreaView style={styles.container}>
-        <View style={styles.topBar}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-            <Ionicons name="chevron-back" size={28} color="#000" />
-          </TouchableOpacity>
-        </View>
-
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+          <Ionicons name="chevron-back" size={28} color="#000" />
+        </TouchableOpacity>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <View style={styles.combinedCard}>
-              <Text style={styles.title}>Verify Code</Text>
-              <Text style={styles.subtitle}>Enter the verification code sent to {deliveryHint || 'your email'}</Text>
+            <View style={styles.cardCenterWrap}>
+              <View style={styles.combinedCard}>
+                <Text style={styles.title}>Verify Code</Text>
+                <Text style={styles.subtitle}>Enter the verification code sent to {deliveryHint || 'your email'}</Text>
 
-              <View style={styles.otpContainer}>
-                <TextInput
-                  style={styles.otpInput}
-                  placeholder="000000"
-                  placeholderTextColor="#9aa0a6"
-                  value={otpInput}
-                  onChangeText={setOtpInput}
-                  keyboardType="number-pad"
-                  maxLength={8}
-                  letterSpacing={16}
-                />
+                <View style={styles.otpContainer}>
+                  <TextInput
+                    style={styles.otpInput}
+                    placeholder="000000"
+                    placeholderTextColor="#9aa0a6"
+                    value={otpInput}
+                    onChangeText={setOtpInput}
+                    keyboardType="number-pad"
+                    maxLength={8}
+                    letterSpacing={16}
+                  />
+                </View>
+
+                <TouchableOpacity style={[styles.verifyButton, loading && { opacity: 0.7 }]} onPress={handleVerifyOTP} disabled={loading}>
+                  {loading ? <ActivityIndicator color="white" /> : <Text style={styles.verifyButtonText}>Verify & Proceed</Text>}
+                </TouchableOpacity>
               </View>
-
-              <TouchableOpacity style={[styles.verifyButton, loading && { opacity: 0.7 }]} onPress={handleVerifyOTP} disabled={loading}>
-                {loading ? <ActivityIndicator color="white" /> : <Text style={styles.verifyButtonText}>Verify & Proceed</Text>}
-              </TouchableOpacity>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -97,20 +96,19 @@ const styles = StyleSheet.create({
   background: { flex: 1, width: '100%', height: '100%' },
   bgImageStyle: { resizeMode: 'cover', transform: [{ scale: 1.2 }, { translateY: 15 }, { translateX: 6 }] },
   container: { flex: 1, paddingHorizontal: 24 },
-  scrollContent: { flexGrow: 1, justifyContent: 'center', paddingVertical: 20 },
-  topBar: {
-    position: 'absolute',
-    top: 10,
-    left: 24,
-    zIndex: 2,
-  },
+  scrollContent: { flexGrow: 1, paddingBottom: 20 },
+  cardCenterWrap: { flex: 1, justifyContent: 'center' },
   backButton: {
+    position: 'absolute',
+    top: 60,
+    left: 24,
     width: 40,
     height: 40,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.5)',
     borderRadius: 20,
+    zIndex: 10,
   },
   title: { fontFamily: 'Poppins-Bold', fontSize: 32, color: '#000' },
   subtitle: { fontFamily: 'Inter-Regular', fontSize: 16, color: '#444', marginTop: 6, marginBottom: 18, lineHeight: 22 },
