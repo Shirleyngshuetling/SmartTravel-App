@@ -7,6 +7,10 @@ import redisClient from '../clients/redisClient.js';
 import pgClient from '../clients/pgClient.js';
 import crypto from 'crypto';
 import logger from '../utils/logger.js';
+import {
+  INSIGHT_TAG_PRIORITY,
+  selectedPreferencesToInsightTags,
+} from '../utils/planPreferences.js';
 
 // Ollama configuration
 const OLLAMA_URL = process.env.OLLAMA_URL || 'http://ollama:11434';
@@ -392,12 +396,16 @@ async function getPlanContext(userId, planId) {
     query = `
       SELECT
         tp.plan_id, tp.city_id, tp.start_date, tp.end_date,
-        tp.wants_chill_cafe, tp.wants_dining_nightlife as wants_nightlife,
-        tp.wants_art_history as wants_culture, tp.wants_entertainment,
-        tp.wants_nature, tp.wants_shopping, tp.wants_attractions,
+        COALESCE(tp_prefs.selected_preferences, ARRAY[]::text[]) AS selected_preferences,
         c.city_name
       FROM travel_plans tp
       JOIN cities c ON tp.city_id = c.city_id
+      LEFT JOIN LATERAL (
+        SELECT
+          array_agg(tpp.preference_key ORDER BY tpp.preference_key) AS selected_preferences
+        FROM travel_plan_preferences tpp
+        WHERE tpp.plan_id = tp.plan_id
+      ) tp_prefs ON TRUE
       WHERE tp.plan_id = $1 AND tp.user_id = $2
     `;
     params = [planId, userId];
@@ -405,12 +413,16 @@ async function getPlanContext(userId, planId) {
     query = `
       SELECT
         tp.plan_id, tp.city_id, tp.start_date, tp.end_date,
-        tp.wants_chill_cafe, tp.wants_dining_nightlife as wants_nightlife,
-        tp.wants_art_history as wants_culture, tp.wants_entertainment,
-        tp.wants_nature, tp.wants_shopping, tp.wants_attractions,
+        COALESCE(tp_prefs.selected_preferences, ARRAY[]::text[]) AS selected_preferences,
         c.city_name
       FROM travel_plans tp
       JOIN cities c ON tp.city_id = c.city_id
+      LEFT JOIN LATERAL (
+        SELECT
+          array_agg(tpp.preference_key ORDER BY tpp.preference_key) AS selected_preferences
+        FROM travel_plan_preferences tpp
+        WHERE tpp.plan_id = tp.plan_id
+      ) tp_prefs ON TRUE
       WHERE tp.user_id = $1
       ORDER BY tp.created_at DESC
       LIMIT 1
@@ -431,15 +443,19 @@ async function getPlanContext(userId, planId) {
  * Finds the intersection of user's enabled preferences and the place's mapped categories.
  * Falls back to the place's primary mapped preference, then 'attractions'.
  * @param {Object} place - Place details (with tags)
- * @param {Object|null} planContext - User's plan context with preference booleans
+ * @param {Object|null} planContext - User's plan context with selected_preferences
  * @returns {string} One of the 7 preference tag values
  */
 function selectPreferenceTag(place, planContext) {
   const placePrefs = getPreferencesFromCategory(place.tags);
 
   if (planContext) {
-    const matches = ['chill_cafe', 'culture', 'entertainment', 'nature', 'nightlife', 'shopping', 'attractions']
-      .filter(tag => planContext[`wants_${tag}`] && placePrefs.has(tag));
+    const selectedTags = new Set(
+      selectedPreferencesToInsightTags(planContext.selected_preferences || [])
+    );
+
+    const matches = INSIGHT_TAG_PRIORITY
+      .filter(tag => selectedTags.has(tag) && placePrefs.has(tag));
 
     if (matches.length > 0) {
       return matches[Math.floor(Math.random() * matches.length)];
