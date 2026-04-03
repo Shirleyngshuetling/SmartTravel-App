@@ -234,7 +234,7 @@ export const loginUserHandler = async (req, res) => {
 
     if (deactivationResult.rowCount > 0) {
       return res.status(403).json({
-        message: `Account deactivated after ${inactivityDays} days of inactivity. Please contact support.`,
+        message: `Account deactivated after ${inactivityDays} days of inactivity.`,
       });
     }
 
