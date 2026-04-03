@@ -277,7 +277,7 @@ def _load_places() -> pd.DataFrame:
     -------
     pd.DataFrame
         Columns: osm_id, name, category, city, latitude, longitude,
-        popularity_score, tags, cuisine, description, poi_tags, poi_cuisines.
+        popularity_score, tags, cuisine, poi_tags, poi_cuisines.
     """
     global _cached_places
     if _cached_places is None:
@@ -295,8 +295,7 @@ def _load_places() -> pd.DataFrame:
                     p.lon as longitude,
                     p.popularity_score,
                     COALESCE(tags_agg.tags, ARRAY[]::text[]) as tags,
-                    COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) as cuisine,
-                    p.description
+                    COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) as cuisine
                 FROM places_of_interest p
                 JOIN cities c ON p.city_id = c.city_id
                 LEFT JOIN LATERAL (
@@ -320,7 +319,7 @@ def _load_places() -> pd.DataFrame:
 
             df = pd.DataFrame(rows, columns=[
                 'osm_id', 'name', 'category', 'city',
-                'latitude', 'longitude', 'popularity_score', 'tags', 'cuisine', 'description'
+                'latitude', 'longitude', 'popularity_score', 'tags', 'cuisine'
             ])
 
             df['osm_id'] = df['osm_id'].astype(str)
@@ -692,7 +691,7 @@ def get_destination_details(place_id: str):
     """Return full details for a single POI by osm_id.
 
     Used when the client needs complete information about a place
-    (name, category, tags, coordinates, description, etc.).
+    (name, category, tags, coordinates, etc.).
     """
     places = load_places()
     place = places[places["osm_id"].astype(str) == str(place_id)]
