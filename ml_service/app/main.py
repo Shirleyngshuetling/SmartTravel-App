@@ -814,6 +814,7 @@ def smart_recommend_endpoint(request: Request, data: dict = Body(...)):
 
     user_info = expand_swipe_preferences(user_info)
     user_info = apply_learned_features(user_info, user_id, plan_id=plan_id)
+    user_info = build_travel_plan_onboarding_wants_varlen(user_info)
 
     saved_places = places[places["osm_id"].astype(str).isin([str(x) for x in saved_place_ids])]
     if saved_places.empty:
@@ -873,6 +874,7 @@ def also_added_endpoint(data: dict = Body(...)):
         raise HTTPException(404, "User not found")
     user_info = expand_swipe_preferences(user_info)
     user_info = apply_learned_features(user_info, user_id, plan_id=plan_id)
+    user_info = build_travel_plan_onboarding_wants_varlen(user_info)
 
     saved_places = places[places["osm_id"].astype(str).isin([str(x) for x in saved_place_ids])]
     if saved_places.empty:
