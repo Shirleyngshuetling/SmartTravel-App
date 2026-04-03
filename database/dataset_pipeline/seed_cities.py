@@ -25,8 +25,8 @@ DB_CONFIG = {
 # Insert SQL
 # ----------------------------------------
 INSERT_SQL = """
-INSERT INTO cities (city_id, city_name, country, lat, lon, geom)
-VALUES (%s, %s, %s, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326))
+INSERT INTO cities (city_id, city_name, country, geom)
+VALUES (%s, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326))
 ;
 """
 
@@ -108,16 +108,16 @@ def seed_cities():
                 continue
 
             city_id = provided_id if provided_id else str(uuid4())
-            # If lat/lon are None, insert NULLs; ST_MakePoint requires numbers, so pass None accordingly
+            # If lat/lon are None, insert without geom; ST_MakePoint requires numbers
             try:
                 if lat is None or lon is None:
                     # Insert without geom if coordinates missing
                     cur.execute(
-                        "INSERT INTO cities (city_id, city_name, country, lat, lon) VALUES (%s, %s, %s, %s, %s)",
-                        (city_id, name, country, lat, lon)
+                        "INSERT INTO cities (city_id, city_name, country) VALUES (%s, %s, %s)",
+                        (city_id, name, country)
                     )
                 else:
-                    cur.execute(INSERT_SQL, (city_id, name, country, lat, lon, lon, lat))
+                    cur.execute(INSERT_SQL, (city_id, name, country, lon, lat))
 
                 print(f"Inserted: {name} ({country})")
                 inserted += 1

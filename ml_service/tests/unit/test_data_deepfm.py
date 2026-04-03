@@ -325,34 +325,30 @@ def test_fetch_explicit_ratings_pre_visit_priority():
 # ---------------------------------------------------------------------------
 
 def test_fetch_plan_onboarding_wants_expands_swipe_cards():
-    """Boolean swipe columns are expanded to pipe-separated tag strings."""
+    """Normalized plan preferences are expanded to pipe-separated tag strings."""
     from data.deepfm.postgres_fetchers import fetch_plan_onboarding_wants
     from app.taxonomy import SWIPE_CARD_TAGS
-
-    # Build a row that sets the first swipe card column to True
-    from data.deepfm.postgres_fetchers import _CARD_KEY_MAP
-    wants_cols = list(_CARD_KEY_MAP.keys())
-
-    # Activate first column only
-    row_values = [False] * len(wants_cols)
-    row_values[0] = True
-    row = tuple(["plan1"] + row_values)
 
     mock_conn = MagicMock()
     mock_cur = MagicMock()
     mock_conn.cursor.return_value = mock_cur
-    mock_cur.fetchall.return_value = [row]
+    mock_cur.fetchall.return_value = [
+        ("plan1", "chill_cafe"),
+        ("plan1", "art_history"),
+        ("plan2", None),
+    ]
 
     with patch("data.deepfm.postgres_fetchers.get_postgres_conn", return_value=mock_conn):
         result = fetch_plan_onboarding_wants()
 
     assert "plan1" in result
-    # The first card key's tags should be in the result
-    first_card_key = _CARD_KEY_MAP[wants_cols[0]]
-    expected_tags = SWIPE_CARD_TAGS[first_card_key]
+    assert "plan2" in result
+
+    expected_tags = SWIPE_CARD_TAGS["chill_cafe"] + SWIPE_CARD_TAGS["art_history"]
     returned_tags = result["plan1"].split("|") if result["plan1"] else []
     for tag in expected_tags:
         assert tag in returned_tags
+    assert result["plan2"] == ""
 
 
 # ---------------------------------------------------------------------------

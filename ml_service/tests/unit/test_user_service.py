@@ -44,18 +44,20 @@ def test_load_user_from_postgres_returns_none_when_missing():
     assert out is None
 
 
-def test_load_plan_preferences_from_postgres_maps_bools_to_binary_flags():
-    """Map boolean plan preferences to binary wants flags."""
+def test_load_plan_preferences_from_postgres_returns_selected_preferences_list():
+    """Map normalized plan preference rows into selected_preferences."""
     cursor = MagicMock()
-    cursor.fetchone.return_value = [True, False, True, False, True, False, False, True]
+    cursor.fetchall.return_value = [
+        ("plan-1", "chill_cafe"),
+        ("plan-1", "art_history"),
+        ("plan-1", "nature"),
+        ("plan-1", "attractions"),
+    ]
 
     with patch("app.services.user_service.get_postgres_conn", return_value=_mock_conn_with_cursor(cursor)):
         out = us.load_plan_preferences_from_postgres("plan-1")
 
-    assert out["wants_chill_cafe"] == 1
-    assert out["wants_dining_nightlife"] == 0
-    assert out["wants_art_history"] == 1
-    assert out["wants_attractions"] == 1
+    assert out["selected_preferences"] == ["chill_cafe", "art_history", "nature", "attractions"]
 
 
 def test_load_excluded_place_ids_merges_tripbag_and_plan_ids():

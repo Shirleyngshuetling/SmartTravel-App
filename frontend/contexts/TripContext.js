@@ -12,12 +12,25 @@ import i18n from '../utils/i18n';
 import { useApiClient } from '../utils/apiClient';
 import { resolveImageUrl } from '../utils/imageUtils';
 import analyticsService from '../utils/AnalyticsService';
+import {
+  buildEmptyPreferenceVibes,
+  selectedPreferencesFromVibes,
+  vibesFromSelectedPreferences,
+} from '../utils/planPreferences';
 
 
 const TripContext = createContext();
 
 // Backend API base URL
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
+
+const vibesFromPlanPayload = (plan = {}) => {
+  if (Array.isArray(plan.selected_preferences)) {
+    return vibesFromSelectedPreferences(plan.selected_preferences);
+  }
+
+  return buildEmptyPreferenceVibes();
+};
 
 /**
  * Hook to access TripContext
@@ -143,16 +156,7 @@ export const TripProvider = ({ children }) => {
         iconColor,
         startDate: plan.start_date,
         endDate: plan.end_date,
-        vibes: {
-          wants_chill_cafe: plan.wants_chill_cafe || false,
-          wants_dining_nightlife: plan.wants_dining_nightlife || false,
-          wants_art_history: plan.wants_art_history || false,
-          wants_entertainment: plan.wants_entertainment || false,
-          wants_nature: plan.wants_nature || false,
-          wants_shopping: plan.wants_shopping || false,
-          wants_accommodation: plan.wants_accommodation || false,
-          wants_attractions: plan.wants_attractions || false,
-        },
+        vibes: vibesFromPlanPayload(plan),
         schedule: {},
         createdAt: plan.created_at,
         updatedAt: plan.updated_at,
@@ -287,7 +291,7 @@ export const TripProvider = ({ children }) => {
       icon: planData.icon || 'airplane',
       iconLib: planData.iconLib || 'Ionicons',
       iconColor: planData.iconColor || '#ae3cff',
-      vibes: {},
+      vibes: buildEmptyPreferenceVibes(),
       schedule: {},
       createdAt: new Date().toISOString(),
     };
@@ -312,14 +316,7 @@ export const TripProvider = ({ children }) => {
         ...(planData.cityId ? { city_id: planData.cityId } : { city: planData.city }),
         start_date: planData.startDate || null,
         end_date: planData.endDate || null,
-        wants_chill_cafe: false,
-        wants_dining_nightlife: false,
-        wants_art_history: false,
-        wants_entertainment: false,
-        wants_nature: false,
-        wants_shopping: false,
-        wants_accommodation: false,
-        wants_attractions: false,
+        selected_preferences: [],
         plan_icon: planData.icon || null,
         plan_icon_lib: planData.iconLib || null,
         plan_icon_color: planData.iconColor || null,
@@ -338,6 +335,7 @@ export const TripProvider = ({ children }) => {
       const updatedPlan = {
         ...localPlan,
         backendId: backendPlan.plan_id,
+        vibes: vibesFromPlanPayload(backendPlan),
         backendData: backendPlan,
       };
 
@@ -365,9 +363,11 @@ export const TripProvider = ({ children }) => {
     }
 
     console.log('Received vibes from TindercardPage:', vibes);
+    const normalizedVibes = { ...buildEmptyPreferenceVibes(), ...vibes };
+    const selectedPreferences = selectedPreferencesFromVibes(normalizedVibes);
 
     // Update locally first
-    const updatedPlan = { ...activePlan, vibes };
+    const updatedPlan = { ...activePlan, vibes: normalizedVibes };
     setActivePlan(updatedPlan);
     
     setSavedPlans(prev => 
@@ -380,14 +380,7 @@ export const TripProvider = ({ children }) => {
     if (activePlan.backendId) {
       try {
         const updates = {
-          wants_chill_cafe: vibes.wants_chill_cafe || false,
-          wants_dining_nightlife: vibes.wants_dining_nightlife || false,
-          wants_art_history: vibes.wants_art_history || false,
-          wants_entertainment: vibes.wants_entertainment || false,
-          wants_nature: vibes.wants_nature || false,
-          wants_shopping: vibes.wants_shopping || false,
-          wants_accommodation: vibes.wants_accommodation || false,
-          wants_attractions: vibes.wants_attractions || false,
+          selected_preferences: selectedPreferences,
         };
 
         console.log('Syncing vibes to backend...', updates);
@@ -1466,6 +1459,8 @@ export const TripProvider = ({ children }) => {
       return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     };
 
+    const selectedPreferences = selectedPreferencesFromVibes(planInfo.vibes || {});
+
     try {
       let savedPlan;
       
@@ -1476,14 +1471,7 @@ export const TripProvider = ({ children }) => {
           ...(planInfo.cityId ? { city_id: planInfo.cityId } : { city: planInfo.city }),
           start_date: formatDate(planInfo.startDate || startDate),
           end_date: formatDate(planInfo.endDate || endDate),
-          wants_chill_cafe: planInfo.vibes?.wants_chill_cafe || false,
-          wants_dining_nightlife: planInfo.vibes?.wants_dining_nightlife || false,
-          wants_art_history: planInfo.vibes?.wants_art_history || false,
-          wants_entertainment: planInfo.vibes?.wants_entertainment || false,
-          wants_nature: planInfo.vibes?.wants_nature || false,
-          wants_shopping: planInfo.vibes?.wants_shopping || false,
-          wants_accommodation: planInfo.vibes?.wants_accommodation || false,
-          wants_attractions: planInfo.vibes?.wants_attractions || false,
+          selected_preferences: selectedPreferences,
           entries
         };
 
@@ -1501,14 +1489,7 @@ export const TripProvider = ({ children }) => {
           ...(planInfo.cityId ? { city_id: planInfo.cityId } : { city: planInfo.city }),
           start_date: formatDate(planInfo.startDate || startDate),
           end_date: formatDate(planInfo.endDate || endDate),
-          wants_chill_cafe: planInfo.vibes?.wants_chill_cafe || false,
-          wants_dining_nightlife: planInfo.vibes?.wants_dining_nightlife || false,
-          wants_art_history: planInfo.vibes?.wants_art_history || false,
-          wants_entertainment: planInfo.vibes?.wants_entertainment || false,
-          wants_nature: planInfo.vibes?.wants_nature || false,
-          wants_shopping: planInfo.vibes?.wants_shopping || false,
-          wants_accommodation: planInfo.vibes?.wants_accommodation || false,
-          wants_attractions: planInfo.vibes?.wants_attractions || false,
+          selected_preferences: selectedPreferences,
           entries
         };
 
