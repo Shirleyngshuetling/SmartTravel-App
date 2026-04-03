@@ -18,7 +18,7 @@ export const getDestinationDetails = async (destinationId) => {
   try {
     // Fetch destination info from PostgreSQL with related tags and cuisines
     const res = await client.query(
-      `SELECT poi.place_id, poi.place_name as name, poi.description, poi.category,
+      `SELECT poi.place_id, poi.place_name as name, poi.category,
           poi.city_id, poi.image_urls,
           COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
           poi.lat, poi.lon,
@@ -155,7 +155,7 @@ export const getNearbyDestinations = async (destinationId) => {
 
         //Query nearby destinations within 5km radius, excluding the source.
         res = await client.query(
-            `SELECT poi.place_id AS id, poi.place_name, poi.city_id, poi.description, poi.category,
+            `SELECT poi.place_id AS id, poi.place_name, poi.city_id, poi.category,
                     poi.image_urls, poi.lat, poi.lon,
                     COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
                     poi.popularity_score,
@@ -223,7 +223,7 @@ export const getSimilarDestinations = async (destinationId) => {
         // Find places in the same city that share tags or category,
         // ordered by number of shared tags (descending), then popularity
         res = await client.query(
-            `SELECT poi.place_id AS id, poi.place_name, poi.city_id, poi.description,
+            `SELECT poi.place_id AS id, poi.place_name, poi.city_id,
                     poi.category, poi.image_urls, poi.lat, poi.lon,
                     COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
                     poi.popularity_score,
@@ -305,7 +305,7 @@ export const getAlsoSavedDestinations = async (destinationId) => {
     try {
         const placeholders = ranked.map((_, i) => `$${i + 1}`).join(", ");
         const res = await client.query(
-            `SELECT poi.place_id AS id, poi.place_name, poi.city_id, poi.description,
+            `SELECT poi.place_id AS id, poi.place_name, poi.city_id,
                     poi.category, poi.image_urls, poi.lat, poi.lon,
                     poi.popularity_score,
                     COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,

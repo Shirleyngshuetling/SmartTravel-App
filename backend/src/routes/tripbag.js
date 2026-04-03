@@ -32,13 +32,12 @@ router.get("/:userId", authenticateToken, getTripbagHandler);
  * Add a place to the user's tripbag
  * @body {string} user_id - The user ID
  * @body {string} place_id - The place ID to add
- * @body {string} [notes] - Optional notes
  */
 router.post("/", authenticateToken, addToTripbagHandler);
 
 /**
  * DELETE /api/tripbag/:placeId
- * Soft delete a place from the user's tripbag (sets removed_at for ML tracking)
+ * Delete a place from the user's tripbag
  * User ID is extracted from JWT token
  */
 router.delete("/:placeId", authenticateToken, removeFromTripbagHandler);

@@ -102,7 +102,7 @@ export async function getTravelPlan(planId) {
         const dayIds = daysRes.rows.map(day => day.day_id);
         if (dayIds.length > 0) {
             const entriesRes = await client.query(
-                `SELECT 
+                `SELECT
                     se.*,
                     poi.place_id,
                     poi.place_name,
@@ -111,7 +111,6 @@ export async function getTravelPlan(planId) {
                     poi.image_urls,
                     poi.category,
                     COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
-                    poi.description,
                     td.day_number
                  FROM schedule_entries se
                  LEFT JOIN places_of_interest poi ON se.place_id = poi.place_id

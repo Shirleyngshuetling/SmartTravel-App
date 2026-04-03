@@ -363,7 +363,6 @@ async function getPlaceDetails(placeId) {
       p.category,
       COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
       COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
-      p.description,
       p.lat,
       p.lon,
       p.city_id,
@@ -856,14 +855,13 @@ async function recordUserFeedback(userId, placeId, feedback) {
   const query = `
     INSERT INTO user_place_interactions (
       user_id, place_id, pre_visit_interest, post_visit_rating,
-      feedback_tags, feedback_notes
-    ) VALUES ($1, $2, $3, $4, $5, $6)
+      feedback_tags
+    ) VALUES ($1, $2, $3, $4, $5)
     ON CONFLICT (user_id, place_id)
     DO UPDATE SET
       pre_visit_interest = COALESCE(EXCLUDED.pre_visit_interest, user_place_interactions.pre_visit_interest),
       post_visit_rating = COALESCE(EXCLUDED.post_visit_rating, user_place_interactions.post_visit_rating),
       feedback_tags = COALESCE(EXCLUDED.feedback_tags, user_place_interactions.feedback_tags),
-      feedback_notes = COALESCE(EXCLUDED.feedback_notes, user_place_interactions.feedback_notes),
       updated_at = NOW()
   `;
 
@@ -872,8 +870,7 @@ async function recordUserFeedback(userId, placeId, feedback) {
     placeId,
     feedback.pre_visit_interest || null,
     feedback.post_visit_rating || null,
-    feedback.feedback_tags || null,
-    feedback.feedback_notes || null
+    feedback.feedback_tags || null
   ]);
 }
 
@@ -885,7 +882,7 @@ async function recordUserFeedback(userId, placeId, feedback) {
  */
 async function getUserFeedback(userId, placeId) {
   const query = `
-    SELECT pre_visit_interest, post_visit_rating, feedback_tags, feedback_notes
+    SELECT pre_visit_interest, post_visit_rating, feedback_tags
     FROM user_place_interactions
     WHERE user_id = $1 AND place_id = $2
   `;
@@ -903,9 +900,7 @@ async function deleteUserRating(userId, placeId) {
   const query = `
     UPDATE user_place_interactions
     SET pre_visit_interest = NULL,
-        pre_visit_at = NULL,
         post_visit_rating = NULL,
-        post_visit_at = NULL,
         updated_at = NOW()
     WHERE user_id = $1 AND place_id = $2
   `;

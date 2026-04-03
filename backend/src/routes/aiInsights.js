@@ -66,7 +66,6 @@ router.get('/:placeId', authenticateToken, async (req, res) => {
  * @body {number} preVisitInterest - Pre-visit interest rating (1-5)
  * @body {number} postVisitRating - Post-visit rating (1-5)
  * @body {string[]} feedbackTags - Quick feedback tags
- * @body {string} feedbackNotes - Optional notes
  * @author Shirley Ng and Elizabeth Hickmott
  */
 router.post('/:placeId/feedback', authenticateToken, async (req, res) => {
@@ -79,22 +78,21 @@ router.post('/:placeId/feedback', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Valid place ID is required' });
     }
     
-    const { preVisitInterest, postVisitRating, feedbackTags, feedbackNotes } = req.body;
-    
+    const { preVisitInterest, postVisitRating, feedbackTags } = req.body;
+
     // Validate ratings are in range
     if (preVisitInterest && (preVisitInterest < 1 || preVisitInterest > 5)) {
       return res.status(400).json({ error: 'Pre-visit interest must be between 1 and 5' });
     }
-    
+
     if (postVisitRating && (postVisitRating < 1 || postVisitRating > 5)) {
       return res.status(400).json({ error: 'Post-visit rating must be between 1 and 5' });
     }
-    
+
     await recordUserFeedback(userId, parseInt(placeId), {
       pre_visit_interest: preVisitInterest,
       post_visit_rating: postVisitRating,
-      feedback_tags: feedbackTags,
-      feedback_notes: feedbackNotes
+      feedback_tags: feedbackTags
     });
     
     res.json({ success: true, message: 'Feedback recorded successfully' });

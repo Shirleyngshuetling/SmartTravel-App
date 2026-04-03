@@ -83,11 +83,34 @@ export async function getUserWishlist(userId) {
     try {
         //Joins the tripbag_items with places_of_interest for enriched details
         res = await client.query(
-            `SELECT pi.place_id, pi.city_id, pi.place_name, pi.description, pi.category, pi.address, pi.place_rating, pi.price_range, pi.total_reviews, pi.image_urls, pi.opening_hours, pi.lat, pi.lon,
-                    tbi.added_at, tbi.notes, tbi.user_rating
+            `SELECT
+                tbi.tripbag_id,
+                tbi.user_id,
+                tbi.place_id,
+                tbi.added_at,
+                pi.place_name,
+                pi.city_id,
+                pi.category,
+                pi.image_urls,
+                pi.lat,
+                pi.lon,
+                pi.popularity_score,
+                COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
+                COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine
             FROM tripbag_items tbi
             JOIN places_of_interest pi ON tbi.place_id = pi.place_id
-            WHERE tbi.user_id = $1 AND tbi.is_removed = FALSE`,
+            LEFT JOIN LATERAL (
+                SELECT array_agg(pt.tag_name ORDER BY pt.tag_name) AS tags
+                FROM poi_tags pt
+                WHERE pt.place_id = pi.place_id
+            ) tags_agg ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT array_agg(pc.cuisine_name ORDER BY pc.cuisine_name) AS cuisine
+                FROM poi_cuisines pc
+                WHERE pc.place_id = pi.place_id
+            ) cuisines_agg ON TRUE
+            WHERE tbi.user_id = $1
+            ORDER BY tbi.added_at DESC`,
             [userId]
         );
     } finally {
