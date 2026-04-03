@@ -20,9 +20,22 @@ from typing import Optional
 
 import pandas as pd
 
-from .providers.ticketmaster import fetch_live_events as fetch_ticketmaster
-from .providers.wikidata import fetch_live_events as fetch_wikidata
-from .providers.uklocal import fetch_live_events as fetch_uklocal
+try:
+    from .providers.ticketmaster import fetch_live_events as fetch_ticketmaster
+    from .providers.wikidata import fetch_live_events as fetch_wikidata
+    from .providers.uklocal import fetch_live_events as fetch_uklocal
+except ImportError:
+    # Support direct script execution (no package context).
+    import sys
+    from pathlib import Path
+
+    project_root = Path(__file__).resolve().parents[3]
+    if str(project_root) not in sys.path:
+        sys.path.insert(0, str(project_root))
+
+    from data.data_fetch.runtime.providers.ticketmaster import fetch_live_events as fetch_ticketmaster
+    from data.data_fetch.runtime.providers.wikidata import fetch_live_events as fetch_wikidata
+    from data.data_fetch.runtime.providers.uklocal import fetch_live_events as fetch_uklocal
 
 logger = logging.getLogger(__name__)
 

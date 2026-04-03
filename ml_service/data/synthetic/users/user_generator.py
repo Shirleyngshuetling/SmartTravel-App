@@ -7,7 +7,7 @@ demographics and behavior traits based on predefined global personas.
 from __future__ import annotations
 
 import random
-from typing import Any
+from typing import Any, Dict, Tuple
 
 import numpy as np
 import pandas as pd
@@ -16,52 +16,63 @@ from app.taxonomy import UK_CITY_COORDS
 from data.synthetic.shared.config import PROCESSED_DIR, OUTPUT_USERS
 from data.synthetic.shared.personas import GLOBAL_PERSONAS
 
+UK_CITIES = dict(UK_CITY_COORDS)
 
-def generate_users(
-    n_users: int = 200,
-    seed: int = 42,
-) -> pd.DataFrame:
-    """Generate synthetic users with global personas.
+
+def generate_users(n_users: int = 1500, seed: int | None = None) -> pd.DataFrame:
+    """Generate users with global persona attributes.
+
+    Learned preferences (learned_general_wants, learned_plan_wants) are
+    computed later by generate_realistic_behavior.py from interaction data.
 
     Parameters
     ----------
     n_users : int
         Number of users to generate.
-    seed : int
+    seed : int, optional
         Random seed for reproducibility.
 
     Returns
     -------
     pd.DataFrame
         Users with columns: user_id, global_persona, age, home_city,
-        price_sensitivity, trip_frequency, card_swipe_enthusiasm, booking_rate.
+        price_sensitivity, trip_frequency, card_swipe_enthusiasm,
+        booking_rate, interactions_per_trip_min, interactions_per_trip_max
     """
-    random.seed(seed)
-    np.random.seed(seed)
+    if seed is not None:
+        random.seed(seed)
+        np.random.seed(seed)
 
-    rows: list[dict[str, Any]] = []
-    persona_names = list(GLOBAL_PERSONAS.keys())
+    users = []
+
+    print(f"[INFO] Generating {n_users} users with global personas...")
 
     for i in range(n_users):
-        persona_name = random.choice(persona_names)
-        persona = GLOBAL_PERSONAS[persona_name]
+        global_persona_name = random.choice(list(GLOBAL_PERSONAS.keys()))
+        persona_config = GLOBAL_PERSONAS[global_persona_name]
 
-        age = random.randint(*persona.age_range)
-        price_sensitivity = random.randint(1, persona.price_max)
-        home_city = random.choice(list(UK_CITY_COORDS.keys()))
+        age = random.randint(*persona_config.age_range)
+        home_city = random.choice(list(UK_CITIES.keys()))
 
-        rows.append({
-            "user_id": f"u{i+1:04d}",
-            "global_persona": persona_name,
+        user = {
+            "user_id": f"u{i:04d}",
+            "global_persona": global_persona_name,
             "age": age,
             "home_city": home_city,
-            "price_sensitivity": price_sensitivity,
-            "trip_frequency": persona.trip_frequency,
-            "card_swipe_enthusiasm": persona.card_swipe_enthusiasm,
-            "booking_rate": persona.booking_rate,
-        })
+            "price_sensitivity": persona_config.price_max,
+            "trip_frequency": persona_config.trip_frequency,
+            "card_swipe_enthusiasm": persona_config.card_swipe_enthusiasm,
+            "booking_rate": persona_config.booking_rate,
+            "interactions_per_trip_min": persona_config.interactions_per_trip[0],
+            "interactions_per_trip_max": persona_config.interactions_per_trip[1],
+        }
+        users.append(user)
 
-    df = pd.DataFrame(rows)
+        if (i + 1) % 500 == 0:
+            print(f"  Generated {i + 1}/{n_users} users...")
+
+    df = pd.DataFrame(users)
+    print(f"[SUCCESS] Generated {len(df)} users")
     return df
 
 

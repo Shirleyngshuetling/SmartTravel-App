@@ -30,8 +30,6 @@ from datetime import datetime
 from pathlib import Path
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_squared_error, mean_absolute_error
-from deepctr_torch.models import DeepFM
-from deepctr_torch.inputs import SparseFeat, DenseFeat, get_feature_names
 import numpy as np
 
 # --- Ensure project root path ---
@@ -41,6 +39,8 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from model.utils import DATA_DIR, MODEL_DIR
+from model.deepfm.model_loader import ModelLoader
+from model.deepfm.feature_encoder import FeatureEncoder
 
 # ==========================================================
 #  Paths
@@ -95,15 +95,16 @@ def evaluate_model():
     # Extract config
     EMBEDDING_DIM = config["embedding_dim"]
     wants_features = config.get("wants_features", [])
-    top_tag_features = config.get("top_tag_features", [])
+    top_tag_features = config.get("tag_features", config.get("top_tag_features", []))
     cuisine_features = config.get("cuisine_features", [])
     base_sparse_features = config["base_sparse_features"]
     dense_features = config["dense_features"]
     vocab_sizes = config["vocab_sizes"]
     use_scaled_target = config.get("use_scaled_target", False)
+    has_varlen = config.get("has_varlen", False)
     
-    # Binary features (wants + tags + cuisine)
-    binary_features = wants_features + top_tag_features + cuisine_features
+    # Binary features (wants + tags + cuisine) for legacy non-VarLen models
+    binary_features = config.get("binary_features", wants_features + top_tag_features + cuisine_features)
     
     print(f"[INFO] Configuration loaded:")
     print(f"       Embedding dimension: {EMBEDDING_DIM}")
@@ -111,6 +112,7 @@ def evaluate_model():
     print(f"       User preferences (wants_*): {len(wants_features)}")
     print(f"       OSM tags (tag_*): {len(top_tag_features)}")
     print(f"       Cuisine features: {len(cuisine_features)}")
+    print(f"       VarLen features enabled: {'Yes' if has_varlen else 'No'}")
     print(f"       Dense features: {len(dense_features)}")
     print(f"       Target scaling: {'Yes [0,1] -> [1,5]' if use_scaled_target else 'No [1,5] direct'}")
     
@@ -126,27 +128,25 @@ def evaluate_model():
     print(f"[SUCCESS] Loaded {len(df)} rows, {len(df.columns)} columns")
     
     # ======================================================
-    # Step 3: Load Preprocessing Artifacts
+    # Step 3: Verify Preprocessing Artifacts
     # ======================================================
-    print("\n[Step 3/10] Loading preprocessing artifacts...")
-    
-    with open(ENCODER_PATH, "rb") as f:
-        label_encoders = pickle.load(f)
-    
-    with open(SCALER_PATH, "rb") as f:
-        scaler = pickle.load(f)
-    
-    print(f"[INFO] Loaded label encoders and scaler")
+    print("\n[Step 3/10] Verifying preprocessing artifacts...")
+
+    if not ENCODER_PATH.exists():
+        raise FileNotFoundError(f"[ERROR] Label encoders not found at {ENCODER_PATH}")
+    if not SCALER_PATH.exists():
+        raise FileNotFoundError(f"[ERROR] Scaler not found at {SCALER_PATH}")
+
+    print(f"[INFO] Found label encoders and scaler")
     
     # ======================================================
     # Step 4: Preprocess Data (Match Training Exactly)
     # ======================================================
     print("\n[Step 4/10] Preprocessing data...")
     
-    # Clean numeric features
-    for feat in dense_features + ["feedback_rating"]:
-        if feat in df.columns:
-            df[feat] = pd.to_numeric(df[feat], errors="coerce").fillna(0).astype(float)
+    # Ensure numeric target for metric computation
+    if "feedback_rating" in df.columns:
+        df["feedback_rating"] = pd.to_numeric(df["feedback_rating"], errors="coerce").fillna(0).astype(float)
     
     # Create scaled target if model was trained with scaling
     if use_scaled_target:
@@ -155,25 +155,6 @@ def evaluate_model():
         target_col = "feedback_rating_scaled"
     else:
         target_col = "feedback_rating"
-    
-    # Apply StandardScaler to dense features
-    if dense_features:
-        df[dense_features] = scaler.transform(df[dense_features])
-    
-    # Apply LabelEncoder to base sparse features
-    for feat in base_sparse_features:
-        if feat in label_encoders and feat in df.columns:
-            le = label_encoders[feat]
-            df[feat] = df[feat].astype(str).fillna("Unknown")
-            df[feat] = df[feat].map(
-                lambda x: le.transform([x])[0] if x in le.classes_ else 0
-            )
-            df[feat] = df[feat].astype(int)
-    
-    # Ensure binary features are binary (wants_*, tag_*, cuisine_*)
-    for feat in binary_features:
-        if feat in df.columns:
-            df[feat] = df[feat].fillna(0).astype(int).clip(0, 1)
     
     print(f"[INFO] Preprocessing complete")
     
@@ -187,60 +168,35 @@ def evaluate_model():
     print(f"[SUCCESS] Test:  {len(test_df)} samples")
     
     # ======================================================
-    # Step 6: Build Feature Columns (Match Training)
+    # Step 6: Initialize Model Loader (Match Inference Pipeline)
     # ======================================================
-    print("\n[Step 6/10] Building feature columns...")
-    
-    fixlen_feature_columns = []
-    
-    # Base sparse features
-    for feat in base_sparse_features:
-        if feat in vocab_sizes:
-            fixlen_feature_columns.append(
-                SparseFeat(feat, vocabulary_size=vocab_sizes[feat], embedding_dim=EMBEDDING_DIM)
-            )
-    
-    # Binary features (wants_*, tag_*, cuisine_*) - treated as dense features
-    for feat in binary_features:
-        if feat in df.columns:
-            fixlen_feature_columns.append(DenseFeat(feat, 1))
-    
-    # Dense features (including tag matching features)
-    for feat in dense_features:
-        fixlen_feature_columns.append(DenseFeat(feat, 1))
-    
-    feature_names = get_feature_names(fixlen_feature_columns)
-    print(f"[INFO] Built {len(feature_names)} features")
-    
+    print("\n[Step 6/10] Initializing model loader...")
+
+    loader = ModelLoader()
+    encoder = FeatureEncoder(loader)
+    model = loader.model
+    device = loader.device
+
+    # Keep the metrics logging fields aligned with loaded model metadata.
+    base_sparse_features = loader.base_sparse_features
+    dense_features = loader.dense_features
+    binary_features = loader.binary_features
+
+    print(f"[INFO] Loaded model metadata with {len(loader.feature_names)} input features")
+
     # ======================================================
     # Step 7: Prepare Model Input
     # ======================================================
     print("\nStep 7: Preparing model input...")
-    
-    test_model_input = {name: test_df[name].values for name in feature_names}
+
+    _, test_model_input = encoder.encode_batch(test_df.copy())
     print(f"[SUCCESS] Test input prepared")
-    
+
     # ======================================================
-    # Step 8: Load Model
+    # Step 8: Use Loaded Model
     # ======================================================
-    print("\n[Step 8/10] Loading trained model...")
-    
-    if not MODEL_PATH.exists():
-        raise FileNotFoundError(f"[ERROR] Model not found at {MODEL_PATH}")
-    
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    
-    model = DeepFM(
-        linear_feature_columns=fixlen_feature_columns,
-        dnn_feature_columns=fixlen_feature_columns,
-        task="regression",
-        device=device
-    )
-    
-    model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
-    model.eval()
-    
-    print(f"[INFO] Model loaded on {device}")
+    print("\n[Step 8/10] Using trained model...")
+    print(f"[INFO] Model ready on {device}")
     
     # ======================================================
     # Step 9: Make Predictions

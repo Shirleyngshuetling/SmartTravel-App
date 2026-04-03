@@ -83,11 +83,17 @@ def select_features(
             if c.startswith("wants_") or c.startswith("tag_") or c.startswith("cuisine_")
         )
 
+    # Drop duplicate source columns to avoid ambiguous label lookups downstream.
+    if df.columns.duplicated().any():
+        dup_names = sorted(set(df.columns[df.columns.duplicated()].tolist()))
+        logger.warning("Dropping duplicate source columns: %s", ", ".join(dup_names))
+        df = df.loc[:, ~df.columns.duplicated(keep="first")]
+
     # Keep only columns that exist
     available = [c for c in all_features if c in df.columns]
 
-    # Remove raw computation-only columns
-    final = [c for c in available if c not in RAW_COLS]
+    # Remove raw computation-only columns and deduplicate requested feature names.
+    final = list(dict.fromkeys(c for c in available if c not in RAW_COLS))
 
     logger.info(
         "Selected %d features: %d core, %d format-specific",
