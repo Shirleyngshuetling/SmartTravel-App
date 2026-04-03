@@ -29,8 +29,6 @@ INSERT INTO places_of_interest (
     category,
     popularity_score,
     image_urls,
-    lat,
-    lon,
     geom
 ) VALUES (
     %(place_id)s,
@@ -40,8 +38,6 @@ INSERT INTO places_of_interest (
     %(category)s,
     %(popularity_score)s,
     %(image_urls)s,
-    %(lat)s,
-    %(lon)s,
     ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)
 )
 ON CONFLICT (place_id) DO UPDATE SET
@@ -51,8 +47,6 @@ ON CONFLICT (place_id) DO UPDATE SET
     category = EXCLUDED.category,
     popularity_score = EXCLUDED.popularity_score,
     image_urls = EXCLUDED.image_urls,
-    lat = EXCLUDED.lat,
-    lon = EXCLUDED.lon,
     geom = EXCLUDED.geom;
 """
 
