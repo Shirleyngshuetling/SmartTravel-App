@@ -447,69 +447,44 @@ export async function updateTravelPlan(planId, updates) {
                 const diffTime = Math.abs(end - start);
                 const newDayCount = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
 
-                // Get current trip_days
-                const currentDaysRes = await client.query(
-                    `SELECT * FROM trip_days WHERE plan_id = $1 ORDER BY day_number`,
-                    [planId]
+                // Remove days that are now outside the new range
+                const daysToRemoveRes = await client.query(
+                    `SELECT day_id
+                     FROM trip_days
+                     WHERE plan_id = $1 AND day_number > $2`,
+                    [planId, newDayCount]
                 );
-                const currentDayCount = currentDaysRes.rows.length;
+                const dayIdsToRemove = daysToRemoveRes.rows.map(row => row.day_id);
 
-                if (newDayCount !== currentDayCount) {
-                    if (newDayCount > currentDayCount) {
-                        // Add more days
-                        for (let i = currentDayCount + 1; i <= newDayCount; i++) {
-                            const dayDate = new Date(startDate);
-                            dayDate.setDate(dayDate.getDate() + (i - 1));
-                            const dayDateStr = dayDate.toISOString().split("T")[0];
-
-                            await client.query(
-                                `INSERT INTO trip_days (plan_id, day_number, date)
-                                 VALUES ($1, $2, $3)`,
-                                [planId, i, dayDateStr]
-                            );
-                        }
-                        logger.debug("Trip days added", { count: newDayCount - currentDayCount });
-                    } else {
-                        // Remove excess days and their schedule entries
-                        const daysToRemove = currentDaysRes.rows.slice(newDayCount);
-                        const dayIdsToRemove = daysToRemove.map(d => d.day_id);
-
-                        if (dayIdsToRemove.length > 0) {
-                            // Delete schedule_entries for removed days
-                            await client.query(
-                                `DELETE FROM schedule_entries WHERE day_id = ANY($1)`,
-                                [dayIdsToRemove]
-                            );
-
-                            // Delete the trip_days
-                            await client.query(
-                                `DELETE FROM trip_days WHERE day_id = ANY($1)`,
-                                [dayIdsToRemove]
-                            );
-
-                            logger.debug("Trip days removed", {
-                              count: currentDayCount - newDayCount,
-                            });
-                        }
-                    }
-
-                    // Update dates for remaining days
-                    const remainingDaysRes = await client.query(
-                        `SELECT * FROM trip_days WHERE plan_id = $1 ORDER BY day_number`,
-                        [planId]
+                if (dayIdsToRemove.length > 0) {
+                    await client.query(
+                        `DELETE FROM schedule_entries WHERE day_id = ANY($1)`,
+                        [dayIdsToRemove]
                     );
 
-                    for (const day of remainingDaysRes.rows) {
-                        const dayDate = new Date(startDate);
-                        dayDate.setDate(dayDate.getDate() + (day.day_number - 1));
-                        const dayDateStr = dayDate.toISOString().split("T")[0];
-
-                        await client.query(
-                            `UPDATE trip_days SET date = $1 WHERE day_id = $2`,
-                            [dayDateStr, day.day_id]
-                        );
-                    }
+                    await client.query(
+                        `DELETE FROM trip_days WHERE day_id = ANY($1)`,
+                        [dayIdsToRemove]
+                    );
                 }
+
+                // Ensure every day number in the range 1..newDayCount exists and has the correct date.
+                // Use upsert so sparse/legacy day sets do not cause duplicate key errors.
+                for (let i = 1; i <= newDayCount; i++) {
+                    const dayDate = new Date(startDate);
+                    dayDate.setDate(dayDate.getDate() + (i - 1));
+                    const dayDateStr = dayDate.toISOString().split("T")[0];
+
+                    await client.query(
+                        `INSERT INTO trip_days (plan_id, day_number, date)
+                         VALUES ($1, $2, $3)
+                         ON CONFLICT (plan_id, day_number)
+                         DO UPDATE SET date = EXCLUDED.date`,
+                        [planId, i, dayDateStr]
+                    );
+                }
+
+                logger.debug("Trip days synced to date range", { newDayCount });
             }
         }
 
