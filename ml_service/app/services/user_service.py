@@ -93,8 +93,8 @@ def load_user_for_recommendation(user_id: str, plan_id: str = None) -> dict | No
     if plan_id:
         plan_prefs = load_plan_preferences_from_postgres(plan_id)
         user_info.update(plan_prefs)
-    else:
-        user_info.setdefault("selected_preferences", [])
+
+    user_info.setdefault("selected_preferences", [])
 
     return user_info
 
