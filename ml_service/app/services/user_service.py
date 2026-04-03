@@ -9,6 +9,9 @@ from app.taxonomy import SWIPE_CARD_TAGS
 from app.config import DEFAULT_AGE, DEFAULT_PRICE_SENSITIVITY
 
 
+VALID_PREFERENCE_KEYS = set(SWIPE_CARD_TAGS.keys())
+
+
 def load_user_from_postgres(user_id: str) -> dict | None:
     """Load user data from PostgreSQL by UUID."""
     try:
@@ -36,34 +39,39 @@ def load_user_from_postgres(user_id: str) -> dict | None:
 
 
 def load_plan_preferences_from_postgres(plan_id: str) -> dict:
-    """Load travel plan preferences (8 wants_* boolean columns) from PostgreSQL."""
-    wants_columns = [
-        "wants_chill_cafe", "wants_dining_nightlife", "wants_art_history",
-        "wants_entertainment", "wants_nature", "wants_shopping",
-        "wants_accommodation", "wants_attractions",
-    ]
+    """Load travel plan preferences from normalized travel_plan_preferences."""
+    selected_preferences = []
+    seen_preferences = set()
 
     try:
         conn = get_postgres_conn()
         cur = conn.cursor()
         cur.execute(
-            f"SELECT {', '.join(wants_columns)} FROM travel_plans WHERE plan_id = %s",
+            "SELECT tp.plan_id, tpp.preference_key "
+            "FROM travel_plans tp "
+            "LEFT JOIN travel_plan_preferences tpp ON tp.plan_id = tpp.plan_id "
+            "WHERE tp.plan_id = %s",
             (plan_id,),
         )
-        row = cur.fetchone()
+        rows = cur.fetchall()
         cur.close()
         conn.close()
 
-        if row is None:
+        if not rows:
             print(f"[INFO] Travel plan {plan_id} not found in PostgreSQL")
             return {}
 
-        result = {}
-        for i, col in enumerate(wants_columns):
-            result[col] = 1 if row[i] else 0
+        for _, preference_key in rows:
+            if not preference_key:
+                continue
 
-        print(f"[INFO] Loaded plan preferences for {plan_id}: {sum(result.values())} wants enabled")
-        return result
+            normalized = str(preference_key).strip().lower()
+            if normalized in VALID_PREFERENCE_KEYS and normalized not in seen_preferences:
+                seen_preferences.add(normalized)
+                selected_preferences.append(normalized)
+
+        print(f"[INFO] Loaded plan preferences for {plan_id}: {len(selected_preferences)} selected preferences")
+        return {"selected_preferences": selected_preferences}
     except Exception as e:
         print(f"[WARN] PostgreSQL plan lookup failed for {plan_id}: {e}")
         return {}
@@ -86,12 +94,7 @@ def load_user_for_recommendation(user_id: str, plan_id: str = None) -> dict | No
         plan_prefs = load_plan_preferences_from_postgres(plan_id)
         user_info.update(plan_prefs)
     else:
-        for col in [
-            "wants_chill_cafe", "wants_dining_nightlife", "wants_art_history",
-            "wants_entertainment", "wants_nature", "wants_shopping",
-            "wants_accommodation", "wants_attractions",
-        ]:
-            user_info.setdefault(col, 0)
+        user_info.setdefault("selected_preferences", [])
 
     return user_info
 
@@ -128,17 +131,21 @@ def load_excluded_place_ids(user_id: str, plan_id: str = None) -> set:
 
 
 def expand_swipe_preferences(user_info: dict) -> dict:
-    """Expand 8 high-level wants_* into 71 fine-grained wants_* features.
+    """Expand selected_preferences into fine-grained wants_* features.
 
     Idempotent - calling twice has no extra effect.
     """
     if "wants_pub" in user_info:
         return user_info
 
+    selected_preferences = {
+        str(pref).strip().lower()
+        for pref in user_info.get("selected_preferences", [])
+        if pref is not None
+    }
+
     for card_name, tags in SWIPE_CARD_TAGS.items():
-        card_col = f"wants_{card_name}"
-        card_val = user_info.get(card_col, 0)
-        is_wanted = int(card_val) == 1 if card_val is not None else False
+        is_wanted = card_name in selected_preferences
 
         for tag in tags:
             tag_col = f"wants_{tag}"
