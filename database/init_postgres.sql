@@ -6,8 +6,6 @@ CREATE TABLE cities (
     city_id TEXT PRIMARY KEY DEFAULT uuid_generate_v4(),
     city_name VARCHAR(255) NOT NULL,
     country VARCHAR(255) NOT NULL,
-    lat DECIMAL(10, 8),
-    lon DECIMAL(11, 8),
     geom GEOGRAPHY(Point, 4326)
 );
 
@@ -26,7 +24,6 @@ CREATE TABLE users (
     preferred_temperature_unit VARCHAR(5) DEFAULT 'C',
     preferred_currency VARCHAR(5) DEFAULT 'USD',
 
-    signup_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     last_login TIMESTAMP WITH TIME ZONE,
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -47,8 +44,6 @@ CREATE TABLE places_of_interest (
     category VARCHAR(100),
     popularity_score DECIMAL(4,3),
     image_urls TEXT,
-    lat DECIMAL(10, 8),
-    lon DECIMAL(11, 8),
     geom GEOGRAPHY(Point, 4326),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
@@ -174,8 +169,7 @@ CREATE TABLE media_pins (
     photo_data TEXT,                       -- base64-encoded image (like profile_images)
     mood VARCHAR(10),                      -- emoji mood marker
     note TEXT,                             -- freeform text note
-    lat DECIMAL(10, 8),
-    lon DECIMAL(11, 8),
+    geom GEOGRAPHY(Point, 4326),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -196,6 +190,7 @@ CREATE INDEX idx_ai_cache_preference_tag ON ai_insights_cache(preference_tag);
 CREATE INDEX idx_user_interactions ON user_place_interactions(user_id, place_id);
 CREATE INDEX idx_poi_location ON places_of_interest USING GIST(geom);
 CREATE INDEX idx_media_pins_plan ON media_pins(plan_id);
+CREATE INDEX idx_media_pins_geom ON media_pins USING GIST(geom);
 
 -- Auto-update `updated_at
 -- Function to update 'updated_at' timestamp
