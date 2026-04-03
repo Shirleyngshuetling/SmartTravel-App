@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -178,6 +178,9 @@ const SignupScreen = ({ navigation }) => {
   const [budgetLimit, setBudgetLimit] = useState(''); // Optional
   const [loading, setLoading] = useState(false);
   const [touched, setTouched] = useState({}); //this is to track whcih fields have been touched by the user so errors only show after the user has interacted with a filed - more ui friendly
+  const scrollViewRef = useRef(null);
+  const formCardYRef = useRef(0);
+  const fieldYRef = useRef({});
 
 
   const budgetRanges = ['£0-£250', '£250-£500', '£500-£1.5k', '£1.5k-£3k', '£3k+'];
@@ -194,6 +197,23 @@ const SignupScreen = ({ navigation }) => {
   const passwordStrength = getPasswordStrength(password);
  
   const markTouched = (field) => setTouched((prev) => ({ ...prev, [field]: true }));
+
+  const setFieldY = (field, y) => {
+    fieldYRef.current[field] = y;
+  };
+
+  const scrollFieldIntoView = (field, topPadding = 90) => {
+    const fieldY = fieldYRef.current[field];
+    if (typeof fieldY !== 'number') return;
+
+    const targetY = Math.max(0, formCardYRef.current + fieldY - topPadding);
+    const animateScroll = () => {
+      scrollViewRef.current?.scrollTo({ y: targetY, animated: true });
+    };
+
+    requestAnimationFrame(animateScroll);
+    setTimeout(animateScroll, 180);
+  };
  
   const hasAnyError = Object.values(errors).some(Boolean);
 
@@ -260,7 +280,14 @@ const SignupScreen = ({ navigation }) => {
     >
       <SafeAreaView style={styles.container}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-          <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScrollView
+            ref={scrollViewRef}
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            automaticallyAdjustKeyboardInsets
+            showsVerticalScrollIndicator={false}
+          >
  
             <View style={styles.topBar}>
               <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -274,10 +301,18 @@ const SignupScreen = ({ navigation }) => {
             </View>
  
             {/* Account Details Card  */}
-            <View style={styles.formCard}>
+            <View
+              style={styles.formCard}
+              onLayout={(event) => {
+                formCardYRef.current = event.nativeEvent.layout.y;
+              }}
+            >
  
               {/* Username */}
-              <View style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('username') }]}>
+              <View
+                style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('username') }]}
+                onLayout={(event) => setFieldY('username', event.nativeEvent.layout.y)}
+              >
                 <Ionicons name="person-outline" size={20} color="#666" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
@@ -285,6 +320,7 @@ const SignupScreen = ({ navigation }) => {
                   placeholderTextColor="#999"
                   value={username}
                   onChangeText={setUsername}
+                  onFocus={() => scrollFieldIntoView('username')}
                   onBlur={() => markTouched('username')}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -300,7 +336,10 @@ const SignupScreen = ({ navigation }) => {
               <View style={styles.divider} />
  
               {/* Full Name */}
-              <View style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('fullName') }]}>
+              <View
+                style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('fullName') }]}
+                onLayout={(event) => setFieldY('fullName', event.nativeEvent.layout.y)}
+              >
                 <Ionicons name="card-outline" size={20} color="#666" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
@@ -308,6 +347,7 @@ const SignupScreen = ({ navigation }) => {
                   placeholderTextColor="#999"
                   value={fullName}
                   onChangeText={setFullName}
+                  onFocus={() => scrollFieldIntoView('fullName')}
                   onBlur={() => markTouched('fullName')}
                 />
                 {touched.fullName && (
@@ -321,7 +361,10 @@ const SignupScreen = ({ navigation }) => {
               <View style={styles.divider} />
  
               {/* Age */}
-              <View style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('age') }]}>
+              <View
+                style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('age') }]}
+                onLayout={(event) => setFieldY('age', event.nativeEvent.layout.y)}
+              >
                 <Ionicons name="calendar-outline" size={20} color="#666" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
@@ -329,6 +372,7 @@ const SignupScreen = ({ navigation }) => {
                   placeholderTextColor="#999"
                   value={age}
                   onChangeText={(text) => setAge(text.replace(/[^0-9]/g, ''))} // strips non-digits live
+                  onFocus={() => scrollFieldIntoView('age')}
                   onBlur={() => markTouched('age')}
                   keyboardType="numeric"
                   maxLength={3}
@@ -344,7 +388,10 @@ const SignupScreen = ({ navigation }) => {
               <View style={styles.divider} />
  
               {/* Email */}
-              <View style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('email') }]}>
+              <View
+                style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('email') }]}
+                onLayout={(event) => setFieldY('email', event.nativeEvent.layout.y)}
+              >
                 <Ionicons name="mail-outline" size={20} color="#666" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
@@ -352,6 +399,7 @@ const SignupScreen = ({ navigation }) => {
                   placeholderTextColor="#999"
                   value={email}
                   onChangeText={setEmail}
+                  onFocus={() => scrollFieldIntoView('email')}
                   onBlur={() => markTouched('email')}
                   keyboardType="email-address"
                   autoCapitalize="none"
@@ -368,7 +416,10 @@ const SignupScreen = ({ navigation }) => {
               <View style={styles.divider} />
  
               {/* Password */}
-              <View style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('password') }]}>
+              <View
+                style={[styles.inputRow, { borderLeftWidth: 3, borderLeftColor: fieldBorderColor('password') }]}
+                onLayout={(event) => setFieldY('password', event.nativeEvent.layout.y)}
+              >
                 <Ionicons name="lock-closed-outline" size={20} color="#666" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
@@ -376,6 +427,7 @@ const SignupScreen = ({ navigation }) => {
                   placeholderTextColor="#999"
                   value={password}
                   onChangeText={setPassword}
+                  onFocus={() => scrollFieldIntoView('password', 130)}
                   onBlur={() => markTouched('password')}
                   secureTextEntry
                 />
@@ -492,7 +544,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.2 }, { translateY: 15 }, { translateX: 6 }],
   },
   container: { flex: 1, paddingHorizontal: 24 },
-  scrollContent: { flexGrow: 1, paddingBottom: 20 },
+  scrollContent: { flexGrow: 1, paddingBottom: 96 },
   topBar: { height: 50, justifyContent: 'center', marginTop: 10 },
   backButton: {
     width: 40, height: 40, justifyContent: 'center', alignItems: 'center',

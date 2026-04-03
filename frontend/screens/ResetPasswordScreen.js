@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -96,6 +96,9 @@ const ResetPasswordScreen = ({ navigation, route }) => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [touched, setTouched] = useState({});
+  const scrollViewRef = useRef(null);
+  const cardYRef = useRef(0);
+  const fieldYRef = useRef({});
 
   const validateConfirmPassword = (value) => {
     if (!value) return 'Please confirm your password';
@@ -112,6 +115,23 @@ const ResetPasswordScreen = ({ navigation, route }) => {
   const hasAnyError = Object.values(errors).some(Boolean);
 
   const markTouched = (field) => setTouched((prev) => ({ ...prev, [field]: true }));
+
+  const setFieldY = (field, y) => {
+    fieldYRef.current[field] = y;
+  };
+
+  const scrollFieldIntoView = (field, topPadding = 120) => {
+    const fieldY = fieldYRef.current[field];
+    if (typeof fieldY !== 'number') return;
+
+    const targetY = Math.max(0, cardYRef.current + fieldY - topPadding);
+    const animateScroll = () => {
+      scrollViewRef.current?.scrollTo({ y: targetY, animated: true });
+    };
+
+    requestAnimationFrame(animateScroll);
+    setTimeout(animateScroll, 180);
+  };
 
   const fieldBorderColor = (field) => {
     if (!touched[field]) return '#ddd';
@@ -161,8 +181,11 @@ const ResetPasswordScreen = ({ navigation, route }) => {
           style={styles.keyboardView}
         >
           <ScrollView
+            ref={scrollViewRef}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            automaticallyAdjustKeyboardInsets
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.topBar}>
@@ -171,11 +194,19 @@ const ResetPasswordScreen = ({ navigation, route }) => {
               </TouchableOpacity>
             </View>
 
-            <View style={styles.combinedCard}>
+            <View
+              style={styles.combinedCard}
+              onLayout={(event) => {
+                cardYRef.current = event.nativeEvent.layout.y;
+              }}
+            >
               <Text style={styles.title}>New Password</Text>
               <Text style={styles.subtitle}>Choose a secure password for your account.</Text>
 
-              <View style={[styles.inputRow, { borderColor: fieldBorderColor('newPassword') }]}>
+              <View
+                style={[styles.inputRow, { borderColor: fieldBorderColor('newPassword') }]}
+                onLayout={(event) => setFieldY('newPassword', event.nativeEvent.layout.y)}
+              >
                 <Ionicons name="lock-closed-outline" size={20} color="#666" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
@@ -183,6 +214,7 @@ const ResetPasswordScreen = ({ navigation, route }) => {
                   secureTextEntry
                   value={newPassword}
                   onChangeText={setNewPassword}
+                  onFocus={() => scrollFieldIntoView('newPassword', 130)}
                   onBlur={() => markTouched('newPassword')}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -237,7 +269,10 @@ const ResetPasswordScreen = ({ navigation, route }) => {
                 </View>
               )}
 
-              <View style={[styles.inputRow, { borderColor: fieldBorderColor('confirmPassword') }]}>
+              <View
+                style={[styles.inputRow, { borderColor: fieldBorderColor('confirmPassword') }]}
+                onLayout={(event) => setFieldY('confirmPassword', event.nativeEvent.layout.y)}
+              >
                 <Ionicons name="shield-checkmark-outline" size={20} color="#666" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
@@ -245,6 +280,7 @@ const ResetPasswordScreen = ({ navigation, route }) => {
                   secureTextEntry
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
+                  onFocus={() => scrollFieldIntoView('confirmPassword', 110)}
                   onBlur={() => markTouched('confirmPassword')}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -284,7 +320,7 @@ const styles = StyleSheet.create({
   },
   keyboardView: { flex: 1 },
   container: { flex: 1, paddingHorizontal: 24 },
-  scrollContent: { flexGrow: 1, paddingBottom: 20 },
+  scrollContent: { flexGrow: 1, paddingBottom: 96 },
   topBar: { height: 50, justifyContent: 'center', marginTop: 10 },
   backButton: {
     width: 40,
