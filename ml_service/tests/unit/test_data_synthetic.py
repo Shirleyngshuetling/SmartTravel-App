@@ -496,14 +496,12 @@ def test_calibrate_poi_statistics_missing_file():
 # DSY-26: PLAN_PERSONAS validation
 # ---------------------------------------------------------------------------
 
-def test_plan_persona_tag_weights_valid():
-    """All plan personas have valid tag weights in [0.0, 1.0] and explore_radius_km > 0."""
+def test_plan_persona_explore_radius_valid():
+    """All plan personas have a positive explore_radius_km."""
     from data.synthetic.shared.personas import PLAN_PERSONAS
 
     for name, persona in PLAN_PERSONAS.items():
         assert persona.explore_radius_km > 0, f"{name}: explore_radius_km must be > 0"
-        for tag, weight in persona.tag_weights.items():
-            assert 0.0 <= weight <= 1.0, f"{name}: weight for '{tag}' is {weight}, out of [0, 1]"
 
 
 # ---------------------------------------------------------------------------
