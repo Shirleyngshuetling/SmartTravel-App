@@ -43,7 +43,7 @@ from data.synthetic.users.plan_generator import generate_travel_plans
 # ==========================================================
 # Combined Generation (backward compatibility alias)
 # ==========================================================
-def generate_users_with_swipe_preferences(n: int = 1500) -> Tuple[pd.DataFrame, pd.DataFrame]:
+def generate_users_with_swipe_preferences(n: int = 10000) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Generate both users and travel plans.
 
     Parameters
@@ -65,7 +65,7 @@ def generate_users_with_swipe_preferences(n: int = 1500) -> Tuple[pd.DataFrame, 
 # Entry Point
 # ==========================================================
 if __name__ == "__main__":
-    users_df, plans_df = generate_users_with_swipe_preferences(n=2000)
+    users_df, plans_df = generate_users_with_swipe_preferences(n=10000)
 
     # Save users
     users_path = PROCESSED_DIR / "users.csv"
