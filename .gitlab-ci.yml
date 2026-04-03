@@ -92,6 +92,22 @@ backend-unit-tests:
     expose_as: 'Backend Coverage Report'
     name: 'coverage-report'
 
+# Frontend Unit Tests
+# Uses Dockerfile.test to run Jest tests for React Native/Expo frontend
+frontend-unit-tests:
+  stage: test
+  timeout: 30m
+  image: docker:latest
+  services:
+    - docker:dind
+  before_script:
+    - docker system prune -f || true
+  script:
+    - cd frontend
+    - docker build -f Dockerfile.test -t frontend-test .
+    - docker run --rm -e CI=true frontend-test sh -c "npm test -- --ci --watchAll=false --runInBand"
+  allow_failure: false
+
 # ==============================================================================
 # INTEGRATION TESTS (Future Implementation)
 # ==============================================================================
