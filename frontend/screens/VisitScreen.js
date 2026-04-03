@@ -55,6 +55,26 @@ const VIBE_TO_OSM_TAGS = {
   wants_attractions: 'tourism=attraction|tourism=viewpoint',
 };
 
+const normalizeMediaPin = (pin) => {
+  const lat = pin?.lat != null ? Number(pin.lat) : Number(pin?.location?.latitude);
+  const lon = pin?.lon != null ? Number(pin.lon) : Number(pin?.location?.longitude);
+  const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
+
+  const rawTimestamp = pin?.timestamp ?? pin?.created_at;
+  const parsedTimestamp = rawTimestamp instanceof Date
+    ? rawTimestamp
+    : (rawTimestamp ? new Date(rawTimestamp) : new Date());
+
+  return {
+    ...pin,
+    id: pin?.id || pin?.pin_id,
+    dayIndex: pin?.dayIndex ?? pin?.day_index ?? 0,
+    photo: pin?.photo || pin?.photo_data || null,
+    location: pin?.location || (hasCoords ? { latitude: lat, longitude: lon } : null),
+    timestamp: Number.isNaN(parsedTimestamp.getTime()) ? new Date() : parsedTimestamp,
+  };
+};
+
 const VisitScreen = () => {
   const navigation = useNavigation();
   const {
@@ -262,6 +282,17 @@ const VisitScreen = () => {
     }, [activePlan?.backendId, loadPlanCompletion])
   );
 
+  // Keep local pin UI in sync with persisted pins from VisitContext.
+  useEffect(() => {
+    if (!activePlan?.backendId) {
+      setMediaPins([]);
+      return;
+    }
+
+    const pins = getMediaPins(activePlan.backendId) || [];
+    setMediaPins(pins.map(normalizeMediaPin));
+  }, [activePlan?.backendId, getMediaPins]);
+
   useEffect(() => {
     const allPlaces = dayAssignments.days.flat();
     allPlaces.forEach(place => {
@@ -461,7 +492,6 @@ const VisitScreen = () => {
           }
 
           endVisit(activePlan?.backendId, dayAssignments.days.length);
-          setMediaPins([]);
         },
       },
     ]);
@@ -671,7 +701,7 @@ const VisitScreen = () => {
   // TRIP-END SHARE SCREEN (all days completed)
   // ═══════════════════════════════════════════════════════════════
   if (tripEndSummary) {
-    const allPins = getMediaPins(activePlan?.backendId);
+    const allPins = mediaPins;
     return (
       <View style={vs.container}>
         <StatusBar barStyle="dark-content" />
@@ -710,7 +740,7 @@ const VisitScreen = () => {
   // DAY-END SUMMARY SCREEN
   // ═══════════════════════════════════════════════════════════════
   if (dayEndSummary) {
-    const dayPins = getMediaPins(activePlan?.backendId).filter(p => p.dayIndex === dayEndSummary.dayIndex);
+    const dayPins = mediaPins.filter(p => p.dayIndex === dayEndSummary.dayIndex);
     const summaryDayPlaces = dayAssignments.days[dayEndSummary.dayIndex] || [];
     const dayTotal = summaryDayPlaces.length;
     const dayVisited = summaryDayPlaces.filter((p) => p.schedule_id && isPlaceVisited(p)).length;
