@@ -14,7 +14,7 @@ export async function getUserProfile(userId) {
     try {
         //Query the user by their ID
         res = await client.query(
-            `SELECT user_id, username, full_name, age, email, signup_date,
+            `SELECT user_id, username, full_name, age, email,
                     preferred_language, preferred_distance_unit, preferred_temperature_unit, preferred_currency,
                     created_at, updated_at, last_login, is_active
             FROM users
@@ -56,7 +56,7 @@ export async function updateUserProfile(userId, updates) {
         UPDATE users
         SET ${fields.join(", ")}, updated_at = NOW()
         WHERE user_id = $${idx}
-        RETURNING user_id, username, full_name, age, email, signup_date,
+        RETURNING user_id, username, full_name, age, email,
                  preferred_language, preferred_distance_unit, preferred_temperature_unit, preferred_currency,
                  created_at, updated_at, last_login, is_active
     `;
@@ -92,8 +92,8 @@ export async function getUserWishlist(userId) {
                 pi.city_id,
                 pi.category,
                 pi.image_urls,
-                pi.lat,
-                pi.lon,
+                ST_Y(pi.geom::geometry) AS lat,
+                ST_X(pi.geom::geometry) AS lon,
                 pi.popularity_score,
                 COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
                 COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine
@@ -157,13 +157,13 @@ export async function exportUserData(userId) {
     const client = await pool.connect();
     try {
         const [profile, tripbag, plans, days, entries, interactions, pins, searches, image] = await Promise.all([
-            client.query(`SELECT user_id, username, full_name, age, email, signup_date, preferred_language, preferred_distance_unit, preferred_temperature_unit, preferred_currency, created_at, updated_at, last_login, is_active FROM users WHERE user_id = $1`, [userId]),
+            client.query(`SELECT user_id, username, full_name, age, email, preferred_language, preferred_distance_unit, preferred_temperature_unit, preferred_currency, created_at, updated_at, last_login, is_active FROM users WHERE user_id = $1`, [userId]),
             client.query(`SELECT * FROM tripbag_items WHERE user_id = $1`, [userId]),
             client.query(`SELECT * FROM travel_plans WHERE user_id = $1`, [userId]),
             client.query(`SELECT * FROM trip_days WHERE plan_id IN (SELECT plan_id FROM travel_plans WHERE user_id = $1)`, [userId]),
             client.query(`SELECT schedule_id, day_id, place_id, sequence_order, notes, is_completed, created_at, updated_at FROM schedule_entries WHERE day_id IN (SELECT day_id FROM trip_days WHERE plan_id IN (SELECT plan_id FROM travel_plans WHERE user_id = $1))`, [userId]),
             client.query(`SELECT * FROM user_place_interactions WHERE user_id = $1`, [userId]),
-            client.query(`SELECT pin_id, plan_id, day_index, place_id, mood, note, lat, lon, created_at FROM media_pins WHERE plan_id IN (SELECT plan_id FROM travel_plans WHERE user_id = $1)`, [userId]),
+            client.query(`SELECT pin_id, plan_id, day_index, place_id, mood, note, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon, created_at FROM media_pins WHERE plan_id IN (SELECT plan_id FROM travel_plans WHERE user_id = $1)`, [userId]),
             client.query(`SELECT * FROM search_history WHERE user_id = $1`, [userId]),
             client.query(`SELECT user_id, updated_at FROM profile_images WHERE user_id = $1::TEXT`, [userId]),
         ]);

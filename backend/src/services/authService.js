@@ -19,7 +19,7 @@ export async function registerUser(username, password, full_name, email) {
   try {
     // Insert user into PostgreSQL
     res = await client.query(
-      'INSERT INTO users (username, full_name, password_hash, email, signup_date, is_active, created_at, updated_at) VALUES ($1, $2, $3, $4, NOW(), TRUE, NOW(), NOW()) RETURNING user_id, username',
+      'INSERT INTO users (username, full_name, password_hash, email, is_active, created_at, updated_at) VALUES ($1, $2, $3, $4, TRUE, NOW(), NOW()) RETURNING user_id, username',
       [username, full_name, password, email],
     );
   } catch (err) {

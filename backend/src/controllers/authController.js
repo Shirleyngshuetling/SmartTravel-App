@@ -135,8 +135,8 @@ export const registerUserHandler = async (req, res) => {
     try {
       const result = await client.query(
         `INSERT INTO users
-        (username, full_name, password_hash, email, age, price_sensitivity, signup_date, is_active, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, NOW(), TRUE, NOW(), NOW())
+        (username, full_name, password_hash, email, age, price_sensitivity, is_active, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, TRUE, NOW(), NOW())
         RETURNING user_id, username`,
         [username, full_name, hashPassword, email.toLowerCase(), age, budget_limit],
       );
