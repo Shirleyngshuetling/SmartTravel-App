@@ -57,26 +57,35 @@ const OtpVerificationScreen = ({ navigation, route }) => {
   return (
     <ImageBackground source={require('../appPhoto/V1_background.png')} style={styles.background} imageStyle={styles.bgImageStyle}>
       <SafeAreaView style={styles.container}>
+        <View style={styles.topBar}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+            <Ionicons name="chevron-back" size={28} color="#000" />
+          </TouchableOpacity>
+        </View>
+
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
-          <ScrollView contentContainerStyle={styles.scrollContent}>
-            <View style={styles.headerSection}>
+          <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <View style={styles.combinedCard}>
               <Text style={styles.title}>Verify Code</Text>
               <Text style={styles.subtitle}>Enter the verification code sent to {deliveryHint || 'your email'}</Text>
+
+              <View style={styles.otpContainer}>
+                <TextInput
+                  style={styles.otpInput}
+                  placeholder="000000"
+                  placeholderTextColor="#9aa0a6"
+                  value={otpInput}
+                  onChangeText={setOtpInput}
+                  keyboardType="number-pad"
+                  maxLength={8}
+                  letterSpacing={16}
+                />
+              </View>
+
+              <TouchableOpacity style={[styles.verifyButton, loading && { opacity: 0.7 }]} onPress={handleVerifyOTP} disabled={loading}>
+                {loading ? <ActivityIndicator color="white" /> : <Text style={styles.verifyButtonText}>Verify & Proceed</Text>}
+              </TouchableOpacity>
             </View>
-            <View style={styles.otpContainer}>
-              <TextInput
-                style={styles.otpInput}
-                placeholder="000000"
-                value={otpInput}
-                onChangeText={setOtpInput}
-                keyboardType="number-pad"
-                maxLength={8}
-                letterSpacing={20}
-              />
-            </View>
-            <TouchableOpacity style={[styles.verifyButton, loading && { opacity: 0.7 }]} onPress={handleVerifyOTP} disabled={loading}>
-              {loading ? <ActivityIndicator color="white" /> : <Text style={styles.verifyButtonText}>Verify & Proceed</Text>}
-            </TouchableOpacity>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -85,16 +94,56 @@ const OtpVerificationScreen = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
-    background: { flex: 1 },
-    bgImageStyle: { resizeMode: 'cover', transform: [{ scale: 1.2 }, { translateY: 15 }, { translateX: 6 }] },
-    container: { flex: 1, paddingHorizontal: 24 },
-    scrollContent: { flexGrow: 1, justifyContent: 'center' },
-    headerSection: { marginBottom: 40 },
-    title: { fontFamily: 'Poppins-Bold', fontSize: 32 },
-    subtitle: { fontSize: 16, color: '#444' },
-    otpContainer: { backgroundColor: 'white', borderRadius: 12, height: 80, justifyContent: 'center', marginBottom: 30 },
-    otpInput: { textAlign: 'center', fontSize: 36, fontFamily: 'Poppins-Bold' },
-    verifyButton: { backgroundColor: 'black', height: 56, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-    verifyButtonText: { color: 'white', fontFamily: 'Poppins-Bold', fontSize: 16 }
+  background: { flex: 1, width: '100%', height: '100%' },
+  bgImageStyle: { resizeMode: 'cover', transform: [{ scale: 1.2 }, { translateY: 15 }, { translateX: 6 }] },
+  container: { flex: 1, paddingHorizontal: 24 },
+  scrollContent: { flexGrow: 1, justifyContent: 'center', paddingVertical: 20 },
+  topBar: {
+    position: 'absolute',
+    top: 10,
+    left: 24,
+    zIndex: 2,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.5)',
+    borderRadius: 20,
+  },
+  title: { fontFamily: 'Poppins-Bold', fontSize: 32, color: '#000' },
+  subtitle: { fontFamily: 'Inter-Regular', fontSize: 16, color: '#444', marginTop: 6, marginBottom: 18, lineHeight: 22 },
+  combinedCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.82)',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.95)',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+    padding: 20,
+  },
+  otpContainer: {
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderRadius: 14,
+    minHeight: 82,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.08)',
+  },
+  otpInput: { textAlign: 'center', fontSize: 34, fontFamily: 'Poppins-Bold', color: '#000' },
+  verifyButton: {
+    backgroundColor: 'black',
+    height: 56,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 18,
+  },
+  verifyButtonText: { color: 'white', fontFamily: 'Poppins-Bold', fontSize: 16 }
 });
 export default OtpVerificationScreen;
