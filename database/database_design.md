@@ -13,19 +13,20 @@ Used for stable, transactional records such as users, destinations, plans, trip 
 
 | Table                     | Key Columns / Fields                                                                                                                                                                                                                                                                                                             | Purpose                                                                                                                |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| **cities**                | `city_id`, `city_name`, `country`, `lat`, `lon`, `geom`                                                                                                                                                                                                                                                                          | Stores basic city metadata. Supports geospatial operations via PostGIS.                                                |
-| **users**                 | `user_id`, `username`, `full_name`, `email`, `password_hash`, `age`, `price_sensitivity`, `signup_date`, `last_login`, `is_active`, `created_at`, `updated_at`                                                                                                                                            | Stores user accounts, traveler attributes, and preference information for personalization.                             |
+| **cities**                | `city_id`, `city_name`, `country`, `geom`                                                                                                                                                                                                                                                                                       | Stores basic city metadata. Supports geospatial operations via PostGIS.                                                |
+| **users**                 | `user_id`, `username`, `full_name`, `email`, `password_hash`, `age`, `price_sensitivity`, `preferred_language`, `preferred_distance_unit`, `preferred_temperature_unit`, `preferred_currency`, `last_login`, `is_active`, `created_at`, `updated_at` | Stores user accounts, traveler attributes, and preference information for personalization.                             |
 | **profile_images**        | `user_id`, `image_data`, `updated_at`                                                                                                                                                                                                                                                                                            | Stores user profile image data (base64) in a 1:1 relation with users.                                                  |
-| **places_of_interest**    | `place_id`, `google_id`, `city_id`, `place_name`, `category`, `popularity_score`, `image_urls`, `lat`, `lon`, `geom`, `created_at`, `updated_at`                                                                                          | Core POI dataset used for Explore, Tripbag, itinerary generation, and ML recommendation features.                      |
+| **places_of_interest**    | `place_id`, `google_id`, `city_id`, `place_name`, `category`, `popularity_score`, `image_urls`, `geom`, `created_at`, `updated_at`                                                                                          | Core POI dataset used for Explore, Tripbag, itinerary generation, and ML recommendation features.                      |
 | **poi_tags**              | `poi_tag_id`, `place_id`, `tag_name`, `created_at`                                                                                                                                                                                                                                                                              | Normalized POI tags (many tags per place). Enforces unique `(place_id, tag_name)`.                                     |
 | **poi_cuisines**          | `poi_cuisine_id`, `place_id`, `cuisine_name`, `created_at`                                                                                                                                                                                                                                                                      | Normalized POI cuisines (many cuisines per place). Enforces unique `(place_id, cuisine_name)`.                         |
-| **travel_plans**          | `plan_id`, `user_id`, `plan_name`, `city_id`, `start_date`, `end_date`, `wants_chill_cafe`, `wants_dining_nightlife`, `wants_art_history`, `wants_entertainment`, `wants_nature`, `wants_shopping`, `wants_accommodation`, `wants_attractions`, `created_at`, `updated_at` | Stores a user's trip configuration and thematic preferences, defining the base structure for itinerary planning.       |
+| **travel_plans**          | `plan_id`, `user_id`, `plan_name`, `city_id`, `start_date`, `end_date`, `created_at`, `updated_at` | Stores a user's trip configuration and core metadata for itinerary planning.       |
+| **travel_plan_preferences** | `plan_id`, `preference_key`, `created_at` | Normalized many-to-one preference mapping for travel plans (e.g. chill_cafe, art_history). Replaces fixed boolean columns in `travel_plans`. |
 | **trip_days**             | `day_id`, `plan_id`, `day_number`, `date`                                                                                                                                                                                                                                                                                        | Represents individual days within a travel plan. Used to group scheduled activities chronologically.                   |
 | **tripbag_items**         | `tripbag_id`, `user_id`, `place_id`, `added_at`                                                                                                                                                                                                                                            | Stores wishlist-style saved places (“Tripbag”), with one record per user-place pair.                            |
-| **schedule_entries**      | `schedule_id`, `day_id`, `place_id`, `sequence_order`, `notes`, `is_completed`, `created_at`, `updated_at`                                                                                                                                                         | Represents itinerary items scheduled for each day. Supports ordering and completion status.          |
-| **search_history**        | `search_id`, `user_id`, `search_query`, `search_filters(JSONB)`, `result_count`, `searched_at`                                                                                                                                                                                                                                   | Stores user search activity for personalization and UI history display.                                                |
-| **ai_insights_cache**     | `cache_id`, `place_id`, `context_hash`, `dynamic_tags[]`, `short_description`, `pro_tips[]`, `crowd_vibe_guess`, `match_percentage`, `created_at`, `expires_at`, `updated_at`                                                                                                                                                                                                                               | Caches AI insights for places with 24-hour TTL, aligned to the current Place Insights modal payload.                                 |
-| **user_place_interactions** | `interaction_id`, `user_id`, `place_id`, `pre_visit_interest`, `post_visit_rating`, `feedback_tags`, `created_at`, `updated_at`                                                                                                                                                                                                                                     | Captures pre-visit interest and post-visit feedback for places. Supports AI insights personalization and learning.          |
+| **schedule_entries**      | `schedule_id`, `day_id`, `place_id`, `sequence_order`, `notes`, `is_completed`, `dwell_minutes`, `created_at`, `updated_at`                                                                                                                                              | Represents itinerary items scheduled for each day. Supports ordering, completion status, and time spent at location. |
+| **ai_insights_cache**     | `cache_id`, `place_id`, `preference_tag`, `dynamic_tags[]`, `short_description`, `pro_tips[]`, `crowd_vibe_guess`, `created_at`, `updated_at`                                                                                                                                                                                                                               | Caches AI insights for places per preference tag, aligned to the current Place Insights modal payload.                  |
+| **user_place_interactions** | `interaction_id`, `user_id`, `place_id`, `pre_visit_interest`, `post_visit_rating`, `feedback_tags`, `created_at`, `updated_at`                                                                                                                                                                                                                                     | Captures pre-visit interest and post-visit feedback for places. Supports AI insights personalization and learning.      |
+| **media_pins**            | `pin_id`, `plan_id`, `day_index`, `place_id`, `photo_data`, `mood`, `note`, `geom`, `created_at`                                                                                                                                                                                                                                 | Stores photo, mood, and note footprints captured during a visit. Links to a specific day within a plan and location.   |
 
 
 ---
@@ -44,9 +45,7 @@ Table cities {
   city_id text [pk]
   city_name varchar
   country varchar
-  lat float
-  lon float
-  geom geography
+  geom geography(Point, 4326)
 }
 
 Table users {
@@ -57,7 +56,10 @@ Table users {
   password_hash varchar
   age integer
   price_sensitivity integer
-  signup_date timestamp
+  preferred_language varchar
+  preferred_distance_unit varchar
+  preferred_temperature_unit varchar
+  preferred_currency varchar
   last_login timestamp
   is_active boolean
   created_at timestamp
@@ -78,8 +80,6 @@ Table places_of_interest {
   category varchar
   popularity_score float
   image_urls text
-  lat float
-  lon float
   geom geography
   created_at timestamp
   updated_at timestamp
@@ -114,16 +114,18 @@ Table travel_plans {
   city_id text
   start_date date
   end_date date
-  wants_chill_cafe boolean
-  wants_dining_nightlife boolean
-  wants_art_history boolean
-  wants_entertainment boolean
-  wants_nature boolean
-  wants_shopping boolean
-  wants_accommodation boolean
-  wants_attractions boolean
   created_at timestamp
   updated_at timestamp
+}
+
+Table travel_plan_preferences {
+  plan_id text
+  preference_key varchar
+  created_at timestamp
+
+  Indexes {
+    (plan_id, preference_key) [unique]
+  }
 }
 
 Table trip_days {
@@ -155,34 +157,24 @@ Table schedule_entries {
   sequence_order integer
   notes text
   is_completed boolean
+  dwell_minutes integer
   created_at timestamp
   updated_at timestamp
-}
-
-Table search_history {
-  search_id text [pk]
-  user_id text
-  search_query varchar
-  search_filters jsonb
-  result_count integer
-  searched_at timestamp
 }
 
 Table ai_insights_cache {
   cache_id text [pk]
   place_id text
-  context_hash text
+  preference_tag varchar
   dynamic_tags text[]
   short_description text
   pro_tips text[]
   crowd_vibe_guess varchar
-  match_percentage integer
   created_at timestamp
-  expires_at timestamp
   updated_at timestamp
 
   Indexes {
-    (place_id, context_hash) [unique]
+    (place_id, preference_tag) [unique]
   }
 }
 
@@ -201,6 +193,18 @@ Table user_place_interactions {
   }
 }
 
+Table media_pins {
+  pin_id text [pk]
+  plan_id text
+  day_index integer
+  place_id text
+  photo_data text
+  mood varchar
+  note text
+  geom geography(Point, 4326)
+  created_at timestamp
+}
+
 /* Relationships */
 
 Ref: profile_images.user_id > users.user_id
@@ -209,15 +213,17 @@ Ref: poi_tags.place_id > places_of_interest.place_id
 Ref: poi_cuisines.place_id > places_of_interest.place_id
 Ref: travel_plans.user_id > users.user_id
 Ref: travel_plans.city_id > cities.city_id
+Ref: travel_plan_preferences.plan_id > travel_plans.plan_id
 Ref: trip_days.plan_id > travel_plans.plan_id
 Ref: tripbag_items.user_id > users.user_id
 Ref: tripbag_items.place_id > places_of_interest.place_id
 Ref: schedule_entries.day_id > trip_days.day_id
 Ref: schedule_entries.place_id > places_of_interest.place_id
-Ref: search_history.user_id > users.user_id
 Ref: ai_insights_cache.place_id > places_of_interest.place_id
 Ref: user_place_interactions.user_id > users.user_id
 Ref: user_place_interactions.place_id > places_of_interest.place_id
+Ref: media_pins.plan_id > travel_plans.plan_id
+Ref: media_pins.place_id > places_of_interest.place_id
 ```
 
 ## 2 MongoDB (Flexible Events, Features, Snapshots)
