@@ -1,26 +1,56 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform, ScrollView, Alert } from 'react-native';
+import { View, Text, StyleSheet, ImageBackground, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 const OtpVerificationScreen = ({ navigation, route }) => {
   const { t } = useTranslation();
-  // Make sure these names match exactly what was sent from ForgotPassword
-  const { email, otp, userName } = route.params;
+  const { challengeId, deliveryHint } = route.params || {};
   
   const [otpInput, setOtpInput] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleVerifyOTP = () => {
-    // Debugging: This will show you in the console what the app thinks the OTP is
-    console.log("Expected OTP:", otp);
-    console.log("User Entered:", otpInput);
+  const verifyOtpUrl = `${API_BASE_URL}/api/otp/verify-password-reset-otp`;
 
-    if (otpInput.trim() === otp.toString()) {
-      Alert.alert(t('success'), t('otp_verified'));
-      navigation.navigate('NewPassword', { email: email, userName: userName });
-    } else {
+  const handleVerifyOTP = async () => {
+    if (!challengeId) {
+      Alert.alert(t('error'), 'Password reset session expired. Please request a new code.');
+      return;
+    }
+
+    if (!otpInput.trim()) {
       Alert.alert(t('error'), t('incorrect_otp'));
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response = await fetch(verifyOtpUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challengeId,
+          otp: otpInput.trim(),
+        }),
+      });
+
+      const payload = await response.json().catch(() => ({}));
+
+      if (!response.ok || !payload.resetToken) {
+        Alert.alert(t('error'), payload.message || t('incorrect_otp'));
+        return;
+      }
+
+      Alert.alert(t('success'), t('otp_verified'));
+      navigation.navigate('NewPassword', { resetToken: payload.resetToken });
+    } catch {
+      Alert.alert(t('error'), t('otp_server_down'));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -31,21 +61,21 @@ const OtpVerificationScreen = ({ navigation, route }) => {
           <ScrollView contentContainerStyle={styles.scrollContent}>
             <View style={styles.headerSection}>
               <Text style={styles.title}>Verify Code</Text>
-              <Text style={styles.subtitle}>Enter the 4-digit code sent to {email}</Text>
+              <Text style={styles.subtitle}>Enter the verification code sent to {deliveryHint || 'your email'}</Text>
             </View>
             <View style={styles.otpContainer}>
               <TextInput
                 style={styles.otpInput}
-                placeholder="0000"
+                placeholder="000000"
                 value={otpInput}
                 onChangeText={setOtpInput}
                 keyboardType="number-pad"
-                maxLength={4}
+                maxLength={8}
                 letterSpacing={20}
               />
             </View>
-            <TouchableOpacity style={styles.verifyButton} onPress={handleVerifyOTP}>
-              <Text style={styles.verifyButtonText}>Verify & Proceed</Text>
+            <TouchableOpacity style={[styles.verifyButton, loading && { opacity: 0.7 }]} onPress={handleVerifyOTP} disabled={loading}>
+              {loading ? <ActivityIndicator color="white" /> : <Text style={styles.verifyButtonText}>Verify & Proceed</Text>}
             </TouchableOpacity>
           </ScrollView>
         </KeyboardAvoidingView>
