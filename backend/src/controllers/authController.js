@@ -85,6 +85,14 @@ import logger from "../utils/logger.js";
     return null;
   }
 
+const DEFAULT_INACTIVITY_DEACTIVATION_DAYS = 90;
+
+const getInactivityDeactivationDays = () => {
+  const parsed = Number.parseInt(process.env.INACTIVITY_DEACTIVATION_DAYS || "", 10);
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return DEFAULT_INACTIVITY_DEACTIVATION_DAYS;
+};
+
 /**
  * Registers a new user in the system.
  * Validates username and password, hashes the password, and creates a user record.
@@ -189,12 +197,12 @@ export const loginUserHandler = async (req, res) => {
     client = await pool.connect();
 
     // Query database for the user with the given username
-    // Only select active users (is_active=TRUE)
     const result = await client.query(
       `SELECT user_id, username, password_hash,
-              preferred_language, preferred_distance_unit, preferred_temperature_unit, preferred_currency
+              preferred_language, preferred_distance_unit, preferred_temperature_unit, preferred_currency,
+              is_active, last_login, created_at
        FROM users
-       WHERE username = $1 AND is_active = TRUE`,
+       WHERE username = $1`,
       [username.trim()],
     );
 
@@ -204,6 +212,31 @@ export const loginUserHandler = async (req, res) => {
     }
 
     const user = result.rows[0];
+    const inactivityDays = getInactivityDeactivationDays();
+
+    if (user.is_active === false) {
+      return res.status(403).json({
+        message: "Account is deactivated. Please contact support.",
+      });
+    }
+
+    // Auto-deactivate stale accounts based on the most recent activity timestamp.
+    const deactivationResult = await client.query(
+      `UPDATE users
+       SET is_active = FALSE,
+           updated_at = NOW()
+       WHERE user_id = $1
+         AND is_active = TRUE
+         AND COALESCE(last_login, created_at) < NOW() - make_interval(days => $2::int)
+       RETURNING user_id`,
+      [user.user_id, inactivityDays],
+    );
+
+    if (deactivationResult.rowCount > 0) {
+      return res.status(403).json({
+        message: `Account deactivated after ${inactivityDays} days of inactivity. Please contact support.`,
+      });
+    }
 
     // Compare the input password with the hashed password stored in database using bcrypt
     const match = await bcrypt.compare(password, user.password_hash);
@@ -211,6 +244,22 @@ export const loginUserHandler = async (req, res) => {
     // If it doesn't match, user has not entered correct login details
     if (!match) {
       return res.status(401).json({ message: "Incorrect username or password." });
+    }
+
+    // Record real account activity at successful login.
+    // Keep this non-blocking so transient DB write issues don't prevent sign-in.
+    try {
+      await client.query(
+        `UPDATE users
+         SET last_login = NOW(), is_active = TRUE
+         WHERE user_id = $1`,
+        [user.user_id],
+      );
+    } catch (updateErr) {
+      logger.error("Login activity update failed", {
+        user_id: user.user_id,
+        error: updateErr.message,
+      });
     }
 
     // Create a JWT token to contain the user_id and username, signed with a secret key which expires in one hour
