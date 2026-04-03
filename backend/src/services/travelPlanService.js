@@ -1,5 +1,63 @@
 import pool from "../clients/pgClient.js";
 import logger from "../utils/logger.js";
+import { normalizeSelectedPreferences } from "../utils/planPreferences.js";
+
+const PLAN_PREFERENCE_SELECT_SQL = `
+                COALESCE(tp_prefs.selected_preferences, ARRAY[]::text[]) AS selected_preferences
+`;
+
+const PLAN_PREFERENCE_JOIN_SQL = `
+             LEFT JOIN LATERAL (
+                 SELECT
+                     array_agg(tpp.preference_key ORDER BY tpp.preference_key) AS selected_preferences
+                 FROM travel_plan_preferences tpp
+                 WHERE tpp.plan_id = tp.plan_id
+             ) tp_prefs ON TRUE
+`;
+
+function extractSelectedPreferencesFromPayload(payload = {}) {
+    return normalizeSelectedPreferences(payload.selected_preferences ?? []);
+}
+
+function attachPreferenceFields(plan, selectedPreferences) {
+    return {
+        ...plan,
+        selected_preferences: selectedPreferences,
+    };
+}
+
+async function getSelectedPreferences(client, planId) {
+    const preferenceRes = await client.query(
+        `SELECT preference_key
+         FROM travel_plan_preferences
+         WHERE plan_id = $1
+         ORDER BY preference_key`,
+        [planId]
+    );
+
+    return preferenceRes.rows.map(row => row.preference_key);
+}
+
+async function replaceSelectedPreferences(client, planId, selectedPreferences) {
+    await client.query(
+        `DELETE FROM travel_plan_preferences WHERE plan_id = $1`,
+        [planId]
+    );
+
+    if (selectedPreferences.length === 0) {
+        return;
+    }
+
+    const placeholders = selectedPreferences
+        .map((_, idx) => `($1, $${idx + 2})`)
+        .join(", ");
+
+    await client.query(
+        `INSERT INTO travel_plan_preferences (plan_id, preference_key)
+         VALUES ${placeholders}`,
+        [planId, ...selectedPreferences]
+    );
+}
 
 /**
  * Retrieves all travel plans for a user with associated trip days and schedule entries.
@@ -12,9 +70,11 @@ export async function getUserTravelPlans(userId) {
     try {
         // Get all travel plans for user
         const plansRes = await client.query(
-            `SELECT tp.*, c.city_name, c.country
+            `SELECT tp.*, c.city_name, c.country,
+                    ${PLAN_PREFERENCE_SELECT_SQL}
              FROM travel_plans tp
              LEFT JOIN cities c ON tp.city_id = c.city_id
+             ${PLAN_PREFERENCE_JOIN_SQL}
              WHERE tp.user_id = $1
              ORDER BY tp.created_at DESC`,
             [userId]
@@ -76,9 +136,11 @@ export async function getTravelPlan(planId) {
     try {
         // Get the travel plan with city information
         const planRes = await client.query(
-            `SELECT tp.*, c.city_name, c.country
+            `SELECT tp.*, c.city_name, c.country,
+                    ${PLAN_PREFERENCE_SELECT_SQL}
              FROM travel_plans tp
              LEFT JOIN cities c ON tp.city_id = c.city_id
+             ${PLAN_PREFERENCE_JOIN_SQL}
              WHERE tp.plan_id = $1`,
             [planId]
         );
@@ -166,16 +228,15 @@ export async function createTravelPlan(userId, planDetails) {
             throw new Error("city_id or city name is required");
         }
 
+        const selectedPreferences = extractSelectedPreferencesFromPayload(planDetails);
+
         // Insert the travel plan
         const planRes = await client.query(
             `INSERT INTO travel_plans (
                 user_id, plan_name, city_id, start_date, end_date,
-                wants_chill_cafe, wants_dining_nightlife, wants_art_history,
-                wants_entertainment, wants_nature, wants_shopping,
-                wants_accommodation, wants_attractions,
                 plan_icon, plan_icon_lib, plan_icon_color
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             RETURNING *`,
             [
                 userId,
@@ -183,14 +244,6 @@ export async function createTravelPlan(userId, planDetails) {
                 cityId,
                 planDetails.start_date,
                 planDetails.end_date,
-                planDetails.wants_chill_cafe || false,
-                planDetails.wants_dining_nightlife || false,
-                planDetails.wants_art_history || false,
-                planDetails.wants_entertainment || false,
-                planDetails.wants_nature || false,
-                planDetails.wants_shopping || false,
-                planDetails.wants_accommodation || false,
-                planDetails.wants_attractions || false,
                 planDetails.plan_icon || null,
                 planDetails.plan_icon_lib || null,
                 planDetails.plan_icon_color || null
@@ -198,6 +251,7 @@ export async function createTravelPlan(userId, planDetails) {
         );
 
         const plan = planRes.rows[0];
+        await replaceSelectedPreferences(client, plan.plan_id, selectedPreferences);
         const createdDays = [];
         const createdEntries = [];
 
@@ -258,7 +312,7 @@ export async function createTravelPlan(userId, planDetails) {
         await client.query("COMMIT");
 
         return {
-            ...plan,
+            ...attachPreferenceFields(plan, selectedPreferences),
             trip_days: createdDays,
             schedule_entries: createdEntries
         };
@@ -332,12 +386,11 @@ export async function updateTravelPlan(planId, updates) {
             }
         }
 
+        const hasPreferenceUpdates = Object.prototype.hasOwnProperty.call(updates, "selected_preferences");
+
         // Build dynamic update for travel_plans table
         const planFields = [
             "plan_name", "city_id", "start_date", "end_date",
-            "wants_chill_cafe", "wants_dining_nightlife", "wants_art_history",
-            "wants_entertainment", "wants_nature", "wants_shopping",
-            "wants_accommodation", "wants_attractions",
             "plan_icon", "plan_icon_lib", "plan_icon_color"
         ];
 
@@ -375,6 +428,11 @@ export async function updateTravelPlan(planId, updates) {
         if (!plan) {
             await client.query("ROLLBACK");
             return null;
+        }
+
+        if (hasPreferenceUpdates) {
+            const selectedPreferences = normalizeSelectedPreferences(updates.selected_preferences ?? []);
+            await replaceSelectedPreferences(client, planId, selectedPreferences);
         }
 
         // Handle trip_days adjustments when start_date or end_date changes
@@ -582,10 +640,12 @@ export async function updateTravelPlan(planId, updates) {
                 }
             }
 
+            const selectedPreferences = await getSelectedPreferences(client, planId);
+
             await client.query("COMMIT");
 
             return {
-                ...plan,
+                ...attachPreferenceFields(plan, selectedPreferences),
                 trip_days: createdDays,
                 schedule_entries: createdEntries
             };
@@ -609,8 +669,10 @@ export async function updateTravelPlan(planId, updates) {
             entries = entriesRes.rows;
         }
 
+        const selectedPreferences = await getSelectedPreferences(client, planId);
+
         return {
-            ...plan,
+            ...attachPreferenceFields(plan, selectedPreferences),
             trip_days: daysRes.rows,
             schedule_entries: entries
         };

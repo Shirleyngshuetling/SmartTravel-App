@@ -159,7 +159,20 @@ export async function exportUserData(userId) {
         const [profile, tripbag, plans, days, entries, interactions, pins, searches, image] = await Promise.all([
             client.query(`SELECT user_id, username, full_name, age, email, preferred_language, preferred_distance_unit, preferred_temperature_unit, preferred_currency, created_at, updated_at, last_login, is_active FROM users WHERE user_id = $1`, [userId]),
             client.query(`SELECT * FROM tripbag_items WHERE user_id = $1`, [userId]),
-            client.query(`SELECT * FROM travel_plans WHERE user_id = $1`, [userId]),
+            client.query(
+                `SELECT
+                    tp.*,
+                    COALESCE(tp_prefs.selected_preferences, ARRAY[]::text[]) AS selected_preferences
+                 FROM travel_plans tp
+                 LEFT JOIN LATERAL (
+                    SELECT
+                        array_agg(tpp.preference_key ORDER BY tpp.preference_key) AS selected_preferences
+                    FROM travel_plan_preferences tpp
+                    WHERE tpp.plan_id = tp.plan_id
+                 ) tp_prefs ON TRUE
+                 WHERE tp.user_id = $1`,
+                [userId]
+            ),
             client.query(`SELECT * FROM trip_days WHERE plan_id IN (SELECT plan_id FROM travel_plans WHERE user_id = $1)`, [userId]),
             client.query(`SELECT schedule_id, day_id, place_id, sequence_order, notes, is_completed, created_at, updated_at FROM schedule_entries WHERE day_id IN (SELECT day_id FROM trip_days WHERE plan_id IN (SELECT plan_id FROM travel_plans WHERE user_id = $1))`, [userId]),
             client.query(`SELECT * FROM user_place_interactions WHERE user_id = $1`, [userId]),
