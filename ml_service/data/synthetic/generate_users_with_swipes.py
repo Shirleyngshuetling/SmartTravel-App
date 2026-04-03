@@ -56,7 +56,7 @@ def generate_users_with_swipe_preferences(n: int = 10000) -> Tuple[pd.DataFrame,
     tuple
         (users_df, plans_df)
     """
-    users_df = generate_users(n=n)
+    users_df = generate_users(n_users=n)
     plans_df = generate_travel_plans(users_df)
     return users_df, plans_df
 
