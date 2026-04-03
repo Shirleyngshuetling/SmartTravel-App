@@ -155,13 +155,10 @@ CREATE TABLE user_place_interactions (
     place_id TEXT NOT NULL REFERENCES places_of_interest(place_id) ON DELETE CASCADE,
     -- Pre-visit feedback
     pre_visit_interest INTEGER CHECK (pre_visit_interest BETWEEN 1 AND 5),
-    pre_visit_at TIMESTAMP WITH TIME ZONE,
     -- Post-visit feedback
     post_visit_rating INTEGER CHECK (post_visit_rating BETWEEN 1 AND 5),
-    post_visit_at TIMESTAMP WITH TIME ZONE,
     -- Quick feedback tags
     feedback_tags TEXT[],         -- ["Too Expensive", "Perfect Vibe", "Too Crowded", "Hidden Gem"]
-    feedback_notes TEXT,
     -- Tracking
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
