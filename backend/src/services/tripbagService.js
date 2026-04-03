@@ -58,8 +58,8 @@ export async function getTripbagByUserAndCity(userId, cityIdOrName) {
             poi.image_urls,
                 COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
                 COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
-            poi.lat,
-            poi.lon,
+            ST_Y(poi.geom::geometry) AS lat,
+            ST_X(poi.geom::geometry) AS lon,
             poi.city_id
          FROM tripbag_items ti
          JOIN places_of_interest poi ON ti.place_id = poi.place_id
@@ -104,8 +104,8 @@ export async function getTripbagByUser(userId) {
             poi.image_urls,
                 COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
                 COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
-            poi.lat,
-            poi.lon,
+            ST_Y(poi.geom::geometry) AS lat,
+            ST_X(poi.geom::geometry) AS lon,
             poi.city_id,
             c.city_name,
             c.country

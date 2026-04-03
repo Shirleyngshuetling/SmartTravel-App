@@ -325,10 +325,7 @@ async function getNearbyPOIs(placeId, radiusMeters = 500, limit = 10) {
       p2.place_name as name,
       p2.category,
       COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
-      ST_Distance(
-        ST_SetSRID(ST_MakePoint(p1.lon, p1.lat), 4326)::geography,
-        ST_SetSRID(ST_MakePoint(p2.lon, p2.lat), 4326)::geography
-      ) as distance_meters
+      ST_Distance(p1.geom, p2.geom) as distance_meters
     FROM places_of_interest p1
     JOIN places_of_interest p2 ON p1.place_id != p2.place_id
     LEFT JOIN LATERAL (
@@ -337,11 +334,7 @@ async function getNearbyPOIs(placeId, radiusMeters = 500, limit = 10) {
       WHERE pt.place_id = p2.place_id
     ) tags_agg ON TRUE
     WHERE p1.place_id = $1
-      AND ST_DWithin(
-        ST_SetSRID(ST_MakePoint(p1.lon, p1.lat), 4326)::geography,
-        ST_SetSRID(ST_MakePoint(p2.lon, p2.lat), 4326)::geography,
-        $2
-      )
+      AND ST_DWithin(p1.geom, p2.geom, $2)
     ORDER BY distance_meters ASC
     LIMIT $3
   `;
@@ -363,8 +356,8 @@ async function getPlaceDetails(placeId) {
       p.category,
       COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
       COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
-      p.lat,
-      p.lon,
+      ST_Y(p.geom::geometry) AS lat,
+      ST_X(p.geom::geometry) AS lon,
       p.city_id,
       p.image_urls as image_url,
       p.popularity_score
