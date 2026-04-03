@@ -8,7 +8,7 @@ import logger from '../utils/logger.js';
 
 /**
  * Adds a place to a user's wishlist.
- * @param {Object} req - Express request (expects body.place_id, optional body.note and body.user_rating)
+ * @param {Object} req - Express request (expects body.place_id)
  * @param {Object} res - Express response
  * @returns {Promise<void>} JSON success message or error response
  * @author Ethan Williamson
@@ -16,13 +16,13 @@ import logger from '../utils/logger.js';
 export async function addToWishlistHandler(req, res) {
   try {
     const user_id = req.user.user_id;
-    const { place_id, note, user_rating } = req.body;
+    const { place_id } = req.body;
 
     if (!user_id || !place_id) {
       return res.status(400).json({ error: "Missing user_id or place_id" });
     }
 
-    await addToWishlist(user_id, place_id, note, user_rating);
+    await addToWishlist(user_id, place_id);
 
     return res.status(200).json({ message: "Place added to wishlist" });
   } catch (err) {

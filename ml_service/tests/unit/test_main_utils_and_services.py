@@ -82,8 +82,7 @@ def test_expand_swipe_preferences_builds_fine_grained_flags():
     """Expand high-level onboarding wants into fine-grained wants_* flags."""
     user_info = {
         "user_id": "u001",
-        "wants_chill_cafe": 1,
-        "wants_art_history": 0,
+        "selected_preferences": ["chill_cafe"],
     }
 
     expanded = expand_swipe_preferences(user_info)
@@ -98,7 +97,7 @@ def test_expand_swipe_preferences_noop_when_already_expanded():
     user_info = {
         "user_id": "u001",
         "wants_pub": 1,
-        "wants_chill_cafe": 0,
+        "selected_preferences": ["chill_cafe"],
     }
 
     expanded = expand_swipe_preferences(dict(user_info))
@@ -157,8 +156,8 @@ def test_apply_learned_features_combines_general_and_plan_docs():
     assert updated["learned_plan_wants"] == "restaurant|bar"
 
 
-def test_load_user_for_recommendation_sets_default_wants_without_plan():
-    """Default all high-level wants to zero when no travel plan is provided."""
+def test_load_user_for_recommendation_sets_default_selected_preferences_without_plan():
+    """Default selected_preferences to an empty list when no travel plan is provided."""
     with patch("app.services.user_service.load_user_from_postgres") as mock_user_load:
         mock_user_load.return_value = {
             "user_id": "u001",
@@ -168,9 +167,7 @@ def test_load_user_for_recommendation_sets_default_wants_without_plan():
 
         user_info = load_user_for_recommendation("u001", plan_id=None)
 
-    assert user_info["wants_chill_cafe"] == 0
-    assert user_info["wants_dining_nightlife"] == 0
-    assert user_info["wants_attractions"] == 0
+    assert user_info["selected_preferences"] == []
 
 
 def test_load_user_for_recommendation_merges_plan_preferences():
@@ -184,14 +181,12 @@ def test_load_user_for_recommendation_merges_plan_preferences():
             "price_sensitivity": 3,
         }
         mock_plan_load.return_value = {
-            "wants_chill_cafe": 1,
-            "wants_nature": 1,
+            "selected_preferences": ["chill_cafe", "nature"],
         }
 
         user_info = load_user_for_recommendation("u001", plan_id="plan_1")
 
-    assert user_info["wants_chill_cafe"] == 1
-    assert user_info["wants_nature"] == 1
+    assert user_info["selected_preferences"] == ["chill_cafe", "nature"]
 
 
 def test_apply_event_boost_applies_category_weight_and_resorts():

@@ -87,7 +87,8 @@ OVERPASS_LARGE_CITY_NAMES: Set[str] = {
 #  1. SWIPE CARDS - 8 onboarding cards → fine-grained tags
 #
 #  The onboarding UI presents 8 swipe cards.  PostgreSQL stores these as
-#  8 booleans (wants_chill_cafe … wants_attractions).  The DeepFM model
+#  normalized rows in travel_plan_preferences (one row per selected card).
+#  The DeepFM model
 #  expects 71 fine-grained wants_* features.  This mapping expands the 8
 #  high-level cards into the 71 tags the model was trained on.
 # ==========================================================================

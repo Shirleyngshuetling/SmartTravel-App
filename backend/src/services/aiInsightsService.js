@@ -7,6 +7,10 @@ import redisClient from '../clients/redisClient.js';
 import pgClient from '../clients/pgClient.js';
 import crypto from 'crypto';
 import logger from '../utils/logger.js';
+import {
+  INSIGHT_TAG_PRIORITY,
+  selectedPreferencesToInsightTags,
+} from '../utils/planPreferences.js';
 
 // Ollama configuration
 const OLLAMA_URL = process.env.OLLAMA_URL || 'http://ollama:11434';
@@ -325,10 +329,7 @@ async function getNearbyPOIs(placeId, radiusMeters = 500, limit = 10) {
       p2.place_name as name,
       p2.category,
       COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
-      ST_Distance(
-        ST_SetSRID(ST_MakePoint(p1.lon, p1.lat), 4326)::geography,
-        ST_SetSRID(ST_MakePoint(p2.lon, p2.lat), 4326)::geography
-      ) as distance_meters
+      ST_Distance(p1.geom, p2.geom) as distance_meters
     FROM places_of_interest p1
     JOIN places_of_interest p2 ON p1.place_id != p2.place_id
     LEFT JOIN LATERAL (
@@ -337,11 +338,7 @@ async function getNearbyPOIs(placeId, radiusMeters = 500, limit = 10) {
       WHERE pt.place_id = p2.place_id
     ) tags_agg ON TRUE
     WHERE p1.place_id = $1
-      AND ST_DWithin(
-        ST_SetSRID(ST_MakePoint(p1.lon, p1.lat), 4326)::geography,
-        ST_SetSRID(ST_MakePoint(p2.lon, p2.lat), 4326)::geography,
-        $2
-      )
+      AND ST_DWithin(p1.geom, p2.geom, $2)
     ORDER BY distance_meters ASC
     LIMIT $3
   `;
@@ -363,9 +360,8 @@ async function getPlaceDetails(placeId) {
       p.category,
       COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
       COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine,
-      p.description,
-      p.lat,
-      p.lon,
+      ST_Y(p.geom::geometry) AS lat,
+      ST_X(p.geom::geometry) AS lon,
       p.city_id,
       p.image_urls as image_url,
       p.popularity_score
@@ -400,12 +396,16 @@ async function getPlanContext(userId, planId) {
     query = `
       SELECT
         tp.plan_id, tp.city_id, tp.start_date, tp.end_date,
-        tp.wants_chill_cafe, tp.wants_dining_nightlife as wants_nightlife,
-        tp.wants_art_history as wants_culture, tp.wants_entertainment,
-        tp.wants_nature, tp.wants_shopping, tp.wants_attractions,
+        COALESCE(tp_prefs.selected_preferences, ARRAY[]::text[]) AS selected_preferences,
         c.city_name
       FROM travel_plans tp
       JOIN cities c ON tp.city_id = c.city_id
+      LEFT JOIN LATERAL (
+        SELECT
+          array_agg(tpp.preference_key ORDER BY tpp.preference_key) AS selected_preferences
+        FROM travel_plan_preferences tpp
+        WHERE tpp.plan_id = tp.plan_id
+      ) tp_prefs ON TRUE
       WHERE tp.plan_id = $1 AND tp.user_id = $2
     `;
     params = [planId, userId];
@@ -413,12 +413,16 @@ async function getPlanContext(userId, planId) {
     query = `
       SELECT
         tp.plan_id, tp.city_id, tp.start_date, tp.end_date,
-        tp.wants_chill_cafe, tp.wants_dining_nightlife as wants_nightlife,
-        tp.wants_art_history as wants_culture, tp.wants_entertainment,
-        tp.wants_nature, tp.wants_shopping, tp.wants_attractions,
+        COALESCE(tp_prefs.selected_preferences, ARRAY[]::text[]) AS selected_preferences,
         c.city_name
       FROM travel_plans tp
       JOIN cities c ON tp.city_id = c.city_id
+      LEFT JOIN LATERAL (
+        SELECT
+          array_agg(tpp.preference_key ORDER BY tpp.preference_key) AS selected_preferences
+        FROM travel_plan_preferences tpp
+        WHERE tpp.plan_id = tp.plan_id
+      ) tp_prefs ON TRUE
       WHERE tp.user_id = $1
       ORDER BY tp.created_at DESC
       LIMIT 1
@@ -439,15 +443,19 @@ async function getPlanContext(userId, planId) {
  * Finds the intersection of user's enabled preferences and the place's mapped categories.
  * Falls back to the place's primary mapped preference, then 'attractions'.
  * @param {Object} place - Place details (with tags)
- * @param {Object|null} planContext - User's plan context with preference booleans
+ * @param {Object|null} planContext - User's plan context with selected_preferences
  * @returns {string} One of the 7 preference tag values
  */
 function selectPreferenceTag(place, planContext) {
   const placePrefs = getPreferencesFromCategory(place.tags);
 
   if (planContext) {
-    const matches = ['chill_cafe', 'culture', 'entertainment', 'nature', 'nightlife', 'shopping', 'attractions']
-      .filter(tag => planContext[`wants_${tag}`] && placePrefs.has(tag));
+    const selectedTags = new Set(
+      selectedPreferencesToInsightTags(planContext.selected_preferences || [])
+    );
+
+    const matches = INSIGHT_TAG_PRIORITY
+      .filter(tag => selectedTags.has(tag) && placePrefs.has(tag));
 
     if (matches.length > 0) {
       return matches[Math.floor(Math.random() * matches.length)];
@@ -856,14 +864,13 @@ async function recordUserFeedback(userId, placeId, feedback) {
   const query = `
     INSERT INTO user_place_interactions (
       user_id, place_id, pre_visit_interest, post_visit_rating,
-      feedback_tags, feedback_notes
-    ) VALUES ($1, $2, $3, $4, $5, $6)
+      feedback_tags
+    ) VALUES ($1, $2, $3, $4, $5)
     ON CONFLICT (user_id, place_id)
     DO UPDATE SET
       pre_visit_interest = COALESCE(EXCLUDED.pre_visit_interest, user_place_interactions.pre_visit_interest),
       post_visit_rating = COALESCE(EXCLUDED.post_visit_rating, user_place_interactions.post_visit_rating),
       feedback_tags = COALESCE(EXCLUDED.feedback_tags, user_place_interactions.feedback_tags),
-      feedback_notes = COALESCE(EXCLUDED.feedback_notes, user_place_interactions.feedback_notes),
       updated_at = NOW()
   `;
 
@@ -872,8 +879,7 @@ async function recordUserFeedback(userId, placeId, feedback) {
     placeId,
     feedback.pre_visit_interest || null,
     feedback.post_visit_rating || null,
-    feedback.feedback_tags || null,
-    feedback.feedback_notes || null
+    feedback.feedback_tags || null
   ]);
 }
 
@@ -885,7 +891,7 @@ async function recordUserFeedback(userId, placeId, feedback) {
  */
 async function getUserFeedback(userId, placeId) {
   const query = `
-    SELECT pre_visit_interest, post_visit_rating, feedback_tags, feedback_notes
+    SELECT pre_visit_interest, post_visit_rating, feedback_tags
     FROM user_place_interactions
     WHERE user_id = $1 AND place_id = $2
   `;
@@ -903,9 +909,7 @@ async function deleteUserRating(userId, placeId) {
   const query = `
     UPDATE user_place_interactions
     SET pre_visit_interest = NULL,
-        pre_visit_at = NULL,
         post_visit_rating = NULL,
-        post_visit_at = NULL,
         updated_at = NOW()
     WHERE user_id = $1 AND place_id = $2
   `;

@@ -197,9 +197,8 @@ export async function getRecommendedFeed({ user_id, city, travel_date, travel_en
            poi.category,
            poi.popularity_score,
            poi.image_urls,
-           poi.lat,
-           poi.lon,
-           poi.description,
+           ST_Y(poi.geom::geometry) AS lat,
+           ST_X(poi.geom::geometry) AS lon,
            COALESCE(tags_agg.tags, ARRAY[]::text[]) AS tags,
            COALESCE(cuisines_agg.cuisine, ARRAY[]::text[]) AS cuisine
          FROM places_of_interest poi

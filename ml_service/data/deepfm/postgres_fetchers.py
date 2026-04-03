@@ -151,26 +151,45 @@ def fetch_explicit_ratings() -> Dict[Tuple[str, str], Dict[str, Any]]:
 
 
 def fetch_plan_onboarding_wants() -> Dict[str, str]:
-    """Return ``{plan_id: 'tag1|tag2|...'}`` expanded from travel_plans boolean columns."""
+    """Return ``{plan_id: 'tag1|tag2|...'}`` expanded from normalized plan preferences."""
     conn = get_postgres_conn()
     cur = conn.cursor()
-    wants_cols = list(_CARD_KEY_MAP.keys())
     cur.execute(
-        f"SELECT plan_id, {', '.join(wants_cols)} FROM travel_plans"
+        "SELECT tp.plan_id, tpp.preference_key "
+        "FROM travel_plans tp "
+        "LEFT JOIN travel_plan_preferences tpp ON tpp.plan_id = tp.plan_id "
+        "ORDER BY tp.plan_id"
     )
     rows = cur.fetchall()
     cur.close()
     conn.close()
 
+    plan_tags: Dict[str, list[str]] = {}
+    for plan_id_raw, preference_key_raw in rows:
+        plan_id = str(plan_id_raw)
+        if plan_id not in plan_tags:
+            plan_tags[plan_id] = []
+
+        if not preference_key_raw:
+            continue
+
+        normalized = str(preference_key_raw).strip().lower()
+        card_key = None
+
+        if normalized in SWIPE_CARD_TAGS:
+            card_key = normalized
+        elif normalized in _CARD_KEY_MAP:
+            card_key = _CARD_KEY_MAP[normalized]
+        elif normalized.startswith("wants_"):
+            without_prefix = normalized.replace("wants_", "", 1)
+            if without_prefix in SWIPE_CARD_TAGS:
+                card_key = without_prefix
+
+        if card_key:
+            plan_tags[plan_id].extend(SWIPE_CARD_TAGS[card_key])
+
     result: Dict[str, str] = {}
-    for row in rows:
-        plan_id = str(row[0])
-        tags: list[str] = []
-        for i, col in enumerate(wants_cols):
-            if row[i + 1]:
-                card_key = _CARD_KEY_MAP[col]
-                tags.extend(SWIPE_CARD_TAGS[card_key])
-        # Deduplicate preserving order
+    for plan_id, tags in plan_tags.items():
         seen: set[str] = set()
         deduped = [t for t in tags if not (t in seen or seen.add(t))]
         result[plan_id] = "|".join(deduped)

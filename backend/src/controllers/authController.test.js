@@ -79,6 +79,23 @@ describe('Auth Controller Endpoints', () => {
         age: "47"
     };
 
+    beforeEach(() => {
+        jest.clearAllMocks();
+        pool.connect.mockResolvedValue({
+            query: jest.fn().mockResolvedValue({
+                rows: [{ user_id: 1, username: "testUser" }],
+                rowCount: 0,
+            }),
+            release: jest.fn(),
+        });
+
+        bcrypt.hash.mockReset();
+        bcrypt.hash.mockResolvedValue("fakeHashPassword");
+
+        bcrypt.compare.mockReset();
+        bcrypt.compare.mockResolvedValue(true);
+    });
+
     test('T1a - Register new user', async () => {
         pool.connect.mockResolvedValueOnce({ //mocking the database insert
             query: jest.fn().mockResolvedValueOnce({
@@ -107,15 +124,9 @@ describe('Auth Controller Endpoints', () => {
 
 
     test('T3a -Register missing fields', async () => {
-        pool.connect.mockResolvedValueOnce({
-            query: jest.fn().mockResolvedValueOnce({
-                rows: [{user_id: 2, username: "testUser2"}]
-            }),
-            release: jest.fn()
-        });
-
         const res = await request(app).post('/api/auth/register').send(testUser2);
         expect(res.statusCode).toBe(400) //error flag as the registration is missing details
+        expect(pool.connect).not.toHaveBeenCalled();
     });
 
 
@@ -146,10 +157,11 @@ describe('Auth Controller Endpoints', () => {
     test("T5a - Login with wrong password", async () => {
         bcrypt.compare.mockResolvedValueOnce(false)
         pool.connect.mockResolvedValueOnce({
-            query: jest.fn().mockResolvedValueOnce({
+            query: jest.fn().mockResolvedValue({
                 rows: [
                     { user_id: 1, username: "testUser", password_hash: "fakehash" }
-                ]
+                ],
+                rowCount: 0,
             }),
             release: jest.fn()
         });
@@ -163,7 +175,6 @@ describe('Auth Controller Endpoints', () => {
 
 
     test("T6a - Login Wrong Username", async () => {
-        bcrypt.compare.mockResolvedValueOnce(false)
         pool.connect.mockResolvedValueOnce({
             query: jest.fn().mockResolvedValue({ rows: [] }), // no user is found (hence empty array)
             release: jest.fn()
@@ -173,6 +184,70 @@ describe('Auth Controller Endpoints', () => {
             .send({ username: "wrong", password: "password123!" });
 
         expect(res.statusCode).toBe(401); //unauthorised again as no username exists.
+    });
+
+    test("T7a - Login Inactive Account", async () => {
+        pool.connect.mockResolvedValueOnce({
+            query: jest.fn().mockResolvedValue({
+                rows: [
+                    {
+                        user_id: 1,
+                        username: "testUser",
+                        password_hash: "$2b$10$fakehash",
+                        is_active: false,
+                    }
+                ]
+            }),
+            release: jest.fn()
+        });
+
+        const res = await request(app)
+            .post("/api/auth/login")
+            .send(testUser);
+
+        expect(res.statusCode).toBe(403);
+        expect(res.body).toHaveProperty("message");
+        expect(res.body.message).toContain("deactivated");
+    });
+
+    test("T8a - Login Auto-deactivates stale account", async () => {
+        const originalThreshold = process.env.INACTIVITY_DEACTIVATION_DAYS;
+        process.env.INACTIVITY_DEACTIVATION_DAYS = "30";
+        bcrypt.compare.mockClear();
+
+        pool.connect.mockResolvedValueOnce({
+            query: jest.fn()
+                .mockResolvedValueOnce({
+                    rows: [
+                        {
+                            user_id: 1,
+                            username: "testUser",
+                            password_hash: "$2b$10$fakehash",
+                            is_active: true,
+                        }
+                    ],
+                })
+                .mockResolvedValueOnce({
+                    rowCount: 1,
+                    rows: [{ user_id: 1 }],
+                }),
+            release: jest.fn()
+        });
+
+        const res = await request(app)
+            .post("/api/auth/login")
+            .send(testUser);
+
+        if (originalThreshold === undefined) {
+            delete process.env.INACTIVITY_DEACTIVATION_DAYS;
+        } else {
+            process.env.INACTIVITY_DEACTIVATION_DAYS = originalThreshold;
+        }
+
+        expect(res.statusCode).toBe(403);
+        expect(res.body).toHaveProperty("message");
+        expect(res.body.message).toContain("30 days");
+        expect(bcrypt.compare).not.toHaveBeenCalled();
     });
 
 })

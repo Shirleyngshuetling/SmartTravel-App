@@ -4,68 +4,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTripContext } from '../contexts/TripContext';
+import { PREFERENCE_SWIPE_CARDS } from '../utils/planPreferences';
 
 const { width } = Dimensions.get('window');
-
-// --- 1. Data Definitions (With Local Images) ---
-const CATEGORIES = [
-  { 
-    id: '1', 
-    key: 'wants_chill_cafe', 
-    label: 'Chill Cafe', 
-    subtitle: 'Relaxing coffee time', 
-    image: require('../assets/tindercards/chill_cafe.png') 
-  },
-  { 
-    id: '2', 
-    key: 'wants_dining_nightlife', 
-    label: 'Dining & Nightlife', 
-    subtitle: 'Local food & party', 
-    image: require('../assets/tindercards/dining_nightlife.png') 
-  },
-  { 
-    id: '3', 
-    key: 'wants_art_history', 
-    label: 'Art & History', 
-    subtitle: 'Museums & culture', 
-    image: require('../assets/tindercards/art_history.png') 
-  },
-  { 
-    id: '4', 
-    key: 'wants_entertainment', 
-    label: 'Entertainment', 
-    subtitle: 'Fun & shows', 
-    image: require('../assets/tindercards/entertainment.png') 
-  },
-  { 
-    id: '5', 
-    key: 'wants_nature', 
-    label: 'Nature', 
-    subtitle: 'Parks & hiking', 
-    image: require('../assets/tindercards/nature.png') 
-  },
-  { 
-    id: '6', 
-    key: 'wants_shopping', 
-    label: 'Shopping', 
-    subtitle: 'Malls & boutiques', 
-    image: require('../assets/tindercards/shopping.png') 
-  },
-  { 
-    id: '7', 
-    key: 'wants_accommodation', 
-    label: 'Accommodation', 
-    subtitle: 'Cozy stays', 
-    image: require('../assets/tindercards/accommodation.png') 
-  },
-  { 
-    id: '8', 
-    key: 'wants_attractions', 
-    label: 'Top Attractions', 
-    subtitle: 'Must-see spots', 
-    image: require('../assets/tindercards/attraction.png') 
-  },
-];
 
 const PreferenceSwipeScreen = ({ navigation, route }) => {
   const params = route.params || {};
@@ -91,7 +32,7 @@ const PreferenceSwipeScreen = ({ navigation, route }) => {
 
   // --- Logic 2: Card Actions ---
   const handleChoice = (liked) => {
-    const currentCategory = CATEGORIES[currentIndex];
+    const currentCategory = PREFERENCE_SWIPE_CARDS[currentIndex];
     
     const updatedPreferences = { 
       ...userPreferences, 
@@ -99,7 +40,7 @@ const PreferenceSwipeScreen = ({ navigation, route }) => {
     };
     setUserPreferences(updatedPreferences);
 
-    if (currentIndex < CATEGORIES.length - 1) {
+    if (currentIndex < PREFERENCE_SWIPE_CARDS.length - 1) {
       setCurrentIndex(currentIndex + 1);
     } else {
       finishJourney(updatedPreferences);
@@ -200,7 +141,7 @@ const PreferenceSwipeScreen = ({ navigation, route }) => {
     );
   }
 
-  const currentItem = CATEGORIES[currentIndex];
+  const currentItem = PREFERENCE_SWIPE_CARDS[currentIndex];
 
   return (
     <ImageBackground 
@@ -220,7 +161,7 @@ const PreferenceSwipeScreen = ({ navigation, route }) => {
           </View>
           {/* Progress Pill */}
           <View style={styles.progressPill}>
-            <Text style={styles.progressText}>{currentIndex + 1}/{CATEGORIES.length}</Text>
+            <Text style={styles.progressText}>{currentIndex + 1}/{PREFERENCE_SWIPE_CARDS.length}</Text>
           </View>
         </View>
 

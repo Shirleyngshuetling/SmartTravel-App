@@ -14,26 +14,25 @@ const HARD_INTENT_EVENTS = new Set([
 ]);
 
 /**
- * Inserts or updates a tripbag (wishlist) item for a user.
+ * Inserts a tripbag (wishlist) item for a user.
  * @param {number|string} user_id - User identifier
  * @param {number|string} place_id - Place identifier
- * @param {number|null} user_rating - Optional user rating (1-5 scale)
  * @returns {Promise<Object>} Confirmation message
  * @author Ethan Williamson
  */
-export const addToWishlist = async (user_id, place_id, user_rating) => {
+export const addToWishlist = async (user_id, place_id) => {
     const client = await pool.connect();
     let res;
 
     try {
         res = await client.query(
             `INSERT INTO tripbag_items
-            (user_id, place_id, added_at, user_rating, is_removed, removed_at)
-            VALUES ($1, $2, NOW(), $3, $4, FALSE, NULL)
-            ON CONFLICT (user_id, place_id) DO UPDATE 
-            SET is_removed = FALSE, removed_at = NULL, user_rating = EXCLUDED.user_rating, added_at = NOW()
-            RETURNING *`,
-            [user_id, place_id, user_rating]
+            (user_id, place_id, added_at)
+            VALUES ($1, $2, CURRENT_TIMESTAMP)
+            ON CONFLICT (user_id, place_id) DO UPDATE
+            SET added_at = CURRENT_TIMESTAMP
+            RETURNING tripbag_id, user_id, place_id, added_at`,
+            [user_id, place_id]
         );
     } finally {
         client.release();
@@ -44,7 +43,7 @@ export const addToWishlist = async (user_id, place_id, user_rating) => {
 }
 
 /**
- * Marks a tripbag item as removed for a user (soft delete).
+ * Removes a tripbag item for a user.
  * @param {number|string} user_id - User identifier
  * @param {number|string} place_id - Place identifier
  * @returns {Promise<Object>} Confirmation message
@@ -56,10 +55,9 @@ export const removeFromWishlist = async (user_id, place_id) => {
     
     try {
         res = await client.query(
-            `UPDATE tripbag_items
-            SET is_removed = TRUE, removed_at = NOW()
+            `DELETE FROM tripbag_items
             WHERE user_id = $1 AND place_id = $2
-            RETURNING *`,
+            RETURNING tripbag_id, user_id, place_id, added_at`,
             [user_id, place_id]
         );
     } finally {
