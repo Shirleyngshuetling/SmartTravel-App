@@ -16,16 +16,16 @@ Used for stable, transactional records such as users, destinations, plans, trip 
 | **cities**                | `city_id`, `city_name`, `country`, `lat`, `lon`, `geom`                                                                                                                                                                                                                                                                          | Stores basic city metadata. Supports geospatial operations via PostGIS.                                                |
 | **users**                 | `user_id`, `username`, `full_name`, `email`, `password_hash`, `age`, `price_sensitivity`, `signup_date`, `last_login`, `is_active`, `created_at`, `updated_at`                                                                                                                                            | Stores user accounts, traveler attributes, and preference information for personalization.                             |
 | **profile_images**        | `user_id`, `image_data`, `updated_at`                                                                                                                                                                                                                                                                                            | Stores user profile image data (base64) in a 1:1 relation with users.                                                  |
-| **places_of_interest**    | `place_id`, `google_id`, `city_id`, `place_name`, `description`, `category`, `popularity_score`, `image_urls`, `lat`, `lon`, `geom`, `created_at`, `updated_at`                                                                                          | Core POI dataset used for Explore, Tripbag, itinerary generation, and ML recommendation features.                      |
+| **places_of_interest**    | `place_id`, `google_id`, `city_id`, `place_name`, `category`, `popularity_score`, `image_urls`, `lat`, `lon`, `geom`, `created_at`, `updated_at`                                                                                          | Core POI dataset used for Explore, Tripbag, itinerary generation, and ML recommendation features.                      |
 | **poi_tags**              | `poi_tag_id`, `place_id`, `tag_name`, `created_at`                                                                                                                                                                                                                                                                              | Normalized POI tags (many tags per place). Enforces unique `(place_id, tag_name)`.                                     |
 | **poi_cuisines**          | `poi_cuisine_id`, `place_id`, `cuisine_name`, `created_at`                                                                                                                                                                                                                                                                      | Normalized POI cuisines (many cuisines per place). Enforces unique `(place_id, cuisine_name)`.                         |
 | **travel_plans**          | `plan_id`, `user_id`, `plan_name`, `city_id`, `start_date`, `end_date`, `wants_chill_cafe`, `wants_dining_nightlife`, `wants_art_history`, `wants_entertainment`, `wants_nature`, `wants_shopping`, `wants_accommodation`, `wants_attractions`, `created_at`, `updated_at` | Stores a user's trip configuration and thematic preferences, defining the base structure for itinerary planning.       |
 | **trip_days**             | `day_id`, `plan_id`, `day_number`, `date`                                                                                                                                                                                                                                                                                        | Represents individual days within a travel plan. Used to group scheduled activities chronologically.                   |
-| **tripbag_items**         | `tripbag_id`, `user_id`, `place_id`, `added_at`, `notes`, `user_rating`, `removed_at`                                                                                                                                                                                                                                            | Stores wishlist-style saved places (“Tripbag”), with one active record per user-place pair.                            |
+| **tripbag_items**         | `tripbag_id`, `user_id`, `place_id`, `added_at`                                                                                                                                                                                                                                            | Stores wishlist-style saved places (“Tripbag”), with one record per user-place pair.                            |
 | **schedule_entries**      | `schedule_id`, `day_id`, `place_id`, `sequence_order`, `notes`, `is_completed`, `created_at`, `updated_at`                                                                                                                                                         | Represents itinerary items scheduled for each day. Supports ordering and completion status.          |
 | **search_history**        | `search_id`, `user_id`, `search_query`, `search_filters(JSONB)`, `result_count`, `searched_at`                                                                                                                                                                                                                                   | Stores user search activity for personalization and UI history display.                                                |
 | **ai_insights_cache**     | `cache_id`, `place_id`, `context_hash`, `dynamic_tags[]`, `short_description`, `pro_tips[]`, `crowd_vibe_guess`, `match_percentage`, `created_at`, `expires_at`, `updated_at`                                                                                                                                                                                                                               | Caches AI insights for places with 24-hour TTL, aligned to the current Place Insights modal payload.                                 |
-| **user_place_interactions** | `interaction_id`, `user_id`, `place_id`, `pre_visit_interest`, `pre_visit_at`, `post_visit_rating`, `post_visit_at`, `feedback_tags`, `feedback_notes`, `created_at`, `updated_at`                                                                                                                                                                                                                                     | Captures pre-visit interest and post-visit feedback for places. Supports AI insights personalization and learning.          |
+| **user_place_interactions** | `interaction_id`, `user_id`, `place_id`, `pre_visit_interest`, `post_visit_rating`, `feedback_tags`, `created_at`, `updated_at`                                                                                                                                                                                                                                     | Captures pre-visit interest and post-visit feedback for places. Supports AI insights personalization and learning.          |
 
 
 ---
@@ -75,7 +75,6 @@ Table places_of_interest {
   google_id text
   city_id text
   place_name varchar
-  description text
   category varchar
   popularity_score float
   image_urls text
@@ -143,9 +142,6 @@ Table tripbag_items {
   user_id text
   place_id text
   added_at timestamp
-  notes text
-  user_rating integer
-  removed_at timestamp
 
   Indexes {
     (user_id, place_id) [unique]
@@ -195,11 +191,8 @@ Table user_place_interactions {
   user_id text
   place_id text
   pre_visit_interest integer
-  pre_visit_at timestamp
   post_visit_rating integer
-  post_visit_at timestamp
   feedback_tags text[]
-  feedback_notes text
   created_at timestamp
   updated_at timestamp
 
