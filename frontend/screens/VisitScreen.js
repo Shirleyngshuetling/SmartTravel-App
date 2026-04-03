@@ -21,6 +21,7 @@ import { usePlaces } from '../contexts/PlacesContext';
 import { useVisit } from '../contexts/VisitContext';
 import { resolveImageUrl } from '../utils/imageUtils';
 import analyticsService from '../utils/AnalyticsService';
+import { PREFERENCE_TO_OSM_TAGS } from '../utils/planPreferences';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const TILE_SERVER_URL = Constants.expoConfig?.extra?.tileServerUrl ||
@@ -42,17 +43,6 @@ const formatDwell = (minutes) => {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return m === 0 ? `${h}h` : `${h}h${m}m`;
-};
-
-// Map vibes keys to Overpass POI tags
-const VIBE_TO_OSM_TAGS = {
-  wants_chill_cafe: 'amenity=cafe',
-  wants_dining_nightlife: 'amenity=restaurant|amenity=bar|amenity=pub',
-  wants_art_history: 'tourism=museum|tourism=gallery|historic=monument',
-  wants_entertainment: 'leisure=park|amenity=theatre|amenity=cinema',
-  wants_nature: 'leisure=garden|natural=peak|leisure=nature_reserve',
-  wants_shopping: 'shop=mall|shop=clothes|shop=gift',
-  wants_attractions: 'tourism=attraction|tourism=viewpoint',
 };
 
 const normalizeMediaPin = (pin) => {
@@ -355,7 +345,7 @@ const VisitScreen = () => {
     const vibes = getActiveVibes();
     const activeTags = Object.entries(vibes)
       .filter(([, v]) => v)
-      .flatMap(([k]) => (VIBE_TO_OSM_TAGS[k] || '').split('|'))
+      .flatMap(([k]) => (PREFERENCE_TO_OSM_TAGS[k] || '').split('|'))
       .filter(Boolean);
     if (activeTags.length === 0) return;
 
