@@ -127,9 +127,14 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhos
         alignItems: 'center',
         width: '100%',
         marginTop: 6,
-        marginBottom: 2,
+        marginBottom: 4,
         paddingHorizontal: 12,
         paddingRight: 16,
+        paddingVertical: 6,
+        backgroundColor: 'rgba(255, 245, 244, 0.92)',
+        borderColor: 'rgba(231, 76, 60, 0.32)',
+        borderWidth: 1,
+        borderRadius: 10,
       },
       icon: {
         marginRight: 6,
@@ -138,7 +143,7 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhos
       text: {
         fontSize: 12,
         lineHeight: 16,
-        color: '#e74c3c',
+        color: '#8f1d14',
         fontFamily: 'Inter-Regular',
         flex: 1,
         flexShrink: 1,
@@ -535,8 +540,14 @@ const styles = StyleSheet.create({
  
   // Requirements checklist
   requirementsBox: {
-    paddingHorizontal: 18,
-    paddingBottom: 10,
+    marginHorizontal: 12,
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.92)',
     gap: 4,
   },
   requirementRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

@@ -15,6 +15,7 @@ import {
 import Constants from 'expo-constants';
 import { useTranslation } from 'react-i18next';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
@@ -50,9 +51,14 @@ const errorStyles = StyleSheet.create({
     alignItems: 'center',
     width: '100%',
     marginTop: -2,
-    marginBottom: 8,
+    marginBottom: 10,
     paddingHorizontal: 12,
     paddingRight: 16,
+    paddingVertical: 6,
+    backgroundColor: 'rgba(255, 245, 244, 0.92)',
+    borderColor: 'rgba(231, 76, 60, 0.32)',
+    borderWidth: 1,
+    borderRadius: 10,
   },
   icon: {
     marginRight: 6,
@@ -61,7 +67,7 @@ const errorStyles = StyleSheet.create({
   text: {
     fontSize: 12,
     lineHeight: 16,
-    color: '#e74c3c',
+    color: '#8f1d14',
     flex: 1,
     flexShrink: 1,
   },
@@ -148,129 +154,163 @@ const ResetPasswordScreen = ({ navigation, route }) => {
   };
   
   return (
-    <ImageBackground source={require('../appPhoto/V1_background.png')} style={styles.background}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.keyboardView}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+    <ImageBackground source={require('../appPhoto/V1_background.png')} style={styles.background} imageStyle={styles.backgroundImageStyle}>
+      <SafeAreaView style={styles.container}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.keyboardView}
         >
-          <View style={styles.container}>
-            <Text style={styles.title}>New Password</Text>
-            <Text style={styles.subtitle}>Choose a secure password for your account.</Text>
-
-            <View style={[styles.inputRow, { borderColor: fieldBorderColor('newPassword') }]}>
-              <Ionicons name="lock-closed-outline" size={20} color="#666" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="New Password"
-                secureTextEntry
-                value={newPassword}
-                onChangeText={setNewPassword}
-                onBlur={() => markTouched('newPassword')}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              {touched.newPassword && (
-                errors.newPassword
-                  ? <Ionicons name="close-circle" size={18} color="#e74c3c" />
-                  : <Ionicons name="checkmark-circle" size={18} color="#2ecc71" />
-              )}
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={styles.topBar}>
+              <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Ionicons name="chevron-back" size={28} color="#000" />
+              </TouchableOpacity>
             </View>
-            {touched.newPassword && <FieldError message={errors.newPassword} />}
 
-            {newPassword.length > 0 && (
-              <View style={styles.strengthContainer}>
-                <View style={styles.strengthBarRow}>
-                  {[1, 2, 3, 4, 5].map((i) => (
-                    <View
-                      key={i}
-                      style={[
-                        styles.strengthSegment,
-                        { backgroundColor: i <= passwordStrength.score ? passwordStrength.color : '#e0e0e0' }
-                      ]}
-                    />
+            <View style={styles.combinedCard}>
+              <Text style={styles.title}>New Password</Text>
+              <Text style={styles.subtitle}>Choose a secure password for your account.</Text>
+
+              <View style={[styles.inputRow, { borderColor: fieldBorderColor('newPassword') }]}>
+                <Ionicons name="lock-closed-outline" size={20} color="#666" style={styles.inputIcon} />
+                <TextInput
+                  style={styles.input}
+                  placeholder="New Password"
+                  secureTextEntry
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  onBlur={() => markTouched('newPassword')}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                {touched.newPassword && (
+                  errors.newPassword
+                    ? <Ionicons name="close-circle" size={18} color="#e74c3c" />
+                    : <Ionicons name="checkmark-circle" size={18} color="#2ecc71" />
+                )}
+              </View>
+              {touched.newPassword && <FieldError message={errors.newPassword} />}
+
+              {newPassword.length > 0 && (
+                <View style={styles.strengthContainer}>
+                  <View style={styles.strengthBarRow}>
+                    {[1, 2, 3, 4, 5].map((i) => (
+                      <View
+                        key={i}
+                        style={[
+                          styles.strengthSegment,
+                          { backgroundColor: i <= passwordStrength.score ? passwordStrength.color : '#e0e0e0' }
+                        ]}
+                      />
+                    ))}
+                  </View>
+                  <Text style={[styles.strengthLabel, { color: passwordStrength.color }]}>
+                    {passwordStrength.label}
+                  </Text>
+                </View>
+              )}
+
+              {(touched.newPassword || newPassword.length > 0) && (
+                <View style={styles.requirementsBox}>
+                  {[
+                    { label: 'At least 8 characters', met: newPassword.length >= 8 },
+                    { label: 'One uppercase letter (A-Z)', met: /[A-Z]/.test(newPassword) },
+                    { label: 'One lowercase letter (a-z)', met: /[a-z]/.test(newPassword) },
+                    { label: 'One number (0-9)', met: /[0-9]/.test(newPassword) },
+                    { label: 'One special character (!@#$%...)', met: /[^a-zA-Z0-9]/.test(newPassword) },
+                  ].map(({ label, met }) => (
+                    <View key={label} style={styles.requirementRow}>
+                      <Ionicons
+                        name={met ? 'checkmark-circle' : 'ellipse-outline'}
+                        size={14}
+                        color={met ? '#2ecc71' : '#bbb'}
+                      />
+                      <Text style={[styles.requirementText, met && styles.requirementMet]}>
+                        {label}
+                      </Text>
+                    </View>
                   ))}
                 </View>
-                <Text style={[styles.strengthLabel, { color: passwordStrength.color }]}>
-                  {passwordStrength.label}
-                </Text>
-              </View>
-            )}
-
-            {(touched.newPassword || newPassword.length > 0) && (
-              <View style={styles.requirementsBox}>
-                {[
-                  { label: 'At least 8 characters', met: newPassword.length >= 8 },
-                  { label: 'One uppercase letter (A-Z)', met: /[A-Z]/.test(newPassword) },
-                  { label: 'One lowercase letter (a-z)', met: /[a-z]/.test(newPassword) },
-                  { label: 'One number (0-9)', met: /[0-9]/.test(newPassword) },
-                  { label: 'One special character (!@#$%...)', met: /[^a-zA-Z0-9]/.test(newPassword) },
-                ].map(({ label, met }) => (
-                  <View key={label} style={styles.requirementRow}>
-                    <Ionicons
-                      name={met ? 'checkmark-circle' : 'ellipse-outline'}
-                      size={14}
-                      color={met ? '#2ecc71' : '#bbb'}
-                    />
-                    <Text style={[styles.requirementText, met && styles.requirementMet]}>
-                      {label}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            <View style={[styles.inputRow, { borderColor: fieldBorderColor('confirmPassword') }]}>
-              <Ionicons name="shield-checkmark-outline" size={20} color="#666" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="Confirm Password"
-                secureTextEntry
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                onBlur={() => markTouched('confirmPassword')}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              {touched.confirmPassword && (
-                errors.confirmPassword
-                  ? <Ionicons name="close-circle" size={18} color="#e74c3c" />
-                  : <Ionicons name="checkmark-circle" size={18} color="#2ecc71" />
               )}
+
+              <View style={[styles.inputRow, { borderColor: fieldBorderColor('confirmPassword') }]}>
+                <Ionicons name="shield-checkmark-outline" size={20} color="#666" style={styles.inputIcon} />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Confirm Password"
+                  secureTextEntry
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  onBlur={() => markTouched('confirmPassword')}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                {touched.confirmPassword && (
+                  errors.confirmPassword
+                    ? <Ionicons name="close-circle" size={18} color="#e74c3c" />
+                    : <Ionicons name="checkmark-circle" size={18} color="#2ecc71" />
+                )}
+              </View>
+              {touched.confirmPassword && <FieldError message={errors.confirmPassword} />}
+
+              <TouchableOpacity
+                style={[styles.button, loading && { opacity: 0.7 }]}
+                onPress={handleResetPassword}
+                disabled={loading}
+              >
+                {loading ? (
+                  <ActivityIndicator color="white" />
+                ) : (
+                  <Text style={styles.buttonText}>Update Password</Text>
+                )}
+              </TouchableOpacity>
             </View>
-            {touched.confirmPassword && <FieldError message={errors.confirmPassword} />}
-
-            <TouchableOpacity
-              style={[styles.button, loading && { opacity: 0.7 }]}
-              onPress={handleResetPassword}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="white" />
-              ) : (
-                <Text style={styles.buttonText}>Update Password</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
     </ImageBackground>
   );
 };
 
 const styles = StyleSheet.create({
-  background: { flex: 1 },
+  background: { flex: 1, width: '100%', height: '100%' },
+  backgroundImageStyle: {
+    resizeMode: 'cover',
+    transform: [{ scale: 1.2 }, { translateY: 15 }, { translateX: 6 }],
+  },
   keyboardView: { flex: 1 },
-  scrollContent: { flexGrow: 1 },
-  container: { flex: 1, padding: 24, justifyContent: 'center' },
-  title: { fontSize: 32, fontWeight: 'bold', color: '#000', marginBottom: 10 },
-  subtitle: { fontSize: 14, color: '#666', marginBottom: 20 },
+  container: { flex: 1, paddingHorizontal: 24 },
+  scrollContent: { flexGrow: 1, paddingBottom: 20 },
+  topBar: { height: 50, justifyContent: 'center', marginTop: 10 },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.5)',
+    borderRadius: 20,
+  },
+  title: { fontFamily: 'Poppins-Bold', fontSize: 32, color: '#000' },
+  subtitle: { fontFamily: 'Inter-Regular', fontSize: 16, color: '#444', marginTop: 6, marginBottom: 18 },
+  combinedCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.82)',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.95)',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+    padding: 20,
+  },
   inputRow: {
-    backgroundColor: 'white',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     minHeight: 56,
     borderRadius: 12,
     paddingHorizontal: 15,
@@ -292,8 +332,14 @@ const styles = StyleSheet.create({
   strengthSegment: { flex: 1, height: 4, borderRadius: 2 },
   strengthLabel: { fontSize: 12, minWidth: 44, textAlign: 'right' },
   requirementsBox: {
-    paddingHorizontal: 6,
-    paddingBottom: 12,
+    marginHorizontal: 2,
+    marginBottom: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.92)',
     gap: 4,
   },
   requirementRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
