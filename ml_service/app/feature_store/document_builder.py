@@ -5,8 +5,10 @@ MongoDB ``feature_store`` document.  Applies evidence-based scoring,
 beta-binomial confidence shrinkage, and VarLen serialization.
 """
 
+from __future__ import annotations
+
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any
 
 from app.feature_store.scoring import _safe_div, _beta_confidence, _apply_evidence_based_scoring
 from app.feature_store.constants import PRIOR_WEIGHT
@@ -15,9 +17,9 @@ from app.feature_store.constants import PRIOR_WEIGHT
 def build_feature_store_doc(
     user_id: str,
     now: datetime,
-    plan_id: Optional[str],
-    data: Dict[str, Any],
-) -> Dict[str, Any]:
+    plan_id: str | None,
+    data: dict[str, Any],
+) -> dict[str, Any]:
     """Build a complete feature_store document from processed event data.
 
     Parameters
@@ -47,7 +49,7 @@ def build_feature_store_doc(
     total_weighted_events = sum(pts for pts in wants_scores.values() if pts > 0)
 
     if total_weighted_events <= 0:
-        preferred_categories: Dict[str, float] = {}
+        preferred_categories: dict[str, float] = {}
     else:
         preferred_categories = {}
         for feat, total_points in wants_scores.items():
@@ -70,8 +72,8 @@ def build_feature_store_doc(
     wants_beta_alpha = data["wants_beta_alpha"]
     wants_beta_beta = data["wants_beta_beta"]
 
-    confidence_adjusted: Dict[str, float] = {}
-    wants_confidences: Dict[str, float] = {}
+    confidence_adjusted: dict[str, float] = {}
+    wants_confidences: dict[str, float] = {}
     for feat, score in preferred_categories.items():
         obs_alpha = wants_beta_alpha.get(feat, 0.0)
         obs_beta = wants_beta_beta.get(feat, 0.0)
@@ -94,7 +96,7 @@ def build_feature_store_doc(
     # -----------------------------------------------------------------------
     wants_adds = data["wants_adds"]
     wants_removes = data["wants_removes"]
-    contradiction_scores: Dict[str, float] = {}
+    contradiction_scores: dict[str, float] = {}
     all_contradiction_tags = set(wants_adds.keys()) | set(wants_removes.keys())
     for feat in all_contradiction_tags:
         adds = wants_adds.get(feat, 0)
@@ -106,7 +108,7 @@ def build_feature_store_doc(
     # Per-category average dwell
     # -----------------------------------------------------------------------
     cat_dwell_lists = data["cat_dwell_lists"]
-    avg_dwell_ms_by_category: Dict[str, float] = {}
+    avg_dwell_ms_by_category: dict[str, float] = {}
     for cat_key, dwell_list in cat_dwell_lists.items():
         if dwell_list:
             avg_dwell_ms_by_category[cat_key] = round(sum(dwell_list) / len(dwell_list), 2)
@@ -184,7 +186,7 @@ def build_feature_store_doc(
     # Build document
     # -----------------------------------------------------------------------
     doc_type = "plan_features" if plan_id else "user_features"
-    doc: Dict[str, Any] = {
+    doc: dict[str, Any] = {
         "type": doc_type,
         "user_id": user_id,
         "plan_id": plan_id,

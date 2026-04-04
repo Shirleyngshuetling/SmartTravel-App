@@ -3,9 +3,10 @@
 Extracted from ``feature_aggregator.py`` without logic changes.
 """
 
+from __future__ import annotations
+
 import logging
 from datetime import datetime
-from typing import Dict
 
 from database.db_connect import get_mongo_db
 
@@ -40,7 +41,7 @@ def compute_poi_behavioral_stats(db=None) -> int:
 
     raw = list(db["user_events"].aggregate(pipeline))
 
-    poi_counts: Dict[str, Dict[str, int]] = {}
+    poi_counts: dict[str, dict[str, int]] = {}
     for row in raw:
         pid = row["_id"]["place_id"]
         evt = row["_id"]["event"]

@@ -17,8 +17,10 @@ the class encapsulates state.  The ``process()`` method runs the event
 loop once.  ``get_processed_data()`` returns a flat dict for downstream.
 """
 
+from __future__ import annotations
+
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from database.db_connect import get_mongo_db
 from app.taxonomy import CATEGORY_TO_WANTS, VALID_WANTS_FEATURES, normalise_category
@@ -34,7 +36,7 @@ from app.feature_store.constants import (
 from app.feature_store.scoring import _time_decay
 
 
-def _resolve_wants_features(category: str) -> List[str]:
+def _resolve_wants_features(category: str) -> list[str]:
     """Map a POI display category to fine-grained wants_* feature name(s).
 
     Lookup order:
@@ -57,34 +59,34 @@ def _resolve_wants_features(category: str) -> List[str]:
 class EventAccumulator:
     """Accumulates per-user event statistics from raw ``user_events``."""
 
-    def __init__(self, user_id: str, events: List[Dict[str, Any]], now: datetime):
+    def __init__(self, user_id: str, events: list[dict[str, Any]], now: datetime):
         self.user_id = user_id
         self.events = events
         self.now = now
 
         # Per-category interaction counts
-        self.cat_stats: Dict[str, Dict[str, float]] = {}
-        self.cat_dwell_lists: Dict[str, List[float]] = {}
+        self.cat_stats: dict[str, dict[str, float]] = {}
+        self.cat_dwell_lists: dict[str, list[float]] = {}
 
         # Per-wants-feature weighted scores
-        self.wants_scores: Dict[str, float] = {}
-        self.wants_hard_scores: Dict[str, float] = {}
-        self.wants_ignore_intent_scores: Dict[str, float] = {}
-        self.wants_impressions: Dict[str, int] = {}
-        self.wants_engagements: Dict[str, int] = {}
-        self.wants_adds: Dict[str, int] = {}
-        self.wants_removes: Dict[str, int] = {}
+        self.wants_scores: dict[str, float] = {}
+        self.wants_hard_scores: dict[str, float] = {}
+        self.wants_ignore_intent_scores: dict[str, float] = {}
+        self.wants_impressions: dict[str, int] = {}
+        self.wants_engagements: dict[str, int] = {}
+        self.wants_adds: dict[str, int] = {}
+        self.wants_removes: dict[str, int] = {}
 
         # Beta-Binomial confidence accumulators
-        self.wants_beta_alpha: Dict[str, float] = {}
-        self.wants_beta_beta: Dict[str, float] = {}
+        self.wants_beta_alpha: dict[str, float] = {}
+        self.wants_beta_beta: dict[str, float] = {}
 
         # Global counters
         self.total_clicks = 0
         self.total_impressions = 0
-        self.card_dwell_ms_list: List[float] = []
-        self.modal_dwell_ms_list: List[float] = []
-        self.roadmap_dwell_ms_list: List[float] = []
+        self.card_dwell_ms_list: list[float] = []
+        self.modal_dwell_ms_list: list[float] = []
+        self.roadmap_dwell_ms_list: list[float] = []
 
         self.tripbag_adds = 0
         self.tripbag_removes = 0
@@ -92,15 +94,15 @@ class EventAccumulator:
         self.ai_sort_count = 0
         self.manual_reorder_count = 0
 
-        self.pre_visit_ratings: List[float] = []
-        self.post_visit_ratings: List[float] = []
+        self.pre_visit_ratings: list[float] = []
+        self.post_visit_ratings: list[float] = []
         self.feedback_count = 0
 
         self.session_ids: set = set()
 
         # Visit execution accumulators
         self.total_pois_completed = 0
-        self.visit_session_completion_ratios: List[float] = []
+        self.visit_session_completion_ratios: list[float] = []
         self.total_visit_sessions = 0
         self.total_media_pins = 0
         self.total_pin_shares = 0
@@ -108,22 +110,22 @@ class EventAccumulator:
         self.visit_navigate_click_count = 0
 
         # Reopen boundaries
-        self.reopen_boundaries: Dict[str, Any] = {}
+        self.reopen_boundaries: dict[str, Any] = {}
 
         # Day-end dedup buffer
-        self.day_end_events: Dict[tuple, dict] = {}
+        self.day_end_events: dict[tuple, dict] = {}
 
         # New feature accumulators
         self.one_week_ago = now - timedelta(days=7)
         self.last_week_clicks: int = 0
         self.last_week_impressions: int = 0
         self.last_modal_dwell_ms: float = 0.0
-        self.session_clicks: Dict[str, int] = {}
-        self.session_impressions: Dict[str, int] = {}
+        self.session_clicks: dict[str, int] = {}
+        self.session_impressions: dict[str, int] = {}
         self.last_session_id: str = ""
 
         # User age (resolved from recommendation_logs)
-        self.user_age: Optional[int] = None
+        self.user_age: int | None = None
 
     def process(self) -> None:
         """Run the full event processing pipeline."""
@@ -392,7 +394,7 @@ class EventAccumulator:
     # Output
     # ------------------------------------------------------------------
 
-    def get_processed_data(self) -> Dict[str, Any]:
+    def get_processed_data(self) -> dict[str, Any]:
         """Return all accumulated data as a dict for downstream scoring/doc building."""
         return {
             "cat_stats": self.cat_stats,

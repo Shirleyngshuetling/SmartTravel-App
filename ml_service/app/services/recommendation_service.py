@@ -4,6 +4,8 @@ Extracted from main.py ``get_recommended``.  Contains cold-start detection,
 ensemble ranking, event boosting, and Thompson sampling.
 """
 
+from __future__ import annotations
+
 import numpy as np
 import pandas as pd
 
@@ -41,7 +43,32 @@ def apply_event_boost(
     boost_per_cat: float = BOOST_PER_CATEGORY,
     max_boost: float = MAX_EVENT_BOOST,
 ) -> list[dict]:
-    """Apply a scaled score boost to POIs whose tags match active events."""
+    """Apply a scaled score boost to POIs whose tags match active events.
+
+    Uses EVENT_CATEGORY_TO_POI_TAGS mapping to match event categories to
+    POI attributes, then applies boosted scores up to max_boost. Re-sorts
+    results by the updated scores.
+
+    Parameters
+    ----------
+    results : list[dict]
+        Ranked POI results from ensemble ranking.
+    candidates_df : pd.DataFrame
+        Full candidate places DataFrame with osm_id and poi_tags columns.
+    events_df : pd.DataFrame, optional
+        DataFrame of active events with 'category' column; if None or empty,
+        returns results unchanged.
+    boost_per_cat : float
+        Base score boost per matched event category.
+    max_boost : float
+        Maximum total boost per POI across all matched categories.
+
+    Returns
+    -------
+    list[dict]
+        Updated results with 'event_boost' field added and 'slot_score' or
+        'prediction' incremented by the event boost, sorted by new scores.
+    """
     if events_df is None or events_df.empty or boost_per_cat <= 0:
         return results
 
@@ -135,7 +162,32 @@ def thompson_resample(
     epsilon: float = THOMPSON_EPSILON,
     top_k: int = 50,
 ) -> list[dict]:
-    """Re-rank ensemble results using Thompson Sampling on per-tag Beta posteriors."""
+    """Re-rank ensemble results using Thompson Sampling on per-tag Beta posteriors.
+
+    For each POI, samples from Beta posteriors of matching tags and combines
+    with normalized prediction scores using epsilon (exploration weight).
+    Re-sorts and returns top_k results.
+
+    Parameters
+    ----------
+    results : list[dict]
+        Ranked POI results from ensemble ranking with 'prediction' scores.
+    candidates_df : pd.DataFrame
+        Full candidate places DataFrame with osm_id, poi_tags, and category.
+    fs_doc : dict, optional
+        Feature store document with 'wants_beta_alpha' and 'wants_beta_beta';
+        if None or empty, returns top_k results unchanged.
+    epsilon : float
+        Exploration weight (0.0 = pure exploitation, 1.0 = pure exploration).
+    top_k : int
+        Number of results to return after re-ranking.
+
+    Returns
+    -------
+    list[dict]
+        Top-k re-ranked results with 'thompson_affinity' and 'slot_score' added,
+        sorted by slot_score descending.
+    """
     if not fs_doc or epsilon <= 0:
         return results[:top_k]
 
@@ -207,7 +259,28 @@ def prepare_candidates(
     excluded_ids: set[str],
     client_exclude_ids: list[str] | None = None,
 ) -> pd.DataFrame:
-    """Filter and prepare candidate POIs for ranking."""
+    """Filter and prepare candidate POIs for ranking.
+
+    Filters by city, removes excluded/saved/scheduled POIs, deduplicates,
+    fills missing values, and selects required columns for model input.
+
+    Parameters
+    ----------
+    places : pd.DataFrame
+        Full places DataFrame from database.
+    city : str
+        Destination city name (case-insensitive match).
+    excluded_ids : set[str]
+        OSM IDs of POIs to exclude (saved/scheduled places).
+    client_exclude_ids : list[str], optional
+        Additional OSM IDs to exclude from client request; if None, not applied.
+
+    Returns
+    -------
+    pd.DataFrame
+        Filtered and prepared candidates with REQUIRED_PLACE_COLUMNS,
+        with missing values filled and duplicates removed by osm_id.
+    """
     candidates = places[places["city"].str.lower() == city.lower()].copy()
     if candidates.empty:
         return candidates
@@ -243,7 +316,24 @@ def prepare_candidates(
 # ---------------------------------------------------------------------------
 
 def rank_cold_start(candidates: pd.DataFrame, limit: int) -> list[dict]:
-    """Fallback popularity-based ranking when no learned features exist."""
+    """Fallback popularity-based ranking when no learned features exist.
+
+    Sorts candidates by popularity_score descending and returns top N as
+    ranked results with additional fields for API response formatting.
+
+    Parameters
+    ----------
+    candidates : pd.DataFrame
+        Prepared candidate POIs with popularity_score column.
+    limit : int
+        Maximum number of POIs to return.
+
+    Returns
+    -------
+    list[dict]
+        Top-limit POIs as list of dicts with fields: place_id, name, category,
+        city, prediction (popularity scaled to 1-5), tag_match_ratio, etc.
+    """
     print("\n" + "!" * 80)
     print("[COLD START DETECTED]")
     print("!" * 80)
@@ -285,7 +375,36 @@ def rank_with_ensemble(
     poi_ctr_lookup: dict,
     top_k: int,
 ) -> list[dict]:
-    """Rank candidates using ensemble (DeepFM + XGBoost) or DeepFM-only fallback."""
+    """Rank candidates using ensemble (DeepFM + XGBoost) or DeepFM-only fallback.
+
+    Routes to ensemble predictor if available, otherwise uses DeepFM-only model.
+    Logs preference info and model weights before ranking.
+
+    Parameters
+    ----------
+    predictor : object or None
+        Ensemble predictor with rank_candidates() method (DeepFM + XGBoost).
+    deepfm_only : object
+        Fallback DeepFM-only predictor with rank_candidates() method.
+    user_info : dict
+        User features including onboarding_wants, learned_general_wants,
+        learned_plan_wants.
+    candidates : pd.DataFrame
+        Prepared candidate POIs DataFrame.
+    context : dict
+        Contextual features (season, hour, weather, temperature).
+    behavioral : dict
+        User behavioral snapshot from feature_store.
+    poi_ctr_lookup : dict
+        POI click-through rate lookup by place_id.
+    top_k : int
+        Number of top results to return.
+
+    Returns
+    -------
+    list[dict]
+        Ranked POIs from ensemble or DeepFM model with scores and metadata.
+    """
     if predictor is not None:
         print("\n" + "=" * 80)
         print("[ENSEMBLE RANKING] DeepFM + XGBoost")
@@ -334,7 +453,25 @@ def rank_with_ensemble(
 # ---------------------------------------------------------------------------
 
 def load_behavioral_features(user_id: str, candidate_ids: list[str]) -> tuple[dict, dict]:
-    """Load user behavioral snapshot and POI CTR from MongoDB."""
+    """Load user behavioral snapshot and POI CTR from MongoDB.
+
+    Fetches user-level feature_store doc (dwell, CTR, engagement metrics)
+    and poi_behavioral_stats for candidate places (CTR, interaction counts).
+
+    Parameters
+    ----------
+    user_id : str
+        User ID to look up in feature_store.
+    candidate_ids : list[str]
+        OSM IDs of candidate POIs to fetch stats for.
+
+    Returns
+    -------
+    tuple[dict, dict]
+        (behavioral_snapshot, poi_ctr_lookup) where behavioral_snapshot is
+        the user's feature_store doc (or {} if not found) and poi_ctr_lookup
+        is a dict mapping osm_id to global_poi_ctr (or {} if collection missing).
+    """
     behavioral = {}
     poi_ctr_lookup = {}
     try:

@@ -4,6 +4,8 @@ Extracted from main.py to eliminate duplicated weather/season/time-of-day
 logic across multiple endpoints.
 """
 
+from __future__ import annotations
+
 from datetime import datetime
 
 from app.taxonomy import DEFAULT_CITY
@@ -86,7 +88,23 @@ def build_context(
 
 
 def build_context_for_tripbag(city: str, travel_date: str | None) -> dict:
-    """Build context for tripbag-style endpoints (uses multi-day fallback temp)."""
+    """Build context for tripbag-style endpoints (uses multi-day fallback temp).
+
+    Similar to build_context, but uses FALLBACK_TEMP_MULTI when weather
+    lookup fails. Designed for multi-day trip contexts.
+
+    Parameters
+    ----------
+    city : str
+        Destination city name.
+    travel_date : str, optional
+        ISO date string; if None or invalid, uses current datetime.
+
+    Returns
+    -------
+    dict
+        ``{weather_condition, season, temperature, hour, time_of_day}``
+    """
     try:
         date_obj = datetime.fromisoformat(travel_date) if travel_date else datetime.now()
     except Exception:
