@@ -4,11 +4,10 @@
 - [PostgreSQL Overview](#1-postgresql--structured-relational-data-core-entities)
 - [ER Diagram](#database-er-diagram)
 - [MongoDB](#2-mongodb-flexible-events-features-snapshots)
-- [Redis](#3️⃣-redis--high-speed-cache--real-time-layer)
+- [Redis](#3-redis--otp-challenge-storage)
 - [Integration Flow](#integration-flow)
-- [ML Lifecycle](#c-ml-training--model-lifecycle)
 
-## 1 PostgreSQL — Structured, Relational Data (Core Entities)
+## 1. PostgreSQL — Structured, Relational Data (Core Entities)
 Used for stable, transactional records such as users, destinations, plans, trip scheduling, and structured feedback.
 
 | Table                     | Key Columns / Fields                                                                                                                                                                                                                                                                                                             | Purpose                                                                                                                |
@@ -33,15 +32,22 @@ Used for stable, transactional records such as users, destinations, plans, trip 
 
 ## Database ER diagram
 
-![ER diagram for database](admin_documents/Images/database_images/ER_diagram.png)
+![ER diagram for database](../admin_documents/Images/database_images/ER_diagram.png)
 
-The ER diagram shows the relational structure of the system’s PostgreSQL database. It highlights entities such as users, cities, places, plans, and schedules, and shows how one-to-many relationships enforce referential integrity. We have included normalisation to reduce redundancy while ensuring an efficient database.
+The ER diagram shows the relational structure of the system’s PostgreSQL database. It highlights entities such as users, cities, places of interest, travel plans, and schedule entries, and shows how one-to-many relationships enforce referential integrity. We have included normalisation to reduce redundancy while ensuring an efficient database.
 
-## 2 MongoDB (Flexible Events, Features, Snapshots)
-Tracks discrete final events.
-Use MongoDB for anything schema-fluid, high-volume, or append-only that we don’t want to constantly reshape in Postgres.
+## 2. MongoDB (Flexible Events, Features, Snapshots)
+Tracks discrete events, aggregated features, and model snapshots for ML training and serving.
+Use MongoDB for high-volume, append-only event logs and denormalized feature vectors that support real-time inference without n+1 joins to Postgres.
 
-### 1. `user_events` (Explore-Page Clickstream & Behaviour)
+**Collections:**
+1. `user_events` - Clickstream events from Explore page with full feature context for training
+2. `recommendation_logs` - Immutable snapshots of model inputs/outputs for reproducibility and debugging
+3. `feature_store` - Precomputed user and plan feature vectors (tags, weights, behavioral signals)
+4. `place_cooccurrence` - Aggregated co-occurrence statistics for "other travellers also saved" recommendations
+5. `poi_behavioral_stats` - Per-POI engagement metrics (CTR, impressions, clicks) updated after each recommendation
+
+### 1. `user_events` (Clickstream & Behaviour Events)
 
 Tracks every user interaction on the **Explore** page. Each document represents a single atomic event. Downstream consumers include the analytics dashboard, implicit-rating pipeline, and DeepFM retraining jobs.
 
@@ -98,7 +104,7 @@ Tracks every user interaction on the **Explore** page. Each document represents 
 
 #### Other Event Examples
 
-**`filter_click`** — user switches from "All" to "Attraction":
+**`filter_click`** — user switches from "All" filter category to "Attraction" filter category:
 ```json
 {
   "event": "filter_click",
@@ -255,7 +261,7 @@ Mirror what we put in Postgres recommendations, but keep the full opaque payload
 #### Retention
 Keep indefinitely or add a 180-day TTL if storage is a concern.
 
-### 3. `feature_store` (Denormalised Model Features)
+### 3. `feature_store` (Aggregated User & Plan Features)
 
 Precomputed user & destination feature vectors used for DeepFM serving and training. This lets us train/serve without n+1 joins to Postgres.
 
@@ -297,347 +303,186 @@ Precomputed user & destination feature vectors used for DeepFM serving and train
 #### Indexes
 
 - `{ type: 1, updated_at: -1 }`
-- `{ "features.category": 1 }` (optional)
+- `{ “features.category”: 1 }` (optional)
 
-### 4. `external_cache` (Raw API Payloads)
+---
 
-Retain raw weather/event API responses for debugging & reprocessing.
+## 3. Redis — OTP Challenge Storage
+Used for temporary storage of password reset OTP challenges with automatic TTL expiry.
 
-#### Document Example
+**Currently Implemented:**
+1. `password_reset:challenge:...` - OTP challenges for password reset (10-minute TTL)
 
+---
+
+### OTP Challenge Storage
+
+Temporarily stores password reset OTP challenges with attempt tracking and automatic expiry.
+
+#### Key Format
+```css
+password_reset:challenge:{challengeId}
+```
+
+#### Value Structure
 ```json
 {
-  "_id": "weather:openweather:city=5:date=2025-12-22",
-  "kind": "weather",
-  "provider": "openweather",
-  "city_id": 5,
-  "date": "2025-12-22",
-  "fetched_at": { "$date": "2025-11-08T10:00:00Z" },
-  "payload": { /* entire provider JSON */ }
+  "userId": "user123",
+  "email": "user@example.com",
+  "otpHash": "sha256_hash_of_otp",
+  "attempts": 0
 }
-```
-
-#### Indexes
-
-- `{ kind: 1, city_id: 1, date: 1 }` (unique)
-- TTL on `fetched_at` if we want expiry (e.g., 14 days)
-
-#### Why do we need this `extenal_cache` when we already have tables like `weather_context` and `local_events` in Postgres
-- external_cache in MongoDB → store only 7–14 days (raw JSON)
-- ETL job writes simplified summary to Postgres weather_context
-- weather_context keeps years of historical, clean data
-
-This supports both **ML training (needs history)** and **fast serving (needs cache)**.
-
-Request path:
-```scss
-    Client → DeepFM service
-        └─→ Redis (instant)
-            └─→ Mongo (if Redis miss)
-                └─→ API (only if Mongo miss)
-```
-
-### 5. `location_interactions` (Fine-Grained UI Behaviour)
-Tracks continuous signals.
-Stores high-resolution behavioural traces of how users interact with each specific destination card or map item.
-This goes far beyond generic clickstream (user_events) and captures the full interaction lifecycle:
-- scroll position
-- card visible window time
-- hover duration
-- tap / press attempts
-- card index in feed
-- visibility ratio
-- UI surface (Explore / Trending / Recommended / Map)
-- device context (mobile/web)
-- AB test variants
-
-#### Document Example
-```json
-{
-  "_id": { "$oid": "..." },                       // MongoDB document ID
-  "ts": { "$date": "2025-11-08T10:34:11Z" },      // when the interaction happened
-
-  "user_id": 123,                                 // user performing the interaction
-  "session_id": "sess_91abc",                    // Redis session or backend session token
-  "rec_id": 55671,                               // link back to the recommendation batch (Postgres + rec_logs)
-  "city_id": 5,                                  // target city context
-  "dest_id": 987,                                // referenced destination (from Postgres)
-
-  "ui": {
-    "surface": "explore",                        // UI screen: "explore" | "home_recs" | "trending" | "nearby" | "map"
-    "card_index": 7,                             // card position within the feed
-    "scroll_depth": 0.82,                        // how deep the user has scrolled (0 → top)
-    "visibility": {
-      "ratio": 0.63,                             // % of card visible in viewport (0 → 1)
-      "visible_duration_ms": 1450                // how long the card stayed visible
-    },
-    "hover_ms": 300,                             // mouse hover (web) or long-press preview (mobile)
-    "pressed": false,                            // whether user attempted to tap/press the card
-    "viewport": {
-      "height": 816,
-      "width": 375,
-      "scroll_y": 1440                           // scroll offset at the time of capture
-    }
-  },
-
-  "interaction": {
-    "type": "view",                              // "view" | "hover" | "press" | "scrolled" | "preview"
-    "intent_score": 0.42                         // optional implicit intent score (computed later)
-  },
-
-  "context": {
-    "travel_date": "2025-12-22",
-    "weather_condition": "Clear",
-    "local_events_active": 2,
-    "time_of_day": "morning",
-    "ab_variant": "B"
-  },
-
-  "device": {
-    "ua": "Chrome/141",
-    "platform": "web",                           // "web" | "ios" | "android"
-    "screen": { "w": 390, "h": 844 }
-  }
-}
-
-```
-
-#### Why
-This data is far too granular, high-volume, and schema-volatile for PostgreSQL.
-Use cases include:
-- Real-time UX heatmaps (“which card positions get attention?”)
-- Adjusting ranking weights based on dwell time or visibility
-- Detecting user behaviour patterns (“scroll but no click”)
-- Training future deep ranking models (pairwise or implicit loss)
-- A/B testing UI surfaces
-
-#### Indexes
-```js
-db.location_interactions.createIndex({ user_id: 1, ts: -1 });
-db.location_interactions.createIndex({ dest_id: 1, ts: -1 });
-db.location_interactions.createIndex({ city_id: 1, ts: -1 });
-db.location_interactions.createIndex({ session_id: 1, ts: -1 });
-db.location_interactions.createIndex({ rec_id: 1 });
 ```
 
 #### TTL
-30-90days
+10 minutes (configurable via `PASSWORD_RESET_OTP_TTL_SECONDS` env var, default 600 seconds)
 
-```js
-db.location_interactions.createIndex(
-  { ts: 1 },
-  { expireAfterSeconds: 60*60*24*60 }   // 60 days
-);
+#### Use Case
+1. User requests password reset with email/username
+2. Backend generates OTP and stores challenge in Redis
+3. User submits OTP and challengeId
+4. Backend verifies OTP against stored hash
+5. On success: challenge deleted, reset token issued
+6. On failure: attempt counter incremented; after 5 failed attempts, challenge deleted
 
-```
-
----
-
-## 3️⃣ Redis — High-Speed Cache / Real-Time Layer
-Used for low-latency data access and temporary state:
-
-## Key Naming Conventions
-
-`<namespace>:<what>:<identifiers>`
+#### Attempt Tracking
+- Max attempts: 5 (configurable via `PASSWORD_RESET_OTP_MAX_ATTEMPTS`)
+- Tracks failed verification attempts within the Redis session
+- Auto-deletes challenge after max attempts exceeded
 
 ---
 
-## 1. Recommendation Result Cache
-
-Avoid recomputing for the same `(user, city, date, algorithm, context hash)`.
-
-#### Key
-```css
-rcache:rec:{user_id}:{city_id}:{travel_date}:{algo}:{ctx_hash}
-```
-
-## 2. Per-User/Session Context Cache
-
-Lets our recommendation or personalization system fetch key features instantly, without repeatedly querying slower databases or feature stores. A cache that stores lightweight contextual information about:
-- an individual user, and/or
-- their current session (i.e., temporary browsing activity).
-
-#### Key
-
-```css
-ctx:user:{user_id}
-ctx:session:{session_id}
-```
-
-## 3. Hot Lists per City (Precomputed/Top-K)
-A precomputed list of the top destinations per city, ranked by a numeric score (popularity, bookings, clicks, blended model score, etc.). It uses a Redis Sorted Set (ZSET) so members are ordered by score and Top-K reads are O(logN + K).
-
-#### Key
-```cpp
-hot:dest:city:{city_id}              // ZSET dest_id -> score (ZSET using dest_id as the member and score as the value.)
-```
-It means that for every city, we'll have one Redis key that stores that city’s “hot” destinations.
-
-For example:
-```cpp
-hot:dest:city:5
-```
-→ this key might store the “Top destinations in city #5” (e.g., Paris).
-
-## 4. Click Counters & Funnels
-To keep lightweight, real-time counters for:
-- **Impressions** (how many times something was shown)
-- **Clicks** (how many times users clicked it)
-Then, later, we compute metrics like CTR = clicks / impressions and push that into our analytics or feature store (MongoDB / Postgres).
-
-#### Key
-```css
-ctr:dest:{dest_id}                   // INCR on impressions/clicks
-ctr:dest:{dest_id}:impr
-ctr:dest:{dest_id}:click
-```
-| Key                        | Meaning                                               | Example              |
-| -------------------------- | ----------------------------------------------------- | -------------------- |
-| `ctr:dest:{dest_id}`       | Base prefix for all CTR counters for this destination | `ctr:dest:987`       |
-| `ctr:dest:{dest_id}:impr`  | Total **impressions** for that destination            | `ctr:dest:987:impr`  |
-| `ctr:dest:{dest_id}:click` | Total **clicks** for that destination                 | `ctr:dest:987:click` |
-
-Compute CTR = click/impr periodically into Mongo feature_store or Postgres.
-
-## 5. Geo proximity (optional fast cache)
-
-If we want instant nearby lookups (PostGIS still the source of truth):
-
-#### Key
-`geo:city:{city_id}` (Redis GEOSET: `GEOADD` with lon/lat, member=dest_id)
-
-## 6. Streams for event pipeline
-
-Use Redis Streams for ingestion → workers → persistence (Mongo/Postgres).
-
-#### Key
-
-```makefile
-stream:events
-```
-
-## 7. Job/queue control
-
-Background tasks (refresh hot lists, backfills):
-
-#### Keys
-
-- `queue:jobs` (LIST) or `stream:jobs` (STREAM)
-
-- `job:{id}` (HASH) with status, retries, next_run
-
-## 8. Rate limiting & abuse protection
-
-Use token bucket / fixed window.
-
-#### Keys
-
-```cpp
-ratelimit:ip:{ip}                // simple counter per window
-ratelimit:user:{user_id}
-```
-TTL = window length (e.g., 60s). Deny if counter exceeds threshold.
-
-## 9. Idempotency & dedup
-
-For POST endpoints that could retry:
-
-#### Key
-
-```css
-idem:{request_id}
-```
-
-## 10. Session store 
-
-#### Key
-
-```css
-sess:{session_id}
-```
----
+**Future Redis Use Cases:**
+- Recommendation result caching (short-lived cache for pagination)
+- User/session context cache (cold-start feature lookup)
+- Hot lists per city (trending destinations)
+- Click counters (CTR aggregation)
+- Event streaming (clickstream ingestion)
+- Rate limiting
 
 ## How the Three Stores Fit Together
 
 - **PostgreSQL**: Source of truth for users, cities, destinations, weather_context, local_events, recommendations & recommendation_destinations (relational, reportable).
   
-- **MongoDB**: High-volume behaviour logs, full recommendation snapshots, feature_store for training/serving, raw external API payloads with TTL.
+- **MongoDB**: High-volume behaviour logs (`user_events`), full recommendation snapshots (`recommendation_logs`), aggregated user/plan features (`feature_store`), and per-POI engagement stats (`poi_behavioral_stats`).
 
-- **Redis**: Hot caches (recommendations, hot lists, user/session context), counters, streams for real-time pipelines, rate limits, and idempotency.
+- **Redis**: Temporary storage for password reset OTP challenges (10-minute TTL).
 
 ---
 
-## Minimal “Golden Path” (Request → Response)
+## Typical Flow (Recommendation Request)
 
-1. API receives `/recommendations?user=123&city=5&date=2025-12-22`
-2. Compute a small `ctx_hash` (weather bucket, event summary, time-of-day, user rank).
-3. Redis GET `rcache:rec:123:5:2025-12-22:lightfm:{ctx_hash}`
+1. API receives `/feed?user=123&city=London&travel_date=2025-12-22`
 
-   - **HIT** → Return cached list; async log to Mongo `user_events` (“impression”).
-   - **MISS** → Call ML service:
-     a) Pull minimal features from Redis `ctx:user:123` (or Mongo `feature_store` if cold)  
-     b) Join core data from Postgres (destinations)  
-     c) Produce ranked list →
-        - Write to Postgres: `recommendations` + `recommendation_destinations`
-        - Write to Mongo: `recommendation_logs` (full blob)
-        - Redis `SETEX` the rcache key
-        - Log to Mongo `user_events` (impression)
+2. Backend (feedService):
+
+   a) Pull user features from Mongo `feature_store` (learned preferences, behavior signals)
+
+   b) Pull POI stats from Mongo `poi_behavioral_stats` (global engagement)
+
+   c) Load place data from Postgres (locations, cuisines, tags)
+
+   d) Call ML service for DeepFM inference with combined features
+
+   e) Enrich results with place details from Postgres
+
+   f) Save outputs:
+      - Mongo: `recommendation_logs` (full feature snapshot for training)
+
+   g) Return recommendations
+
+3. Frontend displays recommendations and implicitly logs impressions via PlaceInsightsModal
 
 
 ## Integration Flow
-### A. Request → Response (Serving Path)
-```text
-Client → API Gateway
-    ↓
-    Redis: check rcache:rec:user:city:date:algo:ctx_hash
-        → HIT → return cached recommendations
-        → MISS →
-            ↳ Load minimal features from Redis ctx:user:123
-               or Mongo feature_store (cold start)
-            ↳ Join static data from Postgres (destinations, cities)
-            ↳ Fetch weather/events:
-                 Redis (if hot) → Mongo external_cache → API
-            ↳ Run DeepFM inference
-            ↳ Save outputs:
-                 Postgres.recommendations + recommendation_destinations
-                 Mongo.recommendation_logs (full snapshot)
-            ↳ Cache results in Redis (SETEX)
-            ↳ Log “impression” to Mongo.user_events
-    ↓
-Client receives recommendations
 
+### A. Recommendation Serving (Feed Request)
+```
+1. Frontend requests feed: GET /api/feed?user_id=X&city=Y&travel_date=Z
+
+2. Backend (feedService):
+   ├─ Fetch user features from Mongo.feature_store (learned preferences)
+   ├─ Fetch POI stats from Mongo.poi_behavioral_stats (engagement metrics)
+   ├─ Load place data from Postgres (locations, cuisines, tags)
+   ├─ Call ML service for DeepFM inference
+   ├─ Enrich with Postgres.places_of_interest details
+   ├─ Save to Mongo.recommendation_logs (full snapshot for training)
+   └─ Return ranked recommendations
+   
+3. Frontend displays recommendations
 ```
 
-### B. Feedback Loop (User Behaviour)
-1. User clicks a destination
-→ Frontend sends `/track` with `rec_id`
-→ Backend writes event to Redis stream:events
+### B. User Interaction & Analytics
+```
+1. User interacts with recommendation (clicks, adds to tripbag, opens modal):
+   ├─ Frontend calls PUT /api/interactions/event
+   ├─ Backend (interactionService.persistEvent):
+   │  ├─ Enrich event with POI details (tags, cuisines, popularity)
+   │  ├─ Save to Mongo.user_events (with full context for training)
+   │  └─ Trigger feature re-aggregation if high-intent event
+   │
+2. Batch jobs (periodic):
+   ├─ Read Mongo.user_events (aggregated event stream)
+   ├─ Update Mongo.feature_store (user learned preferences)
+   └─ Update Mongo.poi_behavioral_stats (POI engagement metrics)
+```
 
-2. Worker consumes stream → saves document to Mongo.user_events.
+### C. AI Insights Generation
+```
+1. Frontend opens PlaceInsightsModal for a POI:
+   ├─ Frontend calls GET /api/place/{place_id}/insights?tags=X
+   
+2. Backend (aiInsightsService):
+   ├─ Check Postgres ai_insights_cache: SELECT by place_id + preference_tag
+   │  ├─ HIT -> Return cached insights
+   │  └─ MISS ->
+   │      ├─ Generate AI insights (LLM call via Ollama)
+   │      ├─ Save to Postgres ai_insights_cache
+   │      └─ Return insights
+```
 
-3. Batch jobs aggregate new clicks → update CTRs in Redis and Mongo.feature_store.
+### D. Password Reset (OTP Flow)
+```
+1. User requests password reset: POST /api/otp/request-password-reset
+   ├─ Backend validates email/username exists in Postgres
+   ├─ Generates 6-digit OTP
+   ├─ Stores challenge in Redis with 10-minute TTL:
+   │  └─ Key: password_reset:challenge:{challengeId}
+   │  └─ Value: {userId, email, otpHash, attempts: 0}
+   ├─ Sends OTP via email
+   └─ Returns challengeId to frontend
 
-4. Periodic feature refresh writes updated aggregates back to PostgreSQL for reporting.
+2. User submits OTP: POST /api/otp/verify-password-reset-otp
+   ├─ Retrieves challenge from Redis
+   ├─ Verifies OTP hash matches
+   ├─ On success:
+   │  ├─ Delete challenge from Redis
+   │  ├─ Generate JWT reset token
+   │  └─ Return token
+   ├─ On failure:
+   │  ├─ Increment attempts counter in Redis
+   │  ├─ After 5 failed attempts: delete challenge
+   │  └─ Return 401 error
 
+3. User resets password: Uses reset token to authenticate password change
+```
 
-### C. ML Training / Model Lifecycle
+### E. ML Model Training (Offline Batch Job)
+```
+1. Feature Extraction:
+   └─ Join Mongo.recommendation_logs (predictions)
+      with Mongo.user_events (clicks) on rec_id
+      -> Create labeled training dataset
 
-1. **Data Extraction**
-- Join Mongo.recommendation_logs (predictions) with Mongo.user_events (clicks) on rec_id.
-- Label positive (clicked) vs. negative (ignored) items.
+2. Training:
+   ├─ Load Mongo.feature_store (user/plan features)
+   ├─ Load Mongo.user_events (behavior signals)
+   ├─ Load Postgres (cities, POI metadata, categories)
+   └─ Train/retrain DeepFM model
 
-2. **Feature Preparation**
-- Merge labelled interactions with Mongo.feature_store user/destination features.
-- Pull structured metadata (weather, events, city) from PostgreSQL.
+3. Deployment:
+   └─ Update ML service with new model weights
+      -> Inference path automatically uses new model
+```
 
-3. **Model Training**
-- Train or retrain DeepFM on this combined dataset.
-
-4. **Model Deployment**
-- Export model weights → ML microservice.
-- Update algo.version in Mongo and Redis caches.
-
-5. **A/B Testing**
-- Split users by variant (A/B).
-- Compare click/book rates using Mongo.user_events.ab.
 ---
