@@ -139,7 +139,7 @@ pytest tests/ --cov=app --cov=data --cov-report=html
 | Marker | Description |
 |--------|-------------|
 | `unit` | Unit tests with mocked dependencies |
-| `integration` | Integration tests requiring model files — skipped automatically if absent |
+| `integration` | Integration tests requiring model files - skipped automatically if absent |
 | `api` | FastAPI endpoint tests |
 | `loader` | Data loader tests |
 | `data` | Data pipeline tests |

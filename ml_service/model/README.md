@@ -30,8 +30,8 @@ The recommendation system uses a **late-fusion ensemble** combining two compleme
 ```
 
 **Key Insight**: 
-- **DeepFM** (0.85 weight) — Matches user preferences to POI features (tags, cuisine, onboarding)
-- **XGBoost** (0.15 weight) — Captures behavioral signals (dwell time, CTR, engagement patterns)
+- **DeepFM** (0.85 weight) - Matches user preferences to POI features (tags, cuisine, onboarding)
+- **XGBoost** (0.15 weight) - Captures behavioral signals (dwell time, CTR, engagement patterns)
 - Together they provide both preference-based and behavior-based recommendations
 
 ---
@@ -74,20 +74,20 @@ Input Features (sparse + dense)
 #### Input Features
 
 **Sparse Features** (embeddings):
-- `travel_plan_onboarding_wants` — User's swipe card preferences (8 values)
-- `learned_general_wants` — User's learned preferences from behavior (~20-30 values)
-- `learned_plan_wants` — Plan-specific learned preferences (~10-20 values)
+- `travel_plan_onboarding_wants` - User's swipe card preferences (8 values)
+- `learned_general_wants` - User's learned preferences from behavior (~20-30 values)
+- `learned_plan_wants` - Plan-specific learned preferences (~10-20 values)
 - POI tags: `tag_museum`, `tag_restaurant`, `tag_cafe`, ... (30 tags)
 - POI cuisine: `cuisine_italian`, `cuisine_chinese`, ... (20+ cuisines)
 
 **Dense Features** (no embedding):
-- `tag_match_ratio` — % of user wants that match POI tags
-- `weighted_match_score` — Weighted preference-tag match
-- `poi_popularity_score` — POI quality metric (0-100)
-- `poi_destination_quality` — Destination quality index
-- `osm_completeness` — Data completeness score
-- `user_age` — User age (continuous)
-- `user_price_sensitivity` — Price preference (1-5)
+- `tag_match_ratio` - % of user wants that match POI tags
+- `weighted_match_score` - Weighted preference-tag match
+- `poi_popularity_score` - POI quality metric (0-100)
+- `poi_destination_quality` - Destination quality index
+- `osm_completeness` - Data completeness score
+- `user_age` - User age (continuous)
+- `user_price_sensitivity` - Price preference (1-5)
 
 #### Custom Architecture: WeightedDeepFM
 
@@ -105,8 +105,8 @@ embedding = weighted_mean(
 ```
 
 **Files:**
-- [weighted_deepfm.py](weighted_deepfm.py) — Custom WeightedDeepFM class
-- [weighted_embedding.py](weighted_embedding.py) — Weighted VarLen pooling layers
+- [weighted_deepfm.py](weighted_deepfm.py) - Custom WeightedDeepFM class
+- [weighted_embedding.py](weighted_embedding.py) - Weighted VarLen pooling layers
 
 ### Training
 
@@ -125,7 +125,7 @@ python deepfm_train.py
 - Epochs: `50` with early stopping
 
 **Input Data:**
-- `data/processed/user_feedback_place.csv` — Merged user, feedback, and POI data
+- `data/processed/user_feedback_place.csv` - Merged user, feedback, and POI data
 - Auto-split: 80% train, 20% validation
 
 **Output Artifacts:**
@@ -198,17 +198,17 @@ Score = sum of all tree outputs
 #### Input Features
 
 **Behavioral Features** (from recommendation logs / MongoDB):
-- `user_dwell_time_sec` — Avg seconds user spends on POI details
-- `category_ctr_pct` — User's CTR for the POI's category
-- `user_ctr_avg` — User's overall CTR across all categories
-- `user_session_engagement` — Engagement level in session
-- `user_planning_intensity` — How often user creates plans
-- `user_return_rate_pct` — % of re-visits to same category
-- `poi_category_age_affinity` — How well category matches user age
-- `poi_category_price_affinity` — How well category matches price sensitivity
-- `engagement_variance` — Variability in engagement
+- `user_dwell_time_sec` - Avg seconds user spends on POI details
+- `category_ctr_pct` - User's CTR for the POI's category
+- `user_ctr_avg` - User's overall CTR across all categories
+- `user_session_engagement` - Engagement level in session
+- `user_planning_intensity` - How often user creates plans
+- `user_return_rate_pct` - % of re-visits to same category
+- `poi_category_age_affinity` - How well category matches user age
+- `poi_category_price_affinity` - How well category matches price sensitivity
+- `engagement_variance` - Variability in engagement
 
-**No sparse features** — XGBoost works with continuous signals only.
+**No sparse features** - XGBoost works with continuous signals only.
 
 #### Feature Configuration
 
@@ -243,7 +243,7 @@ python xgboost_train.py
 - `colsample_bytree`: `0.8`
 
 **Input Data:**
-- `data/processed/xgboost_training_data.csv` — Behavioral features extracted from recommendation logs
+- `data/processed/xgboost_training_data.csv` - Behavioral features extracted from recommendation logs
 - Auto-split: 80% train (chronological per-user), 20% validation
 
 **Output Artifacts:**
@@ -303,14 +303,14 @@ weighted_emb = (museum_emb * 0.95 + cafe_emb * 0.15 + restaurant_emb * 0.05) / (
 ### Implementation Details
 
 **Files:**
-- [weighted_deepfm.py](weighted_deepfm.py) — Main model class
-- [weighted_embedding.py](weighted_embedding.py) — Custom pooling layers
+- [weighted_deepfm.py](weighted_deepfm.py) - Main model class
+- [weighted_embedding.py](weighted_embedding.py) - Custom pooling layers
 
 **Key Features:**
-1. **Automatic Weight Resolution** — Looks for columns like `{feature}_weights`
-2. **FM Compatibility** — Returns embeddings in correct shape for FM interactions
-3. **Graceful Fallback** — Uses unweighted pooling if weights not provided
-4. **Semantic Mapping** — Understands variations like `learned_general_wants` ↔ `learned_general_weights`
+1. **Automatic Weight Resolution** - Looks for columns like `{feature}_weights`
+2. **FM Compatibility** - Returns embeddings in correct shape for FM interactions
+3. **Graceful Fallback** - Uses unweighted pooling if weights not provided
+4. **Semantic Mapping** - Understands variations like `learned_general_wants` - `learned_general_weights`
 
 **Training Integration:**
 - Used automatically by [deepfm_train.py](deepfm_train.py)
@@ -334,16 +334,16 @@ final_score = alpha * deepfm_score + (1 - alpha) * xgboost_score
 ```
 
 **Why late-fusion?**
-1. **Independent updates** — Retrain one model without retraining the other
-2. **Graceful degradation** — If XGBoost fails, DeepFM still works
-3. **Per-tower interpretability** — Debug which tower is influencing recommendations
-4. **Flexible weighting** — Adjust `alpha` without retraining
+1. **Independent updates** - Retrain one model without retraining the other
+2. **Graceful degradation** - If XGBoost fails, DeepFM still works
+3. **Per-tower interpretability** - Debug which tower is influencing recommendations
+4. **Flexible weighting** - Adjust `alpha` without retraining
 
 ### Configuration
 
 **Default weights:**
-- `alpha = 0.85` — DeepFM gets 85% weight
-- `1 - alpha = 0.15` — XGBoost gets 15% weight
+- `alpha = 0.85` - DeepFM gets 85% weight
+- `1 - alpha = 0.15` - XGBoost gets 15% weight
 
 **Tuning:** Use [tune_alpha.py](tune_alpha.py) to find optimal alpha using NDCG metric.
 
@@ -657,9 +657,9 @@ model = load_model(version="v2")
 
 ## See Also
 
-- **[../README.md](../README.md)** — Main ML service documentation
-- **[../app/README.md](../app/README.md)** — Application layer (where models are used)
-- **[../data/synthetic/README.md](../data/synthetic/README.md)** — Synthetic data generation
-- **[training/config.py](training/config.py)** — DeepFM hyperparameters
-- **[xgboost_config.py](xgboost_config.py)** — XGBoost feature definitions
+- **[../README.md](../README.md)** - Main ML service documentation
+- **[../app/README.md](../app/README.md)** - Application layer (where models are used)
+- **[../data/synthetic/README.md](../data/synthetic/README.md)** - Synthetic data generation
+- **[training/config.py](training/config.py)** - DeepFM hyperparameters
+- **[xgboost_config.py](xgboost_config.py)** - XGBoost feature definitions
 
