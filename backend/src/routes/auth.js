@@ -20,7 +20,7 @@ router.post("/register", registerUserHandler);
 router.post("/login", loginUserHandler);
 
 // POST /api/auth/reset-password
-router.post("/reset-password", resetPasswordHandler); //handles password reset requests (expects email in the request body and sends a password reset email if the user exists)
+router.post("/reset-password", resetPasswordHandler); // handles password reset requests (expects resetToken + newPassword)
 
 // POST /api/auth/update-email
 router.post("/update-email", authenticateToken, updateEmailHandler); //handles email update requests (expects userId and newEmail in the request body, updates the email if the user exists)

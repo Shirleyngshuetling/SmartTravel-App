@@ -1,7 +1,17 @@
-import bcrypt from "bcrypt";
-import pool from "../clients/pgClient.js";
-import jwt from "jsonwebtoken";
 import logger from "../utils/logger.js";
+import {
+  AuthServiceError,
+  loginUser,
+  registerUser,
+  resetPasswordByToken,
+  updateUserEmail,
+} from "../services/authService.js";
+
+const isAuthServiceError = (err) => {
+  if (!err) return false;
+  if (typeof AuthServiceError === "function" && err instanceof AuthServiceError) return true;
+  return Number.isInteger(err.status) && typeof err.message === "string";
+};
 
    /**
      * This is to validate a username. There should be no spaces, 3-20 characters, should be made of letters, numbers + underscores only.
@@ -85,17 +95,9 @@ import logger from "../utils/logger.js";
     return null;
   }
 
-const DEFAULT_INACTIVITY_DEACTIVATION_DAYS = 90;
-
-const getInactivityDeactivationDays = () => {
-  const parsed = Number.parseInt(process.env.INACTIVITY_DEACTIVATION_DAYS || "", 10);
-  if (Number.isFinite(parsed) && parsed > 0) return parsed;
-  return DEFAULT_INACTIVITY_DEACTIVATION_DAYS;
-};
-
 /**
  * Registers a new user in the system.
- * Validates username and password, hashes the password, and creates a user record.
+ * Validates request fields and delegates registration logic to authService.
  * @param {Object} req - Express request object (expects body.username, body.password, body.full_name, body.email, body.age, body.budget_limit)
  * @param {Object} res - Express response object
  * @returns {Promise<void>} JSON response with user_id and username on success, or error message on failure
@@ -135,38 +137,26 @@ export const registerUserHandler = async (req, res) => {
  
 
   try {
-    // Ensure SALT_ROUNDS is a number so bcrypt doesn't crash
-    const saltRounds = parseInt(process.env.SALT_ROUNDS) || 10;
-    const hashPassword = await bcrypt.hash(password, saltRounds);
+    const user = await registerUser({
+      username,
+      password,
+      full_name,
+      email,
+      age,
+      budget_limit,
+    });
 
-    const client = await pool.connect();
-    try {
-      const result = await client.query(
-        `INSERT INTO users
-        (username, full_name, password_hash, email, age, price_sensitivity, is_active, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, TRUE, NOW(), NOW())
-        RETURNING user_id, username`,
-        [username, full_name, hashPassword, email.toLowerCase(), age, budget_limit],
-      );
-
-      // Send success message to frontend that the user has created an account
-      res.status(201).json({
-        message: "User registered successfully!",
-        // Return the user_id and username
-        user: result.rows[0],
-      });
-    } catch (err) {
-      // PostgreSQL error code 23505 indicates unique constraint violation
-      if (err.code === "23505") {
-        return res.status(409).json({ message: "Username already exists, try another!" });
-      }
-      // If any other error occurs, rethrow it
-      throw err;
-    } finally {
-      // Always release database connection back to the pool
-      client.release();
-    }
+    // Send success message to frontend that the user has created an account
+    res.status(201).json({
+      message: "User registered successfully!",
+      // Return the user_id and username
+      user,
+    });
   } catch (err) {
+    if (isAuthServiceError(err)) {
+      return res.status(err.status).json({ message: err.message });
+    }
+
     logger.error("Registration error", { error: err.message });
     res.status(500).json({ error: err.message });
   }
@@ -176,7 +166,7 @@ export const registerUserHandler = async (req, res) => {
 
 /**
  * Authenticates a user and generates a JWT token.
- * Validates credentials against stored password hash and returns token on success.
+ * Validates request shape and delegates credential checks/token creation to authService.
  * @param {Object} req - Express request object (expects body.username, body.password)
  * @param {Object} res - Express response object
  * @returns {Promise<void>} JSON response with JWT token and user info on success, or error message on failure
@@ -191,170 +181,79 @@ export const loginUserHandler = async (req, res) => {
     return res.status(400).json({ message: "Username and password required" });
   }
 
-  let client;
   try {
-    // Connect to PostgreSQL
-    client = await pool.connect();
-
-    // Query database for the user with the given username
-    const result = await client.query(
-      `SELECT user_id, username, password_hash,
-              preferred_language, preferred_distance_unit, preferred_temperature_unit, preferred_currency,
-              is_active, last_login, created_at
-       FROM users
-       WHERE username = $1`,
-      [username.trim()],
-    );
-
-    // If no user is found, they do not have an account
-    if (result.rows.length === 0) {
-      return res.status(401).json({ message: "Incorrect username or password." });
-    }
-
-    const user = result.rows[0];
-    const inactivityDays = getInactivityDeactivationDays();
-
-    if (user.is_active === false) {
-      return res.status(403).json({
-        message: "Account is deactivated. Please contact support.",
-      });
-    }
-
-    // Auto-deactivate stale accounts based on the most recent activity timestamp.
-    const deactivationResult = await client.query(
-      `UPDATE users
-       SET is_active = FALSE,
-           updated_at = NOW()
-       WHERE user_id = $1
-         AND is_active = TRUE
-         AND COALESCE(last_login, created_at) < NOW() - make_interval(days => $2::int)
-       RETURNING user_id`,
-      [user.user_id, inactivityDays],
-    );
-
-    if (deactivationResult.rowCount > 0) {
-      return res.status(403).json({
-        message: `Account deactivated after ${inactivityDays} days of inactivity.`,
-      });
-    }
-
-    // Compare the input password with the hashed password stored in database using bcrypt
-    const match = await bcrypt.compare(password, user.password_hash);
-
-    // If it doesn't match, user has not entered correct login details
-    if (!match) {
-      return res.status(401).json({ message: "Incorrect username or password." });
-    }
-
-    // Record real account activity at successful login.
-    // Keep this non-blocking so transient DB write issues don't prevent sign-in.
-    try {
-      await client.query(
-        `UPDATE users
-         SET last_login = NOW(), is_active = TRUE
-         WHERE user_id = $1`,
-        [user.user_id],
-      );
-    } catch (updateErr) {
-      logger.error("Login activity update failed", {
-        user_id: user.user_id,
-        error: updateErr.message,
-      });
-    }
-
-    // Create a JWT token to contain the user_id and username, signed with a secret key which expires in one hour
-    const token = jwt.sign(
-      { user_id: user.user_id, username: user.username },
-      process.env.JWT_SECRET || "yuH?H/68Gd#vg%2",
-      { expiresIn: "1h" },
-    );
+    const loginPayload = await loginUser({
+      username: username.trim(),
+      password,
+    });
 
     // If login details are successful, send a message with the token
     res.json({
       message: "Login successful",
-      token,
-      user: {
-        user_id: user.user_id,
-        username: user.username,
-        preferred_language: user.preferred_language,
-        preferred_distance_unit: user.preferred_distance_unit,
-        preferred_temperature_unit: user.preferred_temperature_unit,
-        preferred_currency: user.preferred_currency,
-      },
+      token: loginPayload.token,
+      user: loginPayload.user,
     });
   } catch (err) {
+    if (isAuthServiceError(err)) {
+      return res.status(err.status).json({ message: err.message });
+    }
+
     logger.error("Login error", { error: err.message });
     res.status(500).json({ error: err.message });
-  } finally {
-    if (client) {
-      // Release database connection
-      client.release();
-    }
   }
 }
 
   /**
- * Handles resetting a user's password.
- * @param req - Express request object containing email and newPassword
- * @param res - Express response object
- */
+    * Handles resetting a user's password using a verified reset token.
+    * @param {Object} req - Express request object containing resetToken and newPassword.
+    * @param {Object} res - Express response object.
+    * @returns {Promise<void>} JSON response indicating reset success or failure.
+    */
 export const resetPasswordHandler = async (req, res) => {
-    const { email, newPassword } = req.body;
+    const { resetToken, newPassword } = req.body;
 
-    if (!email || !newPassword) {
-        return res.status(400).json({ message: "Email and new password are required" });
+    if (!resetToken || !newPassword) {
+        return res.status(400).json({ message: "resetToken and newPassword are required" });
     }
 
-    let client;
+    const passwordError = validatePassword(newPassword);
+    if (passwordError) {
+      return res.status(400).json({ message: passwordError });
+    }
+
     try {
-        const saltRounds = parseInt(process.env.SALT_ROUNDS) || 10;
-        const hashedPassword = await bcrypt.hash(newPassword, saltRounds);
-
-        client = await pool.connect();
-        
-        // Update the password_hash column in your users table
-        const result = await client.query(
-            `UPDATE users 
-             SET password_hash = $1, updated_at = NOW() 
-             WHERE email = $2`,
-            [hashedPassword, email.toLowerCase()]
-        );
-
-        if (result.rowCount === 0) {
-            return res.status(404).json({ message: "User not found with this email" });
-        }
+        await resetPasswordByToken(resetToken, newPassword);
 
         res.status(200).json({ message: "Password updated successfully!" });
     } catch (err) {
-        console.error("Reset password error:", err);
+        if (isAuthServiceError(err)) {
+          return res.status(err.status).json({ message: err.message });
+        }
+
+        logger.error("Reset password error", { error: err.message });
         res.status(500).json({ error: "Internal server error" });
-    } finally {
-        if (client) client.release();
     }
 };
 
+/**
+ * Handles authenticated email updates after verifying current password.
+ * Delegates password verification + update logic to authService.
+ * @param {Object} req - Express request object containing userId, currentPassword, and newEmail.
+ * @param {Object} res - Express response object.
+ * @returns {Promise<void>} JSON response indicating update success or failure.
+ */
 export const updateEmailHandler = async (req, res) => {
     const { userId, currentPassword, newEmail } = req.body;
 
     try {
-        const client = await pool.connect();
-        
-        // 1. Get user's current hash from DB
-        const userRes = await client.query('SELECT password_hash FROM users WHERE user_id = $1', [userId]);
-        const user = userRes.rows[0];
-
-        // 2. Verify current password
-        const isMatch = await bcrypt.compare(currentPassword, user.password_hash);
-        if (!isMatch) {
-            return res.status(401).json({ message: "Incorrect current password" });
-        }
-
-        // 3. Update email
-        await client.query('UPDATE users SET email = $1 WHERE user_id = $2', [newEmail.toLowerCase(), userId]);
+        await updateUserEmail({ userId, currentPassword, newEmail });
         
         res.status(200).json({ message: "Email updated successfully" });
-        client.release();
     } catch (err) {
+        if (isAuthServiceError(err)) {
+          return res.status(err.status).json({ message: err.message });
+        }
+
         res.status(500).json({ error: err.message });
     }
 };

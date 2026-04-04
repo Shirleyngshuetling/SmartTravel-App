@@ -12,28 +12,37 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhos
 
 const ForgotPasswordScreen = ({ navigation, route }) => {
   const { t } = useTranslation();
-const [email, setEmail] = useState(route.params?.email || '');
+const [identifier, setIdentifier] = useState(route.params?.email || '');
   const [isLoading, setIsLoading] = useState(false);
 
-  const OTP_API_URL = `${API_BASE_URL}/api/otp/send_recovery_email`;
+  const OTP_API_URL = `${API_BASE_URL}/api/otp/request-password-reset`;
 
   const handleSendOTP = async () => {
-    if (!email) { Alert.alert(t('error'), t('enter_email')); return; }
+    if (!identifier.trim()) { Alert.alert(t('error'), t('enter_email')); return; }
 
     setIsLoading(true);
-    const generatedOtp = Math.floor(1000 + Math.random() * 9000).toString();
-    
+
     try {
       const response = await fetch(OTP_API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recipient_email: email.toLowerCase(), OTP: generatedOtp }),
+        body: JSON.stringify({ identifier: identifier.trim() }),
       });
 
+      const payload = await response.json().catch(() => ({}));
+
       if (response.ok) {
-        navigation.navigate('OTPVerificationPage', { email: email, otp: generatedOtp });
+        if (!payload.challengeId) {
+          Alert.alert(t('success'), payload.message || 'If an account exists, an OTP has been sent.');
+          return;
+        }
+
+        navigation.navigate('OTPVerificationPage', {
+          challengeId: payload.challengeId,
+          deliveryHint: payload.deliveryHint,
+        });
       } else {
-        Alert.alert(t('error'), t('email_not_sent'));
+        Alert.alert(t('error'), payload.message || t('email_not_sent'));
       }
     } catch (error) { Alert.alert(t('error'), t('otp_server_down')); }
     finally { setIsLoading(false); }
@@ -50,7 +59,7 @@ const [email, setEmail] = useState(route.params?.email || '');
             
             <View style={styles.headerSection}>
               <Text style={styles.title}>Forgot Password?</Text>
-              <Text style={styles.subtitle}>Enter your email to receive a 4-digit verification code.</Text>
+              <Text style={styles.subtitle}>Enter your email or username to receive a verification code.</Text>
             </View>
 
             <View style={styles.formSection}>
@@ -58,11 +67,10 @@ const [email, setEmail] = useState(route.params?.email || '');
                 <Ionicons name="mail-outline" size={20} color="#666" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
-                  placeholder="Email Address"
-                  value={email}
-                  onChangeText={setEmail}
+                  placeholder="Email or Username"
+                  value={identifier}
+                  onChangeText={setIdentifier}
                   autoCapitalize="none"
-                  keyboardType="email-address"
                 />
               </View>
             </View>
