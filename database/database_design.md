@@ -53,26 +53,66 @@ Tracks every user interaction on the **Explore** page. Each document represents 
 
 #### Event Types
 
+**Explore Page Events:**
+
 | `event` value | Trigger | Signal strength | Entity type |
 |---|---|---|---|
-| `card_impression` | POI card ≥ 50 % visible in viewport for ≥ 1 s | Weak positive (awareness) | `destination` |
+| `card_impression` | POI card ≥ 50% visible in viewport for ≥ 1s | Weak positive (awareness) | `destination` |
 | `card_dwell` | POI card leaves viewport (carries `dwell_ms`) | Medium positive (attention) | `destination` |
-| `card_click` | User taps a POI card (opens PlaceInsightsModal) | Explicit interest | `destination` |
-| `modal_dwell` | PlaceInsightsModal closes (carries `dwell_ms`) | Strong engagement (reading AI insights) | `destination` |
+| `card_click` | User taps a POI card (opens PlaceInsightsModal) | Strong positive (explicit interest) | `destination` |
+| `modal_dwell` | PlaceInsightsModal closes (carries `dwell_ms`) | Very strong (reading AI insights) | `destination` |
 | `marker_click` | User taps a map marker | Explicit interest | `destination` |
-| `tripbag_add` | User adds POI to Tripbag | Strong positive | `destination` |
-| `tripbag_remove` | User removes POI from Tripbag | Negative / abandonment | `destination` |
+| `tripbag_add` | User adds POI to Tripbag | Very strong positive | `destination` |
+| `tripbag_remove` | User removes POI from Tripbag | Strong negative (abandonment) | `destination` |
 | `filter_click` | User switches category filter | Preference refinement | `filter` |
-| `scroll_depth` | User reaches 25 / 50 / 75 / 90 % scroll | Engagement depth | `page` |
+| `scroll_depth` | User reaches 25/50/75/90% scroll depth | Engagement depth | `page` |
 
-#### Document Example
+**Roadmap & Scheduling Events:**
+
+| `event` value | Trigger | Signal strength | Notes |
+|---|---|---|---|
+| `itinerary_add` | User adds POI to Roadmap (schedule) | Strong positive (commitment) | Carries `day_index`, `place_ids` |
+| `itinerary_remove` | User removes POI from Roadmap | Negative | Carries `day_index`, `place_ids` |
+| `schedule_navigate_click` | User taps "Navigate" in schedule | Very strong (real-world intent) | Carries `origin_id`, `destination_id` |
+| `arrange_click` | User reorders POIs in day view | Medium (engagement) | Carries `place_ids` |
+| `manual_reorder` | User manually reorders in roadmap | Medium (planning intensity) | Carries `from_index`, `to_index`, `day_index` |
+| `ai_sort_used` | User taps "Optimize Day" button | Medium (delegates to AI) | Carries `sort_mode` |
+| `roadmap_dwell` | Time spent organizing roadmap | Medium (planning investment) | Carries `dwell_ms` |
+
+**Visit Execution Events:**
+
+| `event` value | Trigger | Signal strength | Notes |
+|---|---|---|---|
+| `visit_day_complete` | User completes all POIs in a day | Strong (ground truth) | Carries `total_count`, `elapsed_ms` |
+| `visit_day_end_early` | User ends a visit day before all POIs | Strong (ground truth) | Carries `completed_count`, `completion_ratio` |
+| `poi_completed` | User completes a single POI | Strong (ground truth) | Carries `elapsed_ms`, `was_dwell_prompted` |
+| `visit_navigate_click` | User click navigation button for a poi from VisitScreen | Very strong (real-world) | Carries `origin_id`, `destination_id` |
+| `trip_ended` | User ends the entire trip | Very strong (ground truth) | Carries `total_pois`, `completed_pois`, `total_days` |
+
+**Feedback & Media Events:**
+
+| `event` value | Trigger | Signal strength | Notes |
+|---|---|---|---|
+| `feedback_submitted` | User rates a POI (1-5 stars) | Very strong (explicit label) | Carries `rating`, `rating_type`, `feedback_tags` |
+| `media_pin_drop` | User captures photo/mood at location | Strong (emotional engagement) | Carries `mood`, `has_note`, `has_photo` |
+| `media_pin_share` | User shares media pin | Medium (social validation) | Carries `pin_count` |
+| `calendar_export` | User exports trip to calendar | Medium (external validation) | Carries `num_events_exported`, `num_days` |
+
+**Other Events:**
+
+| `event` value | Trigger | Signal strength | Notes |
+|---|---|---|---|
+| `plan_reopened` | User reopens a previous travel plan | Medium (intent to reuse) | Contextual event |
+
+#### Document Example (card_dwell event)
 
 ```json
 {
-  "_id": { "$oid": "..." },
+  "_id": { "$oid": "507f1f77bcf86cd799439011" },
   "ts": { "$date": "2025-11-08T10:35:11Z" },
-  "user_id": "u0001",
-  "session_id": "sess_9c6c...",
+  "user_id": "user123",
+  "session_id": "sess_9c6c42d3e4f5",
+  "plan_id": null,
   "event": "card_dwell",
   "page": "explore",
 
@@ -80,14 +120,19 @@ Tracks every user interaction on the **Explore** page. Each document represents 
     "type": "destination",
     "id": "378493707",
     "name": "London Bridge",
-    "category": "Attraction"
+    "category": "Attraction",
+    "poi_tags": "historic|landmark|monument",
+    "poi_cuisines": "",
+    "poi_popularity": 0.89,
+    "poi_city": "London"
   },
 
   "ui": {
     "surface": "Attraction",
     "rank": 0,
     "scroll_depth": 0.35,
-    "card_visible_pct": 0.92
+    "card_visible_pct": 0.92,
+    "rec_id": "rec_user123_1699427711083_abc123"
   },
 
   "metrics": {
@@ -98,6 +143,16 @@ Tracks every user interaction on the **Explore** page. Each document represents 
     "platform": "ios",
     "model": "iPhone 15",
     "screen": { "w": 393, "h": 852 }
+  },
+
+  "context": {
+    "weather_condition": "Clear",
+    "temperature": 15.2,
+    "season": "autumn",
+    "time_of_day": "afternoon",
+    "hour": 14,
+    "event_count": 2,
+    "event_rank": 4.5
   }
 }
 ```
@@ -467,22 +522,50 @@ password_reset:challenge:{challengeId}
 3. User resets password: Uses reset token to authenticate password change
 ```
 
-### E. ML Model Training (Offline Batch Job)
+### E. ML Model Training (Offline Batch Jobs)
+
+**E1. DeepFM Model Training** (Primary Ranking Model)
 ```
-1. Feature Extraction:
-   └─ Join Mongo.recommendation_logs (predictions)
-      with Mongo.user_events (clicks) on rec_id
-      -> Create labeled training dataset
+1. Data Extraction (build_deepfm_data.py):
+   ├─ Fetch from Postgres:
+   │  ├─ Users (age, price_sensitivity, preferences)
+   │  ├─ Places (location, category, popularity, tags, cuisines)
+   │  ├─ Explicit ratings (post-visit feedback)
+   │  └─ Onboarding preferences (swipe card selections)
+   │
+   ├─ Fetch from MongoDB:
+   │  ├─ feature_store (learned user preferences, behavioral signals)
+   │  ├─ user_events (all interactions: clicks, dwells, adds, removes)
+   │  └─ recommendation_logs (shown POIs with context)
+   │
+   └─ Mine implicit negatives (shown but not interacted)
 
-2. Training:
-   ├─ Load Mongo.feature_store (user/plan features)
-   ├─ Load Mongo.user_events (behavior signals)
-   ├─ Load Postgres (cities, POI metadata, categories)
-   └─ Train/retrain DeepFM model
+2. Label Derivation:
+   ├─ Explicit labels: user ratings (1-5 scale)
+   ├─ Implicit labels: clicks → positive, impressions without interaction → negative
+   └─ Context: timestamp, weather, season, time_of_day, events
 
-3. Deployment:
-   └─ Update ML service with new model weights
-      -> Inference path automatically uses new model
+3. Model Training:
+   ├─ Input: Feature matrix (user, POI, context features)
+   ├─ Output: Predicted score (1-5 scale)
+   └─ Architecture: Deep learning with field embeddings + linear component
+```
+
+**E2. XGBoost Model Training** (Behavioral Tower - Ensemble Component)
+```
+1. Data Extraction (build_xgboost_data.py):
+   ├─ Fetch from MongoDB:
+   │  ├─ recommendation_logs (predictions + context)
+   │  └─ user_events (all user interactions)
+   │
+   └─ Build CSV with behavioral features only
+      (dwell times, CTR, retention, session patterns, planning intensity)
+
+2. Model Training (xgboost_train.py):
+   ├─ Input: Behavioral features (user engagement signals)
+   ├─ Output: Predicted score (1-5 scale)
+   ├─ Architecture: XGBoost regression with early stopping
+   └─ Train/val split: 80/20 chronological per-user
 ```
 
 ---
