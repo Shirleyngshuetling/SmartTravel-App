@@ -49,6 +49,7 @@ export async function getRecommendedFeed({ user_id, city, travel_date, travel_en
 
   // 3. Generate recommendation ID for tracking
   const recId = `rec_${user_id}_${Date.now()}_${Math.random().toString(36).substring(7)}`;
+  const algo = "deepfm";  // Algorithm name for model identification
 
   // 3.5. Fetch behavioral features from feature_store (null for first-time / cold-start users)
   const mongo = await getMongo();
@@ -290,45 +291,40 @@ export async function getRecommendedFeed({ user_id, city, travel_date, travel_en
       items,
     };
 
-    // DEBUG: Log document structure and types
-    logger.silly('Mongo insert DEBUG - top level fields', {
-      rec_id: { value: doc.rec_id, type: typeof doc.rec_id },
-      ts: { value: doc.ts, type: typeof doc.ts, isDate: doc.ts instanceof Date },
-      user_id: { value: doc.user_id, type: typeof doc.user_id },
-      city: { value: doc.city, type: typeof doc.city },
-      travel_date: { value: doc.travel_date, type: typeof doc.travel_date },
-      plan_id: { value: doc.plan_id, type: typeof doc.plan_id },
-      algo: { value: doc.algo, type: typeof doc.algo },
-      user_features_type: typeof doc.user_features,
-      context_type: typeof doc.context,
-      items_length: doc.items.length,
+    // Log document preparation details
+    logger.info('recommendation_logs document ready for insert', {
+      rec_id: doc.rec_id,
+      user_id: doc.user_id,
+      city: doc.city,
+      travel_date: doc.travel_date,
+      algo: doc.algo?.name,
+      items_count: doc.items.length,
+      has_user_features: typeof doc.user_features === 'object',
+      has_behavioral_features: typeof doc.behavioral_features === 'object',
+      has_context: typeof doc.context === 'object',
     });
 
-    // DEBUG: Log first item's field types
     if (doc.items.length > 0) {
-      const firstItem = doc.items[0];
-      logger.silly('Mongo insert DEBUG - first item fields', {
-        place_id: { value: firstItem.place_id, type: typeof firstItem.place_id },
-        rank: { value: firstItem.rank, type: typeof firstItem.rank },
-        prediction: { value: firstItem.prediction, type: typeof firstItem.prediction },
-        poi_name: { value: firstItem.poi_name, type: typeof firstItem.poi_name },
-        poi_category: { value: firstItem.poi_category, type: typeof firstItem.poi_category },
-        poi_city: { value: firstItem.poi_city, type: typeof firstItem.poi_city },
-        poi_tags: { value: firstItem.poi_tags, type: typeof firstItem.poi_tags },
-        poi_cuisines: { value: firstItem.poi_cuisines, type: typeof firstItem.poi_cuisines },
-        poi_popularity_score: { value: firstItem.poi_popularity_score, type: typeof firstItem.poi_popularity_score },
-        tag_match_ratio: { value: firstItem.tag_match_ratio, type: typeof firstItem.tag_match_ratio },
-        weighted_match_score: { value: firstItem.weighted_match_score, type: typeof firstItem.weighted_match_score },
+      logger.info('First recommendation item:', {
+        place_id: doc.items[0].place_id,
+        rank: doc.items[0].rank,
+        prediction: doc.items[0].prediction,
+        poi_name: doc.items[0].poi_name,
       });
     }
 
-    // DEBUG: Log user_features and context
-    logger.silly('Mongo insert DEBUG - user_features', { user_features: doc.user_features });
-    logger.silly('Mongo insert DEBUG - context', { context: doc.context });
-
     await logs.insertOne(doc);
+    logger.info('Successfully inserted recommendation_logs', { rec_id: recId, items_count: doc.items.length });
   } catch (err) {
-    logger.error('Mongo insert error', { error: err && err.message, stack: err && err.stack });
+    logger.error('FAILED to insert recommendation_logs', {
+      rec_id: recId,
+      error: err && err.message,
+      stack: err && err.stack,
+      errorCode: err && err.code,
+      errorDetails: err && err.details
+    });
+    console.error('recommendation_logs insert failed:', err.message);
+    throw err;  // Re-throw so calling code knows it failed
   }
 
   const payload = {
