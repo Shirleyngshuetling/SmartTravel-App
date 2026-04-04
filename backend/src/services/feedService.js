@@ -4,30 +4,14 @@
  */
 
 import crypto from "crypto";
-import redis from "../clients/redisClient.js";
 import getMongo from "../clients/mongoClient.js";
 import pool from "../clients/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
 
 /**
- * Builds an 8-character MD5 hash of context (city, travel_date, plan_id).
- * Used for creating cache keys that differentiate recommendations by context.
- * @param {Object} ctx - Context object
- * @param {string} ctx.city - City name
- * @param {string} ctx.travel_date - Travel date in YYYY-MM-DD format
- * @param {string|null} ctx.plan_id - Optional plan ID
- * @returns {string} 8-character MD5 hash
- */
-function buildCtxHash({ city, travel_date, plan_id }) {
-  const raw = JSON.stringify({ city, travel_date, plan_id: plan_id || null });
-  return crypto.createHash("md5").update(raw).digest("hex").slice(0, 8);
-}
-
-/**
  * Generates a personalized feed of recommended places for a user.
- * Combines ML recommendations with behavioral features, place details, and caching.
- * Results are cached in Redis by context hash and exclude list.
+ * Combines ML predictions with behavioral features, place details, and engagement signals.
  *
  * @param {Object} params - Feed generation parameters
  * @param {number|string} params.user_id - User identifier
@@ -38,7 +22,7 @@ function buildCtxHash({ city, travel_date, plan_id }) {
  * @param {number} params.page_size - Number of recommendations to return
  *
  * @returns {Promise<Object>} Feed response object containing:
- *   - source: "cache" or "generated" indicating if result came from cache
+ *   - source: "ml" indicating the results were freshly generated
  *   - recommendations: array of place recommendations with ML scores
  *   - user_features: user demographic and preference data from ML service
  *   - rec_id: unique recommendation batch ID for analytics tracking
@@ -50,18 +34,7 @@ function buildCtxHash({ city, travel_date, plan_id }) {
  * @author Shirley Ng Shuet Ling
  */
 export async function getRecommendedFeed({ user_id, city, travel_date, travel_end_date, plan_id, exclude_ids, page_size }) {
-  const algo = "deepfm";
-  const ctx_hash = buildCtxHash({ city, travel_date, plan_id });
-
-  // Include exclude_ids hash in cache key so paginated requests get separate caches
-  const excludeHash = exclude_ids ? crypto.createHash("md5").update(exclude_ids).digest("hex").slice(0, 8) : 'none';
-  const cacheKey = `rcache:rec:${user_id}:${city}:${travel_date}:${plan_id || 'no-plan'}:${algo}:${ctx_hash}:ex${excludeHash}`;
-
-  // 1. Redis
-  const cached = await redis.get(cacheKey);
-  if (cached) return { source: "cache", ...JSON.parse(cached) };
-
-  // 2. Call ML — treat any ML error as exhausted (404 = city pool empty, etc.)
+  // 1. Call ML — treat any ML error as exhausted (404 = city pool empty, etc.)
   let mlResponse;
   try {
     mlResponse = await mlGetRecommended({ user_id, city, travel_date, travel_end_date, plan_id, exclude_ids, limit: page_size });
@@ -364,12 +337,9 @@ export async function getRecommendedFeed({ user_id, city, travel_date, travel_en
     user: user_id,
     user_age: userAge,
     city,
-    // ML service returns context_used — store under both keys
     context_used: mlResponse.context_used || mlResponse.context || null,
     recommendations: enrichedRecommendations,
   };
-
-  await redis.setex(cacheKey, 5, JSON.stringify(payload));
 
   return { source: "ml", ...payload };
 }
