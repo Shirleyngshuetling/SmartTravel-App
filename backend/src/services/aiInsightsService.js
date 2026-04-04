@@ -3,7 +3,6 @@
  * Uses self-hosted Llama via Ollama, with permanent Postgres storage keyed by preference tag.
  */
 
-import redisClient from '../clients/redisClient.js';
 import pgClient from '../clients/pgClient.js';
 import crypto from 'crypto';
 import logger from '../utils/logger.js';
@@ -467,24 +466,12 @@ function selectPreferenceTag(place, planContext) {
 }
 
 /**
- * Check for stored insights
+ * Check for stored insights in Postgres cache
  * @param {string} placeId - Place ID
  * @param {string} preferenceTag - Preference tag
  * @returns {Promise<Object|null>} Stored insights or null
  */
 async function getCachedInsights(placeId, preferenceTag) {
-  // Try Redis first (faster)
-  const redisKey = `insights:${placeId}:tag:${preferenceTag}`;
-  try {
-    const cached = await redisClient.get(redisKey);
-    if (cached) {
-      return JSON.parse(cached);
-    }
-  } catch (err) {
-    logger.warn('Redis lookup error', { error: err.message });
-  }
-
-  // Fall back to Postgres
   const result = await pgClient.query(
     `SELECT dynamic_tags, short_description, pro_tips, crowd_vibe_guess
      FROM ai_insights_cache
@@ -492,21 +479,11 @@ async function getCachedInsights(placeId, preferenceTag) {
     [placeId, preferenceTag]
   );
 
-  if (result.rows[0]) {
-    // Warm Redis
-    try {
-      await redisClient.set(redisKey, JSON.stringify(result.rows[0]));
-    } catch (err) {
-      logger.warn('Redis set error', { error: err.message });
-    }
-    return result.rows[0];
-  }
-
-  return null;
+  return result.rows[0] || null;
 }
 
 /**
- * Persist insights permanently
+ * Persist insights to Postgres cache
  * @param {string} placeId - Place ID
  * @param {string} preferenceTag - Preference tag
  * @param {Object} insights - Generated insights
@@ -526,13 +503,6 @@ async function cacheInsights(placeId, preferenceTag, insights) {
      insights.dynamic_tags, insights.short_description,
      insights.pro_tips, insights.crowd_vibe_guess]
   );
-
-  const redisKey = `insights:${placeId}:tag:${preferenceTag}`;
-  try {
-    await redisClient.set(redisKey, JSON.stringify(insights));
-  } catch (err) {
-    logger.warn('Redis set error', { error: err.message });
-  }
 }
 
 /**
