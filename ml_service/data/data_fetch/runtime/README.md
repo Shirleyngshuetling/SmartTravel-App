@@ -14,46 +14,46 @@ All functions handle API failures gracefully and return empty/None results on er
 
 ### Core Modules
 
-- **`fetch_events.py`** — Event provider router and fallback logic
-  - `fetch_events_with_fallback()` — Main entry point; tries multiple event providers in priority order
+- **`fetch_events.py`** - Event provider router and fallback logic
+  - `fetch_events_with_fallback()` - Main entry point; tries multiple event providers in priority order
   - Handles both single-day and multi-day trip queries
   - Returns events as a pandas DataFrame with a `source` column
 
-- **`fetch_weather_forecast.py`** — Weather facade (re-exports from sub-packages)
+- **`fetch_weather_forecast.py`** - Weather facade (re-exports from sub-packages)
   - Backward-compatibility layer
   - Public functions: `get_weather_for_date()`, `fetch_forecast()`, `fetch_live_weather()`, etc.
 
-- **`weather_router.py`** — Weather API selector and batch helpers
+- **`weather_router.py`** - Weather API selector and batch helpers
   - Routes to OpenWeather (≤5 days ahead) or Open-Meteo (>5 days)
-  - `get_weather_for_date(city, travel_date)` — Returns (weather_condition, temperature_celsius)
+  - `get_weather_for_date(city, travel_date)` - Returns (weather_condition, temperature_celsius)
   - Batch fetching and FastAPI helper functions
 
-- **`cache.py`** — TTL-based in-memory caching
-  - `TTLCache` — Generic cache with configurable time-to-live
+- **`cache.py`** - TTL-based in-memory caching
+  - `TTLCache` - Generic cache with configurable time-to-live
   - Used for weather and event data to reduce API calls during batch inference
 
 ### Providers
 
 Located in `providers/` subdirectory:
 
-- **`ticketmaster.py`** — Ticketmaster API integration
-  - `fetch_live_events(city, date, event_limit)` — High-quality event data (concerts, shows)
+- **`ticketmaster.py`** - Ticketmaster API integration
+  - `fetch_live_events(city, date, event_limit)` - High-quality event data (concerts, shows)
   - Most reliable; checked first in fallback chain
 
-- **`wikidata.py`** — Wikidata event querying
-  - `fetch_live_events(city, date, event_limit)` — Broad event coverage from Wikidata
+- **`wikidata.py`** - Wikidata event querying
+  - `fetch_live_events(city, date, event_limit)` - Broad event coverage from Wikidata
   - Fallback when Ticketmaster has no results
 
-- **`uklocal.py`** — UK local council event feeds
-  - `fetch_live_events(city, date, event_limit)` — Community events from UK local sources
+- **`uklocal.py`** - UK local council event feeds
+  - `fetch_live_events(city, date, event_limit)` - Community events from UK local sources
   - Last resort; covers smaller cities and local activities
 
-- **`openweather.py`** — OpenWeather API
-  - `get_openweather_forecast(city, date)` — Short-term weather forecast (≤5 days)
+- **`openweather.py`** - OpenWeather API
+  - `get_openweather_forecast(city, date)` - Short-term weather forecast (≤5 days)
   - Returns (weather_condition, temperature)
 
-- **`openmeteo.py`** — Open-Meteo API
-  - `get_openmeteo_average(city, date)` — Monthly climate averages (>5 days)
+- **`openmeteo.py`** - Open-Meteo API
+  - `get_openmeteo_average(city, date)` - Monthly climate averages (>5 days)
   - Returns (avg_weather, avg_temperature)
 
 ## API Reference
@@ -81,7 +81,7 @@ df = fetch_events_with_fallback(
 
 Returns a DataFrame with columns:
 - Standard event fields (name, date, venue, etc.)
-- `source` — Provider name (ticketmaster, wikidata, uk_local)
+- `source` - Provider name (ticketmaster, wikidata, uk_local)
 
 ### Weather
 
@@ -122,8 +122,8 @@ Inference should batch requests to amortize API calls.
 ## Caching
 
 The `TTLCache` in `cache.py` is used for:
-- **Weather data**: 1-hour TTL (3600s) — weather changes slowly
-- **Events**: Shorter TTL — events can be added/updated frequently
+- **Weather data**: 1-hour TTL (3600s) - weather changes slowly
+- **Events**: Shorter TTL - events can be added/updated frequently
 
 Usage:
 ```python
@@ -148,8 +148,8 @@ This reduces API load while preserving event diversity.
 
 ## Dependencies
 
-- `pandas` — DataFrames for event data
-- `requests` — HTTP calls to external APIs
+- `pandas` - DataFrames for event data
+- `requests` - HTTP calls to external APIs
 - Standard library: `logging`, `time`, `random`, `datetime`
 
 ## Testing

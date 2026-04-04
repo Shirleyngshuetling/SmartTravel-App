@@ -22,11 +22,11 @@ All scripts are designed to run offline/batch, with recovery from API failures v
 Fetches Points of Interest (attractions, restaurants, hotels, etc.) from OpenStreetMap using the Overpass API.
 
 **Key Functions:**
-- `get_city_info(city_name)` — Fetch city bounding box from Nominatim
-- `build_overpass_query(bbox, category, values)` — Build Overpass QL query
-- `fetch_overpass_data(query)` — Execute query with retry/failover logic
-- `extract_poi_data(element)` — Flatten OSM element to POI record
-- `main()` — Orchestrates full fetch for all configured cities
+- `get_city_info(city_name)` - Fetch city bounding box from Nominatim
+- `build_overpass_query(bbox, category, values)` - Build Overpass QL query
+- `fetch_overpass_data(query)` - Execute query with retry/failover logic
+- `extract_poi_data(element)` - Flatten OSM element to POI record
+- `main()` - Orchestrates full fetch for all configured cities
 
 **Features Extracted:**
 - Identity: osm_id, osm_type, name (multiple languages)
@@ -65,14 +65,14 @@ POI_CATEGORIES = {
 Enriches POIs that have Wikidata identifiers with additional semantic attributes.
 
 **Key Functions:**
-- `extract_wikidata_id(value)` — Parse Wikidata ID from OSM tag
-- `fetch_wikidata_entity(wikidata_id)` — Query Wikidata API with retry
-- `extract_instance_of(entity)` — Get semantic types (P31)
-- `extract_images(entity)` — Get image filenames (P18)
-- `extract_sitelinks_count(entity)` — Count Wikipedia language versions
-- `extract_keywords(entity)` — Extract labels and descriptions
-- `extract_ticket_price(entity)` — Extract entrance fee (P2555)
-- `get_wikipedia_pageviews(url)` — Fetch 30-day page view averages
+- `extract_wikidata_id(value)` - Parse Wikidata ID from OSM tag
+- `fetch_wikidata_entity(wikidata_id)` - Query Wikidata API with retry
+- `extract_instance_of(entity)` - Get semantic types (P31)
+- `extract_images(entity)` - Get image filenames (P18)
+- `extract_sitelinks_count(entity)` - Count Wikipedia language versions
+- `extract_keywords(entity)` - Extract labels and descriptions
+- `extract_ticket_price(entity)` - Extract entrance fee (P2555)
+- `get_wikipedia_pageviews(url)` - Fetch 30-day page view averages
 
 **Features Enriched:**
 - wikidata_id, instance_of (JSON list), images (JSON list)
@@ -92,21 +92,21 @@ Combines Overpass and Wikidata datasets, enriches addresses, and computes ML-rea
 
 **Key Operations:**
 
-1. **Address Enrichment** — Nominatim reverse geocoding for missing city/address data
+1. **Address Enrichment** - Nominatim reverse geocoding for missing city/address data
    - Respects rate limits (1 request/second)
    - Caches results to avoid duplicate lookups
 
-2. **Data Merging** — Joins Overpass and Wikidata on osm_id
+2. **Data Merging** - Joins Overpass and Wikidata on osm_id
    - Keeps all Overpass POIs (left join)
    - Wikidata enrichment is optional
 
 3. **Feature Engineering:**
-   - `distance_to_center` — Distance from POI to city center (km)
-   - `poi_density` — Count of POIs within 1km radius
-   - `osm_completeness` — Proportion of OSM fields filled
-   - `tag_*` (binary) — Cuisine types and amenities (e.g., tag_italian, tag_vegetarian)
-   - `is_destination` — Binary flag for popular attractions
-   - `popularity_score` — Composite score from Wikidata metrics
+   - `distance_to_center` - Distance from POI to city center (km)
+   - `poi_density` - Count of POIs within 1km radius
+   - `osm_completeness` - Proportion of OSM fields filled
+   - `tag_*` (binary) - Cuisine types and amenities (e.g., tag_italian, tag_vegetarian)
+   - `is_destination` - Binary flag for popular attractions
+   - `popularity_score` - Composite score from Wikidata metrics
 
 **Configuration:**
 ```python
@@ -140,23 +140,23 @@ Augments POIs with Google Place IDs for integration with Google Places API and M
 
 ```
 Overpass API           Wikidata API          Google Places API
-    ↓                       ↓                        ↓
+    |                      |                       |
 [1] fetch_overpass.py    (optional)            (optional)
-    ↓
+    |
 overpass_pois_raw.csv
-    ↓
+    |
 [2] fetch_wikidata.py ← (only for POIs with wikidata tag)
-    ↓
+    |
 overpass_wikidata_pois.csv
-    ↓
+    |
 [3] merge_overpass_wikidata.py
-    ↓                ↓
+    |               |
 Nominatim API    Feature computation
-    ↓
+    |
 merged_data.csv
-    ↓
+    |
 [4] add_google_place_id.py (optional)
-    ↓
+    |
 final_training_data.csv
 ```
 
@@ -180,7 +180,7 @@ python add_google_place_id.py     # Requires merged_data.csv
 ```
 
 ### Resume from Checkpoints
-- Overpass fetching saves incrementally (by category) — can resume on network failure
+- Overpass fetching saves incrementally (by category) - can resume on network failure
 - Wikidata fetching reads/writes single CSV (full re-run recommended on failure)
 - Merge is idempotent
 - Google Places can skip already-matched POIs
@@ -248,9 +248,9 @@ python fetch_overpass.py
 
 ## Dependencies
 
-- `pandas`, `numpy` — Data manipulation
-- `requests` — HTTP API calls
-- `scikit-learn` — BallTree for spatial queries (poi_density)
+- `pandas`, `numpy` - Data manipulation
+- `requests` - HTTP API calls
+- `scikit-learn` - BallTree for spatial queries (poi_density)
 - Standard library: `json`, `time`, `pathlib`, `typing`
 
 ## Integration with DeepFM

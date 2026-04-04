@@ -1,4 +1,4 @@
-# ML Service — SmartTravel DeepFM Model Pipeline
+# ML Service - SmartTravel DeepFM Model Pipeline
 
 Comprehensive machine learning pipeline for training a DeepFM recommendation model on synthetic user-POI interactions with real POI data.
 
@@ -115,7 +115,7 @@ ml_service/
 
 The ML service has **two distinct pipelines** for different scenarios:
 
-#### 1. **main_pipeline.sh** — Initial Setup (Synthetic Data)
+#### 1. **main_pipeline.sh** - Initial Setup (Synthetic Data)
 
 **When to use:** First time setting up the service, or when you don't have production data yet.
 
@@ -132,7 +132,7 @@ The ML service has **two distinct pipelines** for different scenarios:
 
 **Output:** Initial trained models ready for deployment
 
-#### 2. **retraining_pipeline.sh** — Production Retraining (Real Data)
+#### 2. **retraining_pipeline.sh** - Production Retraining (Real Data)
 
 **When to use:** App is live, you have real user interactions, and want to retrain on production data.
 
@@ -208,23 +208,23 @@ Each subdirectory has detailed documentation:
 
 ### Data Pipeline
 
-- **[data/synthetic/README.md](data/synthetic/README.md)** — Comprehensive guide to synthetic data generation
+- **[data/synthetic/README.md](data/synthetic/README.md)** - Comprehensive guide to synthetic data generation
   - User generation with global personas
   - Travel plan generation with swipe card simulation
   - User-POI feedback generation with survey calibration
   - Customize personas, behaviors, and distributions
 
-- **[data/data_fetch/](data/data_fetch/)** — Fetch POI data from external sources
+- **[data/data_fetch/](data/data_fetch/)** - Fetch POI data from external sources
   - Training data: OpenStreetMap, Wikidata, Google Places
   - Runtime data: weather forecasts, event calendars
 
 ### Model Layer
 
-- **[model/README.md](model/README.md)** — Complete guide to all recommendation models
-  - **DeepFM** (Preference Tower) — Matches user preferences to POI features using deep factorization machines
-  - **XGBoost** (Behavioral Tower) — Scores based on user engagement signals (dwell time, CTR, session patterns)
-  - **Weighted DeepFM** — Custom architecture for modeling varying preference strengths
-  - **Ensemble Predictor** — Late-fusion combining both towers (85% DeepFM + 15% XGBoost)
+- **[model/README.md](model/README.md)** - Complete guide to all recommendation models
+  - **DeepFM** (Preference Tower) - Matches user preferences to POI features using deep factorization machines
+  - **XGBoost** (Behavioral Tower) - Scores based on user engagement signals (dwell time, CTR, session patterns)
+  - **Weighted DeepFM** - Custom architecture for modeling varying preference strengths
+  - **Ensemble Predictor** - Late-fusion combining both towers (85% DeepFM + 15% XGBoost)
   - Training procedures for all four models
   - Hyperparameter tuning and customization
   - Inference pipelines and production deployment
@@ -232,7 +232,7 @@ Each subdirectory has detailed documentation:
 
 ### Application Layer
 
-- **[app/README.md](app/README.md)** — Production application layer documentation
+- **[app/README.md](app/README.md)** - Production application layer documentation
   - **FastAPI endpoints** for recommendations (feed, tripbag, weather alerts, etc.)
   - **Recommendation services** (event boosting, Thompson sampling, ensemble ranking)
   - **User & place services** (loading preferences, POI data access)
@@ -244,7 +244,7 @@ Each subdirectory has detailed documentation:
 
 ### Testing
 
-- **[tests/](tests/)** — Unit and integration tests for all components (data, models, app)
+- **[tests/](tests/)** - Unit and integration tests for all components (data, models, app)
 
 ---
 
@@ -366,14 +366,14 @@ popularity_score, destination_quality, osm_completeness, ...
 ```
 
 Options:
-1. **Use `main_pipeline.sh` with data fetching** (steps 1-4) — Automatically fetches from OSM/Wikidata
-2. **Provide your own** — Place CSV in `data/processed/deepfm_training_dataset.csv`
+1. **Use `main_pipeline.sh` with data fetching** (steps 1-4) - Automatically fetches from OSM/Wikidata
+2. **Provide your own** - Place CSV in `data/processed/deepfm_training_dataset.csv`
 
 ### API Keys (Optional)
 
 For runtime data fetching (weather, events), configure:
-- `OPENWEATHER_API_KEY` — OpenWeather API
-- `WIKIDATA_API_KEY` — Wikidata API 
+- `OPENWEATHER_API_KEY` - OpenWeather API
+- `WIKIDATA_API_KEY` - Wikidata API 
 
 in the project root directory `.env` file (copy from `.env.template`)
 
@@ -389,12 +389,12 @@ bash main_pipeline.sh
 ```
 
 This runs all 13 steps and generates:
-- `data/processed/users.csv` — 10,000 synthetic users
-- `data/processed/travel_plans.csv` — ~15,000-25,000 travel plans
-- `data/processed/feedback.csv` — ~150,000+ user-POI interactions
-- `model/saved_models/deepfm_*.pth` — Trained DeepFM (preference tower) model
-- `model/saved_models/xgboost_behavioral.json` — Trained XGBoost (behavioral tower) model
-- `model/saved_models/*_encoders.pkl`, `*_scaler.pkl` — Feature preprocessing artifacts
+- `data/processed/users.csv` - 10,000 synthetic users
+- `data/processed/travel_plans.csv` - ~15,000-25,000 travel plans
+- `data/processed/feedback.csv` - ~150,000+ user-POI interactions
+- `model/saved_models/deepfm_*.pth` - Trained DeepFM (preference tower) model
+- `model/saved_models/xgboost_behavioral.json` - Trained XGBoost (behavioral tower) model
+- `model/saved_models/*_encoders.pkl`, `*_scaler.pkl` - Feature preprocessing artifacts
 - Both models automatically fused in ensemble with alpha=0.85 weight
 
 ### Example 2: Skip Data Fetching (Use Existing POI Data)
@@ -574,8 +574,8 @@ pytest tests/ -v
 
 ## See Also
 
-- **[model/README.md](model/README.md)** — Complete guide to all recommendation models (DeepFM, XGBoost, Weighted, Ensemble)
-- **[app/README.md](app/README.md)** — Application layer documentation (how models are used in production)
-- **[data/synthetic/README.md](data/synthetic/README.md)** — Detailed synthetic data generation guide
-- **[app/taxonomy.py](app/taxonomy.py)** — POI types, tag vocabularies, city coordinates
+- **[model/README.md](model/README.md)** - Complete guide to all recommendation models (DeepFM, XGBoost, Weighted, Ensemble)
+- **[app/README.md](app/README.md)** - Application layer documentation (how models are used in production)
+- **[data/synthetic/README.md](data/synthetic/README.md)** - Detailed synthetic data generation guide
+- **[app/taxonomy.py](app/taxonomy.py)** - POI types, tag vocabularies, city coordinates
 
