@@ -1,8 +1,7 @@
 db = db.getSiblingDB('smarttravel');
 
-// =============================================================================
 // SMARTTRAVEL MONGODB SCHEMA v2.0
-// =============================================================================
+
 // This schema is designed to align with DeepFM model training features.
 //
 // Key design principles:
@@ -17,7 +16,7 @@ db = db.getSiblingDB('smarttravel');
 //   - VarLen (POI):     poi_tags, poi_cuisines (with weights)
 //   - Dense:            age, price_sensitivity, hour,
 //                       event_count, event_rank, poi_popularity_score, etc.
-// =============================================================================
+
 
 // -----------------------------------------------------------------------------
 // 1. user_events  (Explore-page clickstream & behaviour)
@@ -546,35 +545,9 @@ db.feature_store.createIndex({ user_id: 1 });
 db.feature_store.createIndex({ user_id: 1, plan_id: 1 });
 db.feature_store.createIndex({ updated_at: -1 });  // find stale docs
 
-// -----------------------------------------------------------------------------
-// 4. external_cache
-// -----------------------------------------------------------------------------
-db.createCollection("external_cache");
-db.external_cache.createIndex(
-    { kind: 1, city_id: 1, date: 1 },
-    { unique: true }
-);
-db.external_cache.createIndex(
-    { fetched_at: 1 },
-    { expireAfterSeconds: 60 * 60 * 24 * 14 }
-);
+// -------- AGGREGATED STATS & COOCCURRENCE --------
 
-// -----------------------------------------------------------------------------
-// 5. location_interactions
-// -----------------------------------------------------------------------------
-db.createCollection("location_interactions");
-db.location_interactions.createIndex({ user_id: 1, ts: -1 });
-db.location_interactions.createIndex({ dest_id: 1, ts: -1 });
-db.location_interactions.createIndex({ city_id: 1, ts: -1 });
-db.location_interactions.createIndex({ session_id: 1, ts: -1 });
-db.location_interactions.createIndex({ rec_id: 1 });
-db.location_interactions.createIndex(
-    { ts: 1 },
-    { expireAfterSeconds: 60 * 60 * 24 * 60 }
-);
-
-// -----------------------------------------------------------------------------
-// 6. place_cooccurrence
+// 4. place_cooccurrence
 //
 // Stores a single document tracking which places are frequently saved
 // together in tripbags across all users.  Computed by
@@ -597,7 +570,7 @@ db.createCollection("place_cooccurrence");
 db.place_cooccurrence.createIndex({ type: 1 }, { unique: true });
 
 // -----------------------------------------------------------------------------
-// 8. poi_behavioral_stats
+// 5. poi_behavioral_stats
 //
 // Per-POI behavioral statistics aggregated across all users.
 // Computed by feature_aggregator.compute_poi_behavioral_stats() during
