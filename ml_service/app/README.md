@@ -8,7 +8,7 @@ The `app/` layer encapsulates all business logic for recommendations, user prefe
 
 ```
 Dependencies (external to app/)
-  ↓
+  |
   • model/ (DeepFM, XGBoost predictors)
   • data/data_fetch/ (runtime weather, events)
   • database/ (PostgreSQL, MongoDB)
@@ -18,26 +18,26 @@ Dependencies (external to app/)
 
 ### Core Modules
 
-#### **`main.py`** — FastAPI application & endpoints
+#### **`main.py`** - FastAPI application & endpoints
 - **Role**: HTTP routing layer; coordinates all services
 - **Key Endpoints**:
-  - `POST /api/feed/recommended` — Full context-aware DeepFM recommendations
-  - `GET /api/feed/nearby` — Random POIs in a city
-  - `GET /api/destination/details` — Single POI details
-  - `GET /api/destination/related` — Related POIs by category
-  - `GET /api/destination/search` — Keyword search
-  - `POST /api/tripbag/smart_recommend` — Hybrid content + DeepFM ranking
-  - `POST /api/tripbag/also_added` — Co-occurrence recommendations
-  - `POST /api/feed/weather_alerts` — Weather-aware recommendations
-  - `POST /api/ml/aggregation/trigger` — Trigger feature aggregation job
-  - `POST /api/ml/training/trigger` — Trigger model retraining job
+  - `POST /api/feed/recommended` - Full context-aware DeepFM recommendations
+  - `GET /api/feed/nearby` - Random POIs in a city
+  - `GET /api/destination/details` - Single POI details
+  - `GET /api/destination/related` - Related POIs by category
+  - `GET /api/destination/search` - Keyword search
+  - `POST /api/tripbag/smart_recommend` - Hybrid content + DeepFM ranking
+  - `POST /api/tripbag/also_added` - Co-occurrence recommendations
+  - `POST /api/feed/weather_alerts` - Weather-aware recommendations
+  - `POST /api/ml/aggregation/trigger` - Trigger feature aggregation job
+  - `POST /api/ml/training/trigger` - Trigger model retraining job
 - **Global State**:
-  - `predictor` — EnsemblePredictor singleton (DeepFM + XGBoost)
-  - `deepfm_only` — Fallback DeepFM model
-  - `_scheduler` — BackgroundScheduler for aggregation/training
-  - `_places_cache` — In-memory POI DataFrame cache
+  - `predictor` - EnsemblePredictor singleton (DeepFM + XGBoost)
+  - `deepfm_only` - Fallback DeepFM model
+  - `_scheduler` - BackgroundScheduler for aggregation/training
+  - `_places_cache` - In-memory POI DataFrame cache
 
-#### **`config.py`** — Centralized configuration (47 tunable parameters)
+#### **`config.py`** - Centralized configuration (47 tunable parameters)
 - **Model Config**: alpha (DeepFM/XGBoost weight), score range (1-5), neutral affinity
 - **API Config**: default limits, rate limit retry seconds
 - **Weather Config**: fallback values, significant weather conditions, temperature thresholds
@@ -46,7 +46,7 @@ Dependencies (external to app/)
 - **Scheduler Config**: Aggregation and training intervals
 - All magic numbers centralized -> easy to tune and test
 
-#### **`taxonomy.py`** — Single source of truth for mappings
+#### **`taxonomy.py`** - Single source of truth for mappings
 - **10 UK Cities**: Nottingham, London, Manchester, Birmingham, Edinburgh, Bristol, Glasgow, Liverpool, Leeds, Cardiff
 - **8 Swipe Cards** (onboarding) -> **71 wants_* features** (DeepFM model)
   - `wants_chill_cafe` -> cafe, bakery, library, books, casual_dining, sweet
@@ -62,13 +62,13 @@ Dependencies (external to app/)
 - **Semantic Mappings**: Connect OSM categories to DeepFM feature space
 - **Importers**: Used by model, data fetch, synthetic generation, feature aggregation
 
-#### **`feature_aggregator.py`** — Behavioral feature computation
+#### **`feature_aggregator.py`** - Behavioral feature computation
 - **Role**: Reads user clickstream from MongoDB, computes `wants_*` overrides
 - **Strategy**: Four-part evidence-based scoring (not naive max normalization)
-  1. **Activity Normalization** — Adjusts for user activity level (new/casual vs power users)
-  2. **Absolute Thresholding** — Asymptotic curve prevents premature saturation
-  3. **High-Intent Overrides** — Only high scores (>0.65) if ≥50% hard actions
-  4. **Impression Dampening** — Penalizes consistently-ignored categories
+  1. **Activity Normalization** - Adjusts for user activity level (new/casual vs power users)
+  2. **Absolute Thresholding** - Asymptotic curve prevents premature saturation
+  3. **High-Intent Overrides** - Only high scores (>0.65) if ≥50% hard actions
+  4. **Impression Dampening** - Penalizes consistently-ignored categories
 - **Output**: `feature_store` MongoDB collection with per-user learned preferences
 - **Runnable**: Can be triggered via API or scheduled background job
 
@@ -76,74 +76,74 @@ Dependencies (external to app/)
 
 Each service encapsulates domain logic for a specific function. All imported by `main.py`.
 
-#### **`recommendation_service.py`** — Core ranking & boosting logic
+#### **`recommendation_service.py`** - Core ranking & boosting logic
 - **Cold-start detection**: Identifies users with insufficient behavioral data
 - **Event boosting**: Matches event categories to POI tags, applies scaled boost
 - **Thompson sampling**: Exploration vs exploitation trade-off using Beta-Binomial
 - **Ensemble ranking**: Coordinates DeepFM + XGBoost predictions
 - **Functions**:
-  - `apply_event_boost()` — Boost POI scores based on active events
-  - `thompson_resample()` — Sample candidate pool using Thompson sampling
-  - `prepare_candidates()` — Pre-filter and prepare candidates for ranking
-  - `rank_cold_start()` — Default ranking for users with no learned preferences
-  - `rank_with_ensemble()` — DeepFM + XGBoost fusion ranking
+  - `apply_event_boost()` - Boost POI scores based on active events
+  - `thompson_resample()` - Sample candidate pool using Thompson sampling
+  - `prepare_candidates()` - Pre-filter and prepare candidates for ranking
+  - `rank_cold_start()` - Default ranking for users with no learned preferences
+  - `rank_with_ensemble()` - DeepFM + XGBoost fusion ranking
 
-#### **`user_service.py`** — User data loading
+#### **`user_service.py`** - User data loading
 - **PostgreSQL loaders**: Load user age, price sensitivity, plan preferences
 - **Learned preference merging**: Combine plan preferences with learned behaviors
 - **Preference expansion**: Expand 8 swipe-card preferences to 71 wants_* features
 - **Exclusions**: Manage excluded places (POIs user has already visited)
 - **Functions**:
-  - `load_user_from_postgres()` — Fetch basic user info
-  - `load_plan_preferences_from_postgres()` — Fetch travel plan wants
-  - `load_user_for_recommendation()` — Full user context (age, preferences, plan)
-  - `expand_swipe_preferences()` — 8 cards -> 71 fine-grained wants
+  - `load_user_from_postgres()` - Fetch basic user info
+  - `load_plan_preferences_from_postgres()` - Fetch travel plan wants
+  - `load_user_for_recommendation()` - Full user context (age, preferences, plan)
+  - `expand_swipe_preferences()` - 8 cards -> 71 fine-grained wants
 
-#### **`place_service.py`** — POI data access
+#### **`place_service.py`** - POI data access
 - **CSV-based POI store**: Loads merged training data as pandas DataFrame
 - **Search & filtering**: By location, category, name, city
 - **Related POIs**: Find similar attractions in same city
 - **Details**: Full POI record with all metadata
 - **Functions**:
-  - `get_nearby()` — Random POIs in a city (for /api/feed/nearby)
-  - `get_destination_details()` — Full details by osm_id
-  - `get_related_destinations()` — POIs in same category/city
-  - `search_destination()` — Keyword search across POI names/descriptions
+  - `get_nearby()` - Random POIs in a city (for /api/feed/nearby)
+  - `get_destination_details()` - Full details by osm_id
+  - `get_related_destinations()` - POIs in same category/city
+  - `search_destination()` - Keyword search across POI names/descriptions
 
-#### **`tripbag_service.py`** — Saved-place recommendations
+#### **`tripbag_service.py`** - Saved-place recommendations
 - **Two-stage hybrid approach**:
   1. Content-based filtering by tag similarity + proximity to saved places
   2. DeepFM re-ranking of top-K content candidates
 - **Proximity weighting**: Adaptive radius based on spread of saved places
 - **Co-occurrence analysis**: "Also added" recommendations (users who added X also added Y)
 - **Functions**:
-  - `smart_recommend()` — Hybrid content + DeepFM for saved places
-  - `also_added()` — Co-occurrence-based "people also liked"
+  - `smart_recommend()` - Hybrid content + DeepFM for saved places
+  - `also_added()` - Co-occurrence-based "people also liked"
 
-#### **`weather_alert_service.py`** — Weather-aware recommendations
+#### **`weather_alert_service.py`** - Weather-aware recommendations
 - **Weather monitoring**: Tracks days with significant weather (rain, snow, storms)
 - **Alert generation**: Creates recommendations for affected days
 - **Extreme temperature alerts**: Separate handling for heat/cold
 - **Alert labels**: User-friendly messaging with personalized variants
 - **Functions**:
-  - `get_weather_alerts()` — Fetch weather alerts for trip dates
-  - `get_weather_alert_label()` — Generate user-friendly alert message
+  - `get_weather_alerts()` - Fetch weather alerts for trip dates
+  - `get_weather_alert_label()` - Generate user-friendly alert message
 
 ### Utilities Layer (`utils/`)
 
 Extracted helper functions used across services and main.py.
 
-#### **`context_builder.py`** — Runtime context generation
+#### **`context_builder.py`** - Runtime context generation
 - **Weather fetching**: Calls runtime data_fetch to get current/forecast weather
 - **Season determination**: Maps datetime -> meteorological season
 - **Time-of-day**: Maps hour -> morning/afternoon/evening
 - **Context composition**: Builds full context dict for DeepFM inference
 - **Functions**:
-  - `determine_season()` — Meteorological season (winter/spring/summer/autumn)
-  - `determine_time_of_day()` — Time category (morning/afternoon/evening)
-  - `build_context()` — Composite context with weather, season, time
+  - `determine_season()` - Meteorological season (winter/spring/summer/autumn)
+  - `determine_time_of_day()` - Time category (morning/afternoon/evening)
+  - `build_context()` - Composite context with weather, season, time
 
-#### **`response_formatter.py`** — Output formatting
+#### **`response_formatter.py`** - Output formatting
 - **Sanitization**: Removes sensitive/internal columns from POI data
 - **Deduplication**: Removes duplicate POIs from ranked results
 - **Score formatting**: Converts predictions to user-facing scores
@@ -152,7 +152,7 @@ Extracted helper functions used across services and main.py.
 
 Backend for behavioral feature aggregation. Modular design with clear concerns:
 
-#### **`constants.py`** — Tunable parameters
+#### **`constants.py`** - Tunable parameters
 - Event type weights (card_click, tripbag_add, poi_completed, etc.)
 - Dwell quality weights
 - Feedback rating scale
@@ -160,26 +160,26 @@ Backend for behavioral feature aggregation. Modular design with clear concerns:
 - Evidence scoring thresholds (activity normalization, intent override, impression dampening)
 - Beta-Binomial priors
 
-#### **`event_processor.py`** — Event accumulation
+#### **`event_processor.py`** - Event accumulation
 - `EventAccumulator` class: Loops through raw events, bins by category, applies time decay
 - Computes weighted preference scores per category
 
-#### **`scoring.py`** — Pure scoring functions
+#### **`scoring.py`** - Pure scoring functions
 - Time decay (exponential half-life)
 - Evidence-based curve (1 - e^(-0.15 × points))
 - Intent override logic
 - Impression dampening
 
-#### **`document_builder.py`** — Feature document assembly
+#### **`document_builder.py`** - Feature document assembly
 - Merges accumulated category scores with existing learned preferences
 - Applies evidence-based thresholds
 - Builds MongoDB document for `feature_store` collection
 
-#### **`poi_stats.py`** — Global POI statistics
+#### **`poi_stats.py`** - Global POI statistics
 - Click-through rates (CTR) by POI
 - Used for cold-start ranking fallback
 
-#### **`cooccurrence.py`** — Place co-occurrence
+#### **`cooccurrence.py`** - Place co-occurrence
 - Builds co-occurrence matrix (users who added X also added Y)
 - Used by `tripbag_service.also_added()`
 
@@ -189,7 +189,7 @@ Backend for behavioral feature aggregation. Modular design with clear concerns:
 
 ```
 POST /api/feed/recommended
-  ↓ (main.py)
+  | (main.py)
 1. Load user (PostgreSQL) -> age, price_sensitivity, plan preferences
 2. Expand preferences (8 cards -> 71 wants_*)
 3. Load learned features (MongoDB feature_store)
@@ -206,7 +206,7 @@ POST /api/feed/recommended
 
 ```
 POST /api/ml/aggregation/trigger
-  ↓ (scheduled via APScheduler)
+  | (scheduled via APScheduler)
 1. Read raw user_events from MongoDB
 2. Accumulate events per category (with time decay)
 3. Apply evidence-based scoring (4-part strategy)
@@ -219,7 +219,7 @@ POST /api/ml/aggregation/trigger
 
 ```
 POST /api/tripbag/smart_recommend
-  ↓ (main.py -> tripbag_service)
+  | (main.py -> tripbag_service)
 1. Load user's saved places (tripbag)
 2. Extract tags from saved places
 3. Compute adaptive search radius (based on place spread)
@@ -259,16 +259,16 @@ All modules use structured logging:
 ```
 
 Debug endpoints available:
-- `GET /api/debug/config` — Current configuration values
-- `GET /api/debug/cache` — In-memory cache stats
-- `POST /api/debug/aggregate?user_id=u0001` — Aggregate single user
+- `GET /api/debug/config` - Current configuration values
+- `GET /api/debug/cache` - In-memory cache stats
+- `POST /api/debug/aggregate?user_id=u0001` - Aggregate single user
 
 ## Testing
 
 Unit tests should mock:
-- `database.db_connect` — Use fixtures for PostgreSQL/MongoDB
-- `data.data_fetch.runtime` — Mock weather/event fetching
-- `model.ensemble_predict` — Stub predictor with fixed scores
+- `database.db_connect` - Use fixtures for PostgreSQL/MongoDB
+- `data.data_fetch.runtime` - Mock weather/event fetching
+- `model.ensemble_predict` - Stub predictor with fixed scores
 
 See `tests/` directory for examples.
 
@@ -277,15 +277,15 @@ See `tests/` directory for examples.
 The `app/` module is the **business logic layer** that depends on external components:
 
 ### External Modules (read from):
-- **`model/deepfm_predict`** — DeepFM predictor (singleton loaded in main.py)
-- **`model/ensemble_predict`** — XGBoost fusion predictor (singleton loaded in main.py)
-- **`data/data_fetch/runtime`** — Runtime weather & event fetching (weather_router, event_router)
-- **`database/db_connect`** — PostgreSQL & MongoDB connections
+- **`model/deepfm_predict`** - DeepFM predictor (singleton loaded in main.py)
+- **`model/ensemble_predict`** - XGBoost fusion predictor (singleton loaded in main.py)
+- **`data/data_fetch/runtime`** - Runtime weather & event fetching (weather_router, event_router)
+- **`database/db_connect`** - PostgreSQL & MongoDB connections
 
 ### Data Stores:
-- **PostgreSQL** — User profiles, travel plans, user preferences
-- **MongoDB** — User events (raw clickstream), feature_store (learned preferences), POI stats
-- **CSV** — POI data from training pipeline (`data/processed/merged_data.csv`)
+- **PostgreSQL** - User profiles, travel plans, user preferences
+- **MongoDB** - User events (raw clickstream), feature_store (learned preferences), POI stats
+- **CSV** - POI data from training pipeline (`data/processed/merged_data.csv`)
 
 ### Downstream:
 - Serves JSON API responses to the main backend (SmartTravel API)
@@ -293,13 +293,13 @@ The `app/` module is the **business logic layer** that depends on external compo
 ## Python Dependencies
 
 Core:
-- `fastapi` — HTTP framework
-- `pandas`, `numpy` — Data manipulation
-- `apscheduler` — Background task scheduling
-- `slowapi` — Rate limiting
+- `fastapi` - HTTP framework
+- `pandas`, `numpy` - Data manipulation
+- `apscheduler` - Background task scheduling
+- `slowapi` - Rate limiting
 
 Database:
-- `psycopg2` — PostgreSQL client
-- `pymongo` — MongoDB client
+- `psycopg2` - PostgreSQL client
+- `pymongo` - MongoDB client
 
 All managed in `requirements.txt` at project root.
