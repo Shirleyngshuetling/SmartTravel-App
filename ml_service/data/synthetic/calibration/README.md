@@ -1,14 +1,15 @@
 # Data Calibration
 
-Calibrate synthetic data distributions to match real-world patterns.
+Calibrate synthetic data distributions to match real-world patterns using POI statistics and survey data.
 
 ## Overview
 
-This module ensures synthetic data follows realistic distributions rather than uniform or simplistic patterns. Calibration involves:
+This module provides calibration data and functions for realistic synthetic behavior generation:
 
-1. **POI Statistics** — Feature distributions from real POI data
-2. **Survey Data** — Validation against user behavior surveys
-3. **Distribution Matching** — Adjust synthetic generation to match observed patterns
+1. **POI Calibration** — Feature frequency and correlation statistics from real POI data
+2. **Survey Data Loading** — Reference user behavior data for validation
+3. **Survey Processing** — Extract insights (booking rates, preferences, price sensitivity) from survey
+4. **Weight Functions** — Survey-based weighting for rating generation
 
 ## [calibrate_poi_statistics.py](calibrate_poi_statistics.py)
 
@@ -41,39 +42,72 @@ Outputs:
 
 ## [load_survey.py](load_survey.py)
 
-Load reference survey data for validation.
+Load reference survey data and weight functions for realistic behavior.
 
 ### Purpose
 
-Load real user behavior surveys or similar reference datasets to:
-- Validate that synthetic behavior patterns are realistic
-- Compare synthetic rating distributions to real ratings
-- Ensure booking rates, trip frequencies match observed data
+Provide calibrated weight functions that:
+- Apply survey-based adjustments to rating scores
+- Ensure realistic distributions for different user segments
+- Account for weather, popularity, trip type, and other factors
 
 ### Key Functions
 
-```python
-from data.synthetic.calibration.load_survey import load_survey_data
+All functions return float weights (typically 0.5-1.5) to adjust base ratings:
 
-survey_data = load_survey_data()
-# Returns: DataFrame with reference user behaviors
+```python
+from data.synthetic.calibration.load_survey import (
+    get_tag_match_weight,
+    get_negative_tag_penalty,
+    get_weather_sensitivity,
+    get_event_boost,
+    get_trip_style_weight,
+    get_poi_ranking_weight,
+    get_popularity_preference,
+    get_preferred_time_periods,
+)
+
+# Example usage in rating generation
+base_score = 3.0
+tag_weight = get_tag_match_weight(tag_name, poi_features)
+weather_weight = get_weather_sensitivity(weather, poi_type)
+adjusted_score = base_score * tag_weight * weather_weight
 ```
+
+**Weight Function Categories:**
+
+1. **Tag-based:**
+   - `get_tag_match_weight(tag, poi_features)` — Weight for specific tags
+   - `get_negative_tag_penalty(tag)` — Penalty for disliked tags
+
+2. **Context-based:**
+   - `get_weather_sensitivity(weather, poi_type)` — Outdoor POI weather penalty
+   - `get_preferred_time_periods(poi_type, hour_of_day)` — Time-of-day preference
+
+3. **POI-based:**
+   - `get_poi_ranking_weight(poi_id)` — Weight by POI quality/popularity
+   - `get_popularity_preference(persona)` — User preference for popular vs. niche
+
+4. **Trip-based:**
+   - `get_trip_style_weight(trip_type, poi_type)` — Trip-POI compatibility
+   - `get_event_boost(poi_id, context)` — Event/seasonality boost
 
 ## [survey_processor.py](survey_processor.py)
 
-Process and analyze survey responses.
+Process and analyze survey responses to extract behavior patterns.
 
 ### Purpose
 
 Extract insights from survey data:
-- Booking rate statistics by user segment
-- Preferred POI categories
+- Booking rate statistics by age/price segment
+- Preferred POI categories by persona
 - Price sensitivity distributions
 - Trip frequency patterns
+- Time-of-day preferences
 
-Used to validate that synthetic personas match real behavior.
+Used to calibrate weight functions and validate synthetic personas match real behavior.
 
-### Example
+### Key Functions
 
 ```python
 from data.synthetic.calibration.survey_processor import process_survey
@@ -81,8 +115,10 @@ from data.synthetic.calibration.survey_processor import process_survey
 stats = process_survey()
 # Returns: {
 #   "booking_rate_by_age": {...},
-#   "top_poi_categories": [...],
+#   "top_poi_categories_by_persona": {...},
 #   "price_sensitivity": {...},
+#   "trip_frequency_distribution": {...},
+#   "preferred_times": {...},
 # }
 ```
 
@@ -90,63 +126,100 @@ stats = process_survey()
 
 ### poi_calibration.pkl
 
-Pre-computed POI statistics including:
-- Feature frequency (% of POIs with museum tag, etc.)
-- Feature correlations (museum + art correlation, etc.)
-- Quality metrics (average rating, booking rate by POI type)
+Pre-computed POI statistics from `deepfm_training_dataset.csv`:
+- Feature frequency (% of POIs with each tag)
+- Feature correlations (which tags appear together)
+- Quality metrics (average rating, booking rate by tag/POI type)
+- Geographic patterns
 
-**Used by:** `feedback_generator.py` to weight interactions realistically
+**Generated by:** `calibrate_poi_statistics.py`  
+**Used by:** `feedback_generator.py` for realistic POI weighting
 
 ### survey_calibration.pkl
 
-Pre-computed survey statistics including:
-- User booking rates by persona
+Pre-computed survey statistics for weight function calibration:
+- User booking rates by persona/age/price segment
 - Trip frequency distributions
-- Price sensitivity patterns
+- Price sensitivity patterns by persona
+- Time-of-day preferences by POI type
 - Rating distributions
 
-**Used by:** Validation and comparison against synthetic data
+**Generated by:** `survey_processor.py`  
+**Used by:** `load_survey.py` weight functions in `feedback_generator.py`
 
 ## Workflow
 
 ```
 Real POI Data (deepfm_training_dataset.csv)
-         ↓
-[calibrate_poi_statistics.py]
-         ↓
-   poi_calibration.pkl (cached)
-         ↓
-[feedback_generator.py] uses calibration
-         ↓
-   Realistic synthetic feedback.csv
+         |
+[calibrate_poi_statistics.py] -> poi_calibration.pkl
+         |
+Real Survey Data (if available)
+         |
+[survey_processor.py] -> survey_calibration.pkl
+         |
+[feedback_generator.py] loads both calibrations
+         |
+[load_survey.py] weight functions use calibration
+         |
+Realistic synthetic feedback.csv
 ```
 
-## Updating Calibration
+## Running Calibration
 
-When POI data changes:
+### Pre-compute POI statistics
 
 ```bash
-# Recompute POI statistics
+cd ml_service
 python -m data.synthetic.calibration.calibrate_poi_statistics
-
-# Regenerate synthetic data with new calibration
-python -m data.synthetic.generate_realistic_behavior --seed 42
 ```
+
+This:
+1. Loads `data/processed/deepfm_training_dataset.csv`
+2. Computes feature frequencies and correlations
+3. Saves to `data/synthetic/calibration/poi_calibration.pkl`
+
+### Pre-compute survey statistics (optional)
+
+```bash
+cd ml_service
+python -m data.synthetic.calibration.survey_processor
+```
+
+This:
+1. Loads survey data (if available)
+2. Extracts booking rates, preferences, sensitivity patterns
+3. Saves to `data/synthetic/calibration/survey_calibration.pkl`
 
 ## Integration Points
 
 Calibration is used automatically by:
-1. [../behavior/feedback_generator.py](../behavior/feedback_generator.py) — Uses POI statistics for rating simulation
-2. Data validation pipeline — Compares synthetic vs. survey statistics
+1. [../behavior/feedback_generator.py](../behavior/feedback_generator.py):
+   - Loads `poi_calibration.pkl` for POI feature weighting
+   - Imports weight functions from `load_survey.py` (which loads `survey_calibration.pkl`)
+
+2. Data validation pipeline:
+   - Compares synthetic distributions vs. survey statistics
 
 ## Customization
 
 To adjust calibration:
 
-1. **Load survey data** — Place CSV/JSON in `data/processed/` or define in `load_survey.py`
-2. **Adjust statistics** — Edit `calibrate_poi_statistics.py` to weight features differently
-3. **Recompute calibration** — Run the calibration script
-4. **Regenerate data** — Synthetic data automatically uses new calibration
+1. **Modify POI statistics:**
+   - Edit `calibrate_poi_statistics.py` to change feature frequency computation
+   - Rerun: `python -m data.synthetic.calibration.calibrate_poi_statistics`
+
+2. **Modify survey-based weights:**
+   - Edit `load_survey.py` weight functions
+   - Edit `survey_processor.py` to extract different statistics
+   - Rerun: `python -m data.synthetic.calibration.survey_processor`
+
+3. **Regenerate feedback with new calibration:**
+   ```bash
+   python data/synthetic/generate_realistic_behavior.py
+   ```
+
+The feedback generator will automatically use the updated calibration files.
 
 ## See Also
 
