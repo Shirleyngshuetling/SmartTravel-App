@@ -76,11 +76,13 @@ This module re-exports constants and functions for backward compatibility
 so that existing imports (e.g. from ``main.py`` and tests) continue to work.
 """
 
+from __future__ import annotations
+
 import sys
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 # Ensure project root is importable
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -152,8 +154,8 @@ logger = logging.getLogger(__name__)
 # Core: aggregate events for one user (optionally scoped to a plan)
 # ---------------------------------------------------------------------------
 def aggregate_user(
-    user_id: str, db=None, plan_id: Optional[str] = None
-) -> Optional[Dict[str, Any]]:
+    user_id: str, db=None, plan_id: str | None = None
+) -> dict[str, Any] | None:
     """Aggregate ``user_events`` for *user_id* and return a feature_store doc.
 
     Parameters
@@ -196,7 +198,7 @@ def aggregate_user(
 # ---------------------------------------------------------------------------
 # Upsert into feature_store
 # ---------------------------------------------------------------------------
-def upsert_user_features(doc: Dict[str, Any], db=None) -> None:
+def upsert_user_features(doc: dict[str, Any], db=None) -> None:
     """Upsert a feature_store document (user-level or plan-level)."""
     if db is None:
         db = get_mongo_db()
@@ -216,7 +218,7 @@ def upsert_user_features(doc: Dict[str, Any], db=None) -> None:
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
-def aggregate_single_user(user_id: str, plan_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+def aggregate_single_user(user_id: str, plan_id: str | None = None) -> dict[str, Any] | None:
     """Aggregate and upsert features for a single user (optionally one plan).
 
     If *plan_id* is given, only that plan's events are aggregated.

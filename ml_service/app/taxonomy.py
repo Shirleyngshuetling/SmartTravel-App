@@ -17,7 +17,7 @@ Consumers
 * ``data.data_fetch.training.*``       → UK_CITY_CONFIGS, UK_CITY_CENTERS
 """
 
-from typing import Dict, List, Set, Tuple
+from __future__ import annotations
 
 # ==========================================================================
 #  0. CITY CATALOG - canonical ML-service city definitions
@@ -25,7 +25,7 @@ from typing import Dict, List, Set, Tuple
 #  These are the supported UK cities used across data fetch, synthetic
 #  generation, and runtime context enrichment.
 # ==========================================================================
-UK_CITY_NAMES: List[str] = [
+UK_CITY_NAMES: list[str] = [
     "Nottingham",
     "London",
     "Manchester",
@@ -42,7 +42,7 @@ UK_CITY_NAMES: List[str] = [
 DEFAULT_CITY: str = "London"
 
 # Canonical lat/lon pairs for supported cities.
-UK_CITY_COORDS: Dict[str, Tuple[float, float]] = {
+UK_CITY_COORDS: dict[str, tuple[float, float]] = {
     "Nottingham": (52.9547832, -1.1581086),
     "London": (51.5074456, -0.1277653),
     "Manchester": (53.480759, -2.242631),
@@ -56,30 +56,30 @@ UK_CITY_COORDS: Dict[str, Tuple[float, float]] = {
 }
 
 # City-center structure used by distance-to-center feature engineering.
-UK_CITY_CENTERS: Dict[str, Dict[str, float]] = {
+UK_CITY_CENTERS: dict[str, dict[str, float]] = {
     city: {"lat": coords[0], "lon": coords[1]}
     for city, coords in UK_CITY_COORDS.items()
 }
 
 # String-encoded coordinates for API clients that expect "lat,lon".
-UK_CITY_COORDS_STR: Dict[str, str] = {
+UK_CITY_COORDS_STR: dict[str, str] = {
     city: f"{coords[0]},{coords[1]}"
     for city, coords in UK_CITY_COORDS.items()
 }
 
 # Overpass fetch format.
-UK_CITY_CONFIGS: List[Dict[str, str]] = [
+UK_CITY_CONFIGS: list[dict[str, str]] = [
     {"name": city, "country": "UK"}
     for city in UK_CITY_NAMES
 ]
 
 # Runtime heuristic subset for high event density.
-HIGH_EVENT_DENSITY_CITIES: Set[str] = {
+HIGH_EVENT_DENSITY_CITIES: set[str] = {
     "London", "Manchester", "Birmingham"
 }
 
 # Used when fetching to know when to split into chunks
-OVERPASS_LARGE_CITY_NAMES: Set[str] = {
+OVERPASS_LARGE_CITY_NAMES: set[str] = {
     "London", "Manchester", "Birmingham", "Glasgow", "Leeds"
 }
 
@@ -92,7 +92,7 @@ OVERPASS_LARGE_CITY_NAMES: Set[str] = {
 #  expects 71 fine-grained wants_* features.  This mapping expands the 8
 #  high-level cards into the 71 tags the model was trained on.
 # ==========================================================================
-SWIPE_CARDS: Dict[str, Dict] = {
+SWIPE_CARDS: dict[str, dict] = {
     "chill_cafe": {
         "name": "Chill & Cafe",
         "tags": [
@@ -148,12 +148,12 @@ SWIPE_CARDS: Dict[str, Dict] = {
 }
 
 # Flat version: card_id → tags list  (used by expand_swipe_preferences)
-SWIPE_CARD_TAGS: Dict[str, List[str]] = {
+SWIPE_CARD_TAGS: dict[str, list[str]] = {
     card_id: info["tags"] for card_id, info in SWIPE_CARDS.items()
 }
 
 # Consolidated unique tag set  (used by generate_users_with_swipes)
-ALL_WANTS_TAGS: List[str] = list(
+ALL_WANTS_TAGS: list[str] = list(
     {tag for card in SWIPE_CARDS.values() for tag in card["tags"]}
 )
 
@@ -164,7 +164,7 @@ ALL_WANTS_TAGS: List[str] = list(
 #  Extracted from model_config_multilabel.pkl.  Used to validate that
 #  mapped features actually exist in the trained model.
 # ==========================================================================
-VALID_WANTS_FEATURES: Set[str] = {
+VALID_WANTS_FEATURES: set[str] = {
     "art", "archaeological_site", "library", "accommodation", "fast_food",
     "ship", "recreation", "room", "outdoor", "bar", "casual_dining",
     "cinema", "theatre", "ruins", "place_of_worship", "tourist_attraction",
@@ -192,7 +192,7 @@ VALID_WANTS_FEATURES: Set[str] = {
 #  token is looked up here.  Categories not in this dict are used as-is
 #  if they match a known wants_* feature (see _resolve_wants_features).
 # ==========================================================================
-CATEGORY_TO_WANTS: Dict[str, List[str]] = {
+CATEGORY_TO_WANTS: dict[str, list[str]] = {
     # --- Direct 1:1 mappings (tag value == wants_* name) ---
     "pub":               ["pub"],
     "park":              ["park"],
@@ -263,7 +263,7 @@ CATEGORY_TO_WANTS: Dict[str, List[str]] = {
 #
 #  Merged from the two previously-separate SEMANTIC_MAPs.
 # ==========================================================================
-SEMANTIC_MAP: Dict[str, List[str]] = {
+SEMANTIC_MAP: dict[str, list[str]] = {
     # -----------------------------------------------------------------
     # Food & Dining - Casual & Quick Service
     # -----------------------------------------------------------------
@@ -436,7 +436,7 @@ SEMANTIC_MAP: Dict[str, List[str]] = {
 }
 
 # Cuisine keywords used for wants_* → cuisine_* matching at inference time
-CUISINE_KEYWORDS: List[str] = [
+CUISINE_KEYWORDS: list[str] = [
     "italian", "chinese", "indian", "japanese", "mexican", "french",
     "pizza", "burger", "asian", "thai", "greek", "spanish", "turkish",
     "vietnamese", "korean", "american", "british", "mediterranean",
@@ -444,7 +444,7 @@ CUISINE_KEYWORDS: List[str] = [
 ]
 
 # High-level category keywords (used as a fallback matching layer)
-CATEGORY_KEYWORDS: List[str] = [
+CATEGORY_KEYWORDS: list[str] = [
     "outdoor", "indoor", "cultural", "historic", "social", "entertainment",
     "recreation", "nature", "food", "dining", "nightlife", "shopping",
     "accommodation", "lodging", "attraction", "sports",
@@ -454,22 +454,22 @@ CATEGORY_KEYWORDS: List[str] = [
 # ==========================================================================
 #  5. POI environment groups - used by synthetic rating logic & runtime boost
 # ==========================================================================
-OUTDOOR_POI_TAGS: Set[str] = {
+OUTDOOR_POI_TAGS: set[str] = {
     "park", "outdoor", "nature", "garden", "zoo", "viewpoint",
     "scenic", "recreation", "playground", "beach", "golf_course", "marina",
 }
 
-INDOOR_POI_TAGS: Set[str] = {
+INDOOR_POI_TAGS: set[str] = {
     "museum", "gallery", "mall", "cafe", "restaurant", "cinema",
     "theatre", "library", "shopping", "casino", "amusement_arcade",
     "aquarium", "exhibition_centre",
 }
 
-EVENING_POI_TAGS: Set[str] = {
+EVENING_POI_TAGS: set[str] = {
     "restaurant", "bar", "nightclub", "pub", "nightlife", "entertainment",
 }
 
-MORNING_POI_TAGS: Set[str] = {
+MORNING_POI_TAGS: set[str] = {
     "cafe", "bakery",
 }
 
@@ -508,7 +508,7 @@ def normalise_category(raw: str) -> str:
 #  Wikidata and UK Local event fetchers do not return a category column,
 #  so the boost is only applied when Ticketmaster is the event source.
 # ==========================================================================
-EVENT_CATEGORY_TO_POI_TAGS: Dict[str, Set[str]] = {
+EVENT_CATEGORY_TO_POI_TAGS: dict[str, set[str]] = {
     # Ticketmaster segments
     "Music":           {"pub", "bar", "nightclub", "entertainment", "restaurant"},
     "Sports":          {"recreation", "outdoor", "park"},

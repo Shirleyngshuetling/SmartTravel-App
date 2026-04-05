@@ -3,16 +3,18 @@
 Extracted from ``feature_aggregator.py`` without logic changes.
 """
 
+from __future__ import annotations
+
 from collections import Counter
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any
 
 from database.db_connect import get_mongo_db
 
 
 def compute_place_cooccurrence(
     db=None, top_k: int = 20
-) -> Dict[str, Dict[str, int]]:
+) -> dict[str, dict[str, int]]:
     """Build a place co-occurrence map from ``tripbag_add`` events.
 
     Groups all ``tripbag_add`` events by ``session_id``, then counts how
@@ -32,7 +34,7 @@ def compute_place_cooccurrence(
 
     sessions = list(db["user_events"].aggregate(pipeline))
 
-    cooccurrence: Dict[str, Counter] = {}
+    cooccurrence: dict[str, Counter] = {}
     for sess in sessions:
         place_ids = [pid for pid in sess["place_ids"] if pid]
         for i, pid_a in enumerate(place_ids):
@@ -40,7 +42,7 @@ def compute_place_cooccurrence(
                 cooccurrence.setdefault(pid_a, Counter())[pid_b] += 1
                 cooccurrence.setdefault(pid_b, Counter())[pid_a] += 1
 
-    trimmed: Dict[str, Dict[str, int]] = {}
+    trimmed: dict[str, dict[str, int]] = {}
     for place_id, counter in cooccurrence.items():
         trimmed[place_id] = dict(counter.most_common(top_k))
 
