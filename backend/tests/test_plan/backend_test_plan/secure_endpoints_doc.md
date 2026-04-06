@@ -52,3 +52,24 @@ This document is designed to outline the secure endpoints of SmartTravel for fut
 
 
 
+## Test allocations:
+| Test id|Who created item in test plan|Who is assigned|
+| ------|-----------------------------|---------------|
+| T1a    | @psyeh8 | @psyeh8 |
+| T2a    | @psyeh8 | @psyeh8 |
+| T3a    | @psyeh8 | @psyeh8 |
+| T4a    | @psyeh8 | @psyeh8 | 
+| T5a    | @psyeh8 | @psyeh8 | 
+| T6a    | @psyeh8 | @psyeh8 | 
+| T7a   | @psyeh8 | @psyeh8 | 
+| T8a    | @psyeh8 | @psyeh8 | 
+| T9a    | @psyeh8 | @psyeh8 | 
+| T10a   | @psyeh8 | @psyeh8 | 
+| T11a   | @psyeh8 | @psyeh8 | 
+| T12a   | @psyeh8 | @psyeh8 | 
+| T13a   | @psyeh8 | @psyeh8 | 
+| T14a   | @psyeh8 | @psyeh8 | 
+| T14a   | @psyeh8 | @psyeh8 | 
+| T15a   | @psyeh8 | @psyeh8 | 
+| T16a   | @psyeh8 | @psyeh8 | 
+| T17a   | @psyeh8 | @psyeh8 | 
