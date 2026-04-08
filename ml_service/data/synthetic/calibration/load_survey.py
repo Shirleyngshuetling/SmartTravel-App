@@ -15,6 +15,14 @@ DATA_DIR = BASE_DIR / "data"
 CALIBRATION_DIR = DATA_DIR / "synthetic" / "calibration"
 
 SURVEY_CALIBRATION_PKL = CALIBRATION_DIR / "survey_calibration.pkl"
+AGE_GROUP_RANGES = {
+    "18-24": (18, 24),
+    "25-34": (25, 34),
+    "35-44": (35, 44),
+    "45-54": (45, 54),
+    "55-64": (55, 64),
+    "65+": (65, 200),
+}
 
 
 def load_survey_weights() -> Optional[Dict[str, Any]]:
@@ -299,6 +307,117 @@ def get_popularity_preference(survey: Optional[Dict], default: float = 0.5) -> f
     if survey and "destination_preference" in survey:
         return float(survey["destination_preference"].get("popularity_preference", default))
     return default
+
+
+def get_age_distribution(survey: Optional[Dict]) -> Dict[str, float]:
+    """
+    Age-range distribution extracted from the survey.
+
+    Returns the per-bucket selection rates when available, otherwise an empty
+    dictionary so downstream cold-start code can fall back safely.
+    """
+    if survey and "age_distribution" in survey:
+        return survey["age_distribution"].get("selection_rates", {})
+    return {}
+
+
+def get_age_group_profile(survey: Optional[Dict], age_or_group: Optional[int | str] = None) -> Dict[str, Any]:
+    """
+    Get a cold-start preference profile for an age bucket.
+
+    Parameters
+    ----------
+    survey : dict or None
+        Survey calibration dictionary.
+    age_or_group : int | str | None
+        Either an integer age (e.g. 23) or a survey bucket label
+        (e.g. ``"18-24"``). If omitted, returns the full mapping.
+    """
+    if not survey or "age_group_profiles" not in survey:
+        return {}
+
+    profiles = survey["age_group_profiles"]
+    if age_or_group is None:
+        return profiles
+
+    if isinstance(age_or_group, int):
+        for label, (lower, upper) in AGE_GROUP_RANGES.items():
+            if lower <= age_or_group <= upper:
+                return profiles.get(label, {})
+        return {}
+
+    return profiles.get(str(age_or_group), {})
+
+
+def get_trip_goal_preferences(survey: Optional[Dict]) -> Dict[str, float]:
+    """
+    Multi-select trip-goal preference rates from the survey.
+    """
+    if survey and "trip_goal_preferences" in survey:
+        return survey["trip_goal_preferences"].get("selection_rates", {})
+    return {}
+
+
+def get_trip_goal_tag_weights(survey: Optional[Dict]) -> Dict[str, float]:
+    """
+    Cold-start tag weights derived from the survey trip-goal question.
+    """
+    if survey and "trip_goal_preferences" in survey:
+        return survey["trip_goal_preferences"].get("tag_weights", {})
+    return {}
+
+
+def get_cuisine_preferences(survey: Optional[Dict]) -> Dict[str, float]:
+    """
+    Cuisine preference rates from the survey.
+    """
+    if survey and "cuisine_preferences" in survey:
+        return survey["cuisine_preferences"].get("keyword_weights", {})
+    return {}
+
+
+def get_season_preferences(survey: Optional[Dict]) -> Dict[str, float]:
+    """
+    Seasonal travel preference distribution.
+    """
+    if survey and "season_preferences" in survey:
+        return survey["season_preferences"]
+    return {
+        "spring": 0.25,
+        "summer": 0.25,
+        "autumn": 0.25,
+        "winter": 0.25,
+    }
+
+
+def get_research_intensity(survey: Optional[Dict], default: float = 0.5) -> float:
+    """
+    Average pre-visit research intensity from the survey.
+    """
+    if survey and "research_behavior" in survey:
+        return float(survey["research_behavior"].get("mean", default))
+    return default
+
+
+def get_travel_scope_preference(survey: Optional[Dict], default: float = 0.5) -> float:
+    """
+    Preference for travelling away from home country.
+
+    0.0 means a stronger home-country preference, 1.0 means a stronger
+    elsewhere/international preference.
+    """
+    if survey and "travel_scope_preference" in survey:
+        return float(survey["travel_scope_preference"].get("mean", default))
+    return default
+
+
+def get_home_country_distribution(survey: Optional[Dict]) -> Dict[str, float]:
+    """
+    Aggregated home-country distribution from the survey free-text location question.
+    """
+    if survey and "home_country_distribution" in survey:
+        return survey["home_country_distribution"].get("distribution", {})
+    return {}
 
 
 def get_preferred_time_periods(survey: Optional[Dict]) -> Dict[str, float]:
