@@ -23,7 +23,7 @@ jest.mock("ioredis", () => {
  * release() method so nothing breaks my code (again lol).
  * @author: psyeh8 - Elizabeth Hickmott
  */
-jest.mock("../clients/pgClient.js", () => {
+jest.mock("../../src/clients/pgClient.js", () => {
     return {
         connect: jest.fn().mockResolvedValue({
             query: jest.fn().mockResolvedValue({
@@ -39,7 +39,7 @@ jest.mock("bcrypt", () => ({
     compare: jest.fn().mockResolvedValue(true),
 }));
 
-jest.mock("../utils/logger.js", () => {
+jest.mock("../../src/utils/logger.js", () => {
     const mockLogger = {
         error: jest.fn(),
         info: jest.fn(),
@@ -55,9 +55,9 @@ jest.mock("../utils/logger.js", () => {
     };
 });
 
-import app from '../index.js'; //Leads to the express app to test
+import app from '../../src/index.js'; //Leads to the express app to test
 // This needs to happen after the mocks are applied otherwise it will connect to the previous.
-import pool from '../clients/pgClient.js';
+import pool from '../../src/clients/pgClient.js';
 
 /**
  * AuthController tests!
@@ -186,7 +186,7 @@ describe('Auth Controller Endpoints', () => {
         expect(res.statusCode).toBe(401); //unauthorised again as no username exists.
     });
 
-    test("T7a - Login Inactive Account", async () => {
+    test("T18a - Login Inactive Account", async () => {
         pool.connect.mockResolvedValueOnce({
             query: jest.fn().mockResolvedValue({
                 rows: [
@@ -210,7 +210,7 @@ describe('Auth Controller Endpoints', () => {
         expect(res.body.message).toContain("deactivated");
     });
 
-    test("T8a - Login Auto-deactivates stale account", async () => {
+    test("T19a - Login Auto-deactivates stale account", async () => {
         const originalThreshold = process.env.INACTIVITY_DEACTIVATION_DAYS;
         process.env.INACTIVITY_DEACTIVATION_DAYS = "30";
         bcrypt.compare.mockClear();

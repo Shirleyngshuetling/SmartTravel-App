@@ -48,6 +48,8 @@ This document is designed to outline the secure endpoints of SmartTravel for fut
 | T15a    |Submit onboarding preferences|Verify onboarding saves preferences|200 OK and preferences saved| P                  |
 | T16a    |Onboarding preferences without a token|Confirm the onboarding route is protected|401 Unauthorised| P                  |
 | T17a    |SQL injection attempt|Verify protection from SQL injection|400 Bad Request and database should be unchanged| P                  |
+| T18a    |Login inactive account|Verify inactive users cannot authenticate|403 Forbidden and account deactivated message returned| P                  |
+| T19a    |Login auto-deactivates stale account|Verify stale active users are auto-deactivated on login attempt|403 Forbidden with inactivity-threshold message| P                  |
 
 
 
@@ -69,7 +71,8 @@ This document is designed to outline the secure endpoints of SmartTravel for fut
 | T12a   | @psyeh8 | @psyeh8 | 
 | T13a   | @psyeh8 | @psyeh8 | 
 | T14a   | @psyeh8 | @psyeh8 | 
-| T14a   | @psyeh8 | @psyeh8 | 
+| T18a   | @psyeh8 | @psyeh8 | 
 | T15a   | @psyeh8 | @psyeh8 | 
 | T16a   | @psyeh8 | @psyeh8 | 
 | T17a   | @psyeh8 | @psyeh8 | 
+| T19a   | @psyeh8 | @psyeh8 | 
