@@ -28,6 +28,28 @@ jest.mock('expo-device', () => ({
   isDevice: false,
 }));
 
+jest.mock('expo-image-picker', () => ({
+  requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+  launchImageLibraryAsync: jest.fn(async () => ({ canceled: true, assets: [] })),
+  MediaTypeOptions: {
+    Images: 'Images',
+  },
+}));
+
+jest.mock('expo-calendar', () => ({
+  EntityTypes: {
+    EVENT: 'event',
+  },
+  CalendarAccessLevel: {
+    OWNER: 'owner',
+  },
+  getCalendarsAsync: jest.fn(async () => []),
+  getSourcesAsync: jest.fn(async () => []),
+  getDefaultCalendarAsync: jest.fn(async () => null),
+  createCalendarAsync: jest.fn(async () => 'mock-calendar-id'),
+  requestCalendarPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+}));
+
 jest.mock('expo-linear-gradient', () => ({
   LinearGradient: ({ children, ...props }) => {
     const { View } = require('react-native');

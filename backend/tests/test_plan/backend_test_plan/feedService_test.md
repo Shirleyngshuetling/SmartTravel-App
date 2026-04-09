@@ -29,3 +29,22 @@ This document outlines the `feedService.js` for SmartTravel test plan. It focuse
 
 - Will need to mock external dependencies 
 - Use jest 
+
+
+## Test allocations:
+| Test id|Who created item in test plan|Who is assigned|
+| ------|-----------------------------|---------------|
+| T1c    | @psyeh8 |  |
+| T2c    | @psyeh8 |  |
+| T3c    | @psyeh8 |  |
+| T4c    | @psyeh8 |  | 
+| T5c    | @psyeh8 |  | 
+| T6c    | @psyeh8 |  | 
+| T7c   | @psyeh8 |  | 
+| T8c    | @psyeh8 |  | 
+| T9c   | @psyeh8 |  | 
+| T10c   | @psyeh8 |  | 
+| T11c   | @psyeh8 |  | 
+| T12c   | @psyeh8 |  | 
+| T13c   | @psyeh8 |  | 
+
