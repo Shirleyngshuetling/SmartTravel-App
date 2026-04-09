@@ -172,6 +172,7 @@ export const getNearbyDestinations = async (destinationId) => {
                  WHERE pc.place_id = poi.place_id
              ) cuisines_agg ON TRUE
              WHERE ST_DWithin(poi.geom, $1, 5000) AND poi.place_id != $2
+             ORDER BY ST_Distance(poi.geom, $1) ASC, poi.popularity_score DESC NULLS LAST
              LIMIT 10`,
             [geom, destinationId]
         );
