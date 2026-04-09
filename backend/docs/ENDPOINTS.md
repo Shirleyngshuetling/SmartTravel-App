@@ -1,88 +1,132 @@
 # API Endpoints for Smart Travel App
 
-Notes: the tables below reflect the current `backend/src/routes` definitions. Where routes are protected by JWT middleware the table notes "Auth: Bearer JWT". If a handler is unimplemented the Outputs column notes that.
+Notes:
+- This file reflects the currently mounted routes in `backend/src/index.js` and `backend/src/routes/*.js`.
+- "Auth" means JWT middleware (`authenticateToken`) is required.
 
 ### Authentication
 
-| Method | Path | Description | Inputs | Outputs |
-| :---- | :---- | :---- | :---- | :---- |
-| POST | /api/auth/register | Register a new user | JSON body: { username, password } | { success: boolean, message } |
-| POST | /api/auth/login | Authenticate and receive JWT | JSON body: { username, password } | { success: boolean, token?: string, message } |
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| POST | /api/auth/register | No | Register a new user | JSON body includes username/password plus profile fields | 201 with created user payload |
+| POST | /api/auth/login | No | Authenticate and receive JWT | JSON body: { username, password } | 200 with token + user |
+| POST | /api/auth/reset-password | No | Reset password using reset token | JSON body: { resetToken, newPassword } | 200 success message |
+| POST | /api/auth/update-email | Yes | Update email after password verification | JSON body: { userId, currentPassword, newEmail } | 200 success message |
 
-### Profile (authenticated)
+### User Profile and Data
 
-| Method | Path | Description | Inputs | Outputs |
-| :---- | :---- | :---- | :---- | :---- |
-| GET | /api/user/profile | Get authenticated user's profile | Auth: Bearer JWT | User profile object |
-| PATCH | /api/user/profile | Update authenticated user's profile fields | Auth: Bearer JWT; JSON body: fields to update | Updated user profile object |
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| GET | /api/user/profile | Yes | Get authenticated user's profile | JWT only | User profile object |
+| PATCH | /api/user/profile | Yes | Update authenticated user's profile | JWT; JSON body with fields to update | Updated user profile object |
+| GET | /api/user/export-data | Yes | Export authenticated user's personal data | JWT only | User data export payload |
+| DELETE | /api/user/account | Yes | Delete authenticated user's account | JWT; JSON body: { password } | 200 success message |
 
-### Recommendations (public)
+### Feed and Recommendations
 
-| Method | Path | Description | Inputs | Outputs |
-| :---- | :---- | :---- | :---- | :---- |
-| GET | /api/feed/recommended | Get personalized recommended feed for a user | Query: user_id, city, travel_date (YYYY-MM-DD) | { category_list, recommendations } (see controller for schema) |
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| GET | /api/feed/recommended | Yes | Get recommended POIs (query-driven) | Query: city (required), travel_date?, travel_end_date?, plan_id?, exclude_ids?, page_size? | { rec_id, context_used, category_list, recommendations } |
+| POST | /api/feed/recommended | Yes | Get recommended POIs (body/query merge; preferred for large exclude lists) | Body/query: city (required), travel_date?, travel_end_date?, plan_id?, exclude_ids?, page_size? | { rec_id, context_used, category_list, recommendations } |
+| POST | /api/feed/weather_alerts | Yes | Get weather-alert recommendations for date range | JSON body: { city, start_date, end_date, plan_id? } | ML weather-alert payload |
+
+### Destination
+
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| GET | /api/destination/details | No | Get destination details | Query: id | Destination object |
+| GET | /api/destination/nearby | No | Get nearby destinations | Query: id | Nearby destination list |
+| GET | /api/destination/similar | No | Get similar destinations | Query: id | Similar destination list |
+| GET | /api/destination/also_saved | No | Get places commonly saved with destination | Query: id | { also_saved: [...] } |
+| GET | /api/destination/search | No | Search destinations by keyword and city | Query: query, city | Search result list |
+| GET | /api/destination/recommendation_score | Yes | Get DeepFM recommendation score for user/place | Query: place_id; user from JWT | Prediction payload from ML service |
 
 ### Interactions
 
-| Method | Path | Description | Inputs | Outputs |
-| :---- | :---- | :---- | :---- | :---- |
-| PUT | /api/interactions/wishlist | Add a place to authenticated user's wishlist | Auth: Bearer JWT; JSON body: { place_id } | { message } |
-| DELETE | /api/interactions/wishlist | Remove a place from authenticated user's wishlist | Auth: Bearer JWT; JSON body: { place_id } | { message } |
-| PUT | /api/interactions/view | Record view/click interaction and related context | Auth: Bearer JWT; JSON body: { rec_id, session_id, event, entity_type, entity_id, city_id, metrics, device, ab, surface } | { message } |
-| PUT | /api/interactions/event | Record Explore-page user behaviour event (analytics) | Auth: Bearer JWT; JSON body: { ts, user_id, session_id, event, page, entity?, ui?, metrics?, device? } | { message } (see [ANALYTICS_EVENT_ENDPOINT.md](./ANALYTICS_EVENT_ENDPOINT.md)) |
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| POST | /api/interactions/wishlist | Yes | Add place to wishlist/tripbag | JSON body: { place_id } | { message } |
+| DELETE | /api/interactions/wishlist | Yes | Remove place from wishlist/tripbag | JSON body: { place_id } | { message } |
+| PUT | /api/interactions/event | Yes | Record analytics event document | JSON body includes user_id, session_id, event, page (+ optional fields) | { message: "Event recorded" } |
 
-### Tripbag / Wishlist
+### Tripbag
 
-| Method | Path | Description | Inputs | Outputs |
-| :---- | :---- | :---- | :---- | :---- |
-| GET | /api/tripbag | Get all tripbag items for authenticated user | Auth: Bearer JWT; Query: city_id?, city_name? | Array of tripbag items |
-| GET | /api/tripbag/:userId | Get tripbag items for a user (deprecated — prefer GET /api/tripbag) | Auth: Bearer JWT; Query: city_id?, city_name? | Array of tripbag items |
-| POST | /api/tripbag | Add a place to the user's tripbag | Auth: Bearer JWT; JSON body: { place_id } | { message } |
-| DELETE | /api/tripbag/:placeId | Remove a place from the user's tripbag | Auth: Bearer JWT | { message } |
-| POST | /api/tripbag/smart_recommend | Get smart recommendations based on saved places in tripbag | Auth: Bearer JWT; JSON body: { saved_places: [place_ids], plan_id? } | { recommendations } |
-
-### Destination details
-
-| Method | Path | Description | Inputs | Outputs |
-| :---- | :---- | :---- | :---- | :---- |
-| GET | /api/destination/details | Get details for a destination by id | Query: id | Destination object (db row with city_name added) |
-| GET | /api/destination/nearby | Get destinations within ~5km of a given destination | Query: id | Array of nearby destination rows (up to 10) |
-| GET | /api/destination/search | Search destinations by keyword across name, category, tags, and cuisine | Query: query, city | Array of search results (up to 20) |
-
-### Weather
-
-| Method | Path | Description | Inputs | Outputs |
-| :---- | :---- | :---- | :---- | :---- |
-| GET | /api/weather/current | Get current weather for a city from ML service | Query: city | { source: 'ml', city, results } |
-
-### Proxy
-
-| Method | Path | Description | Inputs | Outputs |
-| :---- | :---- | :---- | :---- | :---- |
-| GET | /api/proxy/image | Proxy Wikimedia image requests to avoid CORS and preserve headers | Query: url (image URL) | Proxied image bytes (Content-Type preserved) |
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| GET | /api/tripbag | Yes | Get user's tripbag items | Query: city_id?, city_name? | { user_id, city_id, count, items } |
+| GET | /api/tripbag/:userId | Yes | Compatibility route for tripbag fetch | Query: city_id?, city_name? | { user_id, city_id, count, items } |
+| POST | /api/tripbag | Yes | Add place to tripbag | JSON body: { place_id } | 201 with added item |
+| DELETE | /api/tripbag/:placeId | Yes | Remove place from tripbag | Path: placeId | 200 with removed item/message |
+| POST | /api/tripbag/smart_recommend | Yes | Get smart recommendations from saved places | JSON body: { saved_places, travel_date? } | ML recommendation payload |
 
 ### Travel Plan
 
-| Method | Path | Description | Inputs | Outputs |
-| :---- | :---- | :---- | :---- | :---- |
-| GET | /api/travelplan | Get travel plan details (implementation may vary) | Query or body: plan id | Travel plan details |
-| POST | /api/travelplan/create | Create a new travel plan | JSON body: travel plan details | Created travel plan / confirmation |
-| DELETE | /api/travelplan/delete | Delete a travel plan by id | JSON body: plan id | { success: boolean } |
-| PATCH | /api/travelplan/update | Update an existing travel plan | JSON body: updates | Updated travel plan |
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| GET | /api/travelplan | Yes | Get plans for authenticated user | JWT (or query user_id fallback) | Travel plan list |
+| GET | /api/travelplan/user/:userId | Yes | Get plans by user ID route | Path: userId (JWT still required) | Travel plan list |
+| GET | /api/travelplan/:planId | Yes | Get one travel plan with schedule | Path: planId | Full travel plan object |
+| POST | /api/travelplan | Yes | Create travel plan | JSON body includes plan_name, city/city_id, dates, entries | 201 created plan |
+| PATCH | /api/travelplan/:planId | Yes | Update travel plan | Path: planId; JSON body with updates | Updated plan |
+| DELETE | /api/travelplan/:planId | Yes | Delete travel plan | Path: planId | Deletion confirmation |
+| PATCH | /api/travelplan/schedule/:scheduleId | Yes | Update schedule entry | Path: scheduleId; JSON body with updates | Updated schedule entry |
+| DELETE | /api/travelplan/schedule/:scheduleId | Yes | Delete schedule entry | Path: scheduleId | Deletion confirmation |
+
+### Visit Tracking
+
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| PATCH | /api/visit/complete/:scheduleId | Yes | Mark one schedule entry completed/reopened | Path: scheduleId; body is_completed? | Updated entry |
+| POST | /api/visit/complete-batch | Yes | Mark multiple entries completed | JSON body: { schedule_ids: [...] } | { updated, entries } |
+| GET | /api/visit/completion/:planId | Yes | Get completion summary for plan | Path: planId | Completion payload |
+| PATCH | /api/visit/reopen/:planId | Yes | Reopen completed plan | Path: planId | Reset confirmation |
+| POST | /api/visit/media-pin | Yes | Create media pin | JSON body includes plan_id and day_index | 201 created media pin |
+| GET | /api/visit/media-pins/:planId | Yes | List media pins for plan | Path: planId | Media pin list |
+| DELETE | /api/visit/media-pin/:pinId | Yes | Delete media pin | Path: pinId | { message } |
 
 ### AI Insights
 
-| Method | Path | Description | Inputs | Outputs |
-| :---- | :---- | :---- | :---- | :---- |
-| GET | /api/insights/:placeId | Get AI-generated insights for a place | Params: placeId; Query: planId? | Insights object (match_percentage, dynamic_tags, pro_tips, combine_with, etc.) |
-| POST | /api/insights/:placeId/feedback | Record user feedback for a place | Params: placeId; JSON body: { preVisitInterest?, postVisitRating?, feedbackTags?, feedbackNotes? } | { success: true, message } |
-| GET | /api/insights/:placeId/feedback | Get user's existing feedback for a place | Params: placeId | Feedback object or { message: "No feedback found" } |
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| GET | /api/insights/:placeId | Yes | Get AI-generated place insights | Path: placeId; query: planId?, prediction? | Insights payload |
+| POST | /api/insights/:placeId/feedback | Yes | Record user feedback for place | Path: placeId; body: preVisitInterest?, postVisitRating?, feedbackTags? | { success: true, message } |
+| GET | /api/insights/:placeId/feedback | Yes | Get existing user feedback for place | Path: placeId | Feedback object or message |
+| DELETE | /api/insights/:placeId/feedback/rating | Yes | Clear stored ratings for place | Path: placeId | { success: true, message } |
 
-**Required PostgreSQL tables**: `ai_insights_cache` (caching), `user_place_interactions` (feedback). These are created automatically if missing — see migration notes below.
+### Weather
+
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| GET | /api/weather/current | No | Get city weather for a date (or today) | Query: city (required), date? | { city, date, weather, temperature } |
+| GET | /api/weather/range | No | Get per-day weather over date range | Query: city, start_date, end_date | { city, start_date, end_date, days, min_temperature, max_temperature } |
+
+### OTP and Password Recovery
+
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| POST | /api/otp/send_recovery_email | No | Backward-compatible OTP request alias | JSON body: identifier or recipient_email | OTP challenge response |
+| POST | /api/otp/request-password-reset | No | Start OTP password reset challenge | JSON body: { identifier } | OTP challenge response |
+| POST | /api/otp/verify-password-reset-otp | No | Verify OTP and return reset token | JSON body: { challengeId, otp } | Verification + reset token payload |
+
+### Profile Image
+
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| POST | /api/profile-image/upload | No | Upload or replace user profile image | JSON body: { userId, image } | { message: "Profile image synced" } |
+| GET | /api/profile-image/get/:userId | No | Fetch user's stored profile image | Path: userId | { image_data } or 404 |
+
+### Proxy
+
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| GET | /api/proxy/image | No | Proxy external image requests (Wikimedia-safe) | Query: url | Proxied image bytes |
+
+### Health Check
+
+| Method | Path | Auth | Description | Inputs | Outputs |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| GET | / | No | Backend service health check | None | "Backend running!" |
 
 ### Notes about ML backend
 
-The backend expects the ML service to expose endpoints such as `/api/feed/recommended` that return recommendation objects with context including:
-- Weather
-- Location
-- Rating / confidence score
+The backend depends on ML service endpoints for recommendation and analytics pipelines, including feed recommendations, weather alerts, smart tripbag recommendations, feature aggregation triggers, and destination score lookups.
