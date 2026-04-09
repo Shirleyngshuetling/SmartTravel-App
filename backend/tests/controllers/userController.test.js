@@ -1,16 +1,16 @@
 //Have to mock to work as database is not running correctly
-jest.mock("../services/userService.js", () => ({
+jest.mock("../../src/services/userService.js", () => ({
     getUserProfile: jest.fn().mockResolvedValue({ user_id: 1, username: "testUser", email: "test@example.com" }),
     updateUserProfile: jest.fn().mockResolvedValue({ user_id: 1, username: "updatedUser", email: "updated@example.com" }),
     getUserWishlist: jest.fn().mockResolvedValue([{ place_id: 1, name: "London" }]),
     submitOnboardingPreferences: jest.fn().mockResolvedValue()
 }));
 
-jest.mock("../services/authService.js", () => ({
+jest.mock("../../src/services/authService.js", () => ({
     loginUser: jest.fn() // always fail
 }));
 
-jest.mock("../clients/pgClient.js", () => {
+jest.mock("../../src/clients/pgClient.js", () => {
     return {
         connect: jest.fn().mockResolvedValue({
             query: jest.fn().mockResolvedValue({ rows: [] }),
@@ -19,7 +19,7 @@ jest.mock("../clients/pgClient.js", () => {
     };
 });
 
-jest.mock("../utils/logger.js", () => {
+jest.mock("../../src/utils/logger.js", () => {
     const mockLogger = {
         error: jest.fn(),
         info: jest.fn(),
@@ -38,8 +38,8 @@ jest.mock("../utils/logger.js", () => {
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import express from "express";
-import { authenticateToken } from "../middleware/authMiddleware.js";
-import { loginUser } from "../services/authService.js";
+import { authenticateToken } from "../../src/middleware/authMiddleware.js";
+import { loginUser } from "../../src/services/authService.js";
 
 
 // Import the handlers from the userController
@@ -48,14 +48,14 @@ import {
     updateUserProfileHandler,
     getUserWishlistHandler,
     submitOnboardingPreferencesHandler
-} from "../controllers/userController.js";
+} from "../../src/controllers/userController.js";
 
 
 //Need this to mock the parsing into the app
 const app = express();
 app.use(express.json());
 
-import authRoutes from "../routes/auth.js";
+import authRoutes from "../../src/routes/auth.js";
 app.use("/api/auth", authRoutes);
 
 
