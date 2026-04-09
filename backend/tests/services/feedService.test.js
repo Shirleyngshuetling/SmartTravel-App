@@ -1,26 +1,26 @@
-import { getRecommendedFeed } from "../src/services/feedService.js";
-import { mlGetRecommended } from "../src/clients/mlClient.js";
-import pool from "../src/clients/pgClient.js";
-import getMongo from "../src/clients/mongoClient.js";
-import logger from "../src/utils/logger.js";
+import { getRecommendedFeed } from "../../src/services/feedService.js";
+import { mlGetRecommended } from "../../src/clients/mlClient.js";
+import pool from "../../src/clients/pgClient.js";
+import getMongo from "../../src/clients/mongoClient.js";
+import logger from "../../src/utils/logger.js";
 
-jest.mock("../src/clients/mlClient.js", () => ({
+jest.mock("../../src/clients/mlClient.js", () => ({
   mlGetRecommended: jest.fn(),
 }));
 
-jest.mock("../src/clients/pgClient.js", () => ({
+jest.mock("../../src/clients/pgClient.js", () => ({
   __esModule: true,
   default: {
     query: jest.fn(),
   },
 }));
 
-jest.mock("../src/clients/mongoClient.js", () => ({
+jest.mock("../../src/clients/mongoClient.js", () => ({
   __esModule: true,
   default: jest.fn(),
 }));
 
-jest.mock("../src/utils/logger.js", () => ({
+jest.mock("../../src/utils/logger.js", () => ({
   __esModule: true,
   default: {
     warn: jest.fn(),
