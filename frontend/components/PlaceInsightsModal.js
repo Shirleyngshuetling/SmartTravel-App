@@ -106,6 +106,35 @@ function parseOpeningHours(openingHours) {
   return { text: 'Whole day', isOpen: parsed.isOpen };
 }
 
+/* ─────────────── Nearby list sanitizer ─────────────── */
+function dedupeNearbyPlaces(places) {
+  if (!Array.isArray(places)) return [];
+
+  const seenIds = new Set();
+  const seenNameCoords = new Set();
+
+  return places.filter((place) => {
+    if (!place) return false;
+
+    const id = place.id != null ? String(place.id) : null;
+    if (id && seenIds.has(id)) return false;
+
+    const normalizedName = String(place.place_name || place.name || '').trim().toLowerCase();
+    const lat = Number.parseFloat(place.lat);
+    const lon = Number.parseFloat(place.lon);
+    const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
+    const nameCoordKey = normalizedName && hasCoords
+      ? `${normalizedName}|${lat.toFixed(5)}|${lon.toFixed(5)}`
+      : null;
+
+    if (nameCoordKey && seenNameCoords.has(nameCoordKey)) return false;
+
+    if (id) seenIds.add(id);
+    if (nameCoordKey) seenNameCoords.add(nameCoordKey);
+    return true;
+  });
+}
+
 /* ─────────────── Map Navigation Helper ─────────────── */
 function openMapsNavigation(lat, lon, label) {
   const encoded = encodeURIComponent(label || '');
@@ -199,6 +228,7 @@ const PlaceInsightsModal = ({
 
   const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const nearbyFetched = useRef(false);
+  const nearbyRequestSeqRef = useRef(0);
   const scrollRef = useRef(null);
   const carouselRef = useRef(null);
   const searchSectionY = useRef(0);
@@ -821,25 +851,36 @@ const PlaceInsightsModal = ({
 
   const fetchNearbyPlaces = async () => {
     if (nearbyFetched.current) return;
-    const pid = internalPlaceId || placeId;
+    const pid = activePlaceIdRef.current;
+    const requestSeq = nearbyRequestSeqRef.current + 1;
+    nearbyRequestSeqRef.current = requestSeq;
     setLoadingNearby(true);
     nearbyFetched.current = true;
     try {
       const data = await apiFetch(
         `${API_BASE_URL}/api/destination/nearby?id=${pid}`
       );
-      const raw = Array.isArray(data) ? data : data.nearby || [];
+      if (nearbyRequestSeqRef.current !== requestSeq || activePlaceIdRef.current !== pid) {
+        return;
+      }
+
+      const raw = dedupeNearbyPlaces(Array.isArray(data) ? data : data.nearby || []);
       setNearbyPlaces(raw);
       // Enrich with cached place details (rating, hours, image) in background
       Promise.all(raw.map(enrichNearbyPlace)).then(enriched => {
-        setNearbyPlaces(enriched);
+        if (nearbyRequestSeqRef.current !== requestSeq || activePlaceIdRef.current !== pid) {
+          return;
+        }
+
+        const dedupedEnriched = dedupeNearbyPlaces(enriched);
+        setNearbyPlaces(dedupedEnriched);
         // Cache enriched nearby places so handleNearbyPress can access rating/prediction
-        cachePlaces(enriched.map(p => ({
+        cachePlaces(dedupedEnriched.map(p => ({
           id: p.id,
           rating: p.rating,
         })));
         // Fetch predictions for nearby places that don't have one
-        const needsPrediction = enriched.filter(p => getPlace(p.id)?.prediction == null);
+        const needsPrediction = dedupedEnriched.filter(p => getPlace(p.id)?.prediction == null);
         if (needsPrediction.length > 0) {
           Promise.all(needsPrediction.map(async (p) => {
             try {
@@ -851,6 +892,10 @@ const PlaceInsightsModal = ({
               return { id: p.id, prediction: null };
             }
           })).then((results) => {
+            if (nearbyRequestSeqRef.current !== requestSeq || activePlaceIdRef.current !== pid) {
+              return;
+            }
+
             const withPrediction = results.filter(r => r.prediction != null);
             if (withPrediction.length > 0) {
               cachePlaces(withPrediction.map(r => ({ id: r.id, prediction: r.prediction })));
@@ -858,12 +903,20 @@ const PlaceInsightsModal = ({
           });
         }
         // Trigger visibility checks after enriched cards re-render
-        setTimeout(() => triggerNearbyChecks(), 300);
+        setTimeout(() => {
+          if (nearbyRequestSeqRef.current === requestSeq && activePlaceIdRef.current === pid) {
+            triggerNearbyChecks();
+          }
+        }, 300);
+      }).catch((err) => {
+        console.error('Error enriching nearby places:', err);
       });
     } catch (err) {
       console.error('Error fetching nearby places:', err);
     } finally {
-      setLoadingNearby(false);
+      if (nearbyRequestSeqRef.current === requestSeq && activePlaceIdRef.current === pid) {
+        setLoadingNearby(false);
+      }
     }
   };
 
