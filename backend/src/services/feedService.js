@@ -9,6 +9,58 @@ import pool from "../clients/pgClient.js";
 import { mlGetRecommended } from "../clients/mlClient.js";
 import logger from '../utils/logger.js';
 
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
+
+function normalizePageSize(page_size) {
+  const parsed = Number(page_size);
+  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_PAGE_SIZE;
+  return Math.min(Math.floor(parsed), MAX_PAGE_SIZE);
+}
+
+function normalizeExcludeIds(exclude_ids) {
+  if (exclude_ids == null) return [];
+
+  const values = Array.isArray(exclude_ids) ? exclude_ids : [exclude_ids];
+  const normalizedIds = values
+    .flatMap((value) => {
+      if (value == null) return [];
+      if (typeof value === "string") return value.split(",");
+      return [String(value)];
+    })
+    .map((id) => String(id).trim())
+    .filter(Boolean);
+
+  return [...new Set(normalizedIds)];
+}
+
+async function getPopularityFallbackRecommendations({ city, exclude_ids, page_size }) {
+  const normalizedExcludeIds = normalizeExcludeIds(exclude_ids);
+  const limit = normalizePageSize(page_size);
+
+  const fallbackQuery = await pool.query(
+    `SELECT poi.place_id,
+            poi.popularity_score
+       FROM places_of_interest poi
+       JOIN cities c ON c.city_id = poi.city_id
+      WHERE LOWER(c.city_name) = LOWER($1)
+        AND poi.place_id <> ALL($2::text[])
+      ORDER BY poi.popularity_score DESC NULLS LAST, poi.place_name ASC
+      LIMIT $3`,
+    [city, normalizedExcludeIds, limit]
+  );
+
+  return fallbackQuery.rows.map((row) => {
+    const popularity = row.popularity_score != null ? Number(row.popularity_score) : null;
+    return {
+      place_id: String(row.place_id),
+      prediction: null,
+      score: popularity,
+      popularity_score: popularity,
+    };
+  });
+}
+
 /**
  * Generates a personalized feed of recommended places for a user.
  * Combines ML predictions with behavioral features, place details, and engagement signals.
@@ -34,22 +86,109 @@ import logger from '../utils/logger.js';
  * @author Shirley Ng Shuet Ling
  */
 export async function getRecommendedFeed({ user_id, city, travel_date, travel_end_date, plan_id, exclude_ids, page_size }) {
+  const pageLimit = normalizePageSize(page_size);
+  let source = "ml";
+
   // 1. Call ML — treat any ML error as exhausted (404 = city pool empty, etc.)
   let mlResponse;
   try {
-    mlResponse = await mlGetRecommended({ user_id, city, travel_date, travel_end_date, plan_id, exclude_ids, limit: page_size });
+    mlResponse = await mlGetRecommended({ user_id, city, travel_date, travel_end_date, plan_id, exclude_ids, limit: pageLimit });
   } catch (mlErr) {
+    source = "popularity_fallback";
     const status = mlErr?.response?.status;
-    logger.warn('ML service error, returning empty recommendations', { status, error: mlErr.message });
-    return { source: "ml", recommendations: [], category_list: [] };
+    logger.warn('ML service error, falling back to popularity recommendations', {
+      status,
+      error: mlErr.message,
+      city,
+      user_id,
+    });
+
+    try {
+      const fallbackRecommendations = await getPopularityFallbackRecommendations({
+        city,
+        exclude_ids,
+        page_size: pageLimit,
+      });
+      mlResponse = {
+        recommendations: fallbackRecommendations,
+        user_features: {},
+        context_used: {
+          strategy: "popularity_fallback",
+          reason: "ml_service_error",
+        },
+        timestamp: new Date().toISOString(),
+      };
+    } catch (fallbackErr) {
+      logger.error('Popularity fallback query failed after ML error', {
+        error: fallbackErr && fallbackErr.message,
+        city,
+        user_id,
+      });
+      mlResponse = {
+        recommendations: [],
+        user_features: {},
+        context_used: {
+          strategy: "popularity_fallback",
+          reason: "fallback_query_failed",
+        },
+        timestamp: new Date().toISOString(),
+      };
+    }
   }
 
-  if (!mlResponse.recommendations?.length)
-    return { source: "ml", recommendations: [], category_list: [] };
+  if (!mlResponse.recommendations?.length) {
+      if (source === "ml") {
+        source = "popularity_fallback";
+        logger.warn('ML returned no recommendations, falling back to popularity recommendations', {
+          city,
+          user_id,
+        });
+
+        try {
+          const fallbackRecommendations = await getPopularityFallbackRecommendations({
+            city,
+            exclude_ids,
+            page_size: pageLimit,
+          });
+          mlResponse = {
+            recommendations: fallbackRecommendations,
+            user_features: mlResponse.user_features || {},
+            context_used: {
+              strategy: "popularity_fallback",
+              reason: "ml_empty_recommendations",
+            },
+            timestamp: mlResponse.timestamp || new Date().toISOString(),
+          };
+        } catch (fallbackErr) {
+          logger.error('Popularity fallback query failed after ML returned empty recommendations', {
+            error: fallbackErr && fallbackErr.message,
+            city,
+            user_id,
+          });
+          mlResponse = {
+            recommendations: [],
+            user_features: mlResponse.user_features || {},
+            context_used: {
+              strategy: "popularity_fallback",
+              reason: "fallback_query_failed",
+            },
+            timestamp: mlResponse.timestamp || new Date().toISOString(),
+          };
+        }
+      }
+
+      if (!mlResponse.recommendations?.length) {
+      return {
+        source,
+        recommendations: [],
+        category_list: [],
+      };
+      }
+    }
 
   // 3. Generate recommendation ID for tracking
   const recId = `rec_${user_id}_${Date.now()}_${Math.random().toString(36).substring(7)}`;
-  const algo = "deepfm";  // Algorithm name for model identification
+  const algo = source === "ml" ? "deepfm" : "popularity_fallback";
 
   // 3.5. Fetch behavioral features from feature_store (null for first-time / cold-start users)
   const mongo = await getMongo();
@@ -337,5 +476,8 @@ export async function getRecommendedFeed({ user_id, city, travel_date, travel_en
     recommendations: enrichedRecommendations,
   };
 
-  return { source: "ml", ...payload };
+  return {
+    source,
+    ...payload,
+  };
 }
