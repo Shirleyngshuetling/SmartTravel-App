@@ -22,9 +22,9 @@ It integrates machine learning, uncertainty reasoning, and multi-source data suc
 
 ## 🧠 Branching Model
 
-- `main` — Stable, submission-ready branch  
-- `dev` — Integration branch  
-- `feature-*` — Individual development branches (UI, backend, ML, etc.)
+- `main` - Stable, submission-ready branch  
+- `dev` - Integration branch  
+- `feature-*` - Individual development branches (UI, backend, ML, etc.)
 
 ---
 
@@ -82,7 +82,7 @@ docker compose down
 
 - **Node.js ≥ 18**
 - **npm** or **yarn**
-- **Expo CLI** (`npx expo` — installed automatically with Expo SDK)
+- **Expo CLI** (`npx expo` - installed automatically with Expo SDK)
 - **Expo Go app** (for testing on mobile)
   - [iOS App Store](https://apps.apple.com/app/expo-go/id982107779)
   - [Google Play Store](https://play.google.com/store/apps/details?id=host.exp.exponent)
@@ -191,7 +191,7 @@ This opens the **Expo Developer Tools** in your browser and shows a QR code in t
 
 ## 🧑‍💻 Contributors
 
-**Team 12 — University of Nottingham**  
+**Team 12 - University of Nottingham**  
 *SmartTravel Project (COMP2002 2025–2026)*
 
 ---
