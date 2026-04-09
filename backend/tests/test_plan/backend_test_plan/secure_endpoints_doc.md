@@ -1,78 +1,78 @@
 # SmartTravel Secure Endpoints Documentation
-This document is designed to outline the secure endpoints of SmartTravel for future challenges. This document also stores test plans and authentication. 
-- Created by Elizabeth Hickmott (psyeh8)
-- 
-## Plan:
-- Password Hashing: Using bcrypt to use 10 salt rounds.
-- Authentication: JSON web tokens will expire in 1 hour.
-- Secure routes: any routes have authenticateToken in the middleware to secure it.
-- SQL injection prevention: Parameterised queries with PostgreSQL.
-- Unique Constraints: PostgreSQL will return error 23505 if there is a duplicate username to prevent issues further down the line. 
 
-## Secure endpoints - as shown in user.js
-| Endpoint               | Method | Auth Required | Description                              |
-|------------------------|--------|---------------|------------------------------------------|
-| `/auth/register`       | POST   | No          | Registers a new user                      |
-| `/auth/login`          | POST   | No          | Logs in user and returns JWT                 |
-| `api/user/profile`        | GET    | Yes         | Returns user profile data                 |
-| `api/user/profile`        | PATCH    | Yes         | Updates and modifies the logged-in profile data          |
-| `/api/user/profile/wishlist`    | GET    | Yes         | Returns the logged-in user's wishlist               |
-| `/api/user/onboarding`     | POST    | Yes         | Initial tinder style preference submission  |
+This document captures authentication/security assumptions and related test coverage.
+
+- Created by Elizabeth Hickmott (psyeh8)
+
+## Plan
+
+- Password hashing: bcrypt with 10 salt rounds.
+- Authentication: JWT tokens expire after 1 hour.
+- Route protection: secure routes use `authenticateToken` middleware.
+- SQL injection prevention: parameterized PostgreSQL queries.
+- Unique constraints: duplicate username should surface PostgreSQL `23505` conflict handling.
+
+## Secure Endpoints (Current Backend Routes)
+
+| Endpoint | Method | Auth Required | Description |
+|----------|--------|---------------|-------------|
+| `/api/auth/register` | POST | No | Registers a new user |
+| `/api/auth/login` | POST | No | Logs in user and returns JWT |
+| `/api/auth/reset-password` | POST | No | Resets password via reset token |
+| `/api/auth/update-email` | POST | Yes | Updates user email after password verification |
+| `/api/user/profile` | GET | Yes | Returns authenticated user profile |
+| `/api/user/profile` | PATCH | Yes | Updates authenticated user profile |
+| `/api/user/export-data` | GET | Yes | Exports authenticated user's stored data |
+| `/api/user/account` | DELETE | Yes | Deletes authenticated user account |
 
 ## Test Plan
 
-| Test ID | Test Name             | Purpose       | Expected Behaviour         | Pass (P) /fail (F) |
-|---------|-----------------------|---------------|----------------------------|-------------------|
-| T1a     |Register New User|Ensure new users can register correctly| 201 created and user stored in database with hashed password.| P                 |
-| T2a     |Register Duplicate usernames|Ensure unique constraint on username is withheld|409 conflict, error 23505 returned.| P                 |
-| T3a     |Register missing fields|Verify inputs|400 Bad Request as username or password is missing| P                 |
-| T4a     |Login with valid credentials|Verify user can log in|200 OK returned and JWT also returned| P                 |
-| T5a     |Login with wrong password |Ensure incorrect credentials are rejected|401 Unauthorised| P                 |
-| T6a     |Login with wrong username|Ensure incorrect credentials are rejected|401 Unauthorised| P                 |
-| T7a     |Access profile with token|Verify route is protected and works|200 OK and returns profile data| P                 |
-| T8a     |Access profile without token|Ensure Unauthorised access is blocked|401 Unauthorised| P                 |
-| T9a     |Token tampering|Verify that modified JWTs should fail|401 Unauthorised| P                 |
-| T10a    |Access with expired token|Verify that the JWT expiry is valid|401 Unauthorised with token invalid/expired| P                 |
+| Test ID | Test Name | Purpose | Expected Behaviour | Pass (P) / fail (F) |
+|---------|-----------|---------|--------------------|---------------------|
+| T1a | Register new user | Ensure new users can register correctly | 201 Created and user stored with hashed password | P |
+| T2a | Register duplicate usernames | Ensure unique username constraint is enforced | 409 Conflict (`23505` path) | P |
+| T3a | Register missing fields | Verify required registration inputs | 400 Bad Request when username/password missing | P |
+| T4a | Login with valid credentials | Verify user can log in | 200 OK and JWT returned | P |
+| T5a | Login with wrong password | Ensure incorrect credentials are rejected | 401 Unauthorized | P |
+| T6a | Login with wrong username | Ensure unknown usernames are rejected | 401 Unauthorized | P |
+| T7a | Access with valid token | Verify middleware accepts valid JWT | 200 OK and decoded user payload | P |
+| T8a | Access without token | Verify middleware blocks missing token | 401 Unauthorized (`Token missing`) | P |
+| T9a | Token tampering | Verify modified JWTs fail | 401 Unauthorized (`Invalid token`) | P |
+| T10a | Access with expired token | Verify JWT expiry enforcement | 401 Unauthorized (`Invalid token`) | P |
+| T11a | User profile with valid token | Verify protected profile handler succeeds | 200 OK profile payload | P |
+| T12a | User profile with invalid token | Verify protected profile handler rejects tampered JWT | 401 Unauthorized (`Invalid token`) | P |
+| T13a | Wishlist handler with token (test harness) | Verify wishlist handler path works in controller harness | 200 OK and wishlist array | P |
+| T14a | Wishlist handler without token (test harness) | Verify wishlist handler path is protected in controller harness | 401 Unauthorized (`Token missing`) | P |
+| T15a | Onboarding handler with token (test harness) | Verify onboarding preference handler succeeds | 200 OK success message | P |
+| T16a | Onboarding handler without token (test harness) | Verify onboarding handler protection in controller harness | 401 Unauthorized (`Token missing`) | P |
+| T17a | SQL injection attempt | Verify login rejects SQL-injection-style payloads | 401 or 500, and no token issued | P |
+| T18a | Login inactive account | Verify inactive users cannot authenticate | 403 Forbidden with deactivated-account message | P |
+| T19a | Login auto-deactivates stale account | Verify stale active users are auto-deactivated on login attempt | 403 Forbidden with inactivity-threshold message | P |
 
-// Tests T11–T16 can be implemented via userController.js 
-// All relevant user controllers (getUserProfileHandler, updateUserProfileHandler, getUserWishlistHandler, and submitOnboardingPreferencesHandler) 
-// are connected to active Express routes. These endpoints are accessible via /api/user/profile, /api/user/profile/wishlist, and /api/user/onboarding, 
-// and are protected via the authenticateToken middleware. Therefore, the API behaviour can be tested end-to-end using Supertest.
+Note:
+- `T13a` to `T16a` are controller-level harness routes defined in `backend/tests/controllers/userController.test.js`.
+- Those two paths (`/api/user/profile/wishlist`, `/api/user/onboarding`) are not currently mounted in `backend/src/routes/user.js`.
 
-| Test ID | Test Name             | Purpose       | Expected Behaviour         | Pass (P) /fail (F) |
-|---------|-----------------------|---------------|----------------------------|--------------------|
-| T11a    |Update profile valid|Verify that the profile updates work with the valid data|200 OK and profile updated| P                  |
-| T12a    |Update profile invalid|Verify the profile updates don't work with invalid data|400 Bad Request| P                  |
-| T13a    |View wishlist with token|Verify wishlist retrieval works|200 OK and returns wishlist array| P                  |
-| T14a    |View wishlist without token|Verify wishlist is protected and secured|401 Unauthorised| P                  |
-| T15a    |Submit onboarding preferences|Verify onboarding saves preferences|200 OK and preferences saved| P                  |
-| T16a    |Onboarding preferences without a token|Confirm the onboarding route is protected|401 Unauthorised| P                  |
-| T17a    |SQL injection attempt|Verify protection from SQL injection|400 Bad Request and database should be unchanged| P                  |
-| T18a    |Login inactive account|Verify inactive users cannot authenticate|403 Forbidden and account deactivated message returned| P                  |
-| T19a    |Login auto-deactivates stale account|Verify stale active users are auto-deactivated on login attempt|403 Forbidden with inactivity-threshold message| P                  |
+## Test Allocations
 
-
-
-
-## Test allocations:
-| Test id|Who created item in test plan|Who is assigned|
-| ------|-----------------------------|---------------|
-| T1a    | @psyeh8 | @psyeh8 |
-| T2a    | @psyeh8 | @psyeh8 |
-| T3a    | @psyeh8 | @psyeh8 |
-| T4a    | @psyeh8 | @psyeh8 | 
-| T5a    | @psyeh8 | @psyeh8 | 
-| T6a    | @psyeh8 | @psyeh8 | 
-| T7a   | @psyeh8 | @psyeh8 | 
-| T8a    | @psyeh8 | @psyeh8 | 
-| T9a    | @psyeh8 | @psyeh8 | 
-| T10a   | @psyeh8 | @psyeh8 | 
-| T11a   | @psyeh8 | @psyeh8 | 
-| T12a   | @psyeh8 | @psyeh8 | 
-| T13a   | @psyeh8 | @psyeh8 | 
-| T14a   | @psyeh8 | @psyeh8 | 
-| T18a   | @psyeh8 | @psyeh8 | 
-| T15a   | @psyeh8 | @psyeh8 | 
-| T16a   | @psyeh8 | @psyeh8 | 
-| T17a   | @psyeh8 | @psyeh8 | 
-| T19a   | @psyeh8 | @psyeh8 | 
+| Test ID | Who created item in test plan | Who is assigned |
+|---------|-------------------------------|-----------------|
+| T1a | @psyeh8 | @psyeh8 |
+| T2a | @psyeh8 | @psyeh8 |
+| T3a | @psyeh8 | @psyeh8 |
+| T4a | @psyeh8 | @psyeh8 |
+| T5a | @psyeh8 | @psyeh8 |
+| T6a | @psyeh8 | @psyeh8 |
+| T7a | @psyeh8 | @psyeh8 |
+| T8a | @psyeh8 | @psyeh8 |
+| T9a | @psyeh8 | @psyeh8 |
+| T10a | @psyeh8 | @psyeh8 |
+| T11a | @psyeh8 | @psyeh8 |
+| T12a | @psyeh8 | @psyeh8 |
+| T13a | @psyeh8 | @psyeh8 |
+| T14a | @psyeh8 | @psyeh8 |
+| T15a | @psyeh8 | @psyeh8 |
+| T16a | @psyeh8 | @psyeh8 |
+| T17a | @psyeh8 | @psyeh8 |
+| T18a | @psyeh8 | @psyeh8 |
+| T19a | @psyeh8 | @psyeh8 |

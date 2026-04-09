@@ -7,7 +7,7 @@
 - [Redis](#3-redis--otp-challenge-storage)
 - [Integration Flow](#integration-flow)
 
-## 1. PostgreSQL — Structured, Relational Data (Core Entities)
+## 1. PostgreSQL - Structured, Relational Data (Core Entities)
 Used for stable, transactional records such as users, destinations, plans, trip scheduling, and structured feedback.
 
 | Table                     | Key Columns / Fields                                                                                                                                                                                                                                                                                                             | Purpose                                                                                                                |
@@ -159,7 +159,7 @@ Tracks every user interaction on the **Explore** page. Each document represents 
 
 #### Other Event Examples
 
-**`filter_click`** — user switches from "All" filter category to "Attraction" filter category:
+**`filter_click`** - user switches from "All" filter category to "Attraction" filter category:
 ```json
 {
   "event": "filter_click",
@@ -169,7 +169,7 @@ Tracks every user interaction on the **Explore** page. Each document represents 
 }
 ```
 
-**`tripbag_add`** — user likes a POI:
+**`tripbag_add`** - user likes a POI:
 ```json
 {
   "event": "tripbag_add",
@@ -178,7 +178,7 @@ Tracks every user interaction on the **Explore** page. Each document represents 
 }
 ```
 
-**`scroll_depth`** — user reaches 75 % scroll:
+**`scroll_depth`** - user reaches 75 % scroll:
 ```json
 {
   "event": "scroll_depth",
@@ -188,7 +188,7 @@ Tracks every user interaction on the **Explore** page. Each document represents 
 }
 ```
 
-**`card_click`** — user taps a POI card (opens AI Insights modal):
+**`card_click`** - user taps a POI card (opens AI Insights modal):
 ```json
 {
   "event": "card_click",
@@ -198,7 +198,7 @@ Tracks every user interaction on the **Explore** page. Each document represents 
 }
 ```
 
-**`modal_dwell`** — user closes PlaceInsightsModal after reading insights:
+**`modal_dwell`** - user closes PlaceInsightsModal after reading insights:
 ```json
 {
   "event": "modal_dwell",
@@ -208,7 +208,7 @@ Tracks every user interaction on the **Explore** page. Each document represents 
 }
 ```
 
-**`marker_click`** — user taps a map marker:
+**`marker_click`** - user taps a map marker:
 ```json
 {
   "event": "marker_click",
@@ -362,7 +362,7 @@ Precomputed user & destination feature vectors used for DeepFM serving and train
 
 ---
 
-## 3. Redis — OTP Challenge Storage
+## 3. Redis - OTP Challenge Storage
 Used for temporary storage of password reset OTP challenges with automatic TTL expiry.
 
 **Currently Implemented:**

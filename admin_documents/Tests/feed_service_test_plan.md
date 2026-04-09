@@ -11,13 +11,17 @@ This document outlines the backend feed service test plan for the recommendation
 ## Test plan:
 |Test ID|Test|Type of test|Inputs|Expected Outcome|Pass/Fail|
 |-------|----|------------|------|----------------|---------|
-| f1    | Fallback on ML error | Valid | `mlGetRecommended` throws, with `city`, `exclude_ids`, `page_size` | Service returns `source=popularity_fallback` and uses city+exclude filtering in fallback query. | P |
-| f2    | Fallback on empty ML output | Valid | `mlGetRecommended` returns `recommendations=[]` | Service returns popularity-ranked recommendations from the fallback query. | P |
-| f3    | Empty result when both paths empty | Valid | ML errors and fallback query returns no rows | Service returns empty `recommendations` and does not crash. | P |
+| T1c    | Fallback on ML error | Valid | `mlGetRecommended` throws, with `city`, `exclude_ids`, `page_size` | Service returns `source=popularity_fallback` and uses city + exclude filtering in fallback query. | P |
+| T2c    | Fallback on empty ML output | Valid | `mlGetRecommended` returns `recommendations=[]` | Service returns popularity-ranked recommendations from the fallback query. | P |
+| T3c    | Empty result when both paths empty | Valid | ML errors and fallback query returns no rows | Service returns empty `recommendations` and does not crash. | P |
+
+Reference implementation:
+- Service: `backend/src/services/feedService.js`
+- Tests: `backend/tests/services/feedService.test.js`
 
 ## Test allocations:
 | Test id|Who created item in test plan|Who is assigned|
 | ------|-----------------------------|---------------|
-| f1    | @psyew6 | @psyew6 |
-| f2    | @psyew6 | @psyew6 |
-| f3    | @psyew6 | @psyew6 |
+| T1c    | @psyew6 | @psyew6 |
+| T2c    | @psyew6 | @psyew6 |
+| T3c    | @psyew6 | @psyew6 |
