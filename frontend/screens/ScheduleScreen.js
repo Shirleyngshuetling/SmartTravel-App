@@ -101,7 +101,7 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
       t('add_all_places_confirm', { count: favoritePlaces.length }),
       [
         { text: t('cancel'), style: "cancel" },
-        { text: "Add All", onPress: () => {
+        { text: t('add_all'), onPress: () => {
           favoritePlaces.forEach((place, i) => {
             setTimeout(() => onAddPlace(place), i * 50);
           });
@@ -118,11 +118,11 @@ const ScheduleTripbag = ({ onAddPlace, targetLabel }) => {
     >
       <View style={tb.headerRow}>
         <Text style={tb.header}>
-          {targetLabel ? `Tap to add places to ${targetLabel}` : 'Tap to add places to your schedule'}
+          {targetLabel ? t('tap_add_to_day', { day: targetLabel }) : t('tap_add_to_schedule')}
         </Text>
         <TouchableOpacity style={tb.addAllBtn} onPress={handleAddAll}>
           <Ionicons name="add-circle" size={16} color="#333" />
-          <Text style={tb.addAllText}>Add All</Text>
+          <Text style={tb.addAllText}>{t('add_all')}</Text>
         </TouchableOpacity>
       </View>
       {favoritePlaces.map((place) => {
@@ -251,10 +251,10 @@ const ScheduleScreen = () => {
     const daysCompletedFully = days.filter((d, idx) => d.length > 0 && d.every(p => p.schedule_id && completedPlaceIds[String(p.schedule_id)])).length;
     const daysEndedEarly = days.filter((d, idx) => completedDays[idx] && !(d.length > 0 && d.every(p => p.schedule_id && completedPlaceIds[String(p.schedule_id)]))).length;
 
-    Alert.alert('End Trip', 'Are you sure you want to end this trip? The schedule will be locked.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('end_trip'), t('end_trip_confirm'), [
+      { text: t('cancel'), style: 'cancel' },
       {
-        text: 'End Trip',
+        text: t('end_trip'),
         style: 'destructive',
         onPress: () => {
           endTrip(activePlan.backendId, {
@@ -642,7 +642,7 @@ const ScheduleScreen = () => {
               >
                 <Ionicons name="calendar-outline" size={13} color={subTextColor} />
                 <Text style={[s.dateText, { color: subTextColor }]}>
-                  {startDate ? `${formatDate(startDate)} – ${formatDate(endDate)}` : "Set dates"}
+                  {startDate ? `${formatDate(startDate)} – ${formatDate(endDate)}` : t('set_dates')}
                 </Text>
               </TouchableOpacity>
             </View>
