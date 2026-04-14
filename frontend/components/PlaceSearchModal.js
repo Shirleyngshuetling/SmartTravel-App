@@ -30,63 +30,63 @@ const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.9
 // ─── Quick-search chip data ───────────────────────────────────────────────────
 
 const QUICK_CATEGORIES = [
-  { label: 'Tourism',  icon: 'airplane-outline' },
-  { label: 'Historic', icon: 'library-outline' },
-  { label: 'Leisure',  icon: 'leaf-outline' },
-  { label: 'Amenity',  icon: 'cafe-outline' },
-  { label: 'Shop',     icon: 'bag-handle-outline' },
+  { labelKey: 'tourism',  icon: 'airplane-outline' },
+  { labelKey: 'historic', icon: 'library-outline' },
+  { labelKey: 'leisure',  icon: 'leaf-outline' },
+  { labelKey: 'amenity',  icon: 'cafe-outline' },
+  { labelKey: 'shop',     icon: 'bag-handle-outline' },
 ];
 
 const QUICK_TAGS = [
-  { label: 'Museum',     icon: 'business-outline' },
-  { label: 'Restaurant', icon: 'restaurant-outline' },
-  { label: 'Cafe',       icon: 'cafe-outline' },
-  { label: 'Park',       icon: 'leaf-outline' },
-  { label: 'Castle',     icon: 'home-outline' },
-  { label: 'Hotel',      icon: 'bed-outline' },
-  { label: 'Bar',        icon: 'wine-outline' },
-  { label: 'Pub',        icon: 'beer-outline' },
-  { label: 'Theatre',    icon: 'film-outline' },
-  { label: 'Cinema',     icon: 'videocam-outline' },
-  { label: 'Library',    icon: 'book-outline' },
-  { label: 'Gallery',    icon: 'image-outline' },
-  { label: 'Church',     icon: 'location-outline' },
-  { label: 'Garden',     icon: 'flower-outline' },
+  { labelKey: 'museum',     icon: 'business-outline' },
+  { labelKey: 'restaurant', icon: 'restaurant-outline' },
+  { labelKey: 'cafe',       icon: 'cafe-outline' },
+  { labelKey: 'park',       icon: 'leaf-outline' },
+  { labelKey: 'castle',     icon: 'home-outline' },
+  { labelKey: 'hotel',      icon: 'bed-outline' },
+  { labelKey: 'bar',        icon: 'wine-outline' },
+  { labelKey: 'pub',        icon: 'beer-outline' },
+  { labelKey: 'theatre',    icon: 'film-outline' },
+  { labelKey: 'cinema',     icon: 'videocam-outline' },
+  { labelKey: 'library',    icon: 'book-outline' },
+  { labelKey: 'gallery',    icon: 'image-outline' },
+  { labelKey: 'church',     icon: 'location-outline' },
+  { labelKey: 'garden',     icon: 'flower-outline' },
 ];
 
 const QUICK_CUISINES = [
-  { label: 'Italian',     icon: 'pizza-outline' },
-  { label: 'Chinese',     icon: 'globe-outline' },
-  { label: 'Indian',      icon: 'flame-outline' },
-  { label: 'French',      icon: 'ribbon-outline' },
-  { label: 'Japanese',    icon: 'fish-outline' },
-  { label: 'American',    icon: 'fast-food-outline' },
-  { label: 'Thai',        icon: 'flower-outline' },
-  { label: 'Greek',       icon: 'sunny-outline' },
-  { label: 'Pizza',       icon: 'pizza-outline' },
-  { label: 'Burger',      icon: 'fast-food-outline' },
-  { label: 'Breakfast',   icon: 'sunny-outline' },
-  { label: 'Coffee Shop', icon: 'cafe-outline' },
+  { labelKey: 'italian',     icon: 'pizza-outline' },
+  { labelKey: 'chinese',     icon: 'globe-outline' },
+  { labelKey: 'indian',      icon: 'flame-outline' },
+  { labelKey: 'french',      icon: 'ribbon-outline' },
+  { labelKey: 'japanese',    icon: 'fish-outline' },
+  { labelKey: 'american',    icon: 'fast-food-outline' },
+  { labelKey: 'thai',        icon: 'flower-outline' },
+  { labelKey: 'greek',       icon: 'sunny-outline' },
+  { labelKey: 'pizza',       icon: 'pizza-outline' },
+  { labelKey: 'burger',      icon: 'fast-food-outline' },
+  { labelKey: 'breakfast',   icon: 'sunny-outline' },
+  { labelKey: 'coffeeShop',  icon: 'cafe-outline' },
 ];
 
 const QUICK_SECTIONS = [
   {
     key: 'categories',
-    title: 'Categories',
+    titleKey: 'categories',
     icon: 'grid-outline',
     accent: '#2f6eed9a',
     chips: QUICK_CATEGORIES,
   },
   {
     key: 'popular-tags',
-    title: 'Popular tags',
+    titleKey: 'popularTags',
     icon: 'pricetags-outline',
     accent: '#0f766dab',
     chips: QUICK_TAGS,
   },
   {
     key: 'cuisines',
-    title: 'Cuisines',
+    titleKey: 'cuisines',
     icon: 'restaurant-outline',
     accent: '#b45309b4',
     chips: QUICK_CUISINES,
@@ -106,7 +106,7 @@ const QuickChip = ({ label, icon, onPress, color = '#2f6fed' }) => (
   </TouchableOpacity>
 );
 
-const QuickSearchSection = ({ onChipPress }) => (
+const QuickSearchSection = ({ onChipPress, t }) => (
   <View style={styles.quickSection}>
     {QUICK_SECTIONS.map((section) => (
       <View key={section.key} style={styles.quickRow}>
@@ -115,7 +115,7 @@ const QuickSearchSection = ({ onChipPress }) => (
             <View style={[styles.quickRowIconWrap, { backgroundColor: `${section.accent}14` }]}>
               <Ionicons name={section.icon} size={13} color={section.accent} />
             </View>
-            <Text style={styles.quickRowLabel}>{section.title}</Text>
+            <Text style={styles.quickRowLabel}>{t(section.titleKey)}</Text>
           </View>
           <View style={styles.quickRowCountPill}>
             <Text style={[styles.quickRowCount, { color: section.accent }]}>{section.chips.length}</Text>
@@ -125,8 +125,8 @@ const QuickSearchSection = ({ onChipPress }) => (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
           {section.chips.map((item) => (
             <QuickChip
-              key={`${section.key}-${item.label}`}
-              label={item.label}
+              key={`${section.key}-${item.labelKey}`}
+              label={t(item.labelKey)}
               icon={item.icon}
               onPress={onChipPress}
               color={section.accent}
@@ -293,8 +293,8 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
   }, [visible]);
 
   const noResultsText = !currentCity
-    ? t('No active city selected. Please select a city first.')
-    : `No places found for "${searchQuery}" in ${currentCity}`;
+    ? t('noActiveCity')
+    : t('noPlacesFound', { query: searchQuery, city: currentCity });
 
   const canReset = searchQuery.length > 0 || searchResults.length > 0;
 
@@ -313,7 +313,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.headerTitle}>{t('Plan your trip')}</Text>
+          <Text style={styles.headerTitle}>{t('Plan_your_trip')}</Text>
 
           <View style={[styles.headerSide, styles.headerSideRight]}>
             <TouchableOpacity
@@ -342,7 +342,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <View style={styles.sectionHeaderText}>
-                <Text style={styles.sectionTitle}>Search places in {currentCity || '-'}</Text>
+                <Text style={styles.sectionTitle}>{t('searchPlacesIn')} {currentCity || '-'}</Text>
               </View>
             </View>
 
@@ -364,7 +364,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
                 <TextInput
                   ref={inputRef}
                   style={styles.input}
-                  placeholder={t('Name, category, tag, or cuisine…')}
+                  placeholder={t('searchPlaceholder')}
                   value={searchQuery}
                   onChangeText={handleQueryChange}
                   onFocus={() => setInputFocused(true)}
@@ -427,7 +427,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
                             {place.name}
                           </Text>
                           <Text style={styles.resultSub} numberOfLines={1}>
-                            {place.category || 'POI'} · {place.city || currentCity}
+                            {place.category || t('pointOfInterest')} · {place.city || currentCity}
                           </Text>
                         </View>
                         <Ionicons name="arrow-forward-outline" size={16} color="#ccc" />
@@ -445,9 +445,9 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
               <View style={styles.divider} />
               <View style={styles.quickSearchHeader}>
                 <Ionicons name="flash-outline" size={14} color="#888" />
-                <Text style={styles.quickSearchTitle}>Quick search</Text>
+                <Text style={styles.quickSearchTitle}>{t('quickSearch')}</Text>
               </View>
-              <QuickSearchSection onChipPress={handleChipPress} />
+              <QuickSearchSection onChipPress={handleChipPress} t={t} />
             </>
           )}
 

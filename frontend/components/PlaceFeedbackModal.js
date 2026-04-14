@@ -19,6 +19,7 @@ import { FontFamily } from '../GlobalStyles';
 import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
 import { useThemeColor } from '../utils/themeUtils';
+import { useTranslation } from 'react-i18next';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
@@ -58,6 +59,7 @@ const PlaceFeedbackModal = ({
   placeName,
   placeCategory,
 }) => {
+  const { t } = useTranslation();
   const { apiFetch } = useApiClient();
   const theme = useThemeColor();
   const [preVisitInterest, setPreVisitInterest] = useState(0);
@@ -66,14 +68,14 @@ const PlaceFeedbackModal = ({
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
 
   const FEEDBACK_TAG_OPTIONS = [
-    '👍 As Expected',
-    '😍 Better Than Expected',
-    '📸 Great Photos',
-    '🚶 Worth the Walk',
-    '💰 Good Value',
-    '👎 Disappointing',
-    '🚫 Skip It',
-    '⏰ Too Crowded',
+    t('asExpected'),
+    t('betterThanExpected'),
+    t('greatPhotos'),
+    t('worthTheWalk'),
+    t('goodValue'),
+    t('disappointing'),
+    t('skipIt'),
+    t('tooCrowded'),
   ];
 
   useEffect(() => {
@@ -175,7 +177,7 @@ const PlaceFeedbackModal = ({
         <View style={styles.container}>
           {/* Header */}
           <View style={styles.header}>
-            <Text style={styles.headerTitle}>My Feedback</Text>
+            <Text style={styles.headerTitle}>{t('myFeedback')}</Text>
             <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
               <Ionicons name="close" size={22} color="#666" />
             </TouchableOpacity>
@@ -187,31 +189,31 @@ const PlaceFeedbackModal = ({
           {/* Pre-Visit */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>
-              <Ionicons name="heart-outline" size={16} color="#FF6B6B" /> How interested are you?
+              <Ionicons name="heart-outline" size={16} color="#FF6B6B" /> {t('howInterested')}
             </Text>
             <StarRating
               rating={preVisitInterest}
               onRate={handlePreVisitRate}
-              label="Interest Level"
+              label={t('interestLevel')}
             />
           </View>
 
           {/* Post-Visit */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>
-              <Ionicons name="checkmark-circle-outline" size={16} color={theme.primary} /> Already visited?
+              <Ionicons name="checkmark-circle-outline" size={16} color={theme.primary} /> {t('alreadyVisited')}
             </Text>
             <StarRating
               rating={postVisitRating}
               onRate={handlePostVisitRate}
-              label="Experience Rating"
+              label={t('experienceRating')}
             />
           </View>
 
           {/* Quick Tags */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>
-              <Ionicons name="pricetags-outline" size={16} color="#9B59B6" /> Quick Tags
+              <Ionicons name="pricetags-outline" size={16} color="#9B59B6" /> {t('quickTags')}
             </Text>
             <View style={styles.tagsContainer}>
               {FEEDBACK_TAG_OPTIONS.map((tag, idx) => (
@@ -236,7 +238,7 @@ const PlaceFeedbackModal = ({
               {feedbackSubmitting ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
-                <Text style={styles.submitText}>Done</Text>
+                <Text style={styles.submitText}>{t('done')}</Text>
               )}
             </TouchableOpacity>
           )}
