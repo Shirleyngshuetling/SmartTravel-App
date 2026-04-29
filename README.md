@@ -5,23 +5,23 @@ Smart Travel is an intelligent travel recommendation platform that adapts to use
  
 SmartTravel provides an intuitive mobile interface for discovering, saving, and planning travel experiences:
 
-**Explore and Browsse Recommendations**
+- **Explore and Browsse Recommendations**:
 
 <img src="admin_documents/Images/readme_images/explore_page.png"
 
-**Explore information about places** 
+- **Explore information about places**:
 
 <img src="admin_documents/Images/readme_images/explore_info.png" width="200" height ="300" alt="Info" />
 
-**Move items from trip bag into your schedule.** 
+- **Move items from trip bag into your schedule**:
 
 <img src="admin_documents/Images/readme_images/schedule_empty.png" width="200" height ="300" alt="Tripbag" /> 
 
-**Plan Your Trip** 
+- **Plan Your Trip**:
 
 <img src="admin_documents/Images/readme_images/schedule_page.png" width="200" height ="300" alt="Schedule" />
 
-**Organise by day** 
+- **Organise by day**:
 
 <img src="admin_documents/Images/readme_images/schedule_page_trip.png" width="200" height ="300" alt="Schedule Trip" />
 
