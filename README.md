@@ -7,7 +7,7 @@ SmartTravel provides an intuitive mobile interface for discovering, saving, and 
 
 - **Explore and Browsse Recommendations**:
 
-<img src="admin_documents/Images/readme_images/explore_page.png"
+<img src="admin_documents/Images/readme_images/explore_page.png" width="200" height ="300" alt="Info" />
 
 - **Explore information about places**:
 
