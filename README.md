@@ -7,7 +7,7 @@ SmartTravel provides an intuitive mobile interface for discovering, saving, and 
  
 | Explore Recommendations | Explore information about places | Move items from trip bag into your schedule. | Plan Your Trip | See what places you have saved and choose which to schedule! |
 |---|---|---|---|---|
-| <img src="admin_documents/Images/readme_images/explore_page.png" width="100" height ="200" alt="Explore" /> | <img src="admin_documents/Images/readme_images/explore_info.png" width="1500" height ="200" alt="Info" /> | <img src="admin_documents/Images/readme_images/schedule_empty.png" width="10000" height ="200" alt="Tripbag" /> | <img src="admin_documents/Images/readme_images/schedule_page.png" width="1050000" height ="200" alt="Schedule" /> | <img src="admin_documents/Images/readme_images/schedule_page_trip.png" width="100000" height ="200" alt="Schedule Trip" /> |
+| <img src="admin_documents/Images/readme_images/explore_page.png" width="200" height ="300" alt="Explore" /> | <img src="admin_documents/Images/readme_images/explore_info.png" width="200" height ="300" alt="Info" /> | <img src="admin_documents/Images/readme_images/schedule_empty.png" width="200" height ="300" alt="Tripbag" /> | <img src="admin_documents/Images/readme_images/schedule_page.png" width="200" height ="300" alt="Schedule" /> | <img src="admin_documents/Images/readme_images/schedule_page_trip.png" width="200" height ="300" alt="Schedule Trip" /> |
 | Browse recommendations | View details & ratings | Save favorites | Build itinerary | Organize by day |
  
 ---
