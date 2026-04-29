@@ -6,10 +6,10 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
-  Alert
+  Alert,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import TopBarBg from '../background_img/top_bar_no_logo.svg';
 import { Ionicons } from '@expo/vector-icons';
 import BottomNavigationBar from '../components/BottomNavigationBar';
 import { FontFamily, Color } from '../GlobalStyles';
@@ -24,7 +24,7 @@ import { categorizePlans } from './TripListScreen';
 import { useVisit } from '../contexts/VisitContext';
 import { useTranslation } from 'react-i18next';
 import analyticsService from '../utils/AnalyticsService';
-import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
+import { useThemeColor } from '../utils/themeUtils';
 
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
@@ -201,16 +201,14 @@ const ProfileScreen = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <LinearGradient
-        style={styles.topBar}
-        locations={[0, 0.76]}
-        colors={[theme.primary, theme.light]}
-      >
-        <IconWallpaper plan={theme.plan} />
+      <View style={styles.topBar}>
+        <View style={styles.topBarSvgWrapper} pointerEvents="none">
+          <TopBarBg width="100%" height="100%" preserveAspectRatio="none" />
+        </View>
         <SafeAreaView edges={['top']} style={styles.safeArea}>
-          <Text style={styles.smarttravel}>SmartTravel</Text>
+          <View style={styles.brandSpacer} />
         </SafeAreaView>
-      </LinearGradient>
+      </View>
 
       <ScrollView
         style={styles.scrollView}
@@ -237,34 +235,26 @@ const ProfileScreen = ({ navigation }) => {
           </View>
         </View>
 
-        {/* Trips Section (Airbnb-style) */}
+        {/* Trips Section */}
         <View style={styles.tripsSection}>
           <TouchableOpacity
             style={styles.tripCard}
             activeOpacity={0.7}
             onPress={() => navigation.navigate('TripList', { category: 'current' })}
           >
-            <View style={styles.tripIconWrap}>
-              <Ionicons name="navigate-outline" size={28} color="#333" />
-            </View>
-            <Text style={styles.tripCardTitle}>{t('current_trips', 'Current trips')}</Text>
-            <Text style={styles.tripCardSub}>
-              {tripCounts.current} {t('in_progress', 'in progress')}
-            </Text>
+            <Ionicons name="navigate-outline" size={22} color="#444" />
+            <Text style={styles.tripCardTitle}>{t('current_trips', 'Current')}</Text>
+            <Text style={styles.tripCardCount}>{tripCounts.current}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-             style={styles.tripCard}
+            style={styles.tripCard}
             activeOpacity={0.7}
             onPress={() => navigation.navigate('TripList', { category: 'future' })}
           >
-            <View style={styles.tripIconWrap}>
-              <Ionicons name="calendar-outline" size={28} color="#333" />
-            </View>
-            <Text style={styles.tripCardTitle}>{t('future_trips', 'Future trips')}</Text>
-            <Text style={styles.tripCardSub}>
-              {tripCounts.future} {t('upcoming', 'upcoming')}
-            </Text>
+            <Ionicons name="calendar-outline" size={22} color="#444" />
+            <Text style={styles.tripCardTitle}>{t('future_trips', 'Future')}</Text>
+            <Text style={styles.tripCardCount}>{tripCounts.future}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -272,13 +262,9 @@ const ProfileScreen = ({ navigation }) => {
             activeOpacity={0.7}
             onPress={() => navigation.navigate('TripList', { category: 'past' })}
           >
-            <View style={styles.tripIconWrap}>
-              <Ionicons name="checkmark-done-outline" size={28} color="#333" />
-            </View>
-            <Text style={styles.tripCardTitle}>{t('past_trips', 'Past trips')}</Text>
-            <Text style={styles.tripCardSub}>
-              {tripCounts.past} {t('completed', 'completed')}
-            </Text>
+            <Ionicons name="checkmark-done-outline" size={22} color="#444" />
+            <Text style={styles.tripCardTitle}>{t('past_trips', 'Past')}</Text>
+            <Text style={styles.tripCardCount}>{tripCounts.past}</Text>
           </TouchableOpacity>
         </View>
 
@@ -315,13 +301,15 @@ const ProfileScreen = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
-  topBar: { width: '100%', paddingBottom: 12 },
+  topBar: { width: '100%', paddingBottom: 16 },
+  topBarSvgWrapper: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
+  brandSpacer: { height: 28 },
   safeArea: { alignItems: 'center', justifyContent: 'center', paddingTop: 6, paddingBottom: 16 },
   smarttravel: { fontSize: 20, fontFamily: 'OceanTrace', color: Color.colorWhite, fontWeight: '500' },
   scrollView: { flex: 1 },
   scrollContent: { paddingBottom: 100 },
-  profileSection: { alignItems: 'center', paddingVertical: 30, backgroundColor: '#fff' },
-  profileImageContainer: { marginBottom: 15 },
+  profileSection: { alignItems: 'center', paddingTop: 20, paddingBottom: 12, backgroundColor: '#fff' },
+  profileImageContainer: { marginBottom: 10 },
   profileImageWrapper: { width: 120, height: 120, borderRadius: 60, backgroundColor: '#f5f5f5', justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#e0e0e0', overflow: 'hidden' },
   profileImage: { width: '100%', height: '100%' },
   profileInfo: { alignItems: 'center' },
@@ -341,35 +329,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingHorizontal: 20,
     gap: 10,
+    marginTop: 4,
     marginBottom: 24,
   },
   tripCard: {
     flex: 1,
-    backgroundColor: '#fff39bcf',
-    borderRadius: 16,
-    padding: 14,
-    justifyContent: 'space-between',
-    minHeight: 120,
-  },
-  tripIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: '#ffe873',
+    backgroundColor: '#f5f5f5',
+    borderRadius: 12,
+    paddingVertical: 18,
+    paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
   tripCardTitle: {
-    fontSize: 15,
-    color: Color.colorBlack,
-    fontWeight: '600',
-    fontFamily: FontFamily.interSemiBold,
-    marginTop: 12,
-  },
-  tripCardSub: {
     fontSize: 12,
-    color: '#888',
-    fontFamily: FontFamily.interRegular,
+    color: '#666',
+    fontFamily: FontFamily.interMedium,
+    fontWeight: '500',
+  },
+  tripCardCount: {
+    fontSize: 20,
+    color: Color.colorBlack,
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '600',
   },
 });
 

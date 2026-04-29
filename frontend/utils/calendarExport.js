@@ -149,7 +149,7 @@ export const requestCalendarPermission = async () => {
  * @param {string} tripName
  * @returns {Promise<string|null>} Calendar ID or null on failure
  */
-export const getOrCreateCalendar = async (tripName, themeColor = '#ae3cff') => {
+export const getOrCreateCalendar = async (tripName, themeColor = '#C1AAFB') => {
   try {
     const calTitle = `${tripName}`;
     const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);

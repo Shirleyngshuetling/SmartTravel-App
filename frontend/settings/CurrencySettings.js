@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
   },
   currencyItemSelected: {
     backgroundColor: '#f3e8ff',
-    borderColor: '#ae3cff',
+    borderColor: '#C1AAFB',
   },
   currencyLeft: {
     flexDirection: 'row',

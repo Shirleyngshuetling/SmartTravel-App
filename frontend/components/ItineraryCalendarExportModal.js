@@ -173,7 +173,7 @@ const TimePicker = ({hour, minute, onChange}) => {
       );
     };
 
-      const createLocalCalendar = async (name, color = '#ae3cff') => {
+      const createLocalCalendar = async (name, color = '#C1AAFB') => {
         try {
           if (Platform.OS === 'ios') {
             // Find a source that allows calendar creation.
@@ -825,7 +825,7 @@ const ItineraryCalendarExportModal = ({
       justifyContent: "space-between", marginBottom: 8,
     },
     calendarSelectTitle: { fontSize: 13, color: "#666", fontWeight: "700" },
-    refreshCalendarsText: { fontSize: 12, color: "#ae3cff", fontWeight: "700" },
+    refreshCalendarsText: { fontSize: 12, color: "#C1AAFB", fontWeight: "700" },
     calendarSelectEmpty: { fontSize: 12, color: "#999" },
     calendarChipRow: { gap: 8, paddingRight: 2 },
     calendarChip: {
@@ -833,7 +833,7 @@ const ItineraryCalendarExportModal = ({
       borderWidth: 1, borderColor: "#ececec", borderRadius: 10,
       paddingVertical: 8, paddingHorizontal: 10,
     },
-    calendarChipActive: { borderColor: "#ae3cff", backgroundColor: "#F3E5FF" },
+    calendarChipActive: { borderColor: "#C1AAFB", backgroundColor: "#F3E5FF" },
     calendarChipTitle: { fontSize: 12, fontWeight: "700", color: "#3a3a3a" },
     calendarChipTitleActive: { color: "#7b2fbe" },
     calendarChipMeta: { fontSize: 11, color: "#888", marginTop: 2 },
@@ -852,7 +852,7 @@ const ItineraryCalendarExportModal = ({
       flexDirection: "row", alignItems: "center", gap: 6,
       marginTop: 10, paddingVertical: 4,
     },
-    createLocalBtnText: { fontSize: 12, color: "#ae3cff", fontWeight: "600" },
+    createLocalBtnText: { fontSize: 12, color: "#C1AAFB", fontWeight: "600" },
    
     eventList: { flex: 1 },
     eventListContent: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8 },
@@ -864,14 +864,14 @@ const ItineraryCalendarExportModal = ({
       backgroundColor: "#F3E5FF", paddingHorizontal: 10,
       paddingVertical: 3, borderRadius: 10,
     },
-    dayBadgeText: { fontSize: 12, fontWeight: "700", color: "#ae3cff" },
+    dayBadgeText: { fontSize: 12, fontWeight: "700", color: "#C1AAFB" },
     dayLabel: { fontSize: 13, color: "#888", fontWeight: "500" },
     eventCard: {
       flexDirection: "row", alignItems: "flex-start", backgroundColor: "#fafafa",
       borderRadius: 14, marginBottom: 8, overflow: "hidden",
       borderWidth: 1, borderColor: "#f0f0f0",
     },
-    eventAccent: { width: 4, backgroundColor: "#ae3cff", alignSelf: "stretch" },
+    eventAccent: { width: 4, backgroundColor: "#C1AAFB", alignSelf: "stretch" },
     eventIconWrap: { padding: 14, paddingRight: 10, paddingTop: 16 },
     eventContent: { flex: 1, paddingVertical: 12, paddingRight: 12 },
     eventTitle: { fontSize: 14, fontWeight: "600", color: "#1a1a1a", marginBottom: 2 },
@@ -881,7 +881,7 @@ const ItineraryCalendarExportModal = ({
       flexDirection: "row", alignItems: "center", backgroundColor: "#F3E5FF",
       paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, gap: 4,
     },
-    timeChipText: { fontSize: 13, fontWeight: "700", color: "#ae3cff" },
+    timeChipText: { fontSize: 13, fontWeight: "700", color: "#C1AAFB" },
     timeDropdown: {
       marginTop: 6, backgroundColor: "white", borderRadius: 12,
       borderWidth: 1, borderColor: "#f0f0f0", padding: 8,
@@ -890,7 +890,7 @@ const ItineraryCalendarExportModal = ({
     },
     timeScrollRow: { marginBottom: 6 },
     timeOption: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, marginRight: 4 },
-    timeOptionActive: { backgroundColor: "#ae3cff" },
+    timeOptionActive: { backgroundColor: "#C1AAFB" },
     timeOptionText: { fontSize: 13, color: "#1a1a1a", fontWeight: "500" },
     timeOptionTextActive: { color: "white", fontWeight: "700" },
     minuteRow: { flexDirection: "row", gap: 6 },
@@ -908,16 +908,16 @@ const ItineraryCalendarExportModal = ({
       height: 4, backgroundColor: "#f0f0f0", borderRadius: 2,
       overflow: "hidden", marginBottom: 6,
     },
-    progressFill: { height: "100%", backgroundColor: "#ae3cff", borderRadius: 2 },
+    progressFill: { height: "100%", backgroundColor: "#C1AAFB", borderRadius: 2 },
     progressText: { fontSize: 12, color: "#999", textAlign: "center" },
     footer: {
       paddingHorizontal: 20, paddingTop: 14,
       borderTopWidth: 1, borderTopColor: "#f4f4f4",
     },
     exportBtn: {
-      backgroundColor: "#ae3cff", flexDirection: "row", alignItems: "center",
+      backgroundColor: "#C1AAFB", flexDirection: "row", alignItems: "center",
       justifyContent: "center", paddingVertical: 16, borderRadius: 30, gap: 8,
-      shadowColor: "#ae3cff", shadowOffset: { width: 0, height: 4 },
+      shadowColor: "#C1AAFB", shadowOffset: { width: 0, height: 4 },
       shadowOpacity: 0.3, shadowRadius: 8, elevation: 5,
     },
     exportBtnDisabled: { opacity: 0.6 },
