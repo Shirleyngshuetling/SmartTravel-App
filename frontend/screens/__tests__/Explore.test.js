@@ -175,6 +175,10 @@ describe('ExploreScreen Basic Rendering', () => {
   it('renders without crashing', async () => {
     const screen = render(<ExploreScreen />);
     expect(screen).toBeTruthy();
+    await act(async () => {
+      jest.runAllTimers();
+      await flushPromises();
+    });
   });
 
   /**
@@ -182,6 +186,11 @@ describe('ExploreScreen Basic Rendering', () => {
    */
   it('displays current city name in header', async () => {
     const { getByText } = render(<ExploreScreen />);
+
+    await act(async () => {
+      jest.runAllTimers();
+      await flushPromises();
+    });
 
     await waitFor(() => {
       expect(getByText('London')).toBeTruthy();
@@ -191,17 +200,25 @@ describe('ExploreScreen Basic Rendering', () => {
   /**
    * T3- shows loading state initially 
    */
-  it('shows loading state initially', () => {
+  it('shows loading state initially', async () => {
     const { getByText } = render(<ExploreScreen />);
     expect(getByText('Loading_recommendations')).toBeTruthy();
+    await act(async () => {
+      jest.runAllTimers();
+      await flushPromises();
+    });
   });
 
   /**
    * T4- displays search bar immediately on render
    */
-  it('displays search bar immediately on render', () => {
+  it('displays search bar immediately on render', async () => {
     const { getByText } = render(<ExploreScreen />);
     expect(getByText('Search...')).toBeTruthy();
+    await act(async () => {
+      jest.runAllTimers();
+      await flushPromises();
+    });
   });
 });
 
@@ -511,18 +528,16 @@ describe('Search Functionality', () => {
    * T17 - displays search bar
    */
   it('displays search bar', async () => {
-    const { getByPlaceholderText } = render(<ExploreScreen />);
+    const { getByText } = render(<ExploreScreen />);
 
     await act(async () => {
       jest.runAllTimers();
       await flushPromises();
     });
 
-    const { getByText } = render(<ExploreScreen />);
-
-      await waitFor(() => {
-        expect(getByText('Search...')).toBeTruthy();
-      });
+    await waitFor(() => {
+      expect(getByText('Search...')).toBeTruthy();
+    });
   });
 });
 
@@ -772,15 +787,14 @@ describe('Analytics Integration', () => {
    * T27 - initialises analytics with token on mount
    */
   it('initializes analytics with token on mount', async () => {
-    render(<ExploreScreen />);
+    const screen = render(<ExploreScreen />);
 
     await act(async () => {
       jest.runAllTimers();
       await flushPromises();
     });
 
-    // Component should render successfully
-    expect(render(<ExploreScreen />)).toBeTruthy();
+    expect(screen).toBeTruthy();
   });
 
   /**
@@ -799,13 +813,13 @@ describe('Analytics Integration', () => {
       setTemperatureUnit: jest.fn(),
     });
 
-    render(<ExploreScreen />);
+    const screen = render(<ExploreScreen />);
 
     await act(async () => {
       jest.runAllTimers();
       await flushPromises();
     });
 
-    expect(render(<ExploreScreen />)).toBeTruthy();
+    expect(screen).toBeTruthy();
   });
 });
