@@ -109,6 +109,8 @@ const mockRecommendations = {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
 
   useTranslation.mockReturnValue({
     t: (key) => key,
@@ -158,6 +160,7 @@ afterEach(async () => {
     jest.runOnlyPendingTimers();
     await flushPromises();
   });
+  jest.restoreAllMocks();
   jest.useRealTimers();
 });
 
@@ -608,19 +611,22 @@ describe('Weather Display', () => {
    * T20 - fetches weather for current city 
    */
   it('fetches weather for current city', async () => {
+    // Weather useEffect fires before recommendations useEffect,
+    // so the first apiFetch call is weather, the second is recommendations.
     const apiFetchMock = jest.fn()
-      .mockResolvedValueOnce(mockRecommendations)
-      .mockResolvedValueOnce({ results: { date: '2024-01-15', weather: 'Clear', temperature: 15 } });
+      .mockResolvedValueOnce({ results: { date: '2024-01-15', weather: 'Clear', temperature: 15 } })
+      .mockResolvedValueOnce(mockRecommendations);
     useApiClient.mockReturnValue({ apiFetch: apiFetchMock });
 
     render(<ExploreScreen />);
 
     await act(async () => {
       jest.runAllTimers();
+      await flushPromises();
     });
 
-    // First call is recommendations, second is weather
-    expect(apiFetchMock.mock.calls.length).toBeGreaterThanOrEqual(1);
+    // Weather is first call, recommendations is second
+    expect(apiFetchMock.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 });
 
