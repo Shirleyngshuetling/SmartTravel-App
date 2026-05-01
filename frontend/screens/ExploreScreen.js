@@ -332,6 +332,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             minTemp: data.min_temperature,
             maxTemp: data.max_temperature,
             isPlanDate: true,
+            source: data.source || null,
           });
         })
         .catch((err) => {
@@ -352,10 +353,12 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               temperature: data.temperature ?? null,
               description: data.weather || 'Clear',
               isAverage: false,
+              source: data.source || null,
             }],
             minTemp: data.temperature,
             maxTemp: data.temperature,
             isPlanDate: false,
+            source: data.source || null,
           });
         })
         .catch((err) => {
@@ -1836,6 +1839,14 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 </View>
               )}
             </ScrollView>
+            {weatherData?.source && (
+              <Text style={styles.weatherSourceAttribution}>
+                {weatherData.source === 'openweather' && 'Source: OpenWeather API'}
+                {weatherData.source === 'openmeteo' && 'Source: Open-Meteo (climate avg)'}
+                {weatherData.source === 'openweather & openmeteo' && 'Source: OpenWeather API & Open-Meteo'}
+                {weatherData.source === 'fallback' && 'Source: fallback data'}
+              </Text>
+            )}
           </View>
         </View>
       </Modal>
@@ -2791,6 +2802,17 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+  },
+  weatherSourceAttribution: {
+    fontSize: 10,
+    fontFamily: FontFamily.interMedium,
+    color: '#bbb',
+    textAlign: 'center',
+    marginTop: 8,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+    letterSpacing: 0.2,
   },
 });
 
