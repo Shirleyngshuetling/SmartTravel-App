@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontFamily: FontFamily.interMedium, color: Color.colorBlack, marginBottom: 8 },
   input: { backgroundColor: '#f8f8f8', borderRadius: 12, padding: 16, fontSize: 16, borderBottomWidth: 1, borderBottomColor: '#d9c4f0' },
   textArea: { height: 150 },
-  sendButton: { backgroundColor: '#ae3cff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 18, borderRadius: 12, marginTop: 10, gap: 10 },
+  sendButton: { backgroundColor: '#C1AAFB', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 18, borderRadius: 12, marginTop: 10, gap: 10 },
   sendButtonText: { color: Color.colorWhite, fontSize: 16, fontFamily: FontFamily.interSemiBold },
 });
 

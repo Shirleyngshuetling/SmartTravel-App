@@ -142,7 +142,7 @@ export const TripProvider = ({ children }) => {
       const localPlans = backendPlans.map(plan => {
         const icon = plan.plan_icon || 'airplane';
         const iconLib = plan.plan_icon_lib || 'Ionicons';
-        const iconColor = plan.plan_icon_color || '#ae3cff';
+        const iconColor = plan.plan_icon_color || '#C1AAFB';
         console.log(`[ICON] Plan "${plan.plan_name}" — icon: ${icon}, lib: ${iconLib}, color: ${iconColor} (raw: plan_icon=${plan.plan_icon}, plan_icon_lib=${plan.plan_icon_lib})`);
         return ({
         id: `plan_${plan.plan_id}`,
@@ -290,7 +290,7 @@ export const TripProvider = ({ children }) => {
       city: planData.city,
       icon: planData.icon || 'airplane',
       iconLib: planData.iconLib || 'Ionicons',
-      iconColor: planData.iconColor || '#ae3cff',
+      iconColor: planData.iconColor || '#C1AAFB',
       vibes: buildEmptyPreferenceVibes(),
       schedule: {},
       createdAt: new Date().toISOString(),

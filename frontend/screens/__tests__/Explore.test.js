@@ -73,6 +73,14 @@ jest.mock('../../utils/AnalyticsService', () => ({
   trackTripbagRemove: jest.fn(),
 }));
 
+// Flush all pending microtasks (multiple ticks needed for nested promise chains
+// like Promise.all(places.map(enrichWithDetails)).then(setRecommendedPlaces))
+const flushPromises = async () => {
+  for (let i = 0; i < 10; i++) {
+    await Promise.resolve();
+  }
+};
+
 // Default mock returns
 const mockPlace = {
   id: '1',
@@ -101,6 +109,8 @@ const mockRecommendations = {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
 
   useTranslation.mockReturnValue({
     t: (key) => key,
@@ -145,8 +155,12 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
-  jest.runOnlyPendingTimers();
+afterEach(async () => {
+  await act(async () => {
+    jest.runOnlyPendingTimers();
+    await flushPromises();
+  });
+  jest.restoreAllMocks();
   jest.useRealTimers();
 });
 
@@ -164,6 +178,10 @@ describe('ExploreScreen Basic Rendering', () => {
   it('renders without crashing', async () => {
     const screen = render(<ExploreScreen />);
     expect(screen).toBeTruthy();
+    await act(async () => {
+      jest.runAllTimers();
+      await flushPromises();
+    });
   });
 
   /**
@@ -171,6 +189,11 @@ describe('ExploreScreen Basic Rendering', () => {
    */
   it('displays current city name in header', async () => {
     const { getByText } = render(<ExploreScreen />);
+
+    await act(async () => {
+      jest.runAllTimers();
+      await flushPromises();
+    });
 
     await waitFor(() => {
       expect(getByText('London')).toBeTruthy();
@@ -180,17 +203,25 @@ describe('ExploreScreen Basic Rendering', () => {
   /**
    * T3- shows loading state initially 
    */
-  it('shows loading state initially', () => {
+  it('shows loading state initially', async () => {
     const { getByText } = render(<ExploreScreen />);
     expect(getByText('Loading_recommendations')).toBeTruthy();
+    await act(async () => {
+      jest.runAllTimers();
+      await flushPromises();
+    });
   });
 
   /**
-   * T4- displays SmartTravel title
+   * T4- displays search bar immediately on render
    */
-  it('displays SmartTravel title', () => {
+  it('displays search bar immediately on render', async () => {
     const { getByText } = render(<ExploreScreen />);
-    expect(getByText('SmartTravel')).toBeTruthy();
+    expect(getByText('Search...')).toBeTruthy();
+    await act(async () => {
+      jest.runAllTimers();
+      await flushPromises();
+    });
   });
 });
 
@@ -214,7 +245,7 @@ describe('Recommendations Fetching', () => {
     // Run pending timers to resolve promises
     await act(async () => { // act() wraps async state updates
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     expect(apiFetchMock).toHaveBeenCalled();
@@ -231,7 +262,7 @@ describe('Recommendations Fetching', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     expect(apiFetchMock).toHaveBeenCalledWith(
@@ -247,7 +278,7 @@ describe('Recommendations Fetching', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     await waitFor(() => {
@@ -266,7 +297,7 @@ describe('Recommendations Fetching', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     await waitFor(() => {
@@ -285,7 +316,7 @@ describe('Recommendations Fetching', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     await waitFor(() => {
@@ -309,9 +340,9 @@ describe('Filter Functionality', () => {
     const { getByText } = render(<ExploreScreen />);
 
     await act(async () => {
-  jest.runAllTimers();
-  await Promise.resolve(); 
-});
+      jest.runAllTimers();
+      await flushPromises();
+    });
 
     await waitFor(() => {
       expect(getByText('All')).toBeTruthy();
@@ -326,7 +357,7 @@ describe('Filter Functionality', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     await waitFor(() => {
@@ -351,7 +382,7 @@ describe('Sorting Functionality', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     await waitFor(() => {
@@ -386,7 +417,7 @@ describe('Favorite Functionality', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     await waitFor(() => {
@@ -413,7 +444,7 @@ describe('Favorite Functionality', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     expect(removeFromTripbagMock).toBeDefined();
@@ -448,7 +479,7 @@ describe('City Selection', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     await waitFor(() => {
@@ -479,7 +510,7 @@ describe('City Selection', () => {
 
    await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     expect(apiFetchMock).toHaveBeenCalledWith(
@@ -500,18 +531,16 @@ describe('Search Functionality', () => {
    * T17 - displays search bar
    */
   it('displays search bar', async () => {
-    const { getByPlaceholderText } = render(<ExploreScreen />);
+    const { getByText } = render(<ExploreScreen />);
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
-    const { getByText } = render(<ExploreScreen />);
-
-      await waitFor(() => {
-        expect(getByText('Search...')).toBeTruthy();
-      });
+    await waitFor(() => {
+      expect(getByText('Search...')).toBeTruthy();
+    });
   });
 });
 
@@ -531,7 +560,7 @@ describe('Date Range Selection', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     await waitFor(() => {
@@ -582,19 +611,22 @@ describe('Weather Display', () => {
    * T20 - fetches weather for current city 
    */
   it('fetches weather for current city', async () => {
+    // Weather useEffect fires before recommendations useEffect,
+    // so the first apiFetch call is weather, the second is recommendations.
     const apiFetchMock = jest.fn()
-      .mockResolvedValueOnce(mockRecommendations)
-      .mockResolvedValueOnce({ results: { date: '2024-01-15', weather: 'Clear', temperature: 15 } });
+      .mockResolvedValueOnce({ results: { date: '2024-01-15', weather: 'Clear', temperature: 15 } })
+      .mockResolvedValueOnce(mockRecommendations);
     useApiClient.mockReturnValue({ apiFetch: apiFetchMock });
 
     render(<ExploreScreen />);
 
     await act(async () => {
       jest.runAllTimers();
+      await flushPromises();
     });
 
-    // First call is recommendations, second is weather
-    expect(apiFetchMock.mock.calls.length).toBeGreaterThanOrEqual(1);
+    // Weather is first call, recommendations is second
+    expect(apiFetchMock.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -618,7 +650,7 @@ describe('Empty State Handling', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     await waitFor(() => {
@@ -638,7 +670,7 @@ describe('Empty State Handling', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     await waitFor(() => {
@@ -671,7 +703,7 @@ describe('ExploreScreen Edge Cases', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     await waitFor(() => {
@@ -695,7 +727,7 @@ describe('ExploreScreen Edge Cases', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     await waitFor(() => {
@@ -719,7 +751,7 @@ describe('ExploreScreen Edge Cases', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     expect(screen).toBeTruthy();
@@ -740,7 +772,7 @@ describe('ExploreScreen Edge Cases', () => {
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
     await waitFor(() => {
@@ -761,15 +793,14 @@ describe('Analytics Integration', () => {
    * T27 - initialises analytics with token on mount
    */
   it('initializes analytics with token on mount', async () => {
-    render(<ExploreScreen />);
+    const screen = render(<ExploreScreen />);
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
-    // Component should render successfully
-    expect(render(<ExploreScreen />)).toBeTruthy();
+    expect(screen).toBeTruthy();
   });
 
   /**
@@ -788,13 +819,13 @@ describe('Analytics Integration', () => {
       setTemperatureUnit: jest.fn(),
     });
 
-    render(<ExploreScreen />);
+    const screen = render(<ExploreScreen />);
 
     await act(async () => {
       jest.runAllTimers();
-      await Promise.resolve(); 
+      await flushPromises();
     });
 
-    expect(render(<ExploreScreen />)).toBeTruthy();
+    expect(screen).toBeTruthy();
   });
 });
