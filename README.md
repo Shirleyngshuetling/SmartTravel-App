@@ -7,25 +7,24 @@ SmartTravel provides an intuitive mobile interface for discovering, saving, and 
 
 - **Explore and Browsse Recommendations**:
 
-<img src="admin_documents/Images/readme_images/explore_page.png" width="200" height ="300" alt="Info" />
+<img src="admin_documents/Images/readme_images/explore_page.png" width="200" height ="300" alt="Explore Page" />
+<img src="admin_documents/Images/readme_images/search_page.png" width="200" height ="300" alt="Search Page" />
+
 
 - **Explore information about places**:
 
-<img src="admin_documents/Images/readme_images/explore_info.png" width="200" height ="300" alt="Info" />
+<img src="admin_documents/Images/readme_images/poi_info.png" width="200" height ="300" alt="Info1" />
+<img src="admin_documents/Images/readme_images/poi_info2.png" width="200" height ="300" alt="Info2" />
 
 - **Move items from trip bag into your schedule**:
 
-<img src="admin_documents/Images/readme_images/schedule_empty.png" width="200" height ="300" alt="Tripbag" /> 
+<img src="admin_documents/Images/readme_images/schedule_overview_page.png" width="200" height ="300" alt="Schedule Overview" /> 
 
 - **Plan Your Trip**:
 
-<img src="admin_documents/Images/readme_images/schedule_page.png" width="200" height ="300" alt="Schedule" />
+<img src="admin_documents/Images/readme_images/schedule_day_plan.png" width="200" height ="300" alt="Schedule Day" />
+<img src="admin_documents/Images/readme_images/schedule_day_poi_plan.png" width="200" height ="300" alt="Schedule Day POI" />
 
-- **Organise by day**:
-
-<img src="admin_documents/Images/readme_images/schedule_page_trip.png" width="200" height ="300" alt="Schedule Trip" />
-
- 
 ---
 
 ## Key Features 
@@ -147,11 +146,11 @@ Scan the QR code with Expo Go on your movile device, or press:
 SmartTravel uses a 4-layer microservices architecture:
 ```
 Presentation Layer (Expo React Native)
-         ↓
+         |
 API Gateway Layer (Node.js + Express)
-         ↓
+         |
 Machine Learning Layer (FastAPI)
-         ↓
+         |
 Data Layer (PostgreSQL, MongoDB, Redis)
 ```
 **Key Design Principles** 
@@ -189,11 +188,11 @@ Data Layer (PostgreSQL, MongoDB, Redis)
 
 ### Branching Strategy
 ```
-main       ← stable, submission-ready (tagged releases)
-  ↑
-dev        ← integration branch (daily development)
-  ↑
-<issue-id>-scrum-<scrum-id>-<short-description>  ← individual feature branches 
+main       <- stable, submission-ready (tagged releases)
+  |
+dev        <- integration branch (daily development)
+  |
+<issue-id>-scrum-<scrum-id>-<short-description>  <- individual feature branches 
 ```
 
 ### Running Tests
