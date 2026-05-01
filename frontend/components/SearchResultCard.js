@@ -25,7 +25,7 @@ export default function SearchResultCard({
   onToggleFavorite,
   onPress,
   viewportWidth = SCREEN_WIDTH,
-  accentColor = '#ae3cff',
+  accentColor = '#C1AAFB',
   index,
   total,
 }) {

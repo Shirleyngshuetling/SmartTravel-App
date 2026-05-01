@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   },
   unitItemSelected: {
     backgroundColor: '#f3e8ff',
-    borderColor: '#ae3cff',
+    borderColor: '#C1AAFB',
   },
   unitLeft: {
     flexDirection: 'row',

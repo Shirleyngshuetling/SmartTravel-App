@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
     height: 55,
     borderBottomWidth: 1,
-    borderBottomColor: '#ae3cff',
+    borderBottomColor: '#C1AAFB',
   },
   inputIcon: {
     marginRight: 10

@@ -2170,7 +2170,7 @@ const s = StyleSheet.create({
   },
   mapLinkText: {
     fontSize: 11,
-    color: '#ae3cff',
+    color: '#C1AAFB',
     fontFamily: FontFamily.interMedium,
   },
   addressRow: {
@@ -2219,7 +2219,7 @@ const s = StyleSheet.create({
   },
   autoSaveText: {
     fontSize: 11,
-    color: '#ae3cff',
+    color: '#C1AAFB',
     fontFamily: FontFamily.interMedium,
   },
 
@@ -2261,7 +2261,7 @@ const s = StyleSheet.create({
   },
   clearRatingText: {
     fontSize: 12,
-    color: '#ae3cff',
+    color: '#C1AAFB',
     fontFamily: FontFamily.interMedium,
   },
   clearRatingTextDisabled: {
@@ -2343,7 +2343,7 @@ const s = StyleSheet.create({
   /* Search action button */
   searchActionBtn: {
     flexDirection: 'row',
-    backgroundColor: '#ae3cff',
+    backgroundColor: '#C1AAFB',
     paddingVertical: 11,
     paddingHorizontal: 20,
     borderRadius: 22,
@@ -2407,7 +2407,7 @@ const s = StyleSheet.create({
     fontFamily: FontFamily.interMedium,
   },
   retryBtn: {
-    backgroundColor: '#ae3cff',
+    backgroundColor: '#C1AAFB',
     paddingHorizontal: 24,
     paddingVertical: 10,
     borderRadius: 20,
