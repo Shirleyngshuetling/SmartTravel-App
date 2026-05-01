@@ -1431,13 +1431,7 @@ const PlaceInsightsModal = ({
                       )}
                       {insights?.match_percentage != null && insights.match_percentage >= 60 && (
                         <Text style={[s.matchVal, {color:"rgb(0, 162, 255)"}]}>
-                          {insights.match_percentage >= 90
-                            ? 'Excellent Match'
-                            : insights.match_percentage >= 80
-                              ? 'Great Match'
-                              : insights.match_percentage >= 70
-                                ? 'Good Match'
-                                : 'Decent Match'}
+                          {insights.match_percentage}%
                         </Text>
                       )}
                     </View>
