@@ -130,7 +130,7 @@ describe('Profile Component', () => {
   it('renders key profile UI and user info', () => {
     const { getByText } = render(<ProfileScreen navigation={mockNavigation} />);
 
-    expect(getByText('SmartTravel')).toBeTruthy();
+    expect(getByText('Log out')).toBeTruthy();
     expect(getByText('user1')).toBeTruthy();
     expect(getByText('user1@travel.com')).toBeTruthy();
   });

@@ -23,7 +23,6 @@ import {
   PanResponder,
   Platform,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
@@ -44,7 +43,8 @@ import {
   FontFamily,
   Color,
 } from '../GlobalStyles';
-import { adjustColor, IconWallpaper } from '../utils/themeUtils';
+import { DEFAULT_THEME_COLOR } from '../utils/themeUtils';
+import TopBarBg from '../background_img/top_bar_logo_up.svg';
 import mockRecommendationsData from '../mockData/recommendationsResponse.json';
 import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
@@ -332,6 +332,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             minTemp: data.min_temperature,
             maxTemp: data.max_temperature,
             isPlanDate: true,
+            source: data.source || null,
           });
         })
         .catch((err) => {
@@ -352,10 +353,12 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               temperature: data.temperature ?? null,
               description: data.weather || 'Clear',
               isAverage: false,
+              source: data.source || null,
             }],
             minTemp: data.temperature,
             maxTemp: data.temperature,
             isPlanDate: false,
+            source: data.source || null,
           });
         })
         .catch((err) => {
@@ -1520,16 +1523,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           </SafeAreaView>
         </View>
       ) : (
-        <LinearGradient
-          style={styles.topBar}
-          locations={[0, 0.76]}
-          colors={[activePlan?.iconColor || '#ae3cff', adjustColor(activePlan?.iconColor || '#ae3cff', 40)]}
-        >
-          <IconWallpaper plan={activePlan} />
+        <View style={styles.topBar}>
+          <View style={styles.topBarSvgWrapper} pointerEvents="none">
+            <TopBarBg width="100%" height="100%" preserveAspectRatio="none" />
+          </View>
           <SafeAreaView edges={['top']} style={styles.safeArea}>
-            <Text style={styles.smarttravel}>SmartTravel</Text>
+            <View style={styles.brandSpacer} />
           </SafeAreaView>
-
           {/* Location, Weather, Search Bar */}
           <View style={styles.upperBar}>
             {/* Left: Location + Weather + Date */}
@@ -1682,7 +1682,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </LinearGradient>
+        </View>
       )}
 
       {/* City Selection Modal */}
@@ -1710,12 +1710,12 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                       <Text style={[
                         styles.cityOptionText,
                         currentCity === city.name && styles.cityOptionTextSelected,
-                        currentCity === city.name && { color: activePlan?.iconColor || '#ae3cff' }
+                        currentCity === city.name && { color: DEFAULT_THEME_COLOR }
                       ]}>
                         {t(city.key)}
                       </Text>
                       {currentCity === city.name && (
-                        <Ionicons name="checkmark" size={18} color={activePlan?.iconColor || '#ae3cff'} />
+                        <Ionicons name="checkmark" size={18} color={DEFAULT_THEME_COLOR} />
                       )}
                     </TouchableOpacity>
                   ))}
@@ -1755,13 +1755,13 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                         style={[
                           styles.cityOptionText,
                           selectedFilter === category && styles.cityOptionTextSelected,
-                          selectedFilter === category && { color: activePlan?.iconColor || '#ae3cff' }
+                          selectedFilter === category && { color: DEFAULT_THEME_COLOR }
                         ]}
                       >
                         {category}
                       </Text>
                       {selectedFilter === category && (
-                        <Ionicons name="checkmark" size={18} color={activePlan?.iconColor || '#ae3cff'} />
+                        <Ionicons name="checkmark" size={18} color={DEFAULT_THEME_COLOR} />
                       )}
                     </TouchableOpacity>
                   ))}
@@ -1839,6 +1839,14 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                 </View>
               )}
             </ScrollView>
+            {weatherData?.source && (
+              <Text style={styles.weatherSourceAttribution}>
+                {weatherData.source === 'openweather' && 'Source: OpenWeather API'}
+                {weatherData.source === 'openmeteo' && 'Source: Open-Meteo (climate avg)'}
+                {weatherData.source === 'openweather & openmeteo' && 'Source: OpenWeather API & Open-Meteo'}
+                {weatherData.source === 'fallback' && 'Source: fallback data'}
+              </Text>
+            )}
           </View>
         </View>
       </Modal>
@@ -1918,7 +1926,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                     analyticsService.trackModalOpen({ id: item.id, name: item.name });
                     setInsightsModalVisible(true);
                   }}
-                  accentColor={activePlan?.iconColor || '#ae3cff'}
+                  accentColor={DEFAULT_THEME_COLOR}
                 />
               )}
             />
@@ -1958,7 +1966,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
             {isLoadingSimilarPlaces ? (
               <View style={styles.loadingContainer}>
-                <ActivityIndicator size="small" color={activePlan?.iconColor || '#ae3cff'} />
+                <ActivityIndicator size="small" color={DEFAULT_THEME_COLOR} />
                 <Text style={styles.loadingText}>Finding similar places...</Text>
               </View>
             ) : similarPlaces.length === 0 ? (
@@ -1990,7 +1998,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
           </View>
         ) : isLoading ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={activePlan?.iconColor || '#ae3cff'} />
+            <ActivityIndicator size="large" color={DEFAULT_THEME_COLOR} />
             <Text style={styles.loadingText}>{t("Loading_recommendations")}</Text>
           </View>
         ) : error ? (
@@ -1999,7 +2007,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             <Text style={styles.errorText}>{t("Failed_to_load_recommendations")}</Text>
             <Text style={styles.errorSubtext}>{error}</Text>
             <TouchableOpacity 
-              style={[styles.retryButton, { backgroundColor: activePlan?.iconColor || '#ae3cff' }]}
+              style={[styles.retryButton, { backgroundColor: DEFAULT_THEME_COLOR }]}
               onPress={() => fetchRecommendations(currentCity)}
             >
               <Text style={styles.retryButtonText}>{t("Retry")}</Text>
@@ -2017,7 +2025,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             {smartRecommendations.length > 0 && selectedFilter === 'All' && (
               <View style={styles.section}>
                 <View style={styles.tripbagHeader}>
-                  <Ionicons name="sparkles" size={20} color={activePlan?.iconColor || "#ae3cff"} style={{ marginRight: 8 }} />
+                  <Ionicons name="sparkles" size={20} color={DEFAULT_THEME_COLOR} style={{ marginRight: 8 }} />
                   <Text style={styles.tripbagTitle}>{t("Based_off_your_Tripbag")}</Text>
                 </View>
                 <ScrollView
@@ -2190,7 +2198,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
             {/* Loading indicator for infinite scroll */}
             {selectedFilter === 'All' && isLoadingMore && (
               <View style={styles.loadingMoreContainer}>
-                <ActivityIndicator size="small" color={activePlan?.iconColor || '#ae3cff'} />
+                <ActivityIndicator size="small" color={DEFAULT_THEME_COLOR} />
                 <Text style={styles.loadingMoreText}>{t("Loading_more_places")}</Text>
               </View>
             )}
@@ -2302,6 +2310,13 @@ const styles = StyleSheet.create({
   topBar: {
     width: '100%',
     paddingBottom: 12,
+  },
+  topBarSvgWrapper: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: 'hidden',
+  },
+  brandSpacer: {
+    height: 28,
   },
   searchOnlyTopBar: {
     width: '100%',
@@ -2787,6 +2802,17 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+  },
+  weatherSourceAttribution: {
+    fontSize: 10,
+    fontFamily: FontFamily.interMedium,
+    color: '#bbb',
+    textAlign: 'center',
+    marginTop: 8,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+    letterSpacing: 0.2,
   },
 });
 

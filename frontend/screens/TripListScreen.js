@@ -175,7 +175,7 @@ const TripListScreen = ({ navigation, route }) => {
           <View
             style={[
               styles.planIcon,
-              { backgroundColor: (plan.iconColor || '#ae3cff') + '15' },
+              { backgroundColor: '#C1AAFB' + '15' },
             ]}
           >
             {renderPlanIcon(plan, 22)}
@@ -198,7 +198,7 @@ const TripListScreen = ({ navigation, route }) => {
         {hasFootprints && (
           <View style={styles.footprintCard}>
             <View style={styles.footprintHeader}>
-              <Ionicons name="images-outline" size={16} color="#ae3cff" />
+              <Ionicons name="images-outline" size={16} color="#C1AAFB" />
               <Text style={styles.footprintTitle}>Travel Footprints</Text>
               <Text style={styles.footprintCount}>{pins.length} pin{pins.length > 1 ? 's' : ''}</Text>
             </View>
@@ -209,7 +209,7 @@ const TripListScreen = ({ navigation, route }) => {
                     <Image source={{ uri: pin.photo || pin.photo_data }} style={styles.footprintPhoto} />
                   ) : (
                     <View style={styles.footprintNoteBg}>
-                      {pin.mood ? <Text style={styles.footprintMood}>{pin.mood}</Text> : <Ionicons name="chatbubble-outline" size={16} color="#ae3cff" />}
+                      {pin.mood ? <Text style={styles.footprintMood}>{pin.mood}</Text> : <Ionicons name="chatbubble-outline" size={16} color="#C1AAFB" />}
                     </View>
                   )}
                 </View>
@@ -355,7 +355,7 @@ const styles = StyleSheet.create({
   createBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ae3cff',
+    backgroundColor: '#C1AAFB',
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 20,
@@ -463,7 +463,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#ae3cff',
+    backgroundColor: '#C1AAFB',
     paddingVertical: 10,
     borderRadius: 12,
   },

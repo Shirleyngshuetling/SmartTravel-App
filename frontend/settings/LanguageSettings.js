@@ -93,7 +93,7 @@ const styles = StyleSheet.create({
   scrollContent: { paddingHorizontal: 20, paddingTop: 20 },
   description: { fontSize: 14, color: '#666', marginBottom: 20, textAlign: 'center' },
   item: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#f8f8f8', padding: 18, borderRadius: 12, marginBottom: 12, borderWidth: 2, borderColor: 'transparent' },
-  itemSelected: { backgroundColor: '#f3e8ff', borderColor: '#ae3cff' },
+  itemSelected: { backgroundColor: '#f3e8ff', borderColor: '#C1AAFB' },
   itemName: { fontSize: 16, fontFamily: FontFamily.interSemiBold, color: Color.colorBlack },
   itemSub: { fontSize: 13, color: '#666' }
 });

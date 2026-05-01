@@ -73,9 +73,9 @@ const DayStartPicker = ({ hour, minute, onChange }) => {
         style={rdStyles.dayStartChip}
         onPress={() => setShowPicker(true)}
       >
-        <Ionicons name="time-outline" size={13} color="#ae3cff" />
+        <Ionicons name="time-outline" size={13} color="#C1AAFB" />
         <Text style={rdStyles.dayStartChipText}>{formatDayStartTime(hour, minute)}</Text>
-        <Ionicons name="chevron-forward" size={11} color="#ae3cff" />
+        <Ionicons name="chevron-forward" size={11} color="#C1AAFB" />
       </TouchableOpacity>
 
       {showPicker && Platform.OS === 'android' && (
@@ -129,7 +129,7 @@ const rdStyles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E5FF',
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, gap: 4,
   },
-  dayStartChipText: { fontSize: 13, fontWeight: '700', color: '#ae3cff' },
+  dayStartChipText: { fontSize: 13, fontWeight: '700', color: '#C1AAFB' },
   timePickerOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.4)',
@@ -1245,7 +1245,7 @@ const styles = StyleSheet.create({
   moveModalDayText: { fontSize: 16, fontWeight: '600', color: '#333', flex: 1 },
   moveModalDayTextCurrent: { color: '#888' },
   moveModalDayCount: { fontSize: 13, color: '#888', marginRight: 8 },
-  moveModalCurrentLabel: { fontSize: 12, fontWeight: '600', color: '#ae3cff', backgroundColor: '#ae3cff15', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
+  moveModalCurrentLabel: { fontSize: 12, fontWeight: '600', color: '#C1AAFB', backgroundColor: '#C1AAFB15', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
   moveModalUnscheduledRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, gap: 10, marginTop: 8, borderTopWidth: 1, borderTopColor: '#F0F0F0' },
   moveModalUnscheduledText: { fontSize: 15, fontWeight: '500', color: '#888' },
 });

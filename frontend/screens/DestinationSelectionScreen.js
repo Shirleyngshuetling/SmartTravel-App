@@ -189,7 +189,7 @@ const DestinationSelectionScreen = ({ navigation }) => {
                         ]}
                         onPress={() => handleSelectPlan(plan.id, plan.city)}
                       >
-                        <View style={[styles.planIconContainer, { backgroundColor: plan.iconColor || '#ae3cff' }]}>
+                        <View style={[styles.planIconContainer, { backgroundColor: '#C1AAFB' }]}>
                           {renderPlanIcon(plan, 22, '#fff')}
                         </View>
                         <View style={styles.planInfo}>

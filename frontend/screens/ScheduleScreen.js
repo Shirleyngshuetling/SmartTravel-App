@@ -18,7 +18,7 @@ import {
   PanResponder,
   ActivityIndicator,
   Animated,
-  Platform
+  Platform,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -37,7 +37,8 @@ import analyticsService from "../utils/AnalyticsService";
 import ItineraryCalendarExportModal from "../components/ItineraryCalendarExportModal";
 import { resolveImageUrl } from "../utils/imageUtils";
 import { useTranslation } from 'react-i18next';
-import { adjustColor, IconWallpaper, DEFAULT_THEME_COLOR } from "../utils/themeUtils";
+import { DEFAULT_THEME_COLOR } from "../utils/themeUtils";
+import TopBarBg from '../background_img/top_bar_no_logo.svg';
 import { useVisit } from "../contexts/VisitContext";
 
 
@@ -509,10 +510,10 @@ const ScheduleScreen = () => {
           <Text style={s.sectionLabel}>{t('current_trips')}</Text>
           {activePlan ? (
             <TouchableOpacity
-              style={[s.planCard, s.planCardCurrent, { backgroundColor: (activePlan.iconColor || "#ae3cff") + "10", borderColor: activePlan.iconColor || "#ae3cff" }]}
+              style={[s.planCard, s.planCardCurrent, { backgroundColor: DEFAULT_THEME_COLOR + "10", borderColor: DEFAULT_THEME_COLOR }]}
               onPress={() => setShowPlanList(false)}
             >
-              <View style={[s.planIcon, { backgroundColor: (activePlan.iconColor || "#ae3cff") + "20" }]}>
+              <View style={[s.planIcon, { backgroundColor: DEFAULT_THEME_COLOR + "20" }]}>
                 {renderPlanIcon(activePlan, 22)}
               </View>
               <View style={s.planInfo}>
@@ -534,8 +535,8 @@ const ScheduleScreen = () => {
             <>
               <Text style={[s.sectionLabel, { marginTop: 32 }]}>{t('other_trips')}</Text>
               {displayedPlans.map((plan) => (
-                <TouchableOpacity key={plan.id} style={[s.planCard, { backgroundColor: (plan.iconColor || "#ae3cff") + "08", borderColor: (plan.iconColor || "#ae3cff") + "30" }]} onPress={() => handleSelectPlan(plan.id)}>
-                  <View style={[s.planIcon, { backgroundColor: (plan.iconColor || "#ae3cff") + "20" }]}>
+                <TouchableOpacity key={plan.id} style={[s.planCard, { backgroundColor: DEFAULT_THEME_COLOR + "08", borderColor: DEFAULT_THEME_COLOR + "30" }]} onPress={() => handleSelectPlan(plan.id)}>
+                  <View style={[s.planIcon, { backgroundColor: DEFAULT_THEME_COLOR + "20" }]}>
                     {renderPlanIcon(plan, 22)}
                   </View>
                   <View style={s.planInfo}>
@@ -609,9 +610,8 @@ const ScheduleScreen = () => {
                 />
             </View>
         ) : (
-            <View style={StyleSheet.absoluteFill}>
-              <LinearGradient colors={[activePlan?.iconColor || "#ae3cff", adjustColor(activePlan?.iconColor || "#ae3cff", -30)]} style={StyleSheet.absoluteFill} />
-              <IconWallpaper plan={activePlan} />
+            <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]} pointerEvents="none">
+              <TopBarBg width="100%" height="100%" preserveAspectRatio="none" />
             </View>
         )}
 
@@ -667,15 +667,15 @@ const ScheduleScreen = () => {
         {(isVisitActive && !isPaused) ? (
           <View style={s.visitWarningBanner}>
             <View style={s.visitWarningLeft}>
-              <Ionicons name="lock-closed" size={18} color="#ae3cff" />
+              <Ionicons name="lock-closed" size={18} color="#C1AAFB" />
               <View style={{ marginLeft: 10, flex: 1 }}>
                 <Text style={s.visitWarningTitle}>{t('editing_locked_visit_in_progress')}</Text>
                 <Text style={s.visitWarningSubtext} numberOfLines={2}>{t('end_day_pause_visit_to_edit')}</Text>
               </View>
             </View>
             <TouchableOpacity onPress={() => navigation.navigate('Visit')} style={s.visitWarningActionBtn}>
-              <Ionicons name="open-outline" size={14} color="#ae3cff" />
-              <Text style={[s.visitWarningActionText, { color: '#ae3cff' }]}>{t('visit_nav')}</Text>
+              <Ionicons name="open-outline" size={14} color="#C1AAFB" />
+              <Text style={[s.visitWarningActionText, { color: '#C1AAFB' }]}>{t('visit_nav')}</Text>
             </TouchableOpacity>
           </View>
         ) : tripCompleted ? (

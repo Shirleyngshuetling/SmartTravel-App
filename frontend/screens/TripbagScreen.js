@@ -17,7 +17,7 @@ import {
   KeyboardAvoidingView,
   Alert,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import TopBarBg from '../background_img/top_bar_no_logo.svg';
 import { useFonts } from 'expo-font';
 import { SafeAreaView } from "react-native-safe-area-context";
 import BottomNavigationBar from "../components/BottomNavigationBar";
@@ -36,11 +36,9 @@ import {
   Color,
 } from "../GlobalStyles";
 import { useTranslation } from 'react-i18next';
-import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
 
 const TripbagScreen = () => {
   const { t } = useTranslation();
-  const theme = useThemeColor();
 
   useFonts({ 'OceanTrace': require('../assets/fonts/OceanTrace.ttf') });
 
@@ -205,47 +203,42 @@ const TripbagScreen = () => {
 
   return (
     <View style={styles.container}>
-      {/* Top Gradient Bar */}
-      <LinearGradient
-        style={styles.topBar}
-        locations={[0, 0.76]}
-        colors={[theme.primary, theme.light]}
-      >
-        <IconWallpaper plan={theme.plan} />
+      {/* Top Bar with watercolor background */}
+      <View style={styles.topBar}>
+        <View style={styles.topBarSvgWrapper} pointerEvents="none">
+          <TopBarBg width="100%" height="100%" preserveAspectRatio="none" />
+        </View>
         <SafeAreaView edges={['top']} style={styles.safeArea}>
-          <View style={styles.headerRow}>
-            <Text style={styles.smarttravel}>{t('SmartTravel')}</Text>
-          </View>
+          <View style={styles.brandSpacer} />
         </SafeAreaView>
-
         <View style={styles.upperBar}>
-          <View style={styles.locationWeatherContainer}>
-            <View style={styles.locationRow}>
-              <View style={styles.locationWithIcon}>
-                <Ionicons name="location" size={14} color={Color.colorLemonchiffon} />
-                <Text style={styles.locationText}>{currentCity}</Text>
+            <View style={styles.locationWeatherContainer}>
+              <View style={styles.locationRow}>
+                <View style={styles.locationWithIcon}>
+                  <Ionicons name="location" size={14} color={Color.colorLemonchiffon} />
+                  <Text style={styles.locationText}>{currentCity}</Text>
+                </View>
               </View>
             </View>
-          </View>
 
-          <View style={styles.searchContainer}>
-            <Ionicons name="search" size={18} color="#ccc" />
-            <TextInput
-              style={styles.searchInput}
-              placeholder={t('Search_your_saved_places')}
-              placeholderTextColor="#ccc"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              returnKeyType="search"
-            />
-            {searchQuery.length > 0 && (
-              <Pressable onPress={() => setSearchQuery("")}>
-                <Ionicons name="close-circle" size={18} color="#ccc" />
-              </Pressable>
-            )}
-          </View>
+            <View style={styles.searchContainer}>
+              <Ionicons name="search" size={18} color="#ccc" />
+              <TextInput
+                style={styles.searchInput}
+                placeholder={t('Search_your_saved_places')}
+                placeholderTextColor="#ccc"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                returnKeyType="search"
+              />
+              {searchQuery.length > 0 && (
+                <Pressable onPress={() => setSearchQuery("")}>
+                  <Ionicons name="close-circle" size={18} color="#ccc" />
+                </Pressable>
+              )}
+            </View>
         </View>
-      </LinearGradient>
+      </View>
 
       {/* Main Content Area */}
       <KeyboardAvoidingView
@@ -370,6 +363,8 @@ const TripbagScreen = () => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f5f5f5" },
   topBar: { width: "100%", paddingBottom: 16 },
+  topBarSvgWrapper: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
+  brandSpacer: { height: 28 },
   safeArea: { alignItems: "center", justifyContent: "center", paddingTop: 6, paddingBottom: 12 },
   smarttravel: { fontSize: 20, fontFamily: "OceanTrace", color: Color.colorWhite, fontWeight: "500" },
   upperBar: { width: "100%", paddingHorizontal: 16, flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start' },

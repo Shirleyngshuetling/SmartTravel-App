@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
   },
   placeName: {
     fontSize: 13,
-    color: '#ae3cff',
+    color: '#C1AAFB',
     fontFamily: FontFamily.interMedium,
     marginBottom: 16,
   },
@@ -331,12 +331,12 @@ const styles = StyleSheet.create({
     borderColor: '#e0d4ff',
   },
   tagChipSelected: {
-    backgroundColor: '#ae3cff',
-    borderColor: '#ae3cff',
+    backgroundColor: '#C1AAFB',
+    borderColor: '#C1AAFB',
   },
   tagText: {
     fontSize: 13,
-    color: '#ae3cff',
+    color: '#C1AAFB',
     fontFamily: FontFamily.interMedium,
   },
   tagTextSelected: {
@@ -344,7 +344,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   submitButton: {
-    backgroundColor: '#ae3cff',
+    backgroundColor: '#C1AAFB',
     paddingVertical: 12,
     borderRadius: 24,
     alignItems: 'center',
