@@ -99,10 +99,13 @@ export async function weatherHandler(req, res) {
     const daysAhead = Math.floor((targetDate - now) / (1000 * 60 * 60 * 24));
 
     let result;
+    let source;
     if (daysAhead <= 5) {
       result = await getOpenWeatherForecast(city, targetDate);
+      source = result ? 'openweather' : 'fallback';
     } else {
       result = await getOpenMeteoAverage(city, targetDate.getMonth() + 1);
+      source = result ? 'openmeteo' : 'fallback';
     }
 
     const weather = result?.weather || 'Clear';
@@ -113,6 +116,7 @@ export async function weatherHandler(req, res) {
       date: targetDate.toISOString().split('T')[0],
       weather,
       temperature: Math.round(temperature * 10) / 10,
+      source,
     });
   } catch (err) {
     const log = (req && req.log) ? req.log : logger;
@@ -142,6 +146,7 @@ export async function weatherRangeHandler(req, res) {
 
     const days = [];
     const temperatures = [];
+    const sourcesUsed = new Set();
 
     for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
       const current = new Date(d);
@@ -151,21 +156,27 @@ export async function weatherRangeHandler(req, res) {
       let dayData;
       if (daysAhead <= 5) {
         const result = await getOpenWeatherForecast(city, current);
+        const daySource = result ? 'openweather' : 'fallback';
+        sourcesUsed.add(daySource);
         dayData = {
           date: dateStr,
           weather: result?.weather || 'Clear',
           description: result?.description || 'clear sky',
           temperature: result?.temperature != null ? Math.round(result.temperature * 10) / 10 : null,
           isAverage: false,
+          source: daySource,
         };
       } else {
         const result = await getOpenMeteoAverage(city, current.getMonth() + 1);
+        const daySource = result ? 'openmeteo' : 'fallback';
+        sourcesUsed.add(daySource);
         dayData = {
           date: dateStr,
           weather: result?.weather || 'Clear',
           description: 'monthly average',
           temperature: result?.temperature != null ? Math.round(result.temperature * 10) / 10 : null,
           isAverage: true,
+          source: daySource,
         };
       }
 
@@ -178,6 +189,15 @@ export async function weatherRangeHandler(req, res) {
     const minTemp = temperatures.length > 0 ? Math.min(...temperatures) : null;
     const maxTemp = temperatures.length > 0 ? Math.max(...temperatures) : null;
 
+    let overallSource;
+    if (sourcesUsed.size === 1) {
+      overallSource = [...sourcesUsed][0];
+    } else if (sourcesUsed.has('openweather') && sourcesUsed.has('openmeteo')) {
+      overallSource = 'openweather & openmeteo';
+    } else {
+      overallSource = 'fallback';
+    }
+
     return res.json({
       city,
       start_date,
@@ -185,6 +205,7 @@ export async function weatherRangeHandler(req, res) {
       days,
       min_temperature: minTemp,
       max_temperature: maxTemp,
+      source: overallSource,
     });
   } catch (err) {
     const log = (req && req.log) ? req.log : logger;
