@@ -9,7 +9,6 @@ services:
     volumes:
       - ./backend/src:/app/src
       - ./backend/scripts:/app/scripts
-      - /app/node_modules
       - ./backend/package.json:/app/package.json
       - ./backend/package-lock.json:/app/package-lock.json
     ports:
