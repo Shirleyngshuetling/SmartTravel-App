@@ -2071,7 +2071,11 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                         color="#e67e22"
                         style={{ marginRight: 8 }}
                       />
-                      <Text style={styles.weatherAlertTitle}>{alert.label}</Text>
+                      <Text style={styles.weatherAlertTitle}>
+                        {alert.label_key
+                          ? t(alert.label_key, { day: t(alert.day_name, alert.day_name) })
+                          : alert.label}
+                      </Text>
                     </View>
                     <ScrollView
                       horizontal
