@@ -48,7 +48,7 @@ import { useThemeColor } from '../utils/themeUtils';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 const HERO_HEIGHT = 350;
-const SWIPE_COMPLETE_RATIO = 0.5; // must drag left at least 50% of card width to advance
+const SWIPE_COMPLETE_RATIO = 0.3; // must drag left at least 30% of card width to advance
 const SWIPE_ACTIVATION_X = 30; // initial horizontal distance required before taking over vertical scroll
 const SWIPE_ACTIVATION_Y = 18; // small vertical movement should keep normal scroll behavior
 const HORIZONTAL_INTENT_RATIO = 2.2; // horizontal must clearly dominate vertical before activating swipe
@@ -1235,7 +1235,7 @@ const PlaceInsightsModal = ({
               >
                 <Ionicons name="chevron-back" size={16} color={swipeGapHintAccent} />
                 <Text style={[s.swipeGapHintText, { color: swipeGapHintAccent }]}>
-                  Release past 50% to view next similar POI
+                  Release past 30% to view next similar POI
                 </Text>
               </Animated.View>
             </View>
