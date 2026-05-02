@@ -1149,6 +1149,11 @@ const VisitScreen = () => {
                       </View>
                     )}
                   </View>
+                  {/* Drop Pin button on hero */}
+                  <TouchableOpacity style={vs.heroDropPinBtn} onPress={handleAddMediaPin}>
+                    <Ionicons name="camera-outline" size={18} color="white" />
+                    <Text style={vs.heroNavText}>Drop Pin</Text>
+                  </TouchableOpacity>
                   {/* Navigate button on hero */}
                   <TouchableOpacity style={vs.heroNavBtn} onPress={navigateToCurrentPlace}>
                     <Ionicons name="navigate" size={18} color="white" />
@@ -1247,14 +1252,6 @@ const VisitScreen = () => {
           )}
         </ScrollView>
       </Animated.View>
-
-      {/* Media pin FAB (Places tab only) */}
-      {activeBottomTab === 'places' && (
-        <TouchableOpacity style={vs.mediaFab} onPress={handleAddMediaPin} activeOpacity={0.85}>
-          <Ionicons name="camera-outline" size={20} color="white" />
-          <Text style={vs.mediaFabText}>Drop Pin</Text>
-        </TouchableOpacity>
-      )}
 
       {/* Media Pin Modal */}
       <Modal visible={showMediaModal} transparent animationType="slide">
@@ -1460,6 +1457,7 @@ const vs = StyleSheet.create({
   heroDwellRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   heroDwellText: { color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: '600' },
   heroNavBtn: { position: 'absolute', bottom: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PURPLE, paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20 },
+  heroDropPinBtn: { position: 'absolute', bottom: 60, right: 16, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.45)', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20 },
   heroNavText: { color: 'white', fontSize: 13, fontWeight: '700' },
 
   // Quick actions
