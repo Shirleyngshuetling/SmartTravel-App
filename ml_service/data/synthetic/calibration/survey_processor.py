@@ -193,17 +193,17 @@ ACTIVE_HOUR_LABELS = [
 ]
 ACTIVE_HOUR_ALIASES = {
     "early morning (6-9am)": "6am–9am",
-    "6am–9am": "6am–9am",
+    "6am-9am": "6am–9am",
     "late morning (9am-12pm)": "9am–12pm",
-    "9am–12pm": "9am–12pm",
+    "9am-12pm": "9am–12pm",
     "afternoon (12-3pm)": "12pm–3pm",
-    "12pm–3pm": "12pm–3pm",
+    "12pm-3pm": "12pm–3pm",
     "late afternoon (3-6pm)": "3pm–6pm",
-    "3pm–6pm": "3pm–6pm",
+    "3pm-6pm": "3pm–6pm",
     "evening (6-9pm)": "6pm–9pm",
-    "6pm–9pm": "6pm–9pm",
+    "6pm-9pm": "6pm–9pm",
     "night (9pm-12am)": "9pm–12am",
-    "9pm–12am": "9pm–12am",
+    "9pm-12am": "9pm–12am",
     "late night (after 12am)": "After 12am",
     "after 12am": "After 12am",
 }
@@ -425,7 +425,16 @@ def _clean_text(value: Any) -> str:
         return ""
     if isinstance(value, float) and pd.isna(value):
         return ""
-    return str(value).replace("\xa0", " ").replace("\n", " ").strip()
+    # Normalise non-breaking space, newlines, and unicode dashes (en/em) so
+    # alias and score lookups match regardless of which dash a respondent typed.
+    return (
+        str(value)
+        .replace("\xa0", " ")
+        .replace("\n", " ")
+        .replace("–", "-")
+        .replace("—", "-")
+        .strip()
+    )
 
 
 def _canonicalize_text(value: Any) -> str:
