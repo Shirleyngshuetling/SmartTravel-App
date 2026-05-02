@@ -437,15 +437,17 @@ def get_preferred_time_periods(survey: Optional[Dict]) -> Dict[str, float]:
     if survey and "active_hours" in survey:
         return survey["active_hours"]
 
-    # Default distribution (balanced across day)
+    # Default distribution (balanced across day). Keys use en-dashes to match
+    # the labels produced by survey_processor and consumed by rating_simulator's
+    # hour_map; ASCII hyphens here would silently mismatch.
     return {
-        "6am-9am": 0.1,
-        "9am-12pm": 0.2,
-        "12pm-3pm": 0.2,
-        "3pm-6pm": 0.2,
-        "6pm-9pm": 0.2,
-        "9pm-12am": 0.1,
-        "After 12am": 0.0
+        "6am–9am": 0.1,
+        "9am–12pm": 0.2,
+        "12pm–3pm": 0.2,
+        "3pm–6pm": 0.2,
+        "6pm–9pm": 0.2,
+        "9pm–12am": 0.1,
+        "After 12am": 0.0,
     }
 
 
