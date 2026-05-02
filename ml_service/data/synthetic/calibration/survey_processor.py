@@ -560,7 +560,16 @@ def load_responses_frame(input_path: Path) -> pd.DataFrame:
     """Load a Microsoft Forms export from CSV or Excel."""
     suffix = input_path.suffix.lower()
     if suffix == ".csv":
-        return pd.read_csv(input_path, encoding="utf-8-sig")
+        # Forms' "Open in Excel" -> CSV export defaults to cp1252 on Windows;
+        # the "CSV UTF-8" export and most other tools use utf-8. Try both.
+        for encoding in ("utf-8-sig", "cp1252"):
+            try:
+                return pd.read_csv(input_path, encoding=encoding)
+            except UnicodeDecodeError:
+                continue
+        raise RuntimeError(
+            f"Could not decode {input_path} as UTF-8 or cp1252."
+        )
     if suffix in {".xlsx", ".xls"}:
         try:
             return pd.read_excel(input_path)
