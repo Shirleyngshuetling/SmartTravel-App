@@ -175,10 +175,10 @@ const TripListScreen = ({ navigation, route }) => {
           <View
             style={[
               styles.planIcon,
-              { backgroundColor: '#C1AAFB' + '15' },
+              { backgroundColor: (plan.iconColor || '#C1AAFB') + '15' },
             ]}
           >
-            {renderPlanIcon(plan, 22)}
+            {renderPlanIcon(plan, 22, plan.iconColor)}
           </View>
           <View style={styles.planInfo}>
             <Text style={styles.planName} numberOfLines={1}>

@@ -628,10 +628,10 @@ const VisitScreen = () => {
           <Text style={vs.sectionLabel}>Current Trip</Text>
           {activePlan ? (
             <TouchableOpacity
-              style={[vs.planCard, vs.planCardActive, { backgroundColor: PURPLE + '10', borderColor: PURPLE }]}
+              style={[vs.planCard, vs.planCardActive, { backgroundColor: (activePlan.iconColor || PURPLE) + '10', borderColor: activePlan.iconColor || PURPLE }]}
               onPress={() => setShowPlanList(false)}
             >
-              <View style={[vs.planIcon, { backgroundColor: PURPLE + '20' }]}>{renderPlanIcon(activePlan, 22)}</View>
+              <View style={[vs.planIcon, { backgroundColor: (activePlan.iconColor || PURPLE) + '20' }]}>{renderPlanIcon(activePlan, 22, activePlan.iconColor)}</View>
               <View style={{ flex: 1 }}>
                 <Text style={vs.planName} numberOfLines={1}>{activePlan.name}</Text>
                 <Text style={vs.planCity}>{activePlan.city}</Text>
@@ -652,11 +652,11 @@ const VisitScreen = () => {
               {otherPlans.map(plan => (
                 <TouchableOpacity
                   key={plan.id}
-                  style={[vs.planCard, { backgroundColor: PURPLE + '08', borderColor: PURPLE + '30' }]}
+                  style={[vs.planCard, { backgroundColor: (plan.iconColor || PURPLE) + '08', borderColor: (plan.iconColor || PURPLE) + '30' }]}
                   onPress={() => handleSelectPlan(plan.id)}
                 >
-                  <View style={[vs.planIcon, { backgroundColor: PURPLE + '20' }]}>
-                    {renderPlanIcon(plan, 22)}
+                  <View style={[vs.planIcon, { backgroundColor: (plan.iconColor || PURPLE) + '20' }]}>
+                    {renderPlanIcon(plan, 22, plan.iconColor)}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={vs.planName} numberOfLines={1}>{plan.name}</Text>
