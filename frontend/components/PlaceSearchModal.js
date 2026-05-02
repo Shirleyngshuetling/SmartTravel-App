@@ -93,10 +93,18 @@ const QUICK_SECTIONS = [
   },
 ];
 
-const QuickChip = ({ label, icon, onPress, color = '#2f6fed' }) => (
+// Map chip labelKeys to the canonical English terms stored in the database.
+// Most labelKeys are already the English term; this map covers the exceptions.
+const SEARCH_TERM_OVERRIDES = {
+  coffeeShop: 'coffee shop',
+};
+
+const getSearchTerm = (labelKey) => SEARCH_TERM_OVERRIDES[labelKey] ?? labelKey;
+
+const QuickChip = ({ label, searchTerm, icon, onPress, color = '#2f6fed' }) => (
   <TouchableOpacity
     style={styles.chip}
-    onPress={() => onPress(label)}
+    onPress={() => onPress(searchTerm, label)}
     activeOpacity={0.85}
   >
     <View style={[styles.chipIconWrap, { backgroundColor: `${color}16` }]}>
@@ -127,6 +135,7 @@ const QuickSearchSection = ({ onChipPress, t }) => (
             <QuickChip
               key={`${section.key}-${item.labelKey}`}
               label={t(item.labelKey)}
+              searchTerm={getSearchTerm(item.labelKey)}
               icon={item.icon}
               onPress={onChipPress}
               color={section.accent}
@@ -231,12 +240,14 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
   );
 
   const handleChipPress = useCallback(
-    (label) => {
-      setSearchQuery(label);
+    (searchTerm, displayLabel) => {
+      // Show the translated label in the input, but query the backend with
+      // the canonical English term so it matches what's stored in the DB.
+      setSearchQuery(displayLabel ?? searchTerm);
       setShowNoResults(false);
       inputRef.current?.focus();
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      fetchSearchResults(label);
+      fetchSearchResults(searchTerm);
     },
     [fetchSearchResults],
   );
