@@ -1053,7 +1053,7 @@ const VisitScreen = () => {
                       )}
                       {isNext && !isVisited ? (
                         <View style={vs.tapCompleteBadge}>
-                          <Ionicons name="checkmark-circle-outline" size={18} color="white" />
+                          <Ionicons name="checkmark-circle" size={22} color="white" />
                         </View>
                       ) : place.lat && place.lon && !isVisited ? (
                         <TouchableOpacity style={vs.miniNavBtn} onPress={() => openNavigation(place.lat, place.lon)}>
@@ -1522,7 +1522,7 @@ const vs = StyleSheet.create({
   endDayBtnText: { fontSize: 15, fontWeight: '700', color: 'white' },
 
   // Tap-to-complete badge on current place card
-  tapCompleteBadge: { position: 'absolute', top: 8, right: 8, backgroundColor: PURPLE, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  tapCompleteBadge: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' },
 
   // Day tab completed badge
   dayTabDone: { flexDirection: 'row', alignItems: 'center' },
