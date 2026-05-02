@@ -85,6 +85,36 @@ WEATHER_LABELS: dict[str, list[str]] = {
     ],
 }
 
+# Stable i18n keys mirroring WEATHER_LABELS positionally.
+# The same random index is used for both, so the label and key always match.
+# The frontend translates `label_key` with the localized day name; `label`
+# remains the English fallback.
+WEATHER_LABEL_KEYS: dict[str, list[str]] = {
+    "Rain": [
+        "weatherLabelRain0",
+        "weatherLabelRain1",
+        "weatherLabelRain2",
+        "weatherLabelRain3",
+    ],
+    "Drizzle": [
+        "weatherLabelDrizzle0",
+        "weatherLabelDrizzle1",
+        "weatherLabelDrizzle2",
+    ],
+    "Thunderstorm": [
+        "weatherLabelThunderstorm0",
+        "weatherLabelThunderstorm1",
+        "weatherLabelThunderstorm2",
+        "weatherLabelThunderstorm3",
+    ],
+    "Snow": [
+        "weatherLabelSnow0",
+        "weatherLabelSnow1",
+        "weatherLabelSnow2",
+        "weatherLabelSnow3",
+    ],
+}
+
 # =====================================================================
 # Recommendation configuration
 # =====================================================================
