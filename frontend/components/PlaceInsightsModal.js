@@ -1427,15 +1427,19 @@ const PlaceInsightsModal = ({
                       </View>
                     )}
 
-                    {/* Rating + Match line */}
-                    {placeRating != null && (
-                      <View style={s.ratingRow}>
-                        <Text style={s.ratingVal}>{placeRating} Star</Text>
-                      </View>
-                    )}
-
                     {/* ──── Divider ──── */}
                     <View style={s.divider} />
+
+                    {/* Rating */}
+                    {placeRating != null && (
+                      <View style={s.detailRow}>
+                        <Text style={s.detailLabel}>Rating:</Text>
+                        <View style={[s.detailContent, { flexDirection: 'row', alignItems: 'center' }]}>
+                          <Text style={[s.detailValue, { flex: 0 }]}>{placeRating}</Text>
+                          <Ionicons name="star" size={11} color="#00000070" style={{ marginLeft: 3 }} />
+                        </View>
+                      </View>
+                    )}
 
                     {/* Opening hours — single line */}
                     <View style={s.detailRow}>
@@ -2100,27 +2104,6 @@ const s = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 19,
     fontFamily: FontFamily.interRegular,
-  },
-
-  /* Rating + Match row */
-  ratingRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  ratingVal: {
-    fontSize: 12,
-    color: '#000',
-    fontWeight: '500',
-    fontFamily: FontFamily.interMedium,
-  },
-  ratingDot: { fontSize: 12, color: '#bbb' },
-  matchVal: {
-    fontSize: 12,
-    color: '#000',
-    fontWeight: '500',
-    fontFamily: FontFamily.interMedium,
   },
 
   /* Divider */
