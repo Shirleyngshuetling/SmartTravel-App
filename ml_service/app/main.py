@@ -585,6 +585,7 @@ def _get_recommended(
     is_cold_start = not has_learned and not has_plan_prefs and not has_learned_prefs
 
     n_random = random_sample_count if random_sample_count is not None else DEFAULT_RANDOM_SAMPLE_COUNT
+    n_random = max(n_random, 0)
     ranked_limit = max(limit - n_random, 1)
     thompson_pool_size = min(limit * THOMPSON_POOL_MULTIPLIER, len(candidates)) if not is_cold_start else ranked_limit
 
@@ -612,7 +613,31 @@ def _get_recommended(
         # Thompson sampling: blend deterministic ensemble scores with
         # stochastic per-tag affinity samples for exploration.
         fs_doc_for_thompson = load_thompson_doc(user_id, plan_id, behavioral)
-        results = thompson_resample(results, candidates, fs_doc_for_thompson, epsilon=THOMPSON_EPSILON, top_k=limit)
+        results = thompson_resample(results, candidates, fs_doc_for_thompson, epsilon=THOMPSON_EPSILON, top_k=ranked_limit)
+
+    # --- Append random exploration samples ---
+    if n_random > 0 and len(results) < limit:
+        existing_ids = {str(item.get("place_id", "")) for item in results}
+        remaining = candidates[~candidates["osm_id"].astype(str).isin(existing_ids)]
+        remaining_slots = max(limit - len(results), 0)
+        if not remaining.empty and remaining_slots > 0:
+            sample_n = min(n_random, remaining_slots, len(remaining))
+            sampled = remaining.sample(n=sample_n, replace=False)
+            for _, row in sampled.iterrows():
+                results.append({
+                    "place_id": row["osm_id"],
+                    "name": row["name"],
+                    "category": row["category"],
+                    "city": row["city"],
+                    "prediction": float(row["popularity_score"]) * 5.0,
+                    "poi_tags": row.get("poi_tags", ""),
+                    "poi_cuisines": row.get("poi_cuisines", ""),
+                    "popularity_score": row["popularity_score"],
+                    "tag_match_ratio": 0.0,
+                    "weighted_match_score": 0.0,
+                    "event_boost": 0.0,
+                    "is_random_sample": True,
+                })
 
     # Dedupe: remove duplicate place_ids while preserving rank order.
     results = dedupe_ranked_results(results)
