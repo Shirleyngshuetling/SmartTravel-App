@@ -282,112 +282,6 @@ Generate 100 places and save to JSON for offline analysis.
 docker compose exec backend node scripts/pregenerate-insights.js
 ```
 
-## Import Insights (Bulk Load)
-
-The `import-insights.js` script loads pre-generated insights from a JSON file into the database. This is useful for seeding a fresh database without running Ollama, or migrating insights between environments.
-
-**Run command:**
-```bash
-docker compose exec backend node scripts/import-insights.js insights.json
-```
-
-Or using environment variable:
-```bash
-IMPORT_FILE=insights.json docker compose exec backend node scripts/import-insights.js
-```
-
-### JSON Format
-
-The import file must be a JSON array of insight records:
-
-```json
-[
-  {
-    "place_id": "705943623",
-    "preference_tag": "chill_cafe",
-    "dynamic_tags": ["Hidden Gem", "Local Favourite"],
-    "short_description": "Cozy pub perfect for unwinding after sightseeing",
-    "pro_tips": ["Try the seasonal ale", "Sit by the fireplace"],
-    "crowd_vibe_guess": "Relaxed locals and tourists mingling"
-  },
-  {
-    "place_id": "705943623",
-    "preference_tag": "culture",
-    "dynamic_tags": ["Historic Landmark", "Rainy Day Escape"],
-    "short_description": "A Victorian pub with rich local history",
-    "pro_tips": ["Ask about the original builders", "Visit during heritage week"],
-    "crowd_vibe_guess": "History enthusiasts and casual diners"
-  }
-]
-```
-
-### Required Fields
-
-| Field | Required | Description |
-|-------|----------|-------------|
-| `place_id` | Yes | UUID of the place in `places_of_interest` |
-| `preference_tag` | Yes | One of 7 preference tags |
-| `dynamic_tags` | No | Array of tag strings |
-| `short_description` | No | Brief description text |
-| `pro_tips` | No | Array of tip strings |
-| `crowd_vibe_guess` | No | Atmosphere description |
-
-Records missing `place_id` or `preference_tag` are skipped with a warning.
-
-### Upsert Behavior
-
-The import uses **upsert** (INSERT ... ON CONFLICT UPDATE):
-- **New records**: Inserted into the database
-- **Existing records**: Updated with new values
-- This allows re-importing to update old insights
-
-### Use Cases
-
-#### 1. Seed Fresh Database
-```bash
-# Generate insights on a machine with Ollama
-PREGEN_OUTPUT_FILE=./insights.json PREGEN_LIMIT=100 docker compose exec backend node scripts/pregenerate-insights.js
-
-# Copy insights.json to new machine
-# Import without needing Ollama
-docker cp insights.json backend:/app/insights.json
-docker compose exec backend node scripts/import-insights.js /app/insights.json
-```
-Useful for CI/CD pipelines or fresh environment setup.
-
-#### 2. Migrate Between Environments
-```bash
-# Export from staging
-docker compose exec backend node scripts/pregenerate-insights.js
-
-# Import to production (no Ollama needed)
-docker compose exec backend node scripts/import-insights.js ./insights.json
-```
-
-#### 3. Update Specific Insights
-```bash
-# Edit JSON file manually to fix typos or improve content
-# Re-import - only updates the records in the JSON
-docker compose exec backend node scripts/import-insights.js ./corrected-insights.json
-```
-
-### Output
-
-```
-Found 150 records to import
-
-++..++.+....++........++
-
-Done.
-  Inserted: 45
-  Updated:  102
-  Errors:   3
-```
-
-- **Inserted**: New records added
-- **Updated**: Existing records refreshed
-- **Errors**: Failed imports (likely invalid place_id)
-
 ## Performance
 
 ### Estimating Runtime
@@ -411,15 +305,6 @@ Done.
 - **Concurrency=10**: ~2GB RAM, 100% CPU on Ollama server
 
 **Recommendation**: Start with `CONCURRENCY=2`, increase if Ollama can handle it.
-
-## Benefits
-
-| Before Pregeneration | After Pregeneration |
-|---------------------|---------------------|
-| 3-10 second wait for insights | ⚡ Instant (database read) |
-| API costs per view | 📉 Zero marginal cost |
-| Rate limiting issues | ✅ Predictable usage |
-| Poor UX with spinners | ✅ Smooth UI |
 
 ## Maintenance
 
@@ -481,8 +366,7 @@ Errors:    2
 
 ## Related Files
 
-- **Pregenerate Script**: `backend/scripts/pregenerate-insights.js`
-- **Import Script**: `backend/scripts/import-insights.js`
+- **Script**: `backend/scripts/pregenerate-insights.js`
 - **Service**: `backend/src/services/aiInsightsService.js`
 - **Database**: `database/init_postgres.sql` (ai_insights_cache table)
 - **API Endpoint**: `backend/src/controllers/placeController.js` (uses cached insights)
