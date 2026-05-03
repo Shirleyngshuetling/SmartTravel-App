@@ -81,6 +81,7 @@ from app.config import (
     DEFAULT_AGGREGATION_INTERVAL_MINUTES,
     DEFAULT_TRAINING_INTERVAL_MINUTES,
     DEFAULT_ALPHA,
+    MAX_ALPHA,
     FALLBACK_WEATHER,
     FALLBACK_TEMP_SINGLE,
     FALLBACK_TEMP_MULTI,
@@ -167,12 +168,18 @@ def _get_optimal_alpha() -> float:
             results_df = pd.read_csv(results_path)
             if not results_df.empty:
                 best_row = results_df.loc[results_df["mean_ndcg"].idxmax()]
-                alpha = float(best_row["alpha"])
-                print(f"[ALPHA] Using optimal alpha={alpha:.4f} from tuning")
+                raw_alpha = float(best_row["alpha"])
+                alpha = min(raw_alpha, MAX_ALPHA)
+                if alpha != raw_alpha:
+                    print(
+                        f"[ALPHA] Capped alpha from {raw_alpha:.4f} to {alpha:.4f}"
+                    )
+                else:
+                    print(f"[ALPHA] Using optimal alpha={alpha:.4f} from tuning")
                 return alpha
     except Exception as e:
         print(f"[ALPHA] Could not load alpha tuning results: {e}")
-    return DEFAULT_ALPHA
+    return min(DEFAULT_ALPHA, MAX_ALPHA)
 
 
 def _reload_predictor() -> None:
