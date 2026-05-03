@@ -91,10 +91,10 @@ WEATHER_LABELS: dict[str, list[str]] = {
 # =====================================================================
 # Recommendation configuration
 # =====================================================================
-DEFAULT_RANDOM_SAMPLE_COUNT: int = 5
+DEFAULT_RANDOM_SAMPLE_COUNT: int = 8
 """Extra randomly-sampled POIs appended to the recommended feed."""
 
-THOMPSON_EPSILON: float = 0.3
+THOMPSON_EPSILON: float = 0.5
 """Thompson Sampling exploration weight (0.0 = pure exploitation, 1.0 = pure exploration)."""
 
 BOOST_PER_CATEGORY: float = 0.05
@@ -106,7 +106,7 @@ MAX_EVENT_BOOST: float = 0.20
 EVENT_FETCH_LIMIT: int = 50
 """Total events to fetch across all days for a trip."""
 
-THOMPSON_POOL_MULTIPLIER: int = 2
+THOMPSON_POOL_MULTIPLIER: int = 3
 """Multiplier on limit for Thompson-sampling candidate pool size."""
 
 # =====================================================================
