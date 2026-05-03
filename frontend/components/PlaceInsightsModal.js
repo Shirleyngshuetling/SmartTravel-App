@@ -48,7 +48,7 @@ import { useThemeColor } from '../utils/themeUtils';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 const HERO_HEIGHT = 350;
-const SWIPE_COMPLETE_RATIO = 0.5; // must drag left at least 50% of card width to advance
+const SWIPE_COMPLETE_RATIO = 0.3; // must drag left at least 30% of card width to advance
 const SWIPE_ACTIVATION_X = 30; // initial horizontal distance required before taking over vertical scroll
 const SWIPE_ACTIVATION_Y = 18; // small vertical movement should keep normal scroll behavior
 const HORIZONTAL_INTENT_RATIO = 2.2; // horizontal must clearly dominate vertical before activating swipe
@@ -1235,7 +1235,7 @@ const PlaceInsightsModal = ({
               >
                 <Ionicons name="chevron-back" size={16} color={swipeGapHintAccent} />
                 <Text style={[s.swipeGapHintText, { color: swipeGapHintAccent }]}>
-                  Release past 50% to view next similar POI
+                  Release past 30% to view next similar POI
                 </Text>
               </Animated.View>
             </View>
@@ -1427,15 +1427,19 @@ const PlaceInsightsModal = ({
                       </View>
                     )}
 
-                    {/* Rating + Match line */}
-                    {placeRating != null && (
-                      <View style={s.ratingRow}>
-                        <Text style={s.ratingVal}>{placeRating} Star</Text>
-                      </View>
-                    )}
-
                     {/* ──── Divider ──── */}
                     <View style={s.divider} />
+
+                    {/* Rating */}
+                    {placeRating != null && (
+                      <View style={s.detailRow}>
+                        <Text style={s.detailLabel}>Rating:</Text>
+                        <View style={[s.detailContent, { flexDirection: 'row', alignItems: 'center' }]}>
+                          <Text style={[s.detailValue, { flex: 0 }]}>{placeRating}</Text>
+                          <Ionicons name="star" size={11} color="#00000070" style={{ marginLeft: 3 }} />
+                        </View>
+                      </View>
+                    )}
 
                     {/* Opening hours — single line */}
                     <View style={s.detailRow}>
@@ -2100,27 +2104,6 @@ const s = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 19,
     fontFamily: FontFamily.interRegular,
-  },
-
-  /* Rating + Match row */
-  ratingRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  ratingVal: {
-    fontSize: 12,
-    color: '#000',
-    fontWeight: '500',
-    fontFamily: FontFamily.interMedium,
-  },
-  ratingDot: { fontSize: 12, color: '#bbb' },
-  matchVal: {
-    fontSize: 12,
-    color: '#000',
-    fontWeight: '500',
-    fontFamily: FontFamily.interMedium,
   },
 
   /* Divider */
