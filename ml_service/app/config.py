@@ -10,6 +10,9 @@ Import from this module instead of hardcoding values across the codebase.
 DEFAULT_ALPHA: float = 0.85
 """Default DeepFM/XGBoost fusion weight when tuning CSV is unavailable."""
 
+MAX_ALPHA: float = 0.90
+"""Upper bound for DeepFM weight to preserve behavioural responsiveness."""
+
 SCORE_MIN: float = 1.0
 SCORE_MAX: float = 5.0
 """Valid prediction range (1-5 star rating)."""
