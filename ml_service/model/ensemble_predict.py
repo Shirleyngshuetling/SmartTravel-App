@@ -39,12 +39,11 @@ PROJECT_ROOT = CURRENT_DIR.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from app.config import DEFAULT_ALPHA, MAX_ALPHA
 from model.deepfm_predict import DeepFMPredictor
 from model.xgboost_predict import XGBoostPredictor
 
 logger = logging.getLogger(__name__)
-
-DEFAULT_ALPHA = 0.85
 
 # Default XGBoost score when a POI has no behavioural data.
 # 2.0 is below the midpoint (3.0) - we prefer POIs the user has
@@ -75,12 +74,16 @@ class EnsemblePredictor:
         ----------
         alpha : float
             Weight for DeepFM score.  ``1 - alpha`` is applied to XGBoost.
-            Must be in [0, 1].  Typical values: 0.6-0.9.
+            Must be in [0, 1].  Values above MAX_ALPHA are capped.
+            Typical values: 0.6-0.9.
             Higher alpha = more emphasis on tag matching.
             Lower alpha = more emphasis on behavioural signals.
         """
         if not 0.0 <= alpha <= 1.0:
             raise ValueError(f"alpha must be in [0, 1], got {alpha}")
+
+        if alpha > MAX_ALPHA:
+            alpha = MAX_ALPHA
 
         self.alpha = alpha
         print(f"\n[ENSEMBLE] Initializing with alpha={alpha:.2f} "
@@ -102,10 +105,13 @@ class EnsemblePredictor:
         Parameters
         ----------
         alpha : float
-            New DeepFM weight (must be in [0, 1]).
+            New DeepFM weight (must be in [0, 1]). Values above
+            MAX_ALPHA are capped.
         """
         if not 0.0 <= alpha <= 1.0:
             raise ValueError(f"alpha must be in [0, 1], got {alpha}")
+        if alpha > MAX_ALPHA:
+            alpha = MAX_ALPHA
         self.alpha = alpha
 
     # ------------------------------------------------------------------
