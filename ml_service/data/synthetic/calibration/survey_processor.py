@@ -421,6 +421,20 @@ RANK_VALUE_MAP = {
 # Helpers
 # ==========================================================
 def _clean_text(value: Any) -> str:
+    """
+    Convert a raw survey cell value into a stable comparison string.
+
+    Parameters
+    ----------
+    value : Any
+        Raw value read from the survey export.
+
+    Returns
+    -------
+    str
+        Trimmed text with whitespace, newlines, and common unicode dash
+        variants normalised for reliable matching.
+    """
     if value is None:
         return ""
     if isinstance(value, float) and pd.isna(value):
@@ -438,10 +452,36 @@ def _clean_text(value: Any) -> str:
 
 
 def _canonicalize_text(value: Any) -> str:
+    """
+    Produce a lowercase canonical key for survey option matching.
+
+    Parameters
+    ----------
+    value : Any
+        Raw text or survey cell value.
+
+    Returns
+    -------
+    str
+        Lowercase text with repeated whitespace collapsed.
+    """
     return " ".join(_clean_text(value).lower().split())
 
 
 def _normalise_alias_map(alias_map: Dict[str, str] | None) -> Dict[str, str]:
+    """
+    Canonicalise alias mappings before lookup.
+
+    Parameters
+    ----------
+    alias_map : dict or None
+        Mapping from accepted alternate spellings to canonical option labels.
+
+    Returns
+    -------
+    dict
+        Alias mapping with both keys and values converted to canonical text.
+    """
     if not alias_map:
         return {}
     return {
@@ -451,6 +491,24 @@ def _normalise_alias_map(alias_map: Dict[str, str] | None) -> Dict[str, str]:
 
 
 def _resolve_choice(value: Any, valid_options: list[str], alias_map: Dict[str, str] | None = None) -> str | None:
+    """
+    Resolve one survey answer to one of the allowed option labels.
+
+    Parameters
+    ----------
+    value : Any
+        Raw answer value from a survey cell.
+    valid_options : list[str]
+        Supported canonical option labels for the question.
+    alias_map : dict or None
+        Optional aliases for older wording or minor formatting variants.
+
+    Returns
+    -------
+    str or None
+        The matching canonical option label, or ``None`` if the answer cannot
+        be matched.
+    """
     option_lookup = {_canonicalize_text(option): option for option in valid_options}
     aliases = _normalise_alias_map(alias_map)
     canonical_value = aliases.get(_canonicalize_text(value), _canonicalize_text(value))
@@ -462,6 +520,23 @@ def _map_series(
     mapping: Dict[str, Any],
     alias_map: Dict[str, str] | None = None,
 ) -> pd.Series:
+    """
+    Map a response series from textual answers to numeric or structured values.
+
+    Parameters
+    ----------
+    responses : pandas.Series
+        Survey responses for a single question.
+    mapping : dict
+        Canonical answer labels mapped to their output values.
+    alias_map : dict or None
+        Optional answer aliases used before looking up ``mapping``.
+
+    Returns
+    -------
+    pandas.Series
+        Series containing mapped values, with ``NaN`` for unrecognised answers.
+    """
     normalized_map = {_canonicalize_text(key): value for key, value in mapping.items()}
     aliases = _normalise_alias_map(alias_map)
 
@@ -473,6 +548,20 @@ def _map_series(
 
 
 def _split_multi_select(value: Any) -> list[str]:
+    """
+    Split a multi-select survey cell into individual selected answers.
+
+    Parameters
+    ----------
+    value : Any
+        Raw Microsoft Forms cell value, usually separated by semicolons.
+
+    Returns
+    -------
+    list[str]
+        Cleaned selected option strings. Empty or missing values return an
+        empty list.
+    """
     cleaned = _clean_text(value)
     if not cleaned:
         return []
@@ -486,6 +575,24 @@ def _selection_rates(
     valid_options: list[str],
     alias_map: Dict[str, str] | None = None,
 ) -> Dict[str, float]:
+    """
+    Calculate per-option selection rates for a multi-select question.
+
+    Parameters
+    ----------
+    responses : pandas.Series
+        Raw response values for a multi-select survey question.
+    valid_options : list[str]
+        Canonical options that should be counted.
+    alias_map : dict or None
+        Optional aliases for accepted wording variants.
+
+    Returns
+    -------
+    dict[str, float]
+        Mapping of selected option labels to the proportion of respondents who
+        selected them. Options with zero selections are omitted.
+    """
     counts = {option: 0 for option in valid_options}
     respondent_count = 0
 
@@ -517,6 +624,24 @@ def _single_choice_distribution(
     valid_options: list[str],
     alias_map: Dict[str, str] | None = None,
 ) -> Dict[str, float]:
+    """
+    Calculate a probability distribution for a single-choice question.
+
+    Parameters
+    ----------
+    responses : pandas.Series
+        Raw response values for a single-choice survey question.
+    valid_options : list[str]
+        Canonical options that define the distribution order.
+    alias_map : dict or None
+        Optional aliases for accepted wording variants.
+
+    Returns
+    -------
+    dict[str, float]
+        Mapping of every valid option to its observed probability. Returns an
+        empty dictionary if no responses can be resolved.
+    """
     resolved = [
         choice
         for value in responses.dropna()
@@ -531,6 +656,20 @@ def _single_choice_distribution(
 
 
 def _mean_std_distribution(values: pd.Series) -> Dict[str, Any]:
+    """
+    Summarise numeric survey values for calibration.
+
+    Parameters
+    ----------
+    values : pandas.Series
+        Numeric values after answer-to-score mapping.
+
+    Returns
+    -------
+    dict
+        Dictionary containing ``mean``, ``std``, and the raw ``distribution``.
+        Returns an empty dictionary when no numeric values are available.
+    """
     clean_values = values.dropna()
     if clean_values.empty:
         return {}
@@ -542,6 +681,19 @@ def _mean_std_distribution(values: pd.Series) -> Dict[str, Any]:
 
 
 def _extract_country(value: Any) -> str | None:
+    """
+    Extract a recognised country from a free-text home location answer.
+
+    Parameters
+    ----------
+    value : Any
+        Raw location text, expected in a format such as ``"City, Country"``.
+
+    Returns
+    -------
+    str or None
+        Canonical country name if recognised, otherwise ``None``.
+    """
     parts = [part.strip() for part in _clean_text(value).split(",") if part.strip()]
     if not parts:
         return None
@@ -559,6 +711,20 @@ def _extract_country(value: Any) -> str | None:
 
 
 def _normalise_probability_dict(raw_counts: Dict[str, float]) -> Dict[str, float]:
+    """
+    Convert raw counts into probabilities.
+
+    Parameters
+    ----------
+    raw_counts : dict[str, float]
+        Count or weight values keyed by option label.
+
+    Returns
+    -------
+    dict[str, float]
+        Normalised probability values. Empty or non-positive totals return an
+        empty dictionary.
+    """
     total = sum(raw_counts.values())
     if total <= 0:
         return {}
