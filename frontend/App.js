@@ -3,12 +3,14 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useFonts } from 'expo-font';
 import { View, Text, StyleSheet } from 'react-native';
-
+import { I18nextProvider } from 'react-i18next'; // Add this
+import i18n from './utils/i18n';
 // Contexts
 import { AuthProvider } from './contexts/AuthContext';
 import { FavoritesProvider } from './contexts/FavoritesContext';
 import { PlacesProvider } from './contexts/PlacesContext';
 import { TripProvider } from './contexts/TripContext';
+import { VisitProvider } from './contexts/VisitContext';
 
 // Settings Screens
 import CurrencySettings from './settings/CurrencySettings';
@@ -19,25 +21,28 @@ import PersonalSettings from './settings/PersonalSettings';
 import SecuritySettings from './settings/SecuritySettings';
 import ContactSupport from './settings/ContactSupport';
 import PrivacySettings from './settings/PrivacySettings';
+import ChangeEmail from './settings/ChangeEmail';
 
 
 // Main Screens
-import ExploreScreen from './screens/Explore';
-import Tripbag from './screens/Tripbag';
-import Roadmap from './screens/Roadmap.js';
-import ProfileScreen from './screens/Profile';
+import ExploreScreen from './screens/ExploreScreen';
+import TripbagScreen from './screens/TripbagScreen';
+import ScheduleScreen from './screens/ScheduleScreen';
+import VisitScreen from './screens/VisitScreen';
+import ProfileScreen from './screens/ProfileScreen';
+import TripListScreen from './screens/TripListScreen';
 
 // New Onboarding Screens
-import LoginPage from './screens/LoginPage';
-import RealLoginPage from './screens/RealLoginPage';
-import RealSignupPage from './screens/RealSignupPage';
-import ForgotPassword from './screens/ForgotPassword';
-import OTPVerificationPage from './screens/OTPVerificationPage';
-import NewPassword from './screens/NewPassword';
-import StartPage from './screens/StartPage';
-import WherePage from './screens/WherePage.js';
-import NamePage from './screens/NamePage';
-import TindercardPage from './screens/TindercardPage';
+import AuthLandingScreen from './screens/AuthLandingScreen';
+import LoginScreen from './screens/LoginScreen';
+import SignupScreen from './screens/SignupScreen';
+import ForgotPasswordScreen from './screens/ForgotPasswordScreen';
+import OtpVerificationScreen from './screens/OtpVerificationScreen';
+import ResetPasswordScreen from './screens/ResetPasswordScreen';
+import WelcomeScreen from './screens/WelcomeScreen';
+import DestinationSelectionScreen from './screens/DestinationSelectionScreen';
+import TripStyleSelectionScreen from './screens/TripStyleSelectionScreen';
+import PreferenceSwipeScreen from './screens/PreferenceSwipeScreen';
 
 // Services
 import analyticsService from './utils/AnalyticsService';
@@ -66,22 +71,25 @@ const AppNavigator = () => {
         screenOptions={{ headerShown: false, animation: 'none', animationDuration: 0 }}
       >
         {/* Onboarding Screens */}
-        <Stack.Screen name="Login" component={LoginPage} options={{ animation: 'fade' }} />
-        <Stack.Screen name="RealLogin" component={RealLoginPage} options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="RealSignup" component={RealSignupPage} options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="ForgotPassword" component={ForgotPassword} options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="OTPVerificationPage" component={OTPVerificationPage} options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="NewPassword" component={NewPassword} options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="StartPage" component={StartPage} options={{ animation: 'fade' }} />
-        <Stack.Screen name="WherePage" component={WherePage} options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="NamePage" component={NamePage} options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="TindercardPage" component={TindercardPage} options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="Login" component={AuthLandingScreen} options={{ animation: 'fade' }} />
+        <Stack.Screen name="RealLogin" component={LoginScreen} options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="RealSignup" component={SignupScreen} options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="OTPVerificationPage" component={OtpVerificationScreen} options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="NewPassword" component={ResetPasswordScreen} options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="StartPage" component={WelcomeScreen} options={{ animation: 'fade' }} />
+        <Stack.Screen name="WherePage" component={DestinationSelectionScreen} options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="NamePage" component={TripStyleSelectionScreen} options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="TindercardPage" component={PreferenceSwipeScreen} options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="ChangeEmail" component={ChangeEmail} options={{ animation: 'slide_from_right' }} />
 
         {/* Main App Screens */}
         <Stack.Screen name="Explore" component={ExploreScreen} />
-        <Stack.Screen name="Tripbag" component={Tripbag} />
-        <Stack.Screen name="Roadmap" component={Roadmap} />
+        <Stack.Screen name="Tripbag" component={TripbagScreen} />
+        <Stack.Screen name="Schedule" component={ScheduleScreen} />
+        <Stack.Screen name="Visit" component={VisitScreen} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
+        <Stack.Screen name="TripList" component={TripListScreen} options={{ animation: 'slide_from_right', animationDuration: 350 }} />
 
         {/* Settings */}
         <Stack.Screen name="CurrencySettings" component={CurrencySettings} options={{ animation: 'slide_from_right', animationDuration: 350 }} />
@@ -127,15 +135,19 @@ const App = () => {
   }
 
   return (
-    <AuthProvider>
-      <PlacesProvider>
-        <FavoritesProvider>
-          <TripProvider>
-            {hideSplashScreen ? <AppNavigator /> : <LoginPage />}
-          </TripProvider>
+    <I18nextProvider i18n={i18n}>
+      <AuthProvider>
+        <PlacesProvider>
+          <FavoritesProvider>
+            <TripProvider>
+              <VisitProvider>
+                {hideSplashScreen ? <AppNavigator /> : <AuthLandingScreen />}
+              </VisitProvider>
+            </TripProvider>
         </FavoritesProvider>
       </PlacesProvider>
     </AuthProvider>
+  </I18nextProvider>
   );
 };
 

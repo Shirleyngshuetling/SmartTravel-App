@@ -10,10 +10,10 @@ export default {
     slug: "smart-travel-app",
     version: "1.0.0",
     orientation: "portrait",
-    icon: "./assets/icon.png",
+    icon: "./appPhoto/V1_logo.png",
     userInterfaceStyle: "light",
     splash: {
-      image: "./assets/splash.png",
+      image: "./appPhoto/V1_logo.png",
       resizeMode: "contain",
       backgroundColor: "#ffffff"
     },
@@ -29,7 +29,7 @@ export default {
     },
     android: {
       adaptiveIcon: {
-        foregroundImage: "./assets/adaptive-icon.png",
+        foregroundImage: "./appPhoto/V1_logo_adaptive.png",
         backgroundColor: "#FFFFFF"
       },
       package: "com.smarttravel.app",
@@ -46,7 +46,7 @@ export default {
       usesCleartextTraffic: true // Allow HTTP requests (needed for tile servers)
     },
     web: {
-      favicon: "./assets/favicon.png"
+      favicon: "./appPhoto/V1_logo.png"
     },
     plugins: [
       "expo-font"

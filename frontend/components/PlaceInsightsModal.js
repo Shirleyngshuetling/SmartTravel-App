@@ -6,7 +6,7 @@
  * Supports native swipe-right gesture to go back through the navigation stack.
  */
 
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -22,7 +22,6 @@ import {
   Platform,
   Linking,
   Alert,
-  PanResponder,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -35,17 +34,25 @@ import {
   buildSearchQuery,
 } from '../utils/ExternalSearchService';
 import MapSection from './MapSection';
-import NearbyPlaceCard from './NearbyPlaceCard';
+import PlaceInsightsNearbyCard from './PlaceInsightsNearbyCard';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { usePlaces } from '../contexts/PlacesContext';
 import analyticsService from '../utils/AnalyticsService';
 import { useApiClient } from '../utils/apiClient';
 import useCardTracker from '../hooks/useCardTracker';
+import { useTranslation } from 'react-i18next';
+import { deriveOpeningHoursState } from '../utils/openingHours';
+import { normalizeOllamaInsights } from '../utils/placeDataNormalization';
+import { useThemeColor } from '../utils/themeUtils';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
 const HERO_HEIGHT = 350;
-const SWIPE_THRESHOLD = 80; // minimum horizontal distance to trigger back gesture
+const SWIPE_COMPLETE_RATIO = 0.3; // must drag left at least 30% of card width to advance
+const SWIPE_ACTIVATION_X = 30; // initial horizontal distance required before taking over vertical scroll
+const SWIPE_ACTIVATION_Y = 18; // small vertical movement should keep normal scroll behavior
+const HORIZONTAL_INTENT_RATIO = 2.2; // horizontal must clearly dominate vertical before activating swipe
+const HORIZONTAL_FINISH_RATIO = 1.6; // require mostly-horizontal total gesture before completing swipe
 
 /* ─────────────── Category icon mapping for content cards ─────────────── */
 const CATEGORY_ICONS = {
@@ -90,33 +97,42 @@ function parseOpeningHours(openingHours) {
   if (!openingHours || openingHours === 'None' || openingHours === 'NULL') {
     return { text: 'Whole day', isOpen: null };
   }
-  if (typeof openingHours === 'string') {
-    const isOpen = openingHours.toLowerCase().includes('open');
-    return { text: openingHours, isOpen };
+
+  const parsed = deriveOpeningHoursState(openingHours);
+  if (parsed.text) {
+    return parsed;
   }
-  if (typeof openingHours === 'object') {
-    const { openNow, weekdayDescriptions } = openingHours;
-    if (!weekdayDescriptions || weekdayDescriptions.length === 0) {
-      return { text: 'Whole day', isOpen: openNow };
-    }
-    const today = new Date().getDay();
-    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const todayHours = weekdayDescriptions.find((d) => d.startsWith(dayNames[today]));
-    if (todayHours) {
-      const timeMatch = todayHours.match(/:\s*(.+)$/);
-      if (timeMatch) {
-        const t = timeMatch[1].trim();
-        if (t.toLowerCase() === 'closed') return { text: 'Closed', isOpen: false };
-        if (t.toLowerCase().includes('open 24 hours')) return { text: 'Open 24 hours', isOpen: true };
-        const simplified = t
-          .replace(/\s*AM/g, 'AM').replace(/\s*PM/g, 'PM')
-          .replace(/\s*–\s*/g, '-').replace(/\s*-\s*/g, '-')
-          .replace(/:00/g, '');
-        return { text: simplified, isOpen: openNow };
-      }
-    }
-  }
-  return { text: 'Whole day', isOpen: null };
+
+  return { text: 'Whole day', isOpen: parsed.isOpen };
+}
+
+/* ─────────────── Nearby list sanitizer ─────────────── */
+function dedupeNearbyPlaces(places) {
+  if (!Array.isArray(places)) return [];
+
+  const seenIds = new Set();
+  const seenNameCoords = new Set();
+
+  return places.filter((place) => {
+    if (!place) return false;
+
+    const id = place.id != null ? String(place.id) : null;
+    if (id && seenIds.has(id)) return false;
+
+    const normalizedName = String(place.place_name || place.name || '').trim().toLowerCase();
+    const lat = Number.parseFloat(place.lat);
+    const lon = Number.parseFloat(place.lon);
+    const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
+    const nameCoordKey = normalizedName && hasCoords
+      ? `${normalizedName}|${lat.toFixed(5)}|${lon.toFixed(5)}`
+      : null;
+
+    if (nameCoordKey && seenNameCoords.has(nameCoordKey)) return false;
+
+    if (id) seenIds.add(id);
+    if (nameCoordKey) seenNameCoords.add(nameCoordKey);
+    return true;
+  });
 }
 
 /* ─────────────── Map Navigation Helper ─────────────── */
@@ -130,7 +146,7 @@ function openMapsNavigation(lat, lon, label) {
   Linking.openURL(url).catch((err) => console.error('Failed to open maps:', err));
 }
 
-/* ─────────────── Tracked wrapper for NearbyPlaceCard ─────────────── */
+/* ─────────────── Tracked wrapper for PlaceInsightsNearbyCard ─────────────── */
 function TrackedNearbyPlaceCard({ place, onPress, rank, onRegisterChecker }) {
   const { cardRef, onLayout, checkVisibility } = useCardTracker(
     {
@@ -148,7 +164,7 @@ function TrackedNearbyPlaceCard({ place, onPress, rank, onRegisterChecker }) {
     return () => { if (onRegisterChecker) onRegisterChecker(key, null); };
   }, [onRegisterChecker, place.id, rank, checkVisibility]);
 
-  return <NearbyPlaceCard place={place} onPress={onPress} cardRef={cardRef} onLayout={onLayout} />;
+  return <PlaceInsightsNearbyCard place={place} onPress={onPress} cardRef={cardRef} onLayout={onLayout} />;
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -164,15 +180,33 @@ const PlaceInsightsModal = ({
   onNavigateToPlace,
   placeData = {},
 }) => {
+  const { t } = useTranslation();
   const { apiFetch } = useApiClient();
-  const { fetchPlaceDetails: fetchCachedPlaceDetails } = usePlaces();
+  const theme = useThemeColor();
+  const { fetchPlaceDetails: fetchCachedPlaceDetails, getPlace, cachePlaces } = usePlaces();
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState(null);
+  const [showAiDisclaimer, setShowAiDisclaimer] = useState(false);
+  const heroOverlayOpacity = useRef(new Animated.Value(1)).current;
+  const heroOverlayShown = useRef(true);
+  const toggleHeroOverlay = () => {
+    const toValue = heroOverlayShown.current ? 0 : 1;
+    heroOverlayShown.current = !heroOverlayShown.current;
+    Animated.timing(heroOverlayOpacity, {
+      toValue,
+      duration: 250,
+      useNativeDriver: true,
+    }).start();
+  };
   const [details, setDetails] = useState(null);
   const [, setFunctionTab] = useState('search'); // 'search' | 'nearby'
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
   const [loadingNearby, setLoadingNearby] = useState(false);
+  const [similarPlaces, setSimilarPlaces] = useState([]);
+  const [alsoSavedPlaces, setAlsoSavedPlaces] = useState([]);
+  const [loadingAlsoSaved, setLoadingAlsoSaved] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
   const [selectedEngine, setSelectedEngine] = useState('google');
   const [selectedCategory, setSelectedCategory] = useState('Reviews');
 
@@ -194,9 +228,15 @@ const PlaceInsightsModal = ({
 
   const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const nearbyFetched = useRef(false);
+  const nearbyRequestSeqRef = useRef(0);
   const scrollRef = useRef(null);
+  const carouselRef = useRef(null);
   const searchSectionY = useRef(0);
+  const searchSectionHeightRef = useRef(0);
+  const scrollOffsetYRef = useRef(0);
+  const scrollViewTopRef = useRef(0);
   const nearbySectionY = useRef(0);
+  const alsoSavedSectionY = useRef(0);
   const infoCardY = useRef(0);
   // Tracks whether modal was already visible on the previous render of this effect,
   // so we know when activePlaceId changes within an open modal vs the initial open.
@@ -235,74 +275,413 @@ const PlaceInsightsModal = ({
 
   // Derived data — build array of up to 3 images for carousel
   const [activeImageIndex, setActiveImageIndex] = useState(0);
-  const rawImage = activeData.image || activeData.image_urls || details?.image_urls || null;
+  const rawImage = details?.images || activeData.images || activeData.image || activeData.image_urls || details?.image_urls || null;
   const placeImages = React.useMemo(() => {
-    if (!rawImage) return [];
-    if (Array.isArray(rawImage)) return rawImage.slice(0, 3);
-    if (typeof rawImage === 'string' && rawImage.includes(',')) {
-      return rawImage.split(',').map((u) => u.trim()).filter(Boolean).slice(0, 3);
+    let imgs = [];
+    if (!rawImage) imgs = [];
+    else if (Array.isArray(rawImage)) imgs = rawImage.slice(0, 3);
+    else if (typeof rawImage === 'string' && rawImage.includes(',')) {
+      imgs = rawImage.split(',').map((u) => u.trim()).filter(Boolean).slice(0, 3);
+    } else {
+      imgs = [rawImage];
     }
-    return [rawImage];
+    // Normalize each item to a string URI; filter out nulls and objects
+    const normalized = imgs.map((img) => {
+      if (!img) return null;
+      if (typeof img === 'string') return img;
+      if (typeof img === 'object' && typeof img.uri === 'string') return img.uri;
+      return null;
+    }).filter(Boolean);
+    console.log('[Carousel] rawImage type:', Array.isArray(rawImage) ? 'array' : typeof rawImage, '| placeImages count:', normalized.length, '| urls:', normalized);
+    return normalized;
   }, [rawImage]);
+  const cachedActivePlace = getPlace(activePlaceId);
   const placeRating = activeData.rating || details?.rating || null;
-  const placeAddress = activeData.location || activeData.address || details?.address || null;
+  const placeAddress = details?.address || cachedActivePlace?.address || activeData.address || activeData.location || null;
   const placeOpenTime = activeData.openTime || activeData.opening_hours || details?.opening_hours || null;
   const placeLat = activeData.lat || details?.lat || null;
   const placeLon = activeData.lon || details?.lon || null;
 
-  // ── Swipe-right gesture to navigate back through nav stack ──
+  // ── Swipe gesture: right = go back, left = next similar place ──
+  // Refs to avoid stale closures in handleTouchEnd
   const navStackRef = useRef(navStack);
   navStackRef.current = navStack;
+  const nearbyPlacesRef = useRef(nearbyPlaces);
+  nearbyPlacesRef.current = nearbyPlaces;
+  const similarPlacesRef = useRef(similarPlaces);
+  similarPlacesRef.current = similarPlaces;
+  const activePlaceIdRef = useRef(activePlaceId);
+  activePlaceIdRef.current = activePlaceId;
+  const activePlaceNameRef = useRef(activePlaceName);
+  activePlaceNameRef.current = activePlaceName;
+  const activePlaceCategoryRef = useRef(activePlaceCategory);
+  activePlaceCategoryRef.current = activePlaceCategory;
+  const activeDataRef = useRef(activeData);
+  activeDataRef.current = activeData;
+
+  // App Store style swipe hint — slides in from right, auto-dismiss
+  const [showSwipeHint, setShowSwipeHint] = useState(false);
+  const swipeHintOpacity = useRef(new Animated.Value(0)).current;
+  const swipeHintSlide = useRef(new Animated.Value(60)).current;
+  const swipeHintShownRef = useRef(false);
 
   const swipeAnim = useRef(new Animated.Value(0)).current;
 
-  const panResponder = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gestureState) => {
-      // Only respond to horizontal right swipes when we can go back
-      return (
-        navStackRef.current.length > 0 &&
-        gestureState.dx > 10 &&
-        Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.5
-      );
-    },
-    onPanResponderMove: (_, gestureState) => {
-      if (gestureState.dx > 0) {
-        swipeAnim.setValue(gestureState.dx);
+  const getNextSimilarPlace = () => {
+    const similar = similarPlacesRef.current;
+    if (!similar || similar.length === 0) return null;
+    const visitedIds = new Set([
+      activePlaceIdRef.current,
+      placeId,
+      ...navStackRef.current.map(entry => entry.placeId),
+    ]);
+    return similar.find(p => !visitedIds.has(p.id)) || null;
+  };
+
+  const handleSwipeToNextSimilar = () => {
+    const next = getNextSimilarPlace();
+    if (next) {
+      // Clear stale content immediately so old place details cannot flash when card recenters.
+      setLoading(true);
+      setError(null);
+      setInsights(null);
+      setDetails(null);
+      handleNearbyPress(next);
+      setShowSwipeHint(false);
+      carouselRef.current?.scrollToOffset({ offset: 0, animated: false });
+    }
+  };
+
+  // ── Raw touch handlers for horizontal swipe (bypasses ScrollView's gesture system) ──
+  const touchStartRef = useRef({ x: 0, y: 0 });
+  const gestureStartArmedRef = useRef(false);
+  const swipingRef = useRef(false);
+  const settlingSwipeRef = useRef(false);
+  const gestureLockRef = useRef('none'); // 'none' | 'vertical' | 'horizontal'
+  const touchInCarouselRef = useRef(false);
+  const activeGestureTouchIdRef = useRef(null);
+  const cardSwipeLockedRef = useRef(false);
+  const swipeTranslateXRef = useRef(0);
+  const engineScrollRef = useRef(null);
+  const categoryScrollRef = useRef(null);
+  const [scrollEnabled, setScrollEnabled] = useState(true);
+  const [cardSwipeLocked, setCardSwipeLocked] = useState(false);
+
+  const setHorizontalScrollEnabled = useCallback((enabled) => {
+    const updateScrollable = (ref) => {
+      ref.current?.setNativeProps?.({ scrollEnabled: enabled });
+      ref.current?.getNativeScrollRef?.()?.setNativeProps?.({ scrollEnabled: enabled });
+    };
+
+    updateScrollable(carouselRef);
+    updateScrollable(engineScrollRef);
+    updateScrollable(categoryScrollRef);
+  }, []);
+
+  const lockCardSwipeInteractions = useCallback(() => {
+    cardSwipeLockedRef.current = true;
+    setScrollEnabled(false);
+    setCardSwipeLocked(true);
+    setHorizontalScrollEnabled(false);
+  }, [setHorizontalScrollEnabled]);
+
+  const releaseCardSwipeInteractions = useCallback(() => {
+    cardSwipeLockedRef.current = false;
+    setScrollEnabled(true);
+    setCardSwipeLocked(false);
+    setHorizontalScrollEnabled(true);
+  }, [setHorizontalScrollEnabled]);
+
+  const getEventTouch = useCallback((e) => {
+    const changedTouch = e.nativeEvent.changedTouches?.[0];
+    if (changedTouch) return changedTouch;
+
+    const activeTouch = e.nativeEvent.touches?.[0];
+    if (activeTouch) return activeTouch;
+
+    return e.nativeEvent;
+  }, []);
+
+  const findTouchByIdentifier = useCallback((touches, identifier) => {
+    if (!touches || identifier == null) return null;
+    return Array.from(touches).find((touch) => touch.identifier === identifier) || null;
+  }, []);
+
+  const getTrackedTouch = useCallback((e) => {
+    const activeTouchId = activeGestureTouchIdRef.current;
+    if (activeTouchId == null) {
+      return getEventTouch(e);
+    }
+
+    return (
+      findTouchByIdentifier(e.nativeEvent.changedTouches, activeTouchId)
+      || findTouchByIdentifier(e.nativeEvent.touches, activeTouchId)
+      || (e.nativeEvent.identifier === activeTouchId ? e.nativeEvent : null)
+    );
+  }, [findTouchByIdentifier, getEventTouch]);
+
+  const didTrackedTouchChange = useCallback((e) => {
+    const activeTouchId = activeGestureTouchIdRef.current;
+    if (activeTouchId == null) {
+      return true;
+    }
+
+    return Boolean(
+      findTouchByIdentifier(e.nativeEvent.changedTouches, activeTouchId)
+      || e.nativeEvent.identifier === activeTouchId
+    );
+  }, [findTouchByIdentifier]);
+
+  const isCardSwipeInProgress = useCallback(() => (
+    cardSwipeLockedRef.current
+    || swipingRef.current
+    || settlingSwipeRef.current
+    || Math.abs(swipeTranslateXRef.current) > 0.5
+  ), []);
+
+  const handleNestedHorizontalTouchStart = useCallback(() => {
+    const ignoreParentSwipe = !isCardSwipeInProgress();
+    touchInCarouselRef.current = ignoreParentSwipe;
+    if (ignoreParentSwipe) {
+      gestureStartArmedRef.current = false;
+    }
+  }, [isCardSwipeInProgress]);
+
+  const handleNestedHorizontalTouchEnd = useCallback(() => {
+    if (!isCardSwipeInProgress()) {
+      touchInCarouselRef.current = false;
+    }
+  }, [isCardSwipeInProgress]);
+
+  const handleTouchStartCapture = useCallback(() => {
+    if (isCardSwipeInProgress()) {
+      return;
+    }
+    touchInCarouselRef.current = false;
+  }, [isCardSwipeInProgress]);
+
+  const isTouchWithinOnlineSearchSection = useCallback((touchY) => {
+    if (!Number.isFinite(touchY) || searchSectionHeightRef.current <= 0) {
+      return false;
+    }
+
+    const top = scrollViewTopRef.current + searchSectionY.current - scrollOffsetYRef.current;
+    const bottom = top + searchSectionHeightRef.current;
+    return touchY >= top && touchY <= bottom;
+  }, []);
+
+  const handleTouchStart = useCallback((e) => {
+    gestureStartArmedRef.current = false;
+    const touchY = e.nativeEvent.locationY;
+
+    if (isTouchWithinOnlineSearchSection(touchY)) {
+      touchInCarouselRef.current = true;
+      activeGestureTouchIdRef.current = null;
+      swipingRef.current = false;
+      gestureLockRef.current = 'none';
+      return;
+    }
+
+    if (touchInCarouselRef.current) {
+      return;
+    }
+
+    const touch = getEventTouch(e);
+    const touchIdentifier = touch?.identifier;
+
+    if (
+      activeGestureTouchIdRef.current != null
+      && (touchIdentifier == null || touchIdentifier !== activeGestureTouchIdRef.current)
+    ) {
+      return;
+    }
+
+    if (isCardSwipeInProgress()) {
+      return;
+    }
+
+    activeGestureTouchIdRef.current = touchIdentifier ?? null;
+    touchStartRef.current = { x: touch.pageX, y: touch.pageY };
+    swipingRef.current = false;
+    gestureLockRef.current = 'none';
+    gestureStartArmedRef.current = true;
+  }, [getEventTouch, isCardSwipeInProgress, isTouchWithinOnlineSearchSection]);
+
+  const handleTouchMove = useCallback((e) => {
+    if (touchInCarouselRef.current || !gestureStartArmedRef.current) return;
+
+    const touch = getTrackedTouch(e);
+    if (!touch) return;
+
+    const dx = touch.pageX - touchStartRef.current.x;
+    const dy = touch.pageY - touchStartRef.current.y;
+    const absDx = Math.abs(dx);
+    const absDy = Math.abs(dy);
+
+    if (gestureLockRef.current === 'none') {
+      if (absDx < 12 && absDy < 12) return;
+
+      // Early vertical lock so upward/downward scroll does not accidentally trigger card swipe.
+      if (absDy >= SWIPE_ACTIVATION_Y && absDy > absDx * 1.15) {
+        gestureLockRef.current = 'vertical';
+        return;
       }
-    },
-    onPanResponderRelease: (_, gestureState) => {
-      if (gestureState.dx > SWIPE_THRESHOLD && navStackRef.current.length > 0) {
-        // Animate out then go back
-        Animated.timing(swipeAnim, {
-          toValue: SCREEN_WIDTH,
-          duration: 200,
-          useNativeDriver: true,
-        }).start(() => {
-          handleGoBack();
-          swipeAnim.setValue(-SCREEN_WIDTH);
-          Animated.timing(swipeAnim, {
-            toValue: 0,
-            duration: 250,
-            useNativeDriver: true,
-          }).start();
+
+      // Only commit to left swipe when horizontal intent is very clear.
+      if (
+        dx < 0
+        && absDx >= SWIPE_ACTIVATION_X
+        && absDx > absDy * HORIZONTAL_INTENT_RATIO
+        && similarPlacesRef.current.length > 0
+      ) {
+        gestureLockRef.current = 'horizontal';
+        swipingRef.current = true;
+        settlingSwipeRef.current = false;
+        lockCardSwipeInteractions();
+      }
+    }
+
+    if (gestureLockRef.current !== 'horizontal' || !swipingRef.current) {
+      return;
+    }
+
+    // Only allow leftward drag (negative dx), clamp to 0
+    swipeAnim.setValue(Math.min(0, dx));
+  }, [getTrackedTouch, swipeAnim, lockCardSwipeInteractions]);
+
+  const handleTouchEnd = useCallback((e) => {
+    if (touchInCarouselRef.current) {
+      touchInCarouselRef.current = false;
+      gestureStartArmedRef.current = false;
+      return;
+    }
+
+    if (!didTrackedTouchChange(e)) {
+      if (!swipingRef.current) {
+        gestureStartArmedRef.current = false;
+      }
+      return;
+    }
+
+    const touch = getTrackedTouch(e);
+    activeGestureTouchIdRef.current = null;
+    gestureStartArmedRef.current = false;
+
+    if (!touch) {
+      swipingRef.current = false;
+      gestureLockRef.current = 'none';
+      if (!settlingSwipeRef.current) {
+        releaseCardSwipeInteractions();
+      }
+      return;
+    }
+
+    const wasSwiping = swipingRef.current;
+    swipingRef.current = false;
+    gestureLockRef.current = 'none';
+    if (!wasSwiping) {
+      if (!settlingSwipeRef.current) {
+        releaseCardSwipeInteractions();
+      }
+      return;
+    }
+
+    const dx = touch.pageX - touchStartRef.current.x;
+    const dy = touch.pageY - touchStartRef.current.y;
+    const draggedRatio = Math.abs(dx) / SCREEN_WIDTH;
+
+    if (
+      dx < 0
+      && draggedRatio >= SWIPE_COMPLETE_RATIO
+      && Math.abs(dx) > Math.abs(dy) * HORIZONTAL_FINISH_RATIO
+      && getNextSimilarPlace()
+    ) {
+      settlingSwipeRef.current = true;
+      // Slide current card off to the left, then swap content and reset
+      Animated.timing(swipeAnim, {
+        toValue: -SCREEN_WIDTH, duration: 200, useNativeDriver: true,
+      }).start(() => {
+        handleSwipeToNextSimilar();
+        requestAnimationFrame(() => {
+          swipeAnim.setValue(0);
+          settlingSwipeRef.current = false;
+          releaseCardSwipeInteractions();
         });
-      } else {
-        // Snap back
-        Animated.spring(swipeAnim, {
-          toValue: 0,
-          useNativeDriver: true,
-          tension: 100,
-          friction: 10,
-        }).start();
-      }
-    },
-    onPanResponderTerminate: () => {
+      });
+    } else {
+      settlingSwipeRef.current = true;
       Animated.spring(swipeAnim, {
-        toValue: 0,
-        useNativeDriver: true,
-      }).start();
-    },
-  }), []);
+        toValue: 0, useNativeDriver: true, tension: 100, friction: 10,
+      }).start(() => {
+        settlingSwipeRef.current = false;
+        releaseCardSwipeInteractions();
+      });
+    }
+  }, [didTrackedTouchChange, getTrackedTouch, swipeAnim, releaseCardSwipeInteractions]);
+
+  const handleTouchCancel = useCallback((e) => {
+    if (touchInCarouselRef.current) {
+      touchInCarouselRef.current = false;
+      gestureStartArmedRef.current = false;
+      return;
+    }
+
+    if (!didTrackedTouchChange(e)) {
+      if (!swipingRef.current) {
+        gestureStartArmedRef.current = false;
+      }
+      return;
+    }
+
+    activeGestureTouchIdRef.current = null;
+    gestureStartArmedRef.current = false;
+    const wasSwiping = swipingRef.current;
+    swipingRef.current = false;
+    gestureLockRef.current = 'none';
+    if (!wasSwiping) {
+      if (!settlingSwipeRef.current) {
+        releaseCardSwipeInteractions();
+      }
+      return;
+    }
+    settlingSwipeRef.current = true;
+    Animated.spring(swipeAnim, {
+      toValue: 0,
+      useNativeDriver: true,
+      tension: 100,
+      friction: 10,
+    }).start(() => {
+      settlingSwipeRef.current = false;
+      releaseCardSwipeInteractions();
+    });
+  }, [didTrackedTouchChange, swipeAnim, releaseCardSwipeInteractions]);
+
+  useEffect(() => {
+    const listenerId = swipeAnim.addListener(({ value }) => {
+      swipeTranslateXRef.current = value;
+    });
+
+    return () => {
+      swipeAnim.removeListener(listenerId);
+    };
+  }, [swipeAnim]);
+
+  useEffect(() => {
+    setHorizontalScrollEnabled(!cardSwipeLocked);
+  }, [cardSwipeLocked, setHorizontalScrollEnabled]);
+
+  useEffect(() => {
+    // Prevent stale swipe translation from leaking into newly displayed cards.
+    activeGestureTouchIdRef.current = null;
+    gestureStartArmedRef.current = false;
+    cardSwipeLockedRef.current = false;
+    swipeTranslateXRef.current = 0;
+    swipingRef.current = false;
+    settlingSwipeRef.current = false;
+    gestureLockRef.current = 'none';
+    swipeAnim.setValue(0);
+    releaseCardSwipeInteractions();
+  }, [activePlaceId, visible, swipeAnim, releaseCardSwipeInteractions]);
 
   // Reset internal nav state when modal opens/closes or placeId prop changes
   useEffect(() => {
@@ -340,6 +719,8 @@ const PlaceInsightsModal = ({
       setInsights(null);
       nearbyFetched.current = false;
       setNearbyPlaces([]);
+      setSimilarPlaces([]);
+      setAlsoSavedPlaces([]);
       setDetails(null);
       setSelectedEngine('google');
       setSelectedCategory('Reviews');
@@ -353,10 +734,10 @@ const PlaceInsightsModal = ({
       postVisitDirty.current = false;
       fetchInsights();
       fetchNearbyPlaces();
+      fetchSimilarPlaces();
+      fetchAlsoSavedPlaces();
       fetchUserFeedback();
-      if (!activeData.image || !activeData.lat) {
-        fetchPlaceDetails();
-      }
+      fetchPlaceDetails();
       scrollRef.current?.scrollTo({ y: 0, animated: false });
     }
     prevVisibleRef.current = visible;
@@ -373,17 +754,65 @@ const PlaceInsightsModal = ({
     }
   }, [visible]);
 
+  // Show swipe hint once when similar places first load — slide in, nudge left, then dismiss
+  useEffect(() => {
+    if (similarPlaces.length > 0 && visible && !swipeHintShownRef.current) {
+      swipeHintShownRef.current = true;
+      setShowSwipeHint(true);
+      swipeHintOpacity.setValue(0);
+      swipeHintSlide.setValue(60);
+      // Slide in
+      Animated.parallel([
+        Animated.timing(swipeHintOpacity, { toValue: 1, duration: 300, useNativeDriver: true }),
+        Animated.spring(swipeHintSlide, { toValue: 0, tension: 60, friction: 9, useNativeDriver: true }),
+      ]).start(() => {
+        // Nudge left twice to hint "swipe left"
+        const nudge = Animated.sequence([
+          Animated.timing(swipeHintSlide, { toValue: -12, duration: 200, useNativeDriver: true }),
+          Animated.timing(swipeHintSlide, { toValue: 0, duration: 200, useNativeDriver: true }),
+        ]);
+        Animated.sequence([
+          Animated.delay(400),
+          nudge,
+          Animated.delay(200),
+          nudge,
+          Animated.delay(1500),
+          // Fade out
+          Animated.parallel([
+            Animated.timing(swipeHintOpacity, { toValue: 0, duration: 500, useNativeDriver: true }),
+            Animated.timing(swipeHintSlide, { toValue: 60, duration: 500, useNativeDriver: true }),
+          ]),
+        ]).start(() => setShowSwipeHint(false));
+      });
+    }
+  }, [similarPlaces.length, visible]);
+
+  // Reset hint flag when modal reopens with a new place
+  useEffect(() => {
+    if (visible && placeId) {
+      swipeHintShownRef.current = false;
+    }
+  }, [visible, placeId]);
+
   // ── Fetchers (using apiFetch for JWT auth) ──
   const fetchInsights = async () => {
     const pid = internalPlaceId || placeId;
     try {
+      const prediction = activeData?.prediction;
+      const predictionParam = prediction != null && !isNaN(parseFloat(prediction))
+        ? `&prediction=${parseFloat(prediction)}`
+        : '';
       const url = planId
-        ? `${API_BASE_URL}/api/insights/${pid}?planId=${planId}`
-        : `${API_BASE_URL}/api/insights/${pid}`;
+        ? `${API_BASE_URL}/api/insights/${pid}?planId=${planId}${predictionParam}`
+        : `${API_BASE_URL}/api/insights/${pid}${predictionParam ? `?${predictionParam.slice(1)}` : ''}`;
       const data = await apiFetch(url, {
         cache: 'no-store',
       });
-      setInsights(data);
+      setInsights(normalizeOllamaInsights(data));
+      // Cache the match percentage as prediction so other cards/screens can use it
+      if (data?.match_percentage != null) {
+        cachePlaces([{ id: pid, matchPercentage: data.match_percentage }]);
+      }
     } catch (err) {
       console.error('Error fetching insights:', err);
       setError('Unable to load insights. Please try again.');
@@ -395,9 +824,7 @@ const PlaceInsightsModal = ({
   const fetchPlaceDetails = async () => {
     const pid = internalPlaceId || placeId;
     try {
-      const data = await apiFetch(
-        `${API_BASE_URL}/api/destination/details?id=${pid}`
-      );
+      const data = await fetchCachedPlaceDetails(pid);
       setDetails(data);
     } catch (err) {
       console.error('Error fetching place details:', err);
@@ -409,11 +836,12 @@ const PlaceInsightsModal = ({
       const details = await fetchCachedPlaceDetails(place.id);
       return {
         ...place,
-        rating: details.rating ?? details.place_rating ?? place.rating ?? place.place_rating,
+        rating: details.rating ?? place.rating,
         opening_hours: (details.opening_hours && details.opening_hours !== 'None')
           ? details.opening_hours
           : place.opening_hours,
         image_urls: details.images?.[0] || details.image_urls || details.image || place.image_urls || place.image,
+        images: details.images?.length > 0 ? details.images : undefined,
         address: details.address || details.location || place.address || place.location,
       };
     } catch {
@@ -423,25 +851,107 @@ const PlaceInsightsModal = ({
 
   const fetchNearbyPlaces = async () => {
     if (nearbyFetched.current) return;
-    const pid = internalPlaceId || placeId;
+    const pid = activePlaceIdRef.current;
+    const requestSeq = nearbyRequestSeqRef.current + 1;
+    nearbyRequestSeqRef.current = requestSeq;
     setLoadingNearby(true);
     nearbyFetched.current = true;
     try {
       const data = await apiFetch(
         `${API_BASE_URL}/api/destination/nearby?id=${pid}`
       );
-      const raw = Array.isArray(data) ? data : data.nearby || [];
+      if (nearbyRequestSeqRef.current !== requestSeq || activePlaceIdRef.current !== pid) {
+        return;
+      }
+
+      const raw = dedupeNearbyPlaces(Array.isArray(data) ? data : data.nearby || []);
       setNearbyPlaces(raw);
       // Enrich with cached place details (rating, hours, image) in background
       Promise.all(raw.map(enrichNearbyPlace)).then(enriched => {
-        setNearbyPlaces(enriched);
+        if (nearbyRequestSeqRef.current !== requestSeq || activePlaceIdRef.current !== pid) {
+          return;
+        }
+
+        const dedupedEnriched = dedupeNearbyPlaces(enriched);
+        setNearbyPlaces(dedupedEnriched);
+        // Cache enriched nearby places so handleNearbyPress can access rating/prediction
+        cachePlaces(dedupedEnriched.map(p => ({
+          id: p.id,
+          rating: p.rating,
+        })));
+        // Fetch predictions for nearby places that don't have one
+        const needsPrediction = dedupedEnriched.filter(p => getPlace(p.id)?.prediction == null);
+        if (needsPrediction.length > 0) {
+          Promise.all(needsPrediction.map(async (p) => {
+            try {
+              const data = await apiFetch(
+                `${API_BASE_URL}/api/destination/recommendation_score?place_id=${p.id}`
+              );
+              return { id: p.id, prediction: data.prediction ?? null };
+            } catch {
+              return { id: p.id, prediction: null };
+            }
+          })).then((results) => {
+            if (nearbyRequestSeqRef.current !== requestSeq || activePlaceIdRef.current !== pid) {
+              return;
+            }
+
+            const withPrediction = results.filter(r => r.prediction != null);
+            if (withPrediction.length > 0) {
+              cachePlaces(withPrediction.map(r => ({ id: r.id, prediction: r.prediction })));
+            }
+          });
+        }
         // Trigger visibility checks after enriched cards re-render
-        setTimeout(() => triggerNearbyChecks(), 300);
+        setTimeout(() => {
+          if (nearbyRequestSeqRef.current === requestSeq && activePlaceIdRef.current === pid) {
+            triggerNearbyChecks();
+          }
+        }, 300);
+      }).catch((err) => {
+        console.error('Error enriching nearby places:', err);
       });
     } catch (err) {
       console.error('Error fetching nearby places:', err);
     } finally {
-      setLoadingNearby(false);
+      if (nearbyRequestSeqRef.current === requestSeq && activePlaceIdRef.current === pid) {
+        setLoadingNearby(false);
+      }
+    }
+  };
+
+  const fetchSimilarPlaces = async () => {
+    const pid = activePlaceIdRef.current;
+    try {
+      const data = await apiFetch(
+        `${API_BASE_URL}/api/destination/similar?id=${pid}`
+      );
+      const raw = Array.isArray(data) ? data : data.similar || [];
+      // Enrich with cached place details (rating, hours, image)
+      Promise.all(raw.map(enrichNearbyPlace)).then(enriched => {
+        // Only update if we're still viewing the same place (prevents stale responses)
+        if (activePlaceIdRef.current === pid) {
+          setSimilarPlaces(enriched);
+        }
+      });
+    } catch (err) {
+      console.error('Error fetching similar places:', err);
+    }
+  };
+
+  const fetchAlsoSavedPlaces = async () => {
+    const pid = internalPlaceId || placeId;
+    setLoadingAlsoSaved(true);
+    try {
+      const data = await apiFetch(`${API_BASE_URL}/api/destination/also_saved?id=${pid}`);
+      const raw = data.also_saved || [];
+      Promise.all(raw.map(enrichNearbyPlace)).then(enriched => {
+        setAlsoSavedPlaces(enriched);
+      });
+    } catch (err) {
+      console.error('Error fetching also-saved places:', err);
+    } finally {
+      setLoadingAlsoSaved(false);
     }
   };
 
@@ -518,14 +1028,33 @@ const PlaceInsightsModal = ({
     });
   };
 
+  const handleClearRating = async () => {
+    if (postVisitRating === 0 && preVisitInterest === 0) return;
+    setFeedbackSubmitting(true);
+    try {
+      await apiFetch(`${API_BASE_URL}/api/insights/${activePlaceId}/feedback/rating`, {
+        method: 'DELETE',
+      });
+      setPreVisitInterest(0);
+      setPostVisitRating(0);
+      preVisitDirty.current = false;
+      postVisitDirty.current = false;
+    } catch (err) {
+      console.error('Error clearing rating:', err);
+      Alert.alert(t('error'), t('failed_clear_rating'));
+    } finally {
+      setFeedbackSubmitting(false);
+    }
+  };
+
   // ── Like toggle ──
   const handleToggleLike = async () => {
     if (isLiked) {
-      const success = await removeFromTripbag(null, activePlaceId);
-      if (!success) Alert.alert('Error', 'Failed to remove from tripbag');
+      const success = await removeFromTripbag(activePlaceId);
+      if (!success) Alert.alert(t('error'), t('failed_remove_tripbag'));
     } else {
-      const success = await addToTripbag(null, activePlaceId, activeData);
-      if (!success) Alert.alert('Error', 'Failed to add to tripbag');
+      const success = await addToTripbag(activePlaceId, activeData);
+      if (!success) Alert.alert(t('error'), t('failed_add_tripbag'));
     }
   };
 
@@ -543,20 +1072,25 @@ const PlaceInsightsModal = ({
     setNavStack((prev) => [
       ...prev,
       {
-        placeId: activePlaceId,
-        placeName: activePlaceName,
-        placeCategory: activePlaceCategory,
-        placeData: activeData,
+        placeId: activePlaceIdRef.current,
+        placeName: activePlaceNameRef.current,
+        placeCategory: activePlaceCategoryRef.current,
+        placeData: activeDataRef.current,
       },
     ]);
     setInternalPlaceId(place.id);
     setInternalPlaceName(place.place_name || place.name || 'Place');
     setInternalPlaceCategory((place.category || '').split(';')[0].trim());
+    // Include prediction from PlacesContext cache so insights modal can use it
+    const cached = getPlace(place.id);
     setInternalPlaceData({
       image: place.image_urls || place.image,
       lat: place.lat,
       lon: place.lon,
-      rating: place.place_rating || place.rating,
+      address: place.address,
+      // rating is already 0-5 from enrichment (backend converts popularity if needed)
+      rating: place.rating || cached?.rating || null,
+      prediction: cached?.prediction ?? null,
     });
   };
 
@@ -611,15 +1145,20 @@ const PlaceInsightsModal = ({
     });
   }, [activePlaceId, activePlaceName, activePlaceCategory, preVisitInterest, postVisitRating, selectedFeedbackTags, onClose]);
 
-  const getWalkabilityIcon = (score) => {
-    if (score >= 80) return { icon: 'walk', color: '#ae3cff', label: 'Excellent' };
-    if (score >= 60) return { icon: 'walk', color: '#90EE90', label: 'Good' };
-    if (score >= 40) return { icon: 'walk', color: '#FFD93D', label: 'Moderate' };
-    return { icon: 'car', color: '#FF6B6B', label: 'Limited' };
-  };
-
   const hours = parseOpeningHours(placeOpenTime);
   const canGoBack = navStack.length > 0;
+  const swipeGapHintAccent = theme?.primary || '#7c3aed';
+  const hasNextSimilarPlace = Boolean(getNextSimilarPlace());
+  const swipeGapHintOpacity = swipeAnim.interpolate({
+    inputRange: [-SCREEN_WIDTH * 0.8, -SCREEN_WIDTH * 0.18, 0],
+    outputRange: [1, 0.72, 0],
+    extrapolate: 'clamp',
+  });
+  const swipeGapHintTranslateX = swipeAnim.interpolate({
+    inputRange: [-SCREEN_WIDTH, 0],
+    outputRange: [0, 16],
+    extrapolate: 'clamp',
+  });
 
   const handleRequestClose = useCallback(() => {
     if (navStack.length > 0) {
@@ -682,26 +1221,63 @@ const PlaceInsightsModal = ({
             </TouchableOpacity>
           </View>
 
+          {hasNextSimilarPlace && (
+            <View pointerEvents="none" style={s.swipeGapHintLayer}>
+              <Animated.View
+                style={[
+                  s.swipeGapHintBubble,
+                  {
+                    opacity: swipeGapHintOpacity,
+                    borderColor: swipeGapHintAccent,
+                    transform: [{ translateX: swipeGapHintTranslateX }],
+                  },
+                ]}
+              >
+                <Ionicons name="chevron-back" size={16} color={swipeGapHintAccent} />
+                <Text style={[s.swipeGapHintText, { color: swipeGapHintAccent }]}>
+                  Release past 30% to view next similar POI
+                </Text>
+              </Animated.View>
+            </View>
+          )}
+
           {/* Swipe-enabled scroll container */}
           <Animated.View
             style={{ flex: 1, transform: [{ translateX: swipeAnim }] }}
-            {...panResponder.panHandlers}
+            onTouchStartCapture={handleTouchStartCapture}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchCancel}
           >
             <ScrollView
               ref={scrollRef}
               style={s.scrollView}
+              onLayout={(e) => {
+                scrollViewTopRef.current = e.nativeEvent.layout.y;
+              }}
               showsVerticalScrollIndicator={false}
               bounces={false}
-              onScroll={triggerNearbyChecks}
+              scrollEnabled={scrollEnabled}
+              onScroll={(e) => {
+                scrollOffsetYRef.current = e.nativeEvent.contentOffset.y;
+                triggerNearbyChecks(e);
+                setShowScrollTop(e.nativeEvent.contentOffset.y > 200);
+              }}
               scrollEventThrottle={150}
             >
               {/* ════ HERO IMAGE CAROUSEL ════ */}
-              <View style={s.heroWrap}>
+              <View
+                style={s.heroWrap}
+                onTouchStart={handleNestedHorizontalTouchStart}
+              >
                 {placeImages.length > 0 ? (
                   <>
                     <FlatList
+                      ref={carouselRef}
                       data={placeImages}
                       horizontal
+                      scrollEnabled={!cardSwipeLocked}
                       pagingEnabled
                       showsHorizontalScrollIndicator={false}
                       keyExtractor={(_, i) => String(i)}
@@ -710,23 +1286,47 @@ const PlaceInsightsModal = ({
                         setActiveImageIndex(idx);
                       }}
                       renderItem={({ item }) => (
-                        <Image
-                          source={{ uri: item }}
-                          style={{ width: SCREEN_WIDTH, height: HERO_HEIGHT }}
-                          resizeMode="cover"
-                        />
+                        <TouchableOpacity
+                          activeOpacity={1}
+                          onPress={toggleHeroOverlay}
+                          disabled={loading}
+                        >
+                          <Image
+                            source={{ uri: item }}
+                            style={{ width: SCREEN_WIDTH, height: HERO_HEIGHT }}
+                            resizeMode="cover"
+                          />
+                        </TouchableOpacity>
                       )}
                     />
-                    {/* Dot indicators */}
+                    {/* Arrow navigation */}
                     {placeImages.length > 1 && (
-                      <View style={s.dotRow}>
-                        {placeImages.map((_, i) => (
-                          <View
-                            key={i}
-                            style={[s.dot, i === activeImageIndex && s.dotActive]}
-                          />
-                        ))}
-                      </View>
+                      <Animated.View style={{ opacity: heroOverlayOpacity, position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
+                        {activeImageIndex > 0 && (
+                          <TouchableOpacity
+                            style={[s.carouselArrow, s.carouselArrowLeft]}
+                            onPress={() => {
+                              const next = activeImageIndex - 1;
+                              carouselRef.current?.scrollToIndex({ index: next, animated: true });
+                              setActiveImageIndex(next);
+                            }}
+                          >
+                            <Ionicons name="chevron-back" size={22} color="#fff" />
+                          </TouchableOpacity>
+                        )}
+                        {activeImageIndex < placeImages.length - 1 && (
+                          <TouchableOpacity
+                            style={[s.carouselArrow, s.carouselArrowRight]}
+                            onPress={() => {
+                              const next = activeImageIndex + 1;
+                              carouselRef.current?.scrollToIndex({ index: next, animated: true });
+                              setActiveImageIndex(next);
+                            }}
+                          >
+                            <Ionicons name="chevron-forward" size={22} color="#fff" />
+                          </TouchableOpacity>
+                        )}
+                      </Animated.View>
                     )}
                   </>
                 ) : (
@@ -735,58 +1335,86 @@ const PlaceInsightsModal = ({
                   </View>
                 )}
 
-                {/* Bottom gradient + tags + AI description */}
-                <LinearGradient
-                  colors={['transparent', 'rgba(0,0,0,0.55)']}
-                  style={s.heroBottomGradient}
-                >
-                  {/* Navigation breadcrumb hint */}
-                  {canGoBack && (
-                    <View style={s.breadcrumbRow}>
-                      <Ionicons name="layers-outline" size={12} color="rgba(255,255,255,0.8)" />
-                      <Text style={s.breadcrumbText}>
-                        {navStack.length} {navStack.length === 1 ? 'level' : 'levels'} deep — swipe right or tap back to return
+                {/* Bottom gradient + tags + AI description (fades on tap) */}
+                <Animated.View style={[s.heroOverlayWrap, { opacity: heroOverlayOpacity }]} pointerEvents="none">
+                  <LinearGradient
+                    colors={['transparent', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.78)']}
+                    locations={[0, 0.55, 1]}
+                    style={s.heroBottomGradient}
+                  >
+                    {/* Dynamic tags (bottom-left pills) */}
+                    {insights?.dynamic_tags && insights.dynamic_tags.length > 0 && (
+                      <View style={s.heroTagsRow}>
+                        {insights.dynamic_tags.slice(0, 3).map((tag, idx) => (
+                          <View key={idx} style={s.heroTagPill}>
+                            <Text style={s.heroTagText}>{tag}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                    {/* AI short description */}
+                    {insights?.short_description && (
+                      <Text style={s.heroDescription} numberOfLines={2}>
+                        "{insights.short_description}"
                       </Text>
-                    </View>
-                  )}
-                  {/* Dynamic tags (bottom-left pills) */}
-                  {insights?.dynamic_tags && insights.dynamic_tags.length > 0 && (
-                    <View style={s.heroTagsRow}>
-                      {insights.dynamic_tags.slice(0, 3).map((tag, idx) => (
-                        <View key={idx} style={s.heroTagPill}>
-                          <Text style={s.heroTagText}>{tag}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                  {/* AI short description */}
-                  {insights?.short_description && (
-                    <Text style={s.heroDescription} numberOfLines={2}>
-                      "{insights.short_description}"
-                    </Text>
-                  )}
-                </LinearGradient>
+                    )}
+                  </LinearGradient>
+                </Animated.View>
               </View>
 
               {/* ════ WHITE INFO CARD (overlaps hero) ════ */}
               <View style={s.infoCard} onLayout={(e) => { infoCardY.current = e.nativeEvent.layout.y; }}>
                 {loading ? (
                   <View style={s.loadingWrap}>
-                    <ActivityIndicator size="large" color="#ae3cff" />
+                    <ActivityIndicator size="large" color={theme.primary} />
                     <Text style={s.loadingLabel}>Generating insights...</Text>
                   </View>
                 ) : error ? (
                   <View style={s.errorWrap}>
                     <Ionicons name="alert-circle-outline" size={40} color="#FF6B6B" />
                     <Text style={s.errorLabel}>{error}</Text>
-                    <TouchableOpacity style={s.retryBtn} onPress={fetchInsights}>
+                    <TouchableOpacity style={[s.retryBtn, { backgroundColor: theme.primary }]} onPress={fetchInsights}>
                       <Text style={s.retryLabel}>Try Again</Text>
                     </TouchableOpacity>
                   </View>
                 ) : (
                   <>
                     {/* Place Name */}
-                    <Text style={s.placeName}>{activePlaceName || 'Place'}</Text>
+                    <View style={s.placeNameRow}>
+                      <Text style={s.placeName}>{activePlaceName || 'Place'}</Text>
+                      <TouchableOpacity
+                        onPress={() => setShowAiDisclaimer((v) => !v)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Ionicons name="information-circle-outline" size={18} color="#aaa" />
+                      </TouchableOpacity>
+                    </View>
+                    {showAiDisclaimer && (
+                      <View style={s.aiDisclaimerBubble}>
+                        {insights?.match_percentage != null && (
+                          <Text style={s.aiDisclaimerMatch}>
+                            <Text style={s.aiDisclaimerMatchPct}>{insights.match_percentage}%</Text>
+                            {' '}match with your preferences
+                          </Text>
+                        )}
+                        <Text style={s.aiDisclaimerText}>
+                          This info was generated by AI and may sometimes be inaccurate.
+                        </Text>
+                      </View>
+                    )}
+
+                    {/* App Store style left-swipe hint on right edge */}
+                    {showSwipeHint && (
+                      <Animated.View
+                        style={[s.swipeHintPeek, { opacity: swipeHintOpacity, transform: [{ translateX: swipeHintSlide }] }]}
+                        pointerEvents="none"
+                      >
+                        <View style={s.swipeHintPeekInner}>
+                          <Ionicons name="chevron-back" size={16} color="#fff" />
+                          <Text style={s.swipeHintPeekText}>Places you{'\n'}may like</Text>
+                        </View>
+                      </Animated.View>
+                    )}
 
                     {/* Pro Tips (plain centered text, matching Figma) */}
                     {insights?.pro_tips && insights.pro_tips.length > 0 && (
@@ -799,52 +1427,69 @@ const PlaceInsightsModal = ({
                       </View>
                     )}
 
-                    {/* Rating + Match line */}
-                    <View style={s.ratingRow}>
-                      {placeRating != null && (
-                        <>
-                          <Text style={s.ratingVal}>{placeRating} Star</Text>
-                          <Text style={s.ratingDot}> · </Text>
-                        </>
-                      )}
-                      {insights?.match_percentage != null && (
-                        <Text style={s.matchVal}>{insights.match_percentage}% Match</Text>
-                      )}
-                    </View>
-
                     {/* ──── Divider ──── */}
                     <View style={s.divider} />
 
-                    {/* Opening hours */}
+                    {/* Rating */}
+                    {placeRating != null && (
+                      <View style={s.detailRow}>
+                        <Text style={s.detailLabel}>Rating:</Text>
+                        <View style={[s.detailContent, { flexDirection: 'row', alignItems: 'center' }]}>
+                          <Text style={[s.detailValue, { flex: 0 }]}>{placeRating}</Text>
+                          <Ionicons name="star" size={11} color="#00000070" style={{ marginLeft: 3 }} />
+                        </View>
+                      </View>
+                    )}
+
+                    {/* Opening hours — single line */}
                     <View style={s.detailRow}>
                       <Text style={s.detailLabel}>Opening hours:</Text>
-                      <Text
-                        style={[
-                          s.detailValue,
-                          hours.isOpen === true && { color: '#419600' },
-                          hours.isOpen === false && { color: '#ff4444' },
-                        ]}
-                      >
-                        {hours.text}
-                      </Text>
+                      <View style={s.detailContent}>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            s.detailValue,
+                            hours.isOpen === true && { color: '#419600' },
+                            hours.isOpen === false && { color: '#ff4444' },
+                          ]}
+                        >
+                          {hours.text}
+                        </Text>
+                      </View>
                     </View>
 
-                    {/* Address + Map link */}
+                    {/* Address + inline Map & Navigate buttons */}
                     {placeAddress && (
                       <View style={s.detailRow}>
-                        <Text style={s.detailLabel} numberOfLines={1}>
-                          {placeAddress}
-                        </Text>
-                        {placeLat && placeLon && (
-                          <TouchableOpacity
-                            style={s.mapLink}
-                            onPress={() => openMapsNavigation(placeLat, placeLon, activePlaceName)}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          >
-                            <Ionicons name="map-outline" size={14} color="#ae3cff" />
-                            <Text style={s.mapLinkText}>Map</Text>
-                          </TouchableOpacity>
-                        )}
+                        <Text style={s.detailLabel}>Address:</Text>
+                        <View style={s.addressRow}>
+                          <Text style={[s.detailValue, { flex: 1 }]} numberOfLines={2}>
+                            {placeAddress}
+                          </Text>
+                          {placeLat && placeLon && (
+                            <View style={s.addressActions}>
+                              <TouchableOpacity
+                                style={s.mapLinkBtn}
+                                onPress={() => {
+                                  const url = Platform.select({
+                                    ios: `maps:0,0?q=${encodeURIComponent(activePlaceName)}&ll=${placeLat},${placeLon}`,
+                                    android: `geo:${placeLat},${placeLon}?q=${placeLat},${placeLon}(${encodeURIComponent(activePlaceName)})`,
+                                    default: `https://www.google.com/maps/search/?api=1&query=${placeLat},${placeLon}`,
+                                  });
+                                  Linking.openURL(url).catch(() => {});
+                                }}
+                              >
+                                <Ionicons name="map-outline" size={13} color="#555" />
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                style={s.mapLinkBtn}
+                                onPress={() => openMapsNavigation(placeLat, placeLon, activePlaceName)}
+                              >
+                                <Ionicons name="navigate-outline" size={13} color="#555" />
+                              </TouchableOpacity>
+                            </View>
+                          )}
+                        </View>
                       </View>
                     )}
 
@@ -852,9 +1497,11 @@ const PlaceInsightsModal = ({
                     {insights?.crowd_vibe_guess && (
                       <View style={s.detailRow}>
                         <Text style={s.detailLabel}>Crowded Vibe:</Text>
-                        <Text style={s.detailValue} numberOfLines={2}>
-                          {insights.crowd_vibe_guess}
-                        </Text>
+                        <View style={s.detailContent}>
+                          <Text style={s.detailValue} numberOfLines={3}>
+                            {insights.crowd_vibe_guess}
+                          </Text>
+                        </View>
                       </View>
                     )}
 
@@ -864,6 +1511,16 @@ const PlaceInsightsModal = ({
                     {/* ════ INLINE FEEDBACK SECTION (pre + post visit ratings) ════ */}
                     <View style={s.feedbackInlineSection}>
                       <Text style={s.sectionHeader}>My Rating</Text>
+                      <TouchableOpacity
+                        style={[s.clearRatingBtn, postVisitRating === 0 && preVisitInterest === 0 && s.clearRatingBtnDisabled]}
+                        onPress={handleClearRating}
+                        disabled={(postVisitRating === 0 && preVisitInterest === 0) || feedbackSubmitting}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Text style={[s.clearRatingText, { color: theme.primary }, postVisitRating === 0 && preVisitInterest === 0 && s.clearRatingTextDisabled]}>
+                          Clear rating
+                        </Text>
+                      </TouchableOpacity>
 
                       {/* Pre-visit interest */}
                       <View style={s.feedbackRow}>
@@ -881,7 +1538,7 @@ const PlaceInsightsModal = ({
                       {/* Post-visit rating */}
                       <View style={s.feedbackRow}>
                         <View style={s.feedbackLabelWrap}>
-                          <Ionicons name="checkmark-circle-outline" size={16} color="#ae3cff" />
+                          <Ionicons name="checkmark-circle-outline" size={16} color={theme.primary} />
                           <Text style={s.feedbackInlineLabel}>Post-visit Rating</Text>
                         </View>
                         <StarRating
@@ -893,8 +1550,8 @@ const PlaceInsightsModal = ({
 
                       {feedbackSubmitting && (
                         <View style={s.autoSaveRow}>
-                          <ActivityIndicator size="small" color="#ae3cff" />
-                          <Text style={s.autoSaveText}>Saving...</Text>
+                          <ActivityIndicator size="small" color={theme.primary} />
+                          <Text style={[s.autoSaveText, { color: theme.primary }]}>Saving...</Text>
                         </View>
                       )}
                     </View>
@@ -903,49 +1560,89 @@ const PlaceInsightsModal = ({
 
                     {/* ════ TAB TOGGLE (scroll-to anchors) ════ */}
                     <View style={s.tabRow}>
-                      <TouchableOpacity
-                        style={s.tabItem}
-                        onPress={() => {
-                          setFunctionTab('search');
-                          scrollRef.current?.scrollTo({ y: Math.max(0, searchSectionY.current - 60), animated: true });
-                        }}
-                      >
-                        <Text style={s.tabLabel}>
-                          Online Search
-                        </Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={s.tabItem}
-                        onPress={() => {
-                          setFunctionTab('nearby');
-                          scrollRef.current?.scrollTo({ y: Math.max(0, nearbySectionY.current - 60), animated: true });
-                        }}
-                      >
-                        <Text style={s.tabLabel}>
-                          Nearby
-                        </Text>
-                      </TouchableOpacity>
+                      {alsoSavedPlaces.length > 0 ? (
+                        <>
+                          <TouchableOpacity
+                            style={s.tabItem}
+                            onPress={() => {
+                              setFunctionTab('nearby');
+                              scrollRef.current?.scrollTo({ y: Math.max(0, nearbySectionY.current - 60), animated: true });
+                            }}
+                          >
+                            <Text style={s.tabLabel}>
+                              Nearby
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={s.tabItem}
+                            onPress={() => {
+                              scrollRef.current?.scrollTo({ y: Math.max(0, alsoSavedSectionY.current - 60), animated: true });
+                            }}
+                          >
+                            <Text style={s.tabLabel}>
+                              Also Saved
+                            </Text>
+                          </TouchableOpacity>
+                        </>
+                      ) : (
+                        <>
+                          <TouchableOpacity
+                            style={s.tabItem}
+                            onPress={() => {
+                              setFunctionTab('search');
+                              scrollRef.current?.scrollTo({ y: Math.max(0, searchSectionY.current - 60), animated: true });
+                            }}
+                          >
+                            <Text style={s.tabLabel}>
+                              Online Search
+                            </Text>
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                              style={s.tabItem}
+                              onPress={() => {
+                                setFunctionTab('nearby');
+                                scrollRef.current?.scrollTo({ y: Math.max(0, nearbySectionY.current - 60), animated: true });
+                              }}
+                            >
+                              <Text style={s.tabLabel}>
+                                Nearby
+                              </Text>
+                            </TouchableOpacity>
+                        </>
+                  
+                      )}
                     </View>
 
                     <View style={s.divider} />
 
                     {/* ════ ONLINE SEARCH SECTION ════ */}
-                    <View onLayout={(e) => { searchSectionY.current = infoCardY.current + e.nativeEvent.layout.y; }}>
+                    <View
+                      onLayout={(e) => {
+                        searchSectionY.current = infoCardY.current + e.nativeEvent.layout.y;
+                        searchSectionHeightRef.current = e.nativeEvent.layout.height;
+                      }}
+                    >
                       <Text style={s.sectionHeader}>Online Search</Text>
                       <View style={s.searchSection}>
                         {/* Engine selector */}
                         <Text style={s.sectionSmallLabel}>Select your engine</Text>
                         <ScrollView
+                          ref={engineScrollRef}
                           horizontal
+                          scrollEnabled={!cardSwipeLocked}
                           showsHorizontalScrollIndicator={false}
                           contentContainerStyle={s.engineRow}
+                          onTouchStart={handleNestedHorizontalTouchStart}
+                          onTouchEnd={handleNestedHorizontalTouchEnd}
+                          onTouchCancel={handleNestedHorizontalTouchEnd}
                         >
                           {SEARCH_ENGINE_LIST.map((eng) => {
                             const active = selectedEngine === eng.key;
                             return (
                               <TouchableOpacity
                                 key={eng.key}
-                                style={[s.engineBtn, active && s.engineBtnActive]}
+                                style={[s.engineBtn, active && [s.engineBtnActive, { borderColor: theme.primary, backgroundColor: '#fff' }]]}
                                 onPress={() => setSelectedEngine(eng.key)}
                               >
                                 <Ionicons name={eng.icon} size={18} color={active ? eng.color : '#999'} />
@@ -959,24 +1656,29 @@ const PlaceInsightsModal = ({
 
                         {/* Content category cards */}
                         <ScrollView
+                          ref={categoryScrollRef}
                           horizontal
+                          scrollEnabled={!cardSwipeLocked}
                           showsHorizontalScrollIndicator={false}
                           contentContainerStyle={s.catCardRow}
+                          onTouchStart={handleNestedHorizontalTouchStart}
+                          onTouchEnd={handleNestedHorizontalTouchEnd}
+                          onTouchCancel={handleNestedHorizontalTouchEnd}
                         >
                           {CONTENT_CATEGORIES.map((cat) => {
                             const active = selectedCategory === cat;
                             return (
                               <TouchableOpacity
                                 key={cat}
-                                style={[s.catCard, active && s.catCardActive]}
+                                style={[s.catCard, active && [s.catCardActive, { borderColor: theme.primary }]]}
                                 onPress={() => setSelectedCategory(cat)}
                               >
                                 <Ionicons
                                   name={CATEGORY_ICONS[cat] || 'search-outline'}
                                   size={28}
-                                  color={active ? '#ae3cff' : '#888'}
+                                  color={active ? theme.primary : '#888'}
                                 />
-                                <Text style={[s.catCardLabel, active && s.catCardLabelActive]}>
+                                <Text style={[s.catCardLabel, active && [s.catCardLabelActive, { color: theme.primary}]]}>
                                   {cat}
                                 </Text>
                               </TouchableOpacity>
@@ -986,7 +1688,7 @@ const PlaceInsightsModal = ({
 
                         {/* Search action */}
                         <TouchableOpacity
-                          style={s.searchActionBtn}
+                          style={[s.searchActionBtn, { backgroundColor: theme.primary }]}
                           onPress={() => openExternalSearch(selectedEngine, activePlaceName, selectedCategory)}
                         >
                           <Ionicons name="open-outline" size={16} color="#fff" />
@@ -1005,7 +1707,7 @@ const PlaceInsightsModal = ({
                       <View style={s.nearbySection}>
                         {/* Map */}
                         {placeLat && placeLon && (
-                          <View style={s.mapWrap}>
+                          <View style={s.mapWrap} onTouchStart={handleNestedHorizontalTouchStart}>
                             <MapSection
                               recommendations={nearbyPlaces
                                 .filter((p) => p.lat && p.lon)
@@ -1037,6 +1739,9 @@ const PlaceInsightsModal = ({
                               showRoute={false}
                               height="100%"
                               onMarkerPress={(loc) => {
+                                // Just track the click; callout will handle navigation
+                              }}
+                              onCalloutPress={(loc) => {
                                 if (loc.id !== activePlaceId) {
                                   const np = nearbyPlaces.find(p => p.id === loc.id);
                                   if (np) handleNearbyPress(np);
@@ -1049,7 +1754,7 @@ const PlaceInsightsModal = ({
                         {/* Nearby place list */}
                         {loadingNearby ? (
                           <View style={s.nearbyLoadingWrap}>
-                            <ActivityIndicator size="small" color="#ae3cff" />
+                            <ActivityIndicator size="small" color={theme.primary} />
                             <Text style={s.loadingLabel}>Finding nearby places...</Text>
                           </View>
                         ) : nearbyPlaces.length > 0 ? (
@@ -1067,12 +1772,47 @@ const PlaceInsightsModal = ({
                         )}
                       </View>
                     </View>
+
+                    {/* ════ ALSO SAVED SECTION ════ */}
+                    {(loadingAlsoSaved || alsoSavedPlaces.length > 0) && (
+                      <>
+                        <View style={s.divider} />
+                        <View onLayout={(e) => { alsoSavedSectionY.current = infoCardY.current + e.nativeEvent.layout.y; }}>
+                          <Text style={s.sectionHeader}>Travellers also saved</Text>
+                          <View style={s.nearbySection}>
+                            {loadingAlsoSaved ? (
+                              <View style={s.nearbyLoadingWrap}>
+                                <ActivityIndicator size="small" color={theme.primary} />
+                                <Text style={s.loadingLabel}>Finding related places...</Text>
+                              </View>
+                            ) : (
+                              alsoSavedPlaces.map((place) => (
+                                <PlaceInsightsNearbyCard
+                                  key={place.id}
+                                  place={place}
+                                  onPress={handleNearbyPress}
+                                />
+                              ))
+                            )}
+                          </View>
+                        </View>
+                      </>
+                    )}
                   </>
                 )}
               </View>
 
               <View style={{ height: 50 }} />
             </ScrollView>
+
+            {/* ── Floating scroll-to-top button ── */}
+            {showScrollTop && <TouchableOpacity
+              style={[s.scrollTopBtn, { backgroundColor: theme.primary }]}
+              onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="chevron-up" size={20} color="#fff" />
+            </TouchableOpacity>}
           </Animated.View>
         </Animated.View>
       </View>
@@ -1128,7 +1868,58 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  scrollTopBtn: {
+    position: 'absolute',
+    bottom: 28,
+    right: 18,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#e1c7fd',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 30,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 6,
+  },
   scrollView: { flex: 1 },
+  swipeGapHintLayer: {
+    position: 'absolute',
+    top: 86,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+    paddingRight: 16,
+    zIndex: 2,
+  },
+  swipeGapHintBubble: {
+    maxWidth: 208,
+    borderRadius: 14,
+    borderWidth: 1,
+    backgroundColor: 'rgba(255,255,255,0.93)',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 7,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 5,
+    elevation: 4,
+  },
+  swipeGapHintText: {
+    flex: 1,
+    color: '#4b5563',
+    fontSize: 11,
+    lineHeight: 15,
+    fontFamily: FontFamily.interMedium,
+  },
 
   /* ── Hero ── */
   heroWrap: {
@@ -1142,36 +1933,39 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#e8e8e8',
   },
-  /* Carousel dot indicators */
-  dotRow: {
+  /* Carousel arrow navigation */
+  carouselArrow: {
     position: 'absolute',
-    bottom: 30,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
+    top: '50%',
+    marginTop: -17,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
     zIndex: 4,
   },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: 'rgba(255,255,255,0.45)',
+  carouselArrowLeft: {
+    left: 12,
   },
-  dotActive: {
-    backgroundColor: '#fff',
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
+  carouselArrowRight: {
+    right: 12,
+  },
+  heroOverlayWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   heroBottomGradient: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    paddingTop: 40,
-    paddingBottom: 22,
+    paddingTop: 70,
+    paddingBottom: 24,
     paddingHorizontal: 12,
   },
   breadcrumbRow: {
@@ -1228,13 +2022,78 @@ const s = StyleSheet.create({
   },
 
   /* Place name */
+  placeNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 10,
+  },
   placeName: {
     fontSize: 22,
     fontWeight: '800',
     color: '#000',
     textAlign: 'center',
     fontFamily: FontFamily.interSemiBold,
+  },
+  aiDisclaimerBubble: {
+    backgroundColor: '#f5f5f5',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     marginBottom: 10,
+    marginHorizontal: 4,
+  },
+  aiDisclaimerText: {
+    fontSize: 12,
+    color: '#777',
+    textAlign: 'center',
+    fontFamily: FontFamily.interRegular,
+    lineHeight: 17,
+  },
+  aiDisclaimerMatch: {
+    fontSize: 12,
+    color: '#444',
+    textAlign: 'center',
+    fontFamily: FontFamily.interMedium,
+    lineHeight: 17,
+    marginBottom: 4,
+  },
+  aiDisclaimerMatchPct: {
+    fontFamily: FontFamily.interSemiBold,
+    fontWeight: '700',
+    color: '#000',
+  },
+
+  /* App Store style peek hint on right edge */
+  swipeHintPeek: {
+    position: 'absolute',
+    right: -6,
+    top: 56,
+    zIndex: 10,
+  },
+  swipeHintPeekInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#d79fff',
+    paddingVertical: 8,
+    paddingLeft: 6,
+    paddingRight: 14,
+    borderTopLeftRadius: 18,
+    borderBottomLeftRadius: 18,
+    gap: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: -2, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  swipeHintPeekText: {
+    fontSize: 9,
+    color: '#fff',
+    fontWeight: '600',
+    fontFamily: FontFamily.interSemiBold,
+    lineHeight: 12,
   },
 
   /* Tips (plain centered gray text) */
@@ -1245,27 +2104,6 @@ const s = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 19,
     fontFamily: FontFamily.interRegular,
-  },
-
-  /* Rating + Match row */
-  ratingRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  ratingVal: {
-    fontSize: 12,
-    color: '#000',
-    fontWeight: '500',
-    fontFamily: FontFamily.interMedium,
-  },
-  ratingDot: { fontSize: 12, color: '#bbb' },
-  matchVal: {
-    fontSize: 12,
-    color: '#000',
-    fontWeight: '500',
-    fontFamily: FontFamily.interMedium,
   },
 
   /* Divider */
@@ -1279,7 +2117,7 @@ const s = StyleSheet.create({
   /* Detail rows (label: value) */
   detailRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: 10,
     paddingHorizontal: 4,
   },
@@ -1288,25 +2126,55 @@ const s = StyleSheet.create({
     color: '#000',
     fontWeight: '500',
     fontFamily: FontFamily.interMedium,
-    marginRight: 6,
-    flexShrink: 1,
+    width: 96,
+    marginRight: 8,
+    paddingTop: 1,
+    flexShrink: 0,
+  },
+  detailContent: {
+    flex: 1,
+    minWidth: 0,
+  },
+  detailContentWithLink: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
   },
   detailValue: {
     fontSize: 12,
     color: '#878787',
     fontFamily: FontFamily.interRegular,
     flex: 1,
+    minWidth: 0,
+    lineHeight: 17,
   },
   mapLink: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    marginLeft: 'auto',
+    marginTop: 1,
   },
   mapLinkText: {
     fontSize: 11,
-    color: '#ae3cff',
+    color: '#C1AAFB',
     fontFamily: FontFamily.interMedium,
+  },
+  addressRow: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  addressActions: {
+    flexDirection: 'row',
+    gap: 8,
+    flexShrink: 0,
+  },
+  mapLinkBtn: {
+    padding: 4,
   },
 
   /* ── Inline Feedback Section ── */
@@ -1339,7 +2207,7 @@ const s = StyleSheet.create({
   },
   autoSaveText: {
     fontSize: 11,
-    color: '#ae3cff',
+    color: '#C1AAFB',
     fontFamily: FontFamily.interMedium,
   },
 
@@ -1368,6 +2236,24 @@ const s = StyleSheet.create({
     fontFamily: FontFamily.interSemiBold,
     marginBottom: 12,
     paddingHorizontal: 2,
+  },
+  clearRatingBtn: {
+    alignSelf: 'flex-end',
+    marginTop: -6,
+    marginBottom: 8,
+    paddingVertical: 2,
+    paddingHorizontal: 2,
+  },
+  clearRatingBtnDisabled: {
+    opacity: 0.45,
+  },
+  clearRatingText: {
+    fontSize: 12,
+    color: '#C1AAFB',
+    fontFamily: FontFamily.interMedium,
+  },
+  clearRatingTextDisabled: {
+    color: '#a1a1aa',
   },
 
   /* ── Online Search ── */
@@ -1445,7 +2331,7 @@ const s = StyleSheet.create({
   /* Search action button */
   searchActionBtn: {
     flexDirection: 'row',
-    backgroundColor: '#ae3cff',
+    backgroundColor: '#C1AAFB',
     paddingVertical: 11,
     paddingHorizontal: 20,
     borderRadius: 22,
@@ -1509,7 +2395,7 @@ const s = StyleSheet.create({
     fontFamily: FontFamily.interMedium,
   },
   retryBtn: {
-    backgroundColor: '#ae3cff',
+    backgroundColor: '#C1AAFB',
     paddingHorizontal: 24,
     paddingVertical: 10,
     borderRadius: 20,

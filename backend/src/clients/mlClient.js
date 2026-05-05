@@ -18,26 +18,15 @@ const mlClient = axios.create({
  * @returns {Promise<any>} - the ML service's response data.
  * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
  */
-export async function mlGetRecommended({ user_id, city, travel_date, plan_id, exclude_ids, limit }) {
+export async function mlGetRecommended({ user_id, city, travel_date, travel_end_date, plan_id, exclude_ids, limit }) {
     // Use POST to avoid URL-length limits when exclude_ids list is large
     const body = {
-      user_id, city, travel_date, plan_id: plan_id || null, exclude_ids: exclude_ids || null, limit: limit || null,
+      user_id, city, travel_date, travel_end_date: travel_end_date || null, plan_id: plan_id || null, exclude_ids: exclude_ids || null, limit: limit || null,
     };
     const res = await mlClient.post("/api/feed/recommended", body);
   return res.data;
 }
 
-/**
- * This function fetches the trending destinations for a given city.
- * @param city - the city that the database is querying.
- * @returns {Promise<any>} - the ML service's response data.
- * @author: Shirley Ng Shuet Ling (logic) and Elizabeth Hickmott (psyeh8- documentation)
- */
-export async function mlGetTrending({ city }) {
-    // GET /api/feed/trending?city=...
-    const res = await mlClient.get("/api/feed/trending", { params: { city } });
-  return res.data;
-}
 
 /**
  * This function gets the nearby attractions for a given city.
@@ -112,20 +101,6 @@ export async function mlUserOnboarding({ user_id, preferences }) {
 }
 
 /**
- * This function fetches the weather data for a city
- * @param city - the city we need to fetch the weather for
- * @returns {Promise<any>} - the ML service's response data.
- * @author: Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- documentation)
- */
-export async function mlGetCurrentWeather({ city }) {
-    // GET /api/weather/current?city=...
-  const res = await mlClient.get("/api/weather/current", {
-    params: { city },
-  });
-  return res.data;
-}
-
-/**
  * Get smart recommendations based on saved places in tripbag.
  * @param {Object} params - The parameters object
  * @param {string} params.user_id - The id of the user requesting recommendations
@@ -143,12 +118,35 @@ export async function mlGetSmartRecommendations({ user_id, saved_places, travel_
 }
 
 /**
+ * Get weather-based recommendations for days with significant weather events.
+ * @param {string} user_id - User's unique id
+ * @param {string} city - Destination city
+ * @param {string} start_date - Trip start date (YYYY-MM-DD)
+ * @param {string} end_date - Trip end date (YYYY-MM-DD)
+ * @param {string} [plan_id] - Optional travel plan ID
+ * @returns {Promise<Object>} Weather alert recommendations
+ */
+export async function mlGetWeatherAlerts({ user_id, city, start_date, end_date, plan_id }) {
+  const payload = { user_id, city, start_date, end_date, plan_id: plan_id || null };
+  try {
+    const res = await mlClient.post("/api/feed/weather_alerts", payload);
+    return res.data;
+  } catch (err) {
+    logger.error('[mlClient] weather_alerts error status:', err?.response?.status);
+    logger.error('[mlClient] weather_alerts error data:', JSON.stringify(err?.response?.data));
+    logger.error('[mlClient] weather_alerts error message:', err?.message);
+    throw err;
+  }
+}
+
+/**
  * Trigger feature aggregation for a specific user in the ML service.
  * Called after hard-intent events (tripbag_add, navigate_click, itinerary_add,
  * feedback_submitted) to keep the feature_store up to date.
  * Fire-and-forget — callers should NOT await this.
  * @param {string} user_id - The user whose features should be re-aggregated
  * @returns {Promise<any>} - the ML service's response data.
+ * @author: Shirley Ng Shuet Ling (logic)
  */
 export async function mlTriggerAggregation({ user_id }) {
   // POST /api/features/aggregate

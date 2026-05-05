@@ -1,8 +1,7 @@
 db = db.getSiblingDB('smarttravel');
 
-// =============================================================================
 // SMARTTRAVEL MONGODB SCHEMA v2.0
-// =============================================================================
+
 // This schema is designed to align with DeepFM model training features.
 //
 // Key design principles:
@@ -17,7 +16,7 @@ db = db.getSiblingDB('smarttravel');
 //   - VarLen (POI):     poi_tags, poi_cuisines (with weights)
 //   - Dense:            age, price_sensitivity, hour,
 //                       event_count, event_rank, poi_popularity_score, etc.
-// =============================================================================
+
 
 // -----------------------------------------------------------------------------
 // 1. user_events  (Explore-page clickstream & behaviour)
@@ -29,7 +28,7 @@ db = db.getSiblingDB('smarttravel');
 //   STRONG POSITIVE:
 //     tripbag_add        – user added POI to Tripbag
 //     itinerary_add      – user assigned POI to a day in Roadmap
-//     navigate_click     – user tapped "Navigate" (strong intent to visit)
+//     schedule_navigate_click     – user tapped "Navigate" (strong intent to visit)
 //     feedback_submitted – user submitted explicit rating (1-5 stars)
 //
 //   MODERATE POSITIVE:
@@ -70,14 +69,23 @@ db.createCollection("user_events", {
             "tripbag_remove",
             "filter_click",
             "scroll_depth",
-            "navigate_click",
+            "schedule_navigate_click",
             "arrange_click",
             "itinerary_add",
             "itinerary_remove",
             "ai_sort_used",
             "manual_reorder",
             "roadmap_dwell",
-            "feedback_submitted"
+            "feedback_submitted",
+            "visit_day_complete",
+            "visit_day_end_early",
+            "poi_completed",
+            "media_pin_drop",
+            "media_pin_share",
+            "visit_navigate_click",
+            "calendar_export",
+            "trip_ended",
+            "plan_reopened"
           ]
         },
         page: { bsonType: "string" },          // e.g. "explore", "tripbag", "roadmap"
@@ -117,7 +125,10 @@ db.createCollection("user_events", {
           bsonType: "object",
           properties: {
             dwell_ms:      { bsonType: ["int", "double"] },  // card_dwell / modal_dwell / roadmap_dwell
-            milestone:     { bsonType: "double" },            // scroll_depth: 0.25/0.5/0.75/0.9
+            followed_by_click: { bsonType: "bool" },          // card_dwell: true if user clicked the card before exit
+            milestone:     { bsonType: ["int", "double"] },            // scroll_depth: 0.25/0.5/0.75/0.9
+            depth_px:      { bsonType: ["int", "double"] }, // scroll_depth: absolute depth in pixels
+            content_height_px: { bsonType: ["int", "double"] }, // scroll_depth: scrollable content height
             filter_from:   { bsonType: "string" },            // filter_click: previous filter
             filter_to:     { bsonType: "string" },            // filter_click: new filter
             rating:        { bsonType: ["int", "double"] },   // feedback_submitted: 1-5 star rating
@@ -125,11 +136,31 @@ db.createCollection("user_events", {
             day_index:     { bsonType: ["int", "double"] },   // itinerary_add/remove/manual_reorder
             from_index:    { bsonType: ["int", "double"] },   // manual_reorder: original position
             to_index:      { bsonType: ["int", "double"] },   // manual_reorder: new position
+            total_count:   { bsonType: ["int", "double"] },   // visit_day_*: planned POI count
+            completed_count: { bsonType: ["int", "double"] }, // visit_day_end_early: completed POI count
+            completion_ratio: { bsonType: ["int", "double"] }, // visit_day_end_early: completed_count / total_count
+            elapsed_ms:    { bsonType: ["int", "double"] },   // visit_day_*: elapsed visit duration
+            elapsed_since_visit_start_ms: { bsonType: ["int", "double"] }, // poi_completed timing
+            was_dwell_prompted: { bsonType: "bool" },          // poi_completed: completed via dwell prompt
             place_ids:     { bsonType: "array" },             // arrange_click: selected place IDs
+            completed_place_ids: { bsonType: "array" },       // visit_day_end_early: completed place IDs
+            skipped_place_ids: { bsonType: "array" },         // visit_day_end_early: skipped place IDs
             sort_mode:     { bsonType: "string" },            // ai_sort_used: "auto_arrange" | "optimize_day"
-            origin_id:     { bsonType: "string" },            // navigate_click: origin place ID
-            destination_id:{ bsonType: "string" },            // navigate_click: destination place ID
-            feedback_tags:        { bsonType: "array" },             // feedback_submitted: selected tags
+            origin_id:     { bsonType: "string" },            // schedule_navigate_click: origin place ID
+            destination_id:{ bsonType: "string" },            // schedule_navigate_click: destination place ID
+            feedback_tags: { bsonType: "array" },             // feedback_submitted: selected tags
+            mood:          { bsonType: "string" },            // media_pin_drop: selected mood
+            has_note:      { bsonType: "bool" },              // media_pin_drop: note attached
+            has_photo:     { bsonType: "bool" },              // media_pin_drop: photo attached
+            pin_count:     { bsonType: ["int", "double"] }, // media_pin_share: number of shared pins
+            num_events_exported: { bsonType: ["int", "double"] }, // calendar_export: events exported
+            num_days:      { bsonType: ["int", "double"] }, // calendar_export: days exported
+            visit_session_number: { bsonType: ["int", "double"] }, // visit_day_*: session number for dedup (1 = first attempt)
+            total_pois:    { bsonType: ["int", "double"] }, // trip_ended: total POIs in plan
+            completed_pois:{ bsonType: ["int", "double"] }, // trip_ended: completed POIs
+            total_days:    { bsonType: ["int", "double"] }, // trip_ended: total days in plan
+            days_completed_fully: { bsonType: ["int", "double"] }, // trip_ended: days with all POIs done
+            days_ended_early:     { bsonType: ["int", "double"] }, // trip_ended: days ended before all POIs
           }
         },
 
@@ -139,7 +170,7 @@ db.createCollection("user_events", {
           bsonType: "object",
           properties: {
             weather_condition: { bsonType: ["string", "null"] },  // "Clear", "Cloudy", "Rain", etc.
-            temperature:       { bsonType: ["double", "null"] },  // Celsius
+            temperature:       { bsonType: ["int", "double", "null"] },  // Celsius
             season:            { bsonType: ["string", "null"] },  // "winter", "spring", "summer", "autumn"
             time_of_day:       { bsonType: ["string", "null"] },  // "morning", "afternoon", "evening"
             hour:              { bsonType: ["int", "double", "null"] }, // 0-23
@@ -213,7 +244,6 @@ db.createCollection("recommendation_logs", {
           properties: {
             user_id:             { bsonType: "string" },
             age:                 { bsonType: ["int", "double"] },
-            home_city:           { bsonType: ["string", "null"] },
             price_sensitivity:   { bsonType: ["int", "double"] },
 
             // VarLen preference features (pipe-separated)
@@ -252,6 +282,7 @@ db.createCollection("recommendation_logs", {
 
             // Category-level interactions
             category_interactions:    { bsonType: ["object", "null"], additionalProperties: true }, // { category: { clicks, impressions, adds, removes } }
+            contradiction_scores:     { bsonType: ["object", "null"], additionalProperties: true }, // { category: removes/adds (0-1) }
 
             // Session signals
             avg_session_duration_ms:  { bsonType: ["int", "double", "null"] },   // glance vs deep-planning session
@@ -277,7 +308,7 @@ db.createCollection("recommendation_logs", {
             hour:              { bsonType: ["int", "double", "null"] },
             time_of_day:       { bsonType: ["string", "null"] },
             weather_condition: { bsonType: ["string", "null"] },
-            temperature:       { bsonType: ["double", "null"] },
+            temperature:       { bsonType: ["int", "double", "null"] },
             event_count:       { bsonType: ["int", "double", "null"] },
             event_rank:        { bsonType: ["int", "double", "null"] }
           }
@@ -325,7 +356,7 @@ db.createCollection("recommendation_logs", {
             items_clicked:    { bsonType: "array" },   // place_ids that received card_click
             items_added:      { bsonType: "array" },   // place_ids added to tripbag
             items_removed:    { bsonType: "array" },   // place_ids removed from tripbag
-            items_navigated:  { bsonType: "array" },   // place_ids with navigate_click
+            items_navigated:  { bsonType: "array" },   // place_ids with schedule_navigate_click
             items_rated:      { bsonType: "array" },   // [{place_id, rating, rating_type}]
             total_dwell_ms:   { bsonType: "double" },  // sum of card/modal dwell
             ndcg_at_5:        { bsonType: "double" },  // computed NDCG@5
@@ -431,6 +462,16 @@ db.createCollection("feature_store", {
           additionalProperties: true
         },
 
+        // Per-tag contradiction scores (add/remove oscillation)
+        // Computed as: removes / adds per wants_* tag (0 = consistent, 1 = full reversal)
+        // Only tags with both adds AND removes are included (sparse).
+        // High values (> 0.4) signal user indecision — ranking can dampen these tags.
+        contradiction_scores: {
+          bsonType: ["object", "null"],
+          description: "{ tag: contradiction_ratio } e.g. { 'museum': 0.5, 'pub': 0.33 }",
+          additionalProperties: true
+        },
+
         avg_dwell_ms_by_category: {
           bsonType: "object",
           description: "{ category: avg_dwell_ms }",
@@ -476,7 +517,23 @@ db.createCollection("feature_store", {
         total_events:              { bsonType: ["int", "double"], description: "Total raw event count for the user" },
         navigate_rate:             { bsonType: "double",          description: "navigate_count / total_events" },
         planning_intensity_ratio:  { bsonType: "double",          description: "(manual_reorder_count + ai_sort_count) / net tripbag items" },
-        ctr_last_session:          { bsonType: "double",          description: "Click-through rate in the most recent session" }
+        ctr_last_session:          { bsonType: "double",          description: "Click-through rate in the most recent session" },
+
+        // Visit execution features (from VisitScreen interactions)
+        total_pois_completed:      { bsonType: ["int", "double"], description: "Count of poi_completed events — ground-truth visits" },
+        avg_completion_ratio:      { bsonType: "double",          description: "Mean completion ratio across visit sessions (completed/planned)" },
+        total_visit_sessions:      { bsonType: ["int", "double"], description: "Count of visit_day_complete + visit_day_end_early events" },
+        total_media_pins:          { bsonType: ["int", "double"], description: "Count of media_pin_drop events — emotional engagement" },
+        total_pin_shares:          { bsonType: ["int", "double"], description: "Count of media_pin_share events — social validation" },
+        has_exported_calendar:     { bsonType: ["int", "double"], description: "1 if user has exported calendar, 0 otherwise" },
+        visit_navigate_click_count:      { bsonType: ["int", "double"], description: "Count of visit_navigate_click events — real-world navigation" },
+
+        // Beta-Binomial posterior parameters (true α/β for Thompson Sampling)
+        wants_beta_alpha:          { bsonType: "object", additionalProperties: true, description: "{ wants_feature: α } — accumulated positive evidence per learned preference (excl. prior)" },
+        wants_beta_beta:           { bsonType: "object", additionalProperties: true, description: "{ wants_feature: β } — accumulated negative evidence per learned preference (excl. prior)" },
+        // Derived confidence + pre-shrinkage scores (for debugging / observability)
+        wants_confidences:         { bsonType: "object", additionalProperties: true, description: "{ wants_feature: confidence } — Beta-Binomial posterior confidence per learned preference (0=uncertain, 1=certain)" },
+        wants_raw_scores:          { bsonType: "object", additionalProperties: true, description: "{ wants_feature: score } — pre-shrinkage heuristic scores for debugging" }
       }
     }
   }
@@ -488,35 +545,9 @@ db.feature_store.createIndex({ user_id: 1 });
 db.feature_store.createIndex({ user_id: 1, plan_id: 1 });
 db.feature_store.createIndex({ updated_at: -1 });  // find stale docs
 
-// -----------------------------------------------------------------------------
-// 4. external_cache
-// -----------------------------------------------------------------------------
-db.createCollection("external_cache");
-db.external_cache.createIndex(
-    { kind: 1, city_id: 1, date: 1 },
-    { unique: true }
-);
-db.external_cache.createIndex(
-    { fetched_at: 1 },
-    { expireAfterSeconds: 60 * 60 * 24 * 14 }
-);
+// -------- AGGREGATED STATS & COOCCURRENCE --------
 
-// -----------------------------------------------------------------------------
-// 5. location_interactions
-// -----------------------------------------------------------------------------
-db.createCollection("location_interactions");
-db.location_interactions.createIndex({ user_id: 1, ts: -1 });
-db.location_interactions.createIndex({ dest_id: 1, ts: -1 });
-db.location_interactions.createIndex({ city_id: 1, ts: -1 });
-db.location_interactions.createIndex({ session_id: 1, ts: -1 });
-db.location_interactions.createIndex({ rec_id: 1 });
-db.location_interactions.createIndex(
-    { ts: 1 },
-    { expireAfterSeconds: 60 * 60 * 24 * 60 }
-);
-
-// -----------------------------------------------------------------------------
-// 6. place_cooccurrence
+// 4. place_cooccurrence
 //
 // Stores a single document tracking which places are frequently saved
 // together in tripbags across all users.  Computed by
@@ -539,7 +570,7 @@ db.createCollection("place_cooccurrence");
 db.place_cooccurrence.createIndex({ type: 1 }, { unique: true });
 
 // -----------------------------------------------------------------------------
-// 8. poi_behavioral_stats
+// 5. poi_behavioral_stats
 //
 // Per-POI behavioral statistics aggregated across all users.
 // Computed by feature_aggregator.compute_poi_behavioral_stats() during

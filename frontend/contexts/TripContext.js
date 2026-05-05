@@ -8,13 +8,29 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import { Alert } from 'react-native';
 import Constants from 'expo-constants';
+import i18n from '../utils/i18n';
 import { useApiClient } from '../utils/apiClient';
 import { resolveImageUrl } from '../utils/imageUtils';
+import analyticsService from '../utils/AnalyticsService';
+import {
+  buildEmptyPreferenceVibes,
+  selectedPreferencesFromVibes,
+  vibesFromSelectedPreferences,
+} from '../utils/planPreferences';
+
 
 const TripContext = createContext();
 
 // Backend API base URL
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.94.128:5000';
+
+const vibesFromPlanPayload = (plan = {}) => {
+  if (Array.isArray(plan.selected_preferences)) {
+    return vibesFromSelectedPreferences(plan.selected_preferences);
+  }
+
+  return buildEmptyPreferenceVibes();
+};
 
 /**
  * Hook to access TripContext
@@ -36,6 +52,7 @@ export const useTripContext = () => {
  * @returns {JSX.Element} Provider component
  */
 export const TripProvider = ({ children }) => {
+
   // API client with automatic JWT injection
   const { apiFetch } = useApiClient();
 
@@ -46,9 +63,21 @@ export const TripProvider = ({ children }) => {
   // Current active city (name and ID)
   const [currentCity, setCurrentCity] = useState('London');
   const [currentCityId, setCurrentCityId] = useState(null);
-  
+  const [temperatureUnit, setTemperatureUnit] = useState('C'); // 'C' or 'F'
+  const [distanceUnit, setDistanceUnit] = useState('KM'); // 'KM', 'MI', or 'M'
+  const [currencyUnit, setCurrencyUnit] = useState('USD'); // 'USD', 'EUR', 'GBP', 'JPY', 'CNY'
+  const [exchangeRates, setExchangeRates] = useState({}); // GBP-based rates
+
   // Active plan for the current city
   const [activePlan, setActivePlan] = useState(null);
+
+  // Persisted day tab selection for VisitScreen (survives navigation, resets on plan switch)
+  const [visitSelectedDayIndex, setVisitSelectedDayIndex] = useState(0);
+
+  // Keep analytics events tagged with the latest active backend plan ID.
+  useEffect(() => {
+    analyticsService.setPlanId(activePlan?.backendId || null);
+  }, [activePlan?.backendId]);
   
   // All saved plans
   const [savedPlans, setSavedPlans] = useState([]);
@@ -64,6 +93,8 @@ export const TripProvider = ({ children }) => {
   const [endDate, setEndDate] = useState(null);
   const [sortMode, setSortMode] = useState('distance'); // 'distance', 'manual', 'name'
   const [routeCache, setRouteCache] = useState({}); // Cache for ORS routes
+
+  
   
   // Storage structure: unscheduled is array, days is array of arrays (days[0] is Day 1's places)
   const [dayAssignments, setDayAssignments] = useState({
@@ -75,11 +106,20 @@ export const TripProvider = ({ children }) => {
   const dayAssignmentsRef = useRef(dayAssignments);
   dayAssignmentsRef.current = dayAssignments;
 
+  // Per-day start times for calendar export { [dayIndex]: { hour, minute } }
+  const [dayStartTimes, setDayStartTimes] = useState({});
+
+  const updateDayStartTime = useCallback((dayIndex, hour, minute) => {
+    setDayStartTimes((prev) => ({ ...prev, [dayIndex]: { hour, minute } }));
+  }, []);
+
   // Auto-save state
   const [saveStatus, setSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
   const saveTimeoutRef = useRef(null);
   const saveStatusTimeoutRef = useRef(null);
   const skipNextAutoSave = useRef(true); // Skip on initial load
+  const saveRetryCountRef = useRef(0);
+  const saveRetryTimeoutRef = useRef(null);
 
   // ============================================
   // PLAN FUNCTIONS (formerly from PlanContext)
@@ -99,35 +139,41 @@ export const TripProvider = ({ children }) => {
       console.log('[SUCCESS] Fetched', backendPlans.length, 'plans from backend');
 
       // Transform backend plans to local format
-      const localPlans = backendPlans.map(plan => ({
+      const localPlans = backendPlans.map(plan => {
+        const icon = plan.plan_icon || 'airplane';
+        const iconLib = plan.plan_icon_lib || 'Ionicons';
+        const iconColor = plan.plan_icon_color || '#C1AAFB';
+        console.log(`[ICON] Plan "${plan.plan_name}" — icon: ${icon}, lib: ${iconLib}, color: ${iconColor} (raw: plan_icon=${plan.plan_icon}, plan_icon_lib=${plan.plan_icon_lib})`);
+        return ({
         id: `plan_${plan.plan_id}`,
         backendId: plan.plan_id,
         name: plan.plan_name || 'Unnamed Plan',
         city: plan.city_name || 'Unknown City',
         cityId: plan.city_id,
         country: plan.country,
-        icon: 'airplane',
-        iconLib: 'Ionicons',
-        iconColor: '#ae3cff',
+        icon,
+        iconLib,
+        iconColor,
         startDate: plan.start_date,
         endDate: plan.end_date,
-        vibes: {
-          wants_chill_cafe: plan.wants_chill_cafe || false,
-          wants_dining_nightlife: plan.wants_dining_nightlife || false,
-          wants_art_history: plan.wants_art_history || false,
-          wants_entertainment: plan.wants_entertainment || false,
-          wants_nature: plan.wants_nature || false,
-          wants_shopping: plan.wants_shopping || false,
-          wants_accommodation: plan.wants_accommodation || false,
-          wants_attractions: plan.wants_attractions || false,
-        },
+        vibes: vibesFromPlanPayload(plan),
         schedule: {},
         createdAt: plan.created_at,
         updatedAt: plan.updated_at,
         backendData: plan,
-      }));
+      });
+      });
 
       setSavedPlans(localPlans);
+
+      // Sync activePlan icon fields with fresh backend data
+      setActivePlan(prev => {
+        if (!prev) return prev;
+        const fresh = localPlans.find(p => p.id === prev.id);
+        if (!fresh) return prev;
+        return { ...prev, icon: fresh.icon, iconLib: fresh.iconLib, iconColor: fresh.iconColor };
+      });
+
       return localPlans;
     } catch (error) {
       console.error('[FAIL] Failed to fetch travel plans:', error);
@@ -136,6 +182,68 @@ export const TripProvider = ({ children }) => {
       setIsLoadingPlans(false);
     }
   }, [apiFetch]);
+
+
+  const convertDistance = useCallback((meters) => {
+  if (meters === null || meters === undefined) return '';
+
+  switch (distanceUnit) {
+    case 'MI':
+      const miles = meters * 0.000621371;
+      return `${miles.toFixed(1)} mi`;
+    case 'M':
+      return `${Math.round(meters)} m`;
+    case 'KM':
+    default:
+      if (meters >= 1000) {
+        return `${(meters / 1000).toFixed(1)} km`;
+      }
+      return `${Math.round(meters)} m`;
+  }
+}, [distanceUnit]);
+
+  // Fetch GBP-based exchange rates from Frankfurter (free, no key required)
+  useEffect(() => {
+    fetch('https://api.frankfurter.app/latest?from=GBP&to=USD,EUR,JPY,CNY')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.rates) setExchangeRates(data.rates);
+      })
+      .catch(() => {}); // silently fail — GBP fallback will be used
+  }, []);
+
+  const CURRENCY_SYMBOLS = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', CNY: '¥' };
+
+  // Round a converted price to a "nice" number appropriate to its magnitude
+  const roundToNice = (value) => {
+    if (value < 5) return Math.round(value);
+    if (value < 20) return Math.round(value / 5) * 5;
+    if (value < 100) return Math.round(value / 10) * 10;
+    if (value < 1000) return Math.round(value / 100) * 100;
+    return Math.round(value / 500) * 500;
+  };
+
+  /**
+   * Convert a GBP price string (e.g. "10-20" or "15") to the current currency unit.
+   * Returns a formatted string like "$15-$25", or null if input is invalid/missing.
+   */
+  const convertPrice = useCallback((priceStr) => {
+    if (!priceStr || priceStr === 'None' || priceStr === 'NULL') return null;
+    const symbol = CURRENCY_SYMBOLS[currencyUnit] || currencyUnit;
+    const rate = currencyUnit === 'GBP' ? 1 : exchangeRates[currencyUnit];
+    if (!rate) return null; // rates not loaded yet
+
+    if (String(priceStr).includes('-')) {
+      const parts = String(priceStr).split('-').map(Number);
+      if (parts.some(isNaN)) return null;
+      const [min, max] = parts;
+      return `${symbol}${roundToNice(min * rate)}-${symbol}${roundToNice(max * rate)}`;
+    }
+
+    const val = parseFloat(priceStr);
+    if (isNaN(val)) return null;
+    return `${symbol}${roundToNice(val * rate)}`;
+  }, [currencyUnit, exchangeRates]);
 
   /**
    * Get plans for a specific city
@@ -182,8 +290,8 @@ export const TripProvider = ({ children }) => {
       city: planData.city,
       icon: planData.icon || 'airplane',
       iconLib: planData.iconLib || 'Ionicons',
-      iconColor: planData.iconColor || '#ae3cff',
-      vibes: {},
+      iconColor: planData.iconColor || '#C1AAFB',
+      vibes: buildEmptyPreferenceVibes(),
       schedule: {},
       createdAt: new Date().toISOString(),
     };
@@ -208,14 +316,10 @@ export const TripProvider = ({ children }) => {
         ...(planData.cityId ? { city_id: planData.cityId } : { city: planData.city }),
         start_date: planData.startDate || null,
         end_date: planData.endDate || null,
-        wants_chill_cafe: false,
-        wants_dining_nightlife: false,
-        wants_art_history: false,
-        wants_entertainment: false,
-        wants_nature: false,
-        wants_shopping: false,
-        wants_accommodation: false,
-        wants_attractions: false,
+        selected_preferences: [],
+        plan_icon: planData.icon || null,
+        plan_icon_lib: planData.iconLib || null,
+        plan_icon_color: planData.iconColor || null,
         entries: planData.entries || []
       };
 
@@ -231,6 +335,7 @@ export const TripProvider = ({ children }) => {
       const updatedPlan = {
         ...localPlan,
         backendId: backendPlan.plan_id,
+        vibes: vibesFromPlanPayload(backendPlan),
         backendData: backendPlan,
       };
 
@@ -258,9 +363,11 @@ export const TripProvider = ({ children }) => {
     }
 
     console.log('Received vibes from TindercardPage:', vibes);
+    const normalizedVibes = { ...buildEmptyPreferenceVibes(), ...vibes };
+    const selectedPreferences = selectedPreferencesFromVibes(normalizedVibes);
 
     // Update locally first
-    const updatedPlan = { ...activePlan, vibes };
+    const updatedPlan = { ...activePlan, vibes: normalizedVibes };
     setActivePlan(updatedPlan);
     
     setSavedPlans(prev => 
@@ -273,14 +380,7 @@ export const TripProvider = ({ children }) => {
     if (activePlan.backendId) {
       try {
         const updates = {
-          wants_chill_cafe: vibes.wants_chill_cafe || false,
-          wants_dining_nightlife: vibes.wants_dining_nightlife || false,
-          wants_art_history: vibes.wants_art_history || false,
-          wants_entertainment: vibes.wants_entertainment || false,
-          wants_nature: vibes.wants_nature || false,
-          wants_shopping: vibes.wants_shopping || false,
-          wants_accommodation: vibes.wants_accommodation || false,
-          wants_attractions: vibes.wants_attractions || false,
+          selected_preferences: selectedPreferences,
         };
 
         console.log('Syncing vibes to backend...', updates);
@@ -323,19 +423,20 @@ export const TripProvider = ({ children }) => {
       const daysToRemove = currentState.days.slice(diffDays);
       const numDaysToRemove = currentDayCount - diffDays;
       
+      const removeInfo = `${diffDays + 1}${numDaysToRemove > 1 ? ` - Day ${currentDayCount}` : ''}`;
       Alert.alert(
-        "Reduce Travel Days?",
-        `Reducing from ${currentDayCount} to ${diffDays} days will remove Day ${diffDays + 1}${numDaysToRemove > 1 ? ` - Day ${currentDayCount}` : ''} and move all planned places back to unscheduled. Are you sure?`,
+        i18n.t('reduce_travel_days'),
+        i18n.t('reduce_days_message', { currentCount: currentDayCount, newCount: diffDays, removeInfo }),
         [
           {
-            text: "Cancel",
+            text: i18n.t('cancel'),
             style: "cancel",
             onPress: () => {
               console.log('[UPDATE] User cancelled date reduction');
             }
           },
           {
-            text: "Sure",
+            text: i18n.t('sure'),
             style: "destructive",
             onPress: async () => {
               console.log('[UPDATE] User confirmed date reduction');
@@ -423,7 +524,7 @@ export const TripProvider = ({ children }) => {
           const formatDate = (date) => {
             if (!date) return null;
             if (typeof date === 'string') return date;
-            return date.toISOString().split('T')[0];
+            return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
           };
 
           console.log('[UPDATE] Syncing dates to backend:', activePlan.backendId);
@@ -516,10 +617,12 @@ export const TripProvider = ({ children }) => {
           lon: entry.lon,
           image: entry.image_urls ? { uri: resolveImageUrl(entry.image_urls.split(',')[0]) } : require('../assets/tindercards/placeholder.png'),
           category: entry.category,
-          duration: entry.typical_duration_minutes,
-          tripbag_id: entry.tripbag_id,
           schedule_id: entry.schedule_id,
+          is_completed: entry.is_completed || false,
+          completed_at: entry.completed_at || null,
           notes: entry.notes,
+          scheduled_time: entry.scheduled_time || null, // local-only, not persisted
+          dwell_minutes: entry.dwell_minutes || null,
         };
 
         newDays[dayIndex].push(place);
@@ -538,6 +641,16 @@ export const TripProvider = ({ children }) => {
     setStartDate(plan.start_date ? new Date(plan.start_date) : null);
     setEndDate(plan.end_date ? new Date(plan.end_date) : null);
 
+    // Restore per-day start times from trip_days
+    const restoredStartTimes = {};
+    (plan.trip_days || []).forEach(d => {
+      if (d.start_time) {
+        const [h, m] = d.start_time.split(':').map(Number);
+        restoredStartTimes[d.day_number - 1] = { hour: h, minute: m };
+      }
+    });
+    setDayStartTimes(restoredStartTimes);
+
     console.log('[SUCCESS] Schedule loaded:', newDays.map((day, i) => `Day ${i + 1}: ${day.length} places`).join(', '));
     console.log('[SUCCESS] Preserved', dayAssignmentsRef.current.unscheduled.length, 'unscheduled places');
   }, []);
@@ -553,6 +666,7 @@ export const TripProvider = ({ children }) => {
       setActivePlan(plan);
       setCurrentCity(plan.city);
       setCurrentCityId(plan.cityId || null);
+      setVisitSelectedDayIndex(0);
 
       // Immediately reset dates and schedule to avoid showing stale data
       skipNextAutoSave.current = true;
@@ -779,7 +893,18 @@ export const TripProvider = ({ children }) => {
       return legStats;
     }
   }, [calculateDistance]);
-
+  /**
+   * Helper to convert temperature based on global unit
+   * @param {number} temp - Temperature in Celsius
+   * @returns {number} Converted temperature
+   */
+  const convertTemp = useCallback((temp, unit) => {
+    if (temp === null || temp === undefined) return null;
+    if (unit === 'F') {
+      return Math.round((temp * 9/5) + 32);
+    }
+    return Math.round(temp);
+  }, []);
   // Sort places by shortest distance (greedy nearest neighbor)
   const sortPlacesByDistance = useCallback((places) => {
     if (places.length <= 1) return places;
@@ -896,7 +1021,7 @@ export const TripProvider = ({ children }) => {
 
   // Remove place from a day and move it back to unscheduled (auto-saved)
   // Removing from unscheduled deletes it completely
-  const removePlaceFromTrip = useCallback((placeId, location) => {
+  const removePlaceFromTrip = useCallback((placeId, location, placeIndex) => {
     setDayAssignments(prev => {
       if (location === 'unscheduled') {
         return {
@@ -906,8 +1031,12 @@ export const TripProvider = ({ children }) => {
       } else {
         const dayIndex = parseInt(location.replace('day', ''));
         const newDays = [...prev.days];
-        const place = newDays[dayIndex].find(p => p.id === placeId);
-        newDays[dayIndex] = newDays[dayIndex].filter(p => p.id !== placeId);
+        const dayPlaces = [...newDays[dayIndex]];
+        // Use placeIndex to remove the exact entry when provided (handles duplicates)
+        const removeIdx = placeIndex !== undefined ? placeIndex : dayPlaces.findIndex(p => p.id === placeId);
+        if (removeIdx === -1) return prev;
+        const [place] = dayPlaces.splice(removeIdx, 1);
+        newDays[dayIndex] = dayPlaces;
         // Move to unscheduled if not already there
         if (place && !prev.unscheduled.find(p => p.id === placeId)) {
           return { unscheduled: [...prev.unscheduled, place], days: newDays };
@@ -936,8 +1065,8 @@ export const TripProvider = ({ children }) => {
 
       console.log('AI Auto Arrange started with', prev.unscheduled.length, 'places');
 
-      // Distribute unscheduled places evenly
-      const newDays = prev.days.map(() => []);
+      // Preserve existing scheduled places, then distribute unscheduled evenly
+      const newDays = prev.days.map(day => [...day]);
       prev.unscheduled.forEach((place, index) => {
         newDays[index % newDays.length].push(place);
       });
@@ -1164,6 +1293,134 @@ export const TripProvider = ({ children }) => {
     return { needsDateSelection: false };
   }, [startDate, endDate, updatePlanDates]);
 
+  // Remove a day by index - moves its places to unscheduled, shrinks end date
+  const removeDay = useCallback(async (dayIndex) => {
+    if (!startDate || !endDate) return;
+    const dayCount = dayAssignments.days.length;
+    if (dayCount <= 1) {
+      console.warn('[REMOVE_DAY] Cannot remove the last day');
+      return;
+    }
+    if (dayIndex < 0 || dayIndex >= dayCount) return;
+
+    // Move places from removed day to unscheduled
+    const removedPlaces = dayAssignments.days[dayIndex] || [];
+    const removedScheduleIds = removedPlaces.filter(p => p.schedule_id).map(p => p.schedule_id);
+
+    setDayAssignments(prev => {
+      const newDays = [...prev.days];
+      const movedPlaces = newDays.splice(dayIndex, 1)[0] || [];
+      return {
+        unscheduled: [...prev.unscheduled, ...movedPlaces.map(p => { const { schedule_id, ...rest } = p; return rest; })],
+        days: newDays,
+      };
+    });
+
+    // Shrink end date by 1 day
+    const newEndDate = new Date(endDate);
+    newEndDate.setDate(newEndDate.getDate() - 1);
+    try {
+      await updatePlanDates(startDate, newEndDate);
+    } catch (e) {
+      console.error('[REMOVE_DAY] Failed to update dates:', e);
+    }
+
+    // Delete removed schedule entries from backend
+    for (const sid of removedScheduleIds) {
+      try {
+        await apiFetch(`${API_BASE_URL}/api/travelplan/schedule/${sid}`, { method: 'DELETE' });
+      } catch (e) {
+        console.error('[REMOVE_DAY] Failed to delete schedule entry:', sid, e);
+      }
+    }
+  }, [startDate, endDate, dayAssignments, updatePlanDates, apiFetch]);
+
+  // Swap two days (used for drag-reorder)
+  const swapDays = useCallback((fromIndex, toIndex) => {
+    setDayAssignments(prev => {
+      const newDays = [...prev.days];
+      if (fromIndex < 0 || fromIndex >= newDays.length || toIndex < 0 || toIndex >= newDays.length) return prev;
+      const [moved] = newDays.splice(fromIndex, 1);
+      newDays.splice(toIndex, 0, moved);
+      return { ...prev, days: newDays };
+    });
+  }, []);
+
+  /**
+   * Update the scheduled_time for a place in a specific day (local state only).
+   * @param {number} dayIndex - The day index (0-based)
+   * @param {string} placeId - The place ID to update
+   * @param {string|null} time - The time string in HH:MM format, or null to clear
+   */
+  const updatePlaceTime = useCallback((dayIndex, placeId, time, placeIndex) => {
+    setDayAssignments(prev => {
+      const newDays = [...prev.days];
+      const dayPlaces = [...(newDays[dayIndex] || [])];
+      const placeIdx = placeIndex !== undefined ? placeIndex : dayPlaces.findIndex(p => (p.place_id || p.id) === placeId);
+      if (placeIdx === -1 || placeIdx >= dayPlaces.length) return prev;
+
+      dayPlaces[placeIdx] = { ...dayPlaces[placeIdx], scheduled_time: time };
+      newDays[dayIndex] = dayPlaces;
+      return { ...prev, days: newDays };
+    });
+  }, []);
+
+  const updatePlaceNote = useCallback(async (dayIndex, placeId, notes, placeIndex) => {
+    let scheduleId = null;
+
+    setDayAssignments(prev => {
+      const newDays = [...prev.days];
+      const dayPlaces = [...(newDays[dayIndex] || [])];
+      const placeIdx = placeIndex !== undefined ? placeIndex : dayPlaces.findIndex(p => (p.place_id || p.id) === placeId);
+      if (placeIdx === -1 || placeIdx >= dayPlaces.length) return prev;
+
+      scheduleId = dayPlaces[placeIdx].schedule_id;
+      dayPlaces[placeIdx] = { ...dayPlaces[placeIdx], notes };
+      newDays[dayIndex] = dayPlaces;
+      return { ...prev, days: newDays };
+    });
+
+    if (scheduleId) {
+      try {
+        await apiFetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ notes }),
+        });
+      } catch (error) {
+        console.error('[FAIL] Failed to update notes:', error);
+      }
+    }
+  }, [apiFetch]);
+
+  const updatePlaceDwellTime = useCallback(async (dayIndex, placeId, dwellMinutes, placeIndex) => {
+    let scheduleId = null;
+
+    setDayAssignments(prev => {
+      const newDays = [...prev.days];
+      const dayPlaces = [...(newDays[dayIndex] || [])];
+      const placeIdx = placeIndex !== undefined ? placeIndex : dayPlaces.findIndex(p => (p.place_id || p.id) === placeId);
+      if (placeIdx === -1 || placeIdx >= dayPlaces.length) return prev;
+
+      scheduleId = dayPlaces[placeIdx].schedule_id;
+      dayPlaces[placeIdx] = { ...dayPlaces[placeIdx], dwell_minutes: dwellMinutes };
+      newDays[dayIndex] = dayPlaces;
+      return { ...prev, days: newDays };
+    });
+
+    if (scheduleId) {
+      try {
+        await apiFetch(`${API_BASE_URL}/api/travelplan/schedule/${scheduleId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dwell_minutes: dwellMinutes }),
+        });
+      } catch (error) {
+        console.error('[FAIL] Failed to update dwell_minutes:', error);
+      }
+    }
+  }, [apiFetch]);
+
   /**
    * Save trip schedule to backend
    * Converts dayAssignments into the format expected by the backend API
@@ -1174,15 +1431,23 @@ export const TripProvider = ({ children }) => {
     const currentAssignments = dayAssignmentsRef.current;
     
     // Build entries array from dayAssignments
+    const currentStartTimes = dayStartTimes;
     const entries = [];
     currentAssignments.days.forEach((dayPlaces, dayIndex) => {
+      const dst = currentStartTimes[dayIndex];
+      const startTimeStr = dst
+        ? `${String(dst.hour).padStart(2, '0')}:${String(dst.minute).padStart(2, '0')}:00`
+        : null;
       dayPlaces.forEach((place, sequenceIndex) => {
         entries.push({
           day_number: dayIndex + 1,
           place_id: place.place_id || place.id,
-          tripbag_id: place.tripbag_id || null,
+          schedule_id: place.schedule_id || null,
           sequence_order: sequenceIndex + 1,
-          notes: place.notes || null
+          notes: place.notes || null,
+          dwell_minutes: place.dwell_minutes || null,
+          start_time: startTimeStr,
+          tripbag_id: place.tripbag_id || null
         });
       });
     });
@@ -1191,8 +1456,10 @@ export const TripProvider = ({ children }) => {
     const formatDate = (date) => {
       if (!date) return null;
       if (typeof date === 'string') return date;
-      return date.toISOString().split('T')[0];
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     };
+
+    const selectedPreferences = selectedPreferencesFromVibes(planInfo.vibes || {});
 
     try {
       let savedPlan;
@@ -1204,14 +1471,7 @@ export const TripProvider = ({ children }) => {
           ...(planInfo.cityId ? { city_id: planInfo.cityId } : { city: planInfo.city }),
           start_date: formatDate(planInfo.startDate || startDate),
           end_date: formatDate(planInfo.endDate || endDate),
-          wants_chill_cafe: planInfo.vibes?.wants_chill_cafe || false,
-          wants_dining_nightlife: planInfo.vibes?.wants_dining_nightlife || false,
-          wants_art_history: planInfo.vibes?.wants_art_history || false,
-          wants_entertainment: planInfo.vibes?.wants_entertainment || false,
-          wants_nature: planInfo.vibes?.wants_nature || false,
-          wants_shopping: planInfo.vibes?.wants_shopping || false,
-          wants_accommodation: planInfo.vibes?.wants_accommodation || false,
-          wants_attractions: planInfo.vibes?.wants_attractions || false,
+          selected_preferences: selectedPreferences,
           entries
         };
 
@@ -1229,14 +1489,7 @@ export const TripProvider = ({ children }) => {
           ...(planInfo.cityId ? { city_id: planInfo.cityId } : { city: planInfo.city }),
           start_date: formatDate(planInfo.startDate || startDate),
           end_date: formatDate(planInfo.endDate || endDate),
-          wants_chill_cafe: planInfo.vibes?.wants_chill_cafe || false,
-          wants_dining_nightlife: planInfo.vibes?.wants_dining_nightlife || false,
-          wants_art_history: planInfo.vibes?.wants_art_history || false,
-          wants_entertainment: planInfo.vibes?.wants_entertainment || false,
-          wants_nature: planInfo.vibes?.wants_nature || false,
-          wants_shopping: planInfo.vibes?.wants_shopping || false,
-          wants_accommodation: planInfo.vibes?.wants_accommodation || false,
-          wants_attractions: planInfo.vibes?.wants_attractions || false,
+          selected_preferences: selectedPreferences,
           entries
         };
 
@@ -1250,7 +1503,48 @@ export const TripProvider = ({ children }) => {
       }
 
       console.log('[SUCCESS] Trip saved to backend:', savedPlan.plan_id);
-      
+
+      // Sync schedule identity/completion metadata back into local state.
+      // We avoid replacing the full days array, which could wipe places added
+      // while the save request was in-flight.
+      if (savedPlan.schedule_entries?.length) {
+        // Build dayId → dayNumber lookup from trip_days
+        const dayIdToNumber = {};
+        (savedPlan.trip_days || []).forEach(d => {
+          dayIdToNumber[d.day_id] = d.day_number;
+        });
+        // Build lookup: "dayNumber-placeId-sequenceOrder" → schedule entry metadata
+        const entryMap = {};
+        savedPlan.schedule_entries.forEach(e => {
+          const dayNum = e.day_number || dayIdToNumber[e.day_id];
+          if (dayNum) {
+            entryMap[`${dayNum}-${e.place_id}-${e.sequence_order}`] = {
+              schedule_id: e.schedule_id,
+              is_completed: !!e.is_completed,
+              completed_at: e.completed_at || null,
+            };
+          }
+        });
+        skipNextAutoSave.current = true;
+        setDayAssignments(prev => {
+          const newDays = prev.days.map((dayPlaces, dayIndex) =>
+            dayPlaces.map((place, seqIndex) => {
+              const key = `${dayIndex + 1}-${place.place_id || place.id}-${seqIndex + 1}`;
+              const syncedEntry = entryMap[key];
+              return syncedEntry
+                ? {
+                    ...place,
+                    schedule_id: syncedEntry.schedule_id,
+                    is_completed: syncedEntry.is_completed,
+                    completed_at: syncedEntry.completed_at,
+                  }
+                : place;
+            })
+          );
+          return { ...prev, days: newDays };
+        });
+      }
+
       // Update activePlan with new backend data
       if (activePlan) {
         const updatedPlan = {
@@ -1259,23 +1553,23 @@ export const TripProvider = ({ children }) => {
           backendData: savedPlan,
         };
         setActivePlan(updatedPlan);
-        setSavedPlans(prev => 
+        setSavedPlans(prev =>
           prev.map(p => p.id === activePlan.id ? updatedPlan : p)
         );
       }
-      
+
       return savedPlan;
     } catch (error) {
       console.error('[FAIL] Failed to save trip to backend:', error);
       throw error;
     }
-  }, [startDate, endDate, activePlan, apiFetch]);
+  }, [startDate, endDate, activePlan, apiFetch, dayStartTimes]);
 
   // ============================================
   // AUTO-SAVE EFFECT
   // ============================================
 
-  // Helper to perform the actual save
+  // Helper to perform the actual save with automatic retry
   const performAutoSave = useCallback(async () => {
     const plan = activePlan;
     if (!plan?.backendId) return;
@@ -1295,17 +1589,37 @@ export const TripProvider = ({ children }) => {
 
       await saveTripToBackend(planInfo);
       setSaveStatus('saved');
+      saveRetryCountRef.current = 0; // Reset retry count on success
       // Clear 'saved' indicator after 2s
       if (saveStatusTimeoutRef.current) clearTimeout(saveStatusTimeoutRef.current);
       saveStatusTimeoutRef.current = setTimeout(() => setSaveStatus('idle'), 2000);
       console.log('[AUTO-SAVE] Saved successfully');
     } catch (error) {
       console.error('[AUTO-SAVE] Failed:', error);
-      setSaveStatus('error');
+      const retryCount = saveRetryCountRef.current;
+      const maxRetries = 3;
+
+      if (retryCount < maxRetries) {
+        // Retry with exponential backoff: 1s, 2s, 4s
+        const delayMs = Math.pow(2, retryCount) * 1000;
+        saveRetryCountRef.current = retryCount + 1;
+        console.log(`[AUTO-SAVE] Retrying in ${delayMs}ms (attempt ${retryCount + 1}/${maxRetries})`);
+
+        if (saveRetryTimeoutRef.current) clearTimeout(saveRetryTimeoutRef.current);
+        saveRetryTimeoutRef.current = setTimeout(() => {
+          performAutoSave();
+        }, delayMs);
+      } else {
+        // Max retries exceeded, set error state
+        setSaveStatus('error');
+        console.error('[AUTO-SAVE] Max retries exceeded');
+      }
     }
   }, [activePlan, startDate, endDate, saveTripToBackend]);
 
-  // Debounced auto-save: triggers 0.5s after any dayAssignments change
+  // Debounced auto-save: triggers 0.5s after scheduled days change
+  // Only watches dayAssignments.days — unscheduled places are not saved to backend,
+  // so changes to unscheduled alone should not trigger a redundant save.
   useEffect(() => {
     if (skipNextAutoSave.current) {
       skipNextAutoSave.current = false;
@@ -1324,12 +1638,35 @@ export const TripProvider = ({ children }) => {
     return () => {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     };
-  }, [dayAssignments]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dayAssignments.days, dayStartTimes]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Retry save (for error state)
-  const retrySave = useCallback(() => {
-    performAutoSave();
-  }, [performAutoSave]);
+const resetTripContext = useCallback(() => {
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+    }
+    if (saveStatusTimeoutRef.current) {
+      clearTimeout(saveStatusTimeoutRef.current);
+      saveStatusTimeoutRef.current = null;
+    }
+
+    setCurrentCity('London');
+    setCurrentCityId(null);
+    setActivePlan(null);
+    setSavedPlans([]);
+    setIsLoadingPlans(false);
+    setStartDate(null);
+    setEndDate(null);
+    setSortMode('distance');
+    setRouteCache({});
+    setDayStartTimes({});
+    setDayAssignments({ unscheduled: [], days: [] });
+    setTemperatureUnit('C');
+    setDistanceUnit('KM');
+    setCurrencyUnit('USD');
+    setSaveStatus('idle');
+    skipNextAutoSave.current = true;
+  }, []);
 
   // ============================================
   // CONTEXT VALUE
@@ -1343,6 +1680,7 @@ export const TripProvider = ({ children }) => {
     savedPlans,
     isLoadingPlans,
     
+    
     // Plan Actions (formerly PlanContext)
     createPlan,
     updatePlanVibes,
@@ -1351,12 +1689,15 @@ export const TripProvider = ({ children }) => {
     fetchUserPlans,
     fetchPlanDetails,
     
+    // Visit day tab persistence
+    visitSelectedDayIndex,
+    setVisitSelectedDayIndex,
+
     // Plan Helpers (formerly PlanContext)
     getPlansForCity,
     getActivePlanName,
     getActiveVibes,
     hasActivePlan,
-    
     // Trip State
     startDate,
     endDate,
@@ -1376,14 +1717,32 @@ export const TripProvider = ({ children }) => {
     aiAutoArrange,
     aiOptimizeDay,
     addDay,
+    removeDay,
+    swapDays,
     sortDay,
     calculateLegStats,
     saveTripToBackend,
     loadPlanSchedule,
+    updatePlaceTime,
+    updatePlaceNote,
+    updatePlaceDwellTime,
+    dayStartTimes,
+    updateDayStartTime,
 
     // Auto-save
     saveStatus,
-    retrySave
+
+    temperatureUnit,
+    setTemperatureUnit,
+    convertTemp,
+    distanceUnit,
+    setDistanceUnit,
+    convertDistance,
+    currencyUnit,
+    setCurrencyUnit,
+    convertPrice,
+    // Context Reset
+    resetTripContext
   };
 
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;

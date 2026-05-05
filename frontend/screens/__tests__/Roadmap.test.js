@@ -1,14 +1,58 @@
 import React from 'react';
-import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
-import { Alert } from 'react-native';
-import Roadmap from '../Roadmap';
+import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { TouchableOpacity, View } from 'react-native';
+import ScheduleScreen from '../ScheduleScreen';
 
+const mockNavigation = {
+  navigate: jest.fn(),
+};
 
+const mockTripContext = {
+  startDate: new Date('2025-12-10'),
+  endDate: new Date('2025-12-12'),
+  updatePlanDates: jest.fn(),
+  addDay: jest.fn().mockResolvedValue(undefined),
+  aiAutoArrange: jest.fn(),
+  dayAssignments: {
+    days: [[], [], []],
+    unscheduled: [],
+  },
+  loadPlanSchedule: jest.fn(),
+  getActivePlanName: jest.fn(() => 'My Test Plan'),
+  currentCity: 'Nottingham',
+  activePlan: {
+    id: 'plan-local-1',
+    city: 'Nottingham',
+    iconColor: '#ae3cff',
+  },
+  fetchPlanDetails: jest.fn(),
+  fetchUserPlans: jest.fn(),
+  savedPlans: [],
+  isLoadingPlans: false,
+  switchToPlan: jest.fn(),
+  saveStatus: 'saved',
+  retrySave: jest.fn(),
+  addPlaceToTrip: jest.fn(),
+  movePlace: jest.fn(),
+};
+
+const mockVisitContext = {
+  isVisitActive: false,
+  visitedPlaceIds: {},
+  completedDays: {},
+  loadVisitData: jest.fn(),
+  loadPlanCompletion: jest.fn(),
+  isPlanCompleted: jest.fn(() => false),
+  isPaused: false,
+  endTrip: jest.fn(),
+  reopenPlan: jest.fn(),
+};
+
+const mockFetchTripbagByCity = jest.fn();
 
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({
-    navigate: jest.fn(),
-  }),
+  useNavigation: () => mockNavigation,
+  useRoute: () => ({ params: {} }),
 }));
 
 jest.mock('expo-linear-gradient', () => ({
@@ -19,349 +63,146 @@ jest.mock('@expo/vector-icons', () => ({
   Ionicons: 'Ionicons',
 }));
 
-jest.mock('../../components/BottomBar', () => 'BottomBar');
-jest.mock('../../components/RoadmapOverview', () => 'RoadmapOverview');
-jest.mock('../../components/RoadmapDay', () => 'RoadmapDay');
-
-const mockTripContext = {
-  startDate: new Date('2025-12-10'),
-  endDate: new Date('2025-12-12'),
-  initializeTrip: jest.fn(),
-  addDay: jest.fn(),
-  aiAutoArrange: jest.fn(),
-  dayAssignments: {
-    days: [
-      { places: [] },
-      { places: [] },
-      { places: [] },
-    ],
-  },
-};
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key, fallback) => {
+      const labels = {
+        days: 'Days',
+        tripbag_nav: 'Tripbag',
+      };
+      return fallback || labels[key] || key;
+    },
+  }),
+}));
 
 jest.mock('../../contexts/TripContext', () => ({
   useTripContext: () => mockTripContext,
 }));
 
-jest.mock('../../GlobalStyles', () => ({
-  FontFamily: {
-    interSemiBold: 'Inter-SemiBold',
-  },
-  Color: {
-    colorWhite: '#FFFFFF',
+jest.mock('../../contexts/VisitContext', () => ({
+  useVisit: () => mockVisitContext,
+}));
+
+jest.mock('../../contexts/FavoritesContext', () => ({
+  useFavorites: () => ({
+    favoritePlaces: [],
+    fetchTripbagByCity: mockFetchTripbagByCity,
+    isLoading: false,
+  }),
+}));
+
+jest.mock('../../contexts/PlacesContext', () => ({
+  usePlaces: () => ({
+    getPlace: jest.fn(() => null),
+  }),
+}));
+
+jest.mock('../../components/BottomNavigationBar', () => 'BottomNavigationBar');
+jest.mock('../../components/ScheduleOverviewSection', () => 'ScheduleOverviewSection');
+jest.mock('../../components/RoadmapDay', () => 'RoadmapDay');
+jest.mock('../../components/MapSection', () => 'MapSection');
+jest.mock('../../components/SaveStatusIndicator', () => 'SaveStatusIndicator');
+jest.mock('../../components/ItineraryCalendarExportModal', () => 'ItineraryCalendarExportModal');
+
+jest.mock('../../utils/AnalyticsService', () => ({
+  __esModule: true,
+  default: {
+    trackRoadmapOpen: jest.fn(),
+    trackRoadmapClose: jest.fn(),
+    trackItineraryAdd: jest.fn(),
+    trackAiSortUsed: jest.fn(),
   },
 }));
 
-// Mock Alert
-jest.spyOn(Alert, 'alert');
+jest.mock('../../utils/themeUtils', () => ({
+  adjustColor: (value) => value,
+  IconWallpaper: () => null,
+  DEFAULT_THEME_COLOR: '#ae3cff',
+}));
 
 describe('Roadmap Component', () => {
+  const triggerPageLayout = (screen) => {
+    const layoutTarget = screen
+      .UNSAFE_getAllByType(View)
+      .find((node) => typeof node.props.onLayout === 'function');
+
+    fireEvent(layoutTarget, 'layout', {
+      nativeEvent: {
+        layout: {
+          width: 390,
+          height: 700,
+        },
+      },
+    });
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  describe('Rendering', () => {
-    it('should render the component without crashing', () => {
-      const { getByText } = render(<Roadmap />);
-      expect(getByText('Trip Plan')).toBeTruthy();
-    });
+  it('renders key schedule UI', () => {
+    const screen = render(<ScheduleScreen />);
+    triggerPageLayout(screen);
 
-    it('should display city name', () => {
-      const { getByText } = render(<Roadmap />);
-      expect(getByText('Nottingham')).toBeTruthy();
-    });
-
-    it('should render Overview tab by default', () => {
-      const { getByText } = render(<Roadmap />);
-      expect(getByText('Overview')).toBeTruthy();
-    });
-
-    it('should render day tabs based on trip context', () => {
-      const { getByText } = render(<Roadmap />);
-      
-      expect(getByText('Day 1')).toBeTruthy();
-      expect(getByText('Day 2')).toBeTruthy();
-      expect(getByText('Day 3')).toBeTruthy();
-    });
-
-    it('should render add day button', () => {
-      const { UNSAFE_getAllByType } = render(<Roadmap />);
-      
-      // Find the add button by icon name
-      const icons = UNSAFE_getAllByType('Ionicons');
-      const addIcon = icons.find(icon => icon.props.name === 'add');
-      
-      expect(addIcon).toBeTruthy();
-    });
-
-    it('should display formatted date range', () => {
-      const { getByText } = render(<Roadmap />);
-      
-      // Check for date text (format: "10 Dec - 12 Dec")
-      expect(getByText(/Dec/)).toBeTruthy();
-    });
-
-    it('should render floating action buttons', () => {
-      const { getByText } = render(<Roadmap />);
-      
-      expect(getByText('AI')).toBeTruthy();
-    });
-
-    it('should render BottomBar with correct activeTab', () => {
-      const { UNSAFE_getByType } = render(<Roadmap />);
-      const bottomBar = UNSAFE_getByType('BottomBar');
-      
-      expect(bottomBar.props.activeTab).toBe('Roadmap');
-    });
+    expect(screen.getByText('Nottingham')).toBeTruthy();
+    expect(screen.getByText('Overview')).toBeTruthy();
+    expect(screen.getByText('Day 1')).toBeTruthy();
+    expect(screen.getByText('Day 2')).toBeTruthy();
+    expect(screen.getByText('Day 3')).toBeTruthy();
   });
 
-  describe('Tab Navigation', () => {
-    it('should switch to Day 1 when Day 1 tab is pressed', () => {
-      const { getByText, UNSAFE_queryByType } = render(<Roadmap />);
-      
-      const day1Tab = getByText('Day 1');
-      fireEvent.press(day1Tab);
-      
-      // Check if RoadmapDay component is rendered
-      const roadmapDay = UNSAFE_queryByType('RoadmapDay');
-      expect(roadmapDay).toBeTruthy();
-      expect(roadmapDay.props.dayIndex).toBe(0);
-    });
+  it('renders BottomNavigationBar with Schedule active tab', () => {
+    const { UNSAFE_getByType } = render(<ScheduleScreen />);
+    const bottomBar = UNSAFE_getByType('BottomNavigationBar');
 
-    it('should switch to Day 2 when Day 2 tab is pressed', () => {
-      const { getByText, UNSAFE_queryByType } = render(<Roadmap />);
-      
-      const day2Tab = getByText('Day 2');
-      fireEvent.press(day2Tab);
-      
-      const roadmapDay = UNSAFE_queryByType('RoadmapDay');
-      expect(roadmapDay).toBeTruthy();
-      expect(roadmapDay.props.dayIndex).toBe(1);
-    });
-
-    it('should switch back to Overview when Overview tab is pressed', () => {
-      const { getByText, UNSAFE_queryByType } = render(<Roadmap />);
-      
-      // First switch to Day 1
-      fireEvent.press(getByText('Day 1'));
-      
-      // Then switch back to Overview
-      fireEvent.press(getByText('Overview'));
-      
-      const roadmapOverview = UNSAFE_queryByType('RoadmapOverview');
-      expect(roadmapOverview).toBeTruthy();
-    });
-
-    it('should maintain active tab styling', () => {
-      const { getByText } = render(<Roadmap />);
-      
-      const overviewTab = getByText('Overview');
-      
-      // Overview should be active by default
-      expect(overviewTab).toBeTruthy();
-    });
+    expect(bottomBar.props.activeTab).toBe('Schedule');
   });
 
-  describe('Calendar Modal', () => {
-    it('should open calendar modal when date button is pressed', async () => {
-      const { getByText, UNSAFE_getAllByType } = render(<Roadmap />);
-      
-      // Find calendar icon/button
-      const icons = UNSAFE_getAllByType('Ionicons');
-      const calendarIcon = icons.find(icon => icon.props.name === 'calendar');
-      
-      await act(async () => {
-        fireEvent.press(calendarIcon.parent);
+  it('switches to day tab and renders RoadmapDay with correct index', () => {
+    const screen = render(<ScheduleScreen />);
+    triggerPageLayout(screen);
+
+    fireEvent.press(screen.getByText('Day 2'));
+
+    const roadmapDay = screen.UNSAFE_getByType('RoadmapDay');
+    expect(roadmapDay.props.dayIndex).toBe(1);
+  });
+
+  it('switches back to overview and renders ScheduleOverviewSection', () => {
+    const screen = render(<ScheduleScreen />);
+    triggerPageLayout(screen);
+
+    fireEvent.press(screen.getByText('Day 1'));
+    fireEvent.press(screen.getByText('Overview'));
+
+    expect(screen.UNSAFE_getByType('ScheduleOverviewSection')).toBeTruthy();
+  });
+
+  it('calls addDay when add icon is pressed', async () => {
+    const screen = render(<ScheduleScreen />);
+    triggerPageLayout(screen);
+
+    const addButton = screen
+      .UNSAFE_getAllByType(TouchableOpacity)
+      .find((touchable) => {
+        const addIcons = touchable.findAll(
+          (node) => node.type === 'Ionicons' && node.props.name === 'add'
+        );
+        return addIcons.length > 0;
       });
-      
-      // Modal should show month navigation
-      await waitFor(() => {
-        expect(getByText(/2025/)).toBeTruthy();
-      });
-    });
 
-    it('should close calendar modal when overlay is pressed', async () => {
-      const { getByText, UNSAFE_getAllByType, queryByText } = render(<Roadmap />);
-      
-      const icons = UNSAFE_getAllByType('Ionicons');
-      const calendarIcon = icons.find(icon => icon.props.name === 'calendar');
-      
-      await act(async () => {
-        fireEvent.press(calendarIcon.parent);
-      });
-      
-      // Find and press overlay (this is simplified)
-      // In real implementation, you'd need to find the modal overlay
-      
-      // Modal should be closed
-      // This test needs adjustment based on how modal is identified
-    });
+    await addButton.props.onPress();
 
-    it('should change month when navigation arrows are pressed', async () => {
-      const { getByText, UNSAFE_getAllByType } = render(<Roadmap />);
-      
-      const icons = UNSAFE_getAllByType('Ionicons');
-      const calendarIcon = icons.find(icon => icon.props.name === 'calendar');
-      
-      await act(async () => {
-        fireEvent.press(calendarIcon.parent);
-      });
-      
-      // Test month navigation
-      // This would require finding the chevron-forward icon and pressing it
-    });
-
-
-
-    it('should select start date when first date is pressed', async () => {
-      // This test would need to simulate pressing a date cell
-      // Implementation depends on calendar modal structure
-    });
-
-    it('should select end date when second date is pressed', async () => {
-      // This test would need to simulate pressing two date cells
-      // Implementation depends on calendar modal structure
-    });
-
-
-    it('should initialize trip when dates are confirmed', async () => {
-      const { getByText, UNSAFE_getAllByType } = render(<Roadmap />);
-      
-      // This test needs calendar interaction simulation
-      // For now, we'll just verify the function exists
-      expect(mockTripContext.initializeTrip).toBeDefined();
+    await waitFor(() => {
+      expect(mockTripContext.addDay).toHaveBeenCalledTimes(1);
     });
   });
 
- /**  describe('Floating Action Buttons', () => {
-    it('should show AI alert when AI button is pressed', async () => {
-      const { getByText } = render(<Roadmap />);
-      
-      const aiButton = getByText('AI');
-      
-      await act(async () => {
-        fireEvent.press(aiButton);
-      });
-      
-      expect(Alert.alert).toHaveBeenCalledWith(
-        'AI Magic',
-        'Auto-arranging your schedule...',
-        expect.any(Array)
-      );
-    });*/
+  it('loads plans on mount', async () => {
+    render(<ScheduleScreen />);
 
-    /** it('should call aiAutoArrange when AI alert is confirmed', async () => {
-      const { getByText } = render(<Roadmap />);
-      
-      const aiButton = getByText('AI');
-      
-      await act(async () => {
-        fireEvent.press(aiButton);
-      }); 
-      
-      // Simulate pressing OK on alert
-      const alertCall = Alert.alert.mock.calls[0];
-      const okButton = alertCall[2][0];
-      okButton.onPress();
-      
-      expect(mockTripContext.aiAutoArrange).toHaveBeenCalled();
-    });*/
-
-    /**it('should show Explore alert when add button is pressed', async () => {
-      const { UNSAFE_getAllByType } = render(<Roadmap />);
-      
-      // Find the add FAB (not the add day button in tabs)
-      const icons = UNSAFE_getAllByType('Ionicons');
-      const addIcons = icons.filter(icon => icon.props.name === 'add');
-      
-      // The FAB add button is the second add icon
-      const fabAddButton = addIcons[1];
-      
-      await act(async () => {
-        fireEvent.press(fabAddButton.parent);
-      });
-      
-      expect(Alert.alert).toHaveBeenCalledWith(
-        'Explore',
-        'Redirecting to Explore page...',
-        expect.any(Array)
-      );
-    });*/
-  });
-
-  describe('Add Day Functionality', () => {
-    it('should call addDay when add day button is pressed', () => {
-      const { UNSAFE_getAllByType } = render(<Roadmap />);
-      
-      const icons = UNSAFE_getAllByType('Ionicons');
-      const addIcons = icons.filter(icon => icon.props.name === 'add');
-      
-      // The add day button is the first add icon
-      const addDayButton = addIcons[0];
-      
-      fireEvent.press(addDayButton.parent);
-      
-      expect(mockTripContext.addDay).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mockTripContext.fetchUserPlans).toHaveBeenCalledTimes(1);
     });
   });
-
-
-
-
-
-  describe('Edge Cases', () => {
-    it('should handle empty dayAssignments', () => {
-      const emptyContext = {
-        ...mockTripContext,
-        dayAssignments: { days: [] },
-      };
-      
-      jest.spyOn(require('../../contexts/TripContext'), 'useTripContext')
-        .mockReturnValue(emptyContext);
-      
-      const { getByText, queryByText } = render(<Roadmap />);
-      
-      expect(getByText('Overview')).toBeTruthy();
-      expect(queryByText('Day 1')).toBeFalsy();
-    });
-
-    it('should handle missing start and end dates', () => {
-      const noDateContext = {
-        ...mockTripContext,
-        startDate: null,
-        endDate: null,
-      };
-      
-      jest.spyOn(require('../../contexts/TripContext'), 'useTripContext')
-        .mockReturnValue(noDateContext);
-      
-      const { getByText } = render(<Roadmap />);
-      
-      expect(getByText('Select Dates')).toBeTruthy();
-    });
-  });
-
-  describe('Integration', () => {
-    it('should pass correct props to RoadmapOverview', () => {
-      const { UNSAFE_queryByType } = render(<Roadmap />);
-      
-      const overview = UNSAFE_queryByType('RoadmapOverview');
-      
-      expect(overview).toBeTruthy();
-      expect(overview.props.onChangeTab).toBeDefined();
-    });
-
-    it('should pass correct dayIndex to RoadmapDay', () => {
-      const { getByText, UNSAFE_queryByType } = render(<Roadmap />);
-      
-      fireEvent.press(getByText('Day 2'));
-      
-      const roadmapDay = UNSAFE_queryByType('RoadmapDay');
-      
-      expect(roadmapDay.props.dayIndex).toBe(1);
-    });
-  });
-
-
-
-
-  
+});

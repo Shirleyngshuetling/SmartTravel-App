@@ -4,10 +4,12 @@
  */
 
 import express from 'express';
+import logger from '../utils/logger.js';
 import {
   getPlaceInsights,
   recordUserFeedback,
-  getUserFeedback
+  getUserFeedback,
+  deleteUserRating,
 } from '../services/aiInsightsService.js';
 import { authenticateToken } from '../middleware/authMiddleware.js';
 
@@ -24,7 +26,7 @@ const router = express.Router();
 router.get('/:placeId', authenticateToken, async (req, res) => {
   try {
     const { placeId } = req.params;
-    const { planId } = req.query;
+    const { planId, prediction } = req.query;
     // Hardcoded user ID since auth is not yet done
     // TODO: Update after adding authentication
     const userId = req.user.user_id;
@@ -32,21 +34,27 @@ router.get('/:placeId', authenticateToken, async (req, res) => {
     if (!placeId || isNaN(parseInt(placeId))) {
       return res.status(400).json({ error: 'Valid place ID is required' });
     }
+
+    // Optional DeepFM prediction score (1-5 scale) passed from the feed
+    const deepfmPrediction = prediction != null && !isNaN(parseFloat(prediction))
+      ? parseFloat(prediction)
+      : null;
     
     const insights = await getPlaceInsights(
       parseInt(placeId),
       userId,
-      planId || null
+      planId || null,
+      deepfmPrediction
     );
     
     res.json(insights);
   } catch (error) {
-    console.error('Error getting place insights:', error);
-    
+    logger.error('Error getting place insights', { error: error.message });
+
     if (error.message === 'Place not found') {
       return res.status(404).json({ error: 'Place not found' });
     }
-    
+
     res.status(500).json({ error: 'Failed to get place insights' });
   }
 });
@@ -58,7 +66,6 @@ router.get('/:placeId', authenticateToken, async (req, res) => {
  * @body {number} preVisitInterest - Pre-visit interest rating (1-5)
  * @body {number} postVisitRating - Post-visit rating (1-5)
  * @body {string[]} feedbackTags - Quick feedback tags
- * @body {string} feedbackNotes - Optional notes
  * @author Shirley Ng and Elizabeth Hickmott
  */
 router.post('/:placeId/feedback', authenticateToken, async (req, res) => {
@@ -71,27 +78,26 @@ router.post('/:placeId/feedback', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Valid place ID is required' });
     }
     
-    const { preVisitInterest, postVisitRating, feedbackTags, feedbackNotes } = req.body;
-    
+    const { preVisitInterest, postVisitRating, feedbackTags } = req.body;
+
     // Validate ratings are in range
     if (preVisitInterest && (preVisitInterest < 1 || preVisitInterest > 5)) {
       return res.status(400).json({ error: 'Pre-visit interest must be between 1 and 5' });
     }
-    
+
     if (postVisitRating && (postVisitRating < 1 || postVisitRating > 5)) {
       return res.status(400).json({ error: 'Post-visit rating must be between 1 and 5' });
     }
-    
+
     await recordUserFeedback(userId, parseInt(placeId), {
       pre_visit_interest: preVisitInterest,
       post_visit_rating: postVisitRating,
-      feedback_tags: feedbackTags,
-      feedback_notes: feedbackNotes
+      feedback_tags: feedbackTags
     });
     
     res.json({ success: true, message: 'Feedback recorded successfully' });
   } catch (error) {
-    console.error('Error recording feedback:', error);
+    logger.error('Error recording feedback', { error: error.message });
     res.status(500).json({ error: 'Failed to record feedback' });
   }
 });
@@ -117,8 +123,36 @@ router.get('/:placeId/feedback', authenticateToken, async (req, res) => {
     
     res.json(feedback || { message: 'No feedback found' });
   } catch (error) {
-    console.error('Error getting feedback:', error);
+    logger.error('Error getting feedback', { error: error.message });
     res.status(500).json({ error: 'Failed to get feedback' });
+  }
+});
+
+/**
+ * @route DELETE /api/insights/:placeId/feedback/rating
+ * @description Clear user's pre/post visit ratings for a place
+ * @param {number} placeId - The place ID
+ * @author Shirley Ng and Elizabeth Hickmott
+ */
+router.delete('/:placeId/feedback/rating', authenticateToken, async (req, res) => {
+  try {
+    const { placeId } = req.params;
+    const userId = req.user.user_id;
+
+    if (!placeId || isNaN(parseInt(placeId))) {
+      return res.status(400).json({ error: 'Valid place ID is required' });
+    }
+
+    const deleted = await deleteUserRating(userId, parseInt(placeId));
+
+    if (!deleted) {
+      return res.status(404).json({ error: 'No rating found to delete' });
+    }
+
+    res.json({ success: true, message: 'Ratings cleared successfully' });
+  } catch (error) {
+    logger.error('Error clearing rating', { error: error.message });
+    res.status(500).json({ error: 'Failed to clear rating' });
   }
 });
 

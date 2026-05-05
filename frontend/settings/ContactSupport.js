@@ -6,27 +6,35 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
+  Linking,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
+import { useTranslation } from 'react-i18next';
 
 const ContactSupport = ({ navigation }) => {
+  const { t } = useTranslation();
+  const theme = useThemeColor();
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
-  const supportEmail = "support@smarttravel.com";
+  const supportEmail = "nottscsteam12@gmail.com";
 
-  const handleSendEmail = () => {
-    if (!subject || !message) {
-      Alert.alert("Error", "Please fill in both subject and message.");
-      return;
-    }
-    // Logic to integrate with MailComposer or API would go here
-    console.log(`Sending to ${supportEmail}: ${subject}`);
-    Alert.alert("Success", "Your message has been sent to our support team.");
-    navigation.goBack();
+  const handleOpenEmail = () => {
+    // mailto: protocol opens the default email client
+    const url = `mailto:${supportEmail}?subject=${subject}&body=${message}`;
+    
+    Linking.canOpenURL(url)
+      .then((supported) => {
+        if (supported) {
+          Linking.openURL(url);
+        } else {
+          alert(t('email_not_supported') || "Could not open email app.");
+        }
+      })
+      .catch((err) => console.error('An error occurred', err));
   };
 
   return (
@@ -34,8 +42,9 @@ const ContactSupport = ({ navigation }) => {
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
-        colors={['#ae3cff', Color.colorPlum]}
+        colors={[theme.primary, theme.light]}
       >
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerContainer}>
             <TouchableOpacity onPress={() => navigation.goBack()}>
@@ -48,20 +57,20 @@ const ContactSupport = ({ navigation }) => {
       </LinearGradient>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.emailBadge}>
-          <Ionicons name="mail" size={20} color="#6b4c9a" />
-          <Text style={styles.emailText}>{supportEmail}</Text>
+        <View style={[styles.emailBadge, { backgroundColor: theme.veryLight }]}>
+          <Ionicons name="mail" size={20} color={theme.dark} />
+          <Text style={[styles.emailText, { color: theme.dark }]}>{supportEmail}</Text>
         </View>
 
         <Text style={styles.instruction}>
-          Send us an email and our team will get back to you within 24 hours.
+          {t('contact_support_instruction')}
         </Text>
 
         <View style={styles.inputGroup}>
           <Text style={styles.label}>Subject</Text>
           <TextInput
             style={styles.input}
-            placeholder="What do you need help with?"
+            placeholder={t('subject_placeholder')}
             value={subject}
             onChangeText={setSubject}
           />
@@ -71,7 +80,7 @@ const ContactSupport = ({ navigation }) => {
           <Text style={styles.label}>Message</Text>
           <TextInput
             style={[styles.input, styles.textArea]}
-            placeholder="Describe your issue in detail..."
+            placeholder={t('message_placeholder')}
             multiline
             numberOfLines={6}
             value={message}
@@ -80,7 +89,7 @@ const ContactSupport = ({ navigation }) => {
           />
         </View>
 
-        <TouchableOpacity style={styles.sendButton} onPress={handleSendEmail}>
+        <TouchableOpacity style={[styles.sendButton, { backgroundColor: theme.primary }]} onPress={handleOpenEmail}>
           <Text style={styles.sendButtonText}>Send Message</Text>
           <Ionicons name="paper-plane" size={20} color={Color.colorWhite} />
         </TouchableOpacity>
@@ -102,7 +111,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontFamily: FontFamily.interMedium, color: Color.colorBlack, marginBottom: 8 },
   input: { backgroundColor: '#f8f8f8', borderRadius: 12, padding: 16, fontSize: 16, borderBottomWidth: 1, borderBottomColor: '#d9c4f0' },
   textArea: { height: 150 },
-  sendButton: { backgroundColor: '#ae3cff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 18, borderRadius: 12, marginTop: 10, gap: 10 },
+  sendButton: { backgroundColor: '#C1AAFB', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 18, borderRadius: 12, marginTop: 10, gap: 10 },
   sendButtonText: { color: Color.colorWhite, fontSize: 16, fontFamily: FontFamily.interSemiBold },
 });
 

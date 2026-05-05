@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, StyleSheet, Dimensions, Text, ActivityIndicator, Platform } from 'react-native';
-import MapView, { Marker, Polyline, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
+import MapView, { Marker, Callout, Polyline, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import Constants from 'expo-constants';
 import { useTripContext } from '../contexts/TripContext';
+import { adjustColor, useThemeColor } from '../utils/themeUtils';
 
 const { width } = Dimensions.get('window');
 
@@ -18,7 +19,7 @@ const APP_VERSION = Constants.expoConfig?.version || '1.0.0';
  * Custom marker that enables tracksViewChanges briefly on Android
  * so the custom view is rasterized, then disables it for performance.
  */
-function CustomMarkerView({ location, index, markerColor, itineraryMode, onPress }) {
+function CustomMarkerView({ location, index, markerColor, itineraryMode, onPress, onCalloutPress }) {
   const [tracked, setTracked] = useState(Platform.OS === 'android');
 
   useEffect(() => {
@@ -31,12 +32,6 @@ function CustomMarkerView({ location, index, markerColor, itineraryMode, onPress
   return (
     <Marker
       coordinate={location.coordinates}
-      title={location.name}
-      description={
-        location.category
-          ? `${location.category}${location.rating ? ` • ⭐ ${location.rating}` : ''}`
-          : undefined
-      }
       tracksViewChanges={tracked}
       anchor={{ x: 0.5, y: 1 }}
       onPress={() => onPress && onPress(location)}
@@ -51,6 +46,20 @@ function CustomMarkerView({ location, index, markerColor, itineraryMode, onPress
         </View>
         <View style={[styles.markerArrow, { borderTopColor: markerColor }]} />
       </View>
+      <Callout
+        tooltip
+        onPress={() => onCalloutPress && onCalloutPress(location)}
+      >
+        <View style={styles.calloutContainer}>
+          <Text style={styles.calloutTitle} numberOfLines={1}>{location.name}</Text>
+          {location.category && (
+            <Text style={styles.calloutCategory} numberOfLines={1}>
+              {location.category}{location.rating ? ` · ★ ${location.rating}` : ''}
+            </Text>
+          )}
+          <Text style={styles.calloutHint}>Tap to view details →</Text>
+        </View>
+      </Callout>
     </Marker>
   );
 }
@@ -74,13 +83,18 @@ export default function MapSection({
   recommendations = [],
   routeCoordinates = null,
   center = null,
+  cityName = null,
   showRoute = false,
   itineraryMode = false,
   height = '100%',
   onMarkerPress = null,
+  onCalloutPress = null,
+  focusLocation = null,
+  highlightedPlaceId = null,
 }) {
   const { routeCache, setRouteCache } = useTripContext();
-  
+  const theme = useThemeColor();
+
   // Default center (Nottingham)
   const defaultCenter = center || {
     latitude: 52.9548,
@@ -88,20 +102,6 @@ export default function MapSection({
     latitudeDelta: 0.05,
     longitudeDelta: 0.05,
   };
-
-  const [isMapReady, setIsMapReady] = useState(false);
-  const [route, setRoute] = useState(null);
-  const [isLoadingRoute, setIsLoadingRoute] = useState(false);
-  const [mapKey, setMapKey] = useState(0);
-  const mapRef = React.useRef(null);
-  const [currentRegion, setCurrentRegion] = useState(defaultCenter);
-
-  // Sample route coordinates for demo
-  const demoRoute = routeCoordinates || [
-    { latitude: 52.9548, longitude: -1.1581 }, // Start
-    { latitude: 52.9570, longitude: -1.1560 }, // Waypoint 1
-    { latitude: 52.9590, longitude: -1.1540 }, // End
-  ];
 
   // Convert recommendations to location format
   const poiLocations = recommendations.map(poi => ({
@@ -115,22 +115,6 @@ export default function MapSection({
 
   // Combine all locations (POIs + custom locations)
   const allLocations = [...poiLocations, ...locations];
-
-  // Sample locations for demo (only if no real data)
-  const demoLocations = allLocations.length > 0 ? allLocations : [
-    { 
-      id: 1, 
-      name: 'Start Location', 
-      coordinates: { latitude: 52.9548, longitude: -1.1581 },
-      type: 'start' 
-    },
-    { 
-      id: 2, 
-      name: 'End Location', 
-      coordinates: { latitude: 52.9590, longitude: -1.1540 },
-      type: 'end' 
-    },
-  ];
 
   /**
    * Calculate map region to fit all POI markers
@@ -165,20 +149,115 @@ export default function MapSection({
     };
   };
 
-  // Calculate region when POIs change and map is ready
-  useEffect(() => {
-    if (demoLocations.length > 0) {
-      const region = calculateRegion(demoLocations);
-      setCurrentRegion(region);
-      console.log('Calculated region for', demoLocations.length, 'locations');
-      
-      if (isMapReady && mapRef.current) {
-        setTimeout(() => {
-          mapRef.current?.animateToRegion(region, 500);
-        }, 100); 
+  const [isMapReady, setIsMapReady] = useState(false);
+  const [route, setRoute] = useState(null);
+  const [isLoadingRoute, setIsLoadingRoute] = useState(false);
+  // Track if we are waiting for city geocoding to avoid showing default city
+  const [isGeocoding, setIsGeocoding] = useState(() => !!cityName && allLocations.length === 0);
+  const [mapKey, setMapKey] = useState(0);
+  const mapRef = React.useRef(null);
+  const lastFocusedCoordsRef = React.useRef(null);
+  const [currentRegion, setCurrentRegion] = useState(() =>
+    allLocations.length > 0 ? calculateRegion(allLocations) : defaultCenter
+  );
+
+  const geocodeCityCenter = useCallback(async (name) => {
+    if (!name) return null;
+
+    try {
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(name)}`,
+        {
+          headers: {
+            Accept: 'application/json',
+          },
+        }
+      );
+
+      if (!response.ok) {
+        console.warn(`City geocoding failed: API returned ${response.status}`);
+        return null;
       }
+
+      const data = await response.json();
+      const first = Array.isArray(data) ? data[0] : null;
+      if (!first?.lat || !first?.lon) return null;
+
+      return {
+        latitude: Number(first.lat),
+        longitude: Number(first.lon),
+        latitudeDelta: 0.12,
+        longitudeDelta: 0.12,
+      };
+    } catch (error) {
+      console.warn('City geocoding failed:', error?.message || error);
+      return null;
     }
-  }, [demoLocations.length, JSON.stringify(demoLocations.map(l => l.id))]);
+  }, []);
+
+  // Calculate region when locations change; if none, center around city
+  useEffect(() => {
+    let cancelled = false;
+
+    const updateRegion = async () => {
+      // Search swipe mode drives camera via focusLocation; avoid competing animations.
+      if (focusLocation?.latitude != null && focusLocation?.longitude != null) {
+        setIsGeocoding(false);
+        return;
+      }
+
+      // If we have locations, limit map to them
+      if (allLocations.length > 0) {
+        setIsGeocoding(false);
+        const region = calculateRegion(allLocations);
+        setCurrentRegion(region);
+        console.log('Calculated region for', allLocations.length, 'locations');
+
+        if (isMapReady && mapRef.current) {
+          setTimeout(() => {
+            mapRef.current?.animateToRegion(region, 500);
+          }, 100);
+        }
+        return;
+      }
+
+      // If no locations, try to center on city
+      if (cityName) {
+        setIsGeocoding(true);
+        const cityRegion = await geocodeCityCenter(cityName);
+        
+        if (cancelled) return;
+        setIsGeocoding(false);
+
+        if (cityRegion) {
+          setCurrentRegion(cityRegion);
+          console.log('Calculated region for city center:', cityName);
+
+          if (isMapReady && mapRef.current) {
+            setTimeout(() => {
+              mapRef.current?.animateToRegion(cityRegion, 500);
+            }, 100);
+          }
+        }
+      } else {
+        setIsGeocoding(false);
+      }
+    };
+
+    updateRegion();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    allLocations.length,
+    JSON.stringify(allLocations.map(l => l.id)),
+    cityName,
+    geocodeCityCenter,
+    isMapReady,
+    focusLocation?.latitude,
+    focusLocation?.longitude,
+  ]);
 
   useEffect(() => {
     if (!mapRef.current || !route || route.length < 2) return;
@@ -263,6 +342,35 @@ export default function MapSection({
     }
   };
 
+  // Animate to focusLocation when it changes (e.g. swipe through search results)
+  useEffect(() => {
+    if (!focusLocation || !isMapReady || !mapRef.current) return;
+
+    const prev = lastFocusedCoordsRef.current;
+    if (
+      prev &&
+      prev.latitude === focusLocation.latitude &&
+      prev.longitude === focusLocation.longitude
+    ) {
+      return;
+    }
+
+    lastFocusedCoordsRef.current = {
+      latitude: focusLocation.latitude,
+      longitude: focusLocation.longitude,
+    };
+
+    mapRef.current.animateToRegion(
+      {
+        latitude: focusLocation.latitude,
+        longitude: focusLocation.longitude,
+        latitudeDelta: focusLocation.latitudeDelta ?? 0.01,
+        longitudeDelta: focusLocation.longitudeDelta ?? 0.01,
+      },
+      500,
+    );
+  }, [focusLocation?.latitude, focusLocation?.longitude, isMapReady]);
+
   // Fetch route automatically when showRoute is true and we have locations
   useEffect(() => {
     if (!showRoute) {
@@ -270,14 +378,14 @@ export default function MapSection({
       return;
     }
 
-    if (demoLocations.length >= 2) {
+    if (allLocations.length >= 2) {
       // Create cache key from location IDs
-      const cacheKey = demoLocations.map(l => l.id).join('-');
+      const cacheKey = allLocations.map(l => l.id).join('-');
       
-      console.log('Fetching route for', demoLocations.length, 'locations (key:', cacheKey + ')');
-      fetchRoute(demoLocations.map(loc => loc.coordinates), cacheKey);
+      console.log('Fetching route for', allLocations.length, 'locations (key:', cacheKey + ')');
+      fetchRoute(allLocations.map(loc => loc.coordinates), cacheKey);
     }
-  }, [showRoute, JSON.stringify(demoLocations.map(l => l.id))]);
+  }, [showRoute, JSON.stringify(allLocations.map(l => l.id))]);
 
   // Force map update when route is loaded to trigger Polyline render
   useEffect(() => {
@@ -308,7 +416,7 @@ export default function MapSection({
           ref={mapRef}
           style={styles.map}
           provider={PROVIDER_DEFAULT}
-          region={currentRegion}
+          initialRegion={currentRegion}
           onMapReady={() => setIsMapReady(true)}
           loadingEnabled={true}
           moveOnMarkerPress={false}
@@ -347,8 +455,11 @@ export default function MapSection({
           )}
 
           {/* Location Markers */}
-          {demoLocations.map((location, index) => {
-            const markerColor = location.type === 'poi' ? '#ae3cff' : location.type === 'start' ? '#ef4444' : '#3b82f6';
+          {allLocations.map((location, index) => {
+            const markerColor =
+              highlightedPlaceId && String(location.id) === String(highlightedPlaceId)
+                ? '#c188ff'
+                : theme.pin;
             return (
               <CustomMarkerView
                 key={`marker-${location.id}-${index}`}
@@ -357,13 +468,14 @@ export default function MapSection({
                 markerColor={markerColor}
                 itineraryMode={itineraryMode}
                 onPress={onMarkerPress}
+                onCalloutPress={onCalloutPress}
               />
             );
           })}
         </MapView>
 
         {/* Loading Indicator */}
-        {!isMapReady && (
+        {(!isMapReady || isGeocoding) && (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#3b82f6" />
             <Text style={styles.loadingText}>Loading map...</Text>
@@ -478,6 +590,35 @@ const styles = StyleSheet.create({
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
     marginTop: -2,
+  },
+  calloutContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minWidth: 150,
+    maxWidth: 220,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  calloutTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#222',
+    marginBottom: 2,
+  },
+  calloutCategory: {
+    fontSize: 11,
+    color: '#777',
+    marginBottom: 4,
+  },
+  calloutHint: {
+    fontSize: 10,
+    color: '#d2f47d',
+    fontWeight: '500',
   },
   infoNotice: {
     position: 'absolute',

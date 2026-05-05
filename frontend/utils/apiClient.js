@@ -26,11 +26,19 @@ export const useApiClient = () => {
 
         const res = await fetch(url, { ...options, headers });
 
+        const data = await res.json();
+
         if (!res.ok) {
-            throw new Error(`Network error: ${res.status}`);
+            // Create error object with response data for proper error handling
+            const error = new Error(data?.details || `Request failed with status ${res.status}`);
+            error.status = res.status;
+            error.code = data?.code || 'UNKNOWN_ERROR';
+            error.details = data?.details || '';
+            error.errorData = data; // Include full response for debugging
+            throw error;
         }
 
-        return res.json();
+        return data;
         }, [token]);
         return {apiFetch};
     };

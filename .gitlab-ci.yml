@@ -92,6 +92,22 @@ backend-unit-tests:
     expose_as: 'Backend Coverage Report'
     name: 'coverage-report'
 
+# Frontend Unit Tests
+# Uses Dockerfile.test to run Jest tests for React Native/Expo frontend
+frontend-unit-tests:
+  stage: test
+  timeout: 30m
+  image: docker:latest
+  services:
+    - docker:dind
+  before_script:
+    - docker system prune -f || true
+  script:
+    - cd frontend
+    - docker build -f Dockerfile.test -t frontend-test .
+    - docker run --rm -e CI=true frontend-test sh -c "npm test -- --ci --watchAll=false --runInBand"
+  allow_failure: false
+
 # ==============================================================================
 # INTEGRATION TESTS (Future Implementation)
 # ==============================================================================
@@ -140,7 +156,7 @@ generate-training-csvs:
     # Verify Docker is available
     - docker --version
     # Build a custom Python container with all dependencies
-    - cd ml_service2
+    - cd ml_service
     - |
       cat > Dockerfile.datagen <<EOF
       FROM python:3.10-slim
@@ -156,7 +172,7 @@ generate-training-csvs:
       EOF
     - docker build -f Dockerfile.datagen -t ml-datagen .
   script:
-    # Run data generation inside the container (already in ml_service2 from before_script)
+    # Run data generation inside the container (already in ml_service from before_script)
     - |
       docker run --rm -v $(pwd):/app -w /app ml-datagen sh -c "
       echo 'Fetching OSM data from Overpass API...'
@@ -198,10 +214,10 @@ generate-training-csvs:
     - which git-lfs && git lfs install || echo "WARNING - git-lfs not available, files may not be tracked properly"
     - git config user.email "ci@gitlab.com"
     - git config user.name "GitLab CI"
-    - git add ml_service2/data/**/*.csv || true
-    - git add ml_service2/data/synthetic/calibration/*.pkl || true
-    - git add ml_service2/model/saved_models/*.pth || true
-    - git add ml_service2/model/saved_models/*.pkl || true
+    - git add ml_service/data/**/*.csv || true
+    - git add ml_service/data/synthetic/calibration/*.pkl || true
+    - git add ml_service/model/saved_models/*.pth || true
+    - git add ml_service/model/saved_models/*.pkl || true
     - git add .gitattributes || true
     - git status --short
     - |
@@ -215,25 +231,27 @@ generate-training-csvs:
   artifacts:
     name: "training-data-${CI_COMMIT_SHORT_SHA}"
     paths:
-      - ml_service2/data/**/*.csv
-      - ml_service2/data/synthetic/calibration/*.pkl
-      - ml_service2/model/saved_models/*.pth
-      - ml_service2/model/saved_models/*.pkl
+      - ml_service/data/**/*.csv
+      - ml_service/data/synthetic/calibration/*.pkl
+      - ml_service/model/saved_models/*.pth
+      - ml_service/model/saved_models/*.pkl
     expire_in: 7 days
   tags:
     - linux
   allow_failure: true
   
 # ML Service Tests
-ml_service2_tests:
+ml_service_tests:
   stage: test
   timeout: 20m
   image: docker:latest
   services:
     - docker:dind
+  variables:
+    RUN_DEEPFM_INTEGRATION: "1"
   before_script:
-    - cd ml_service2
+    - cd ml_service
     - docker build -f Dockerfile.test -t ml-service-test .
   script:
-    - docker run --rm ml-service-test
+    - docker run --rm -e RUN_DEEPFM_INTEGRATION="${RUN_DEEPFM_INTEGRATION}" -e CI="${CI}" -e GITLAB_CI="${GITLAB_CI}" ml-service-test
   allow_failure: false
