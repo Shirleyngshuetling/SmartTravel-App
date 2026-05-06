@@ -510,11 +510,11 @@ const ScheduleScreen = () => {
           <Text style={s.sectionLabel}>{t('current_trips')}</Text>
           {activePlan ? (
             <TouchableOpacity
-              style={[s.planCard, s.planCardCurrent, { backgroundColor: DEFAULT_THEME_COLOR + "10", borderColor: DEFAULT_THEME_COLOR }]}
+              style={[s.planCard, s.planCardCurrent, { backgroundColor: (activePlan.iconColor || DEFAULT_THEME_COLOR) + "10", borderColor: activePlan.iconColor || DEFAULT_THEME_COLOR }]}
               onPress={() => setShowPlanList(false)}
             >
-              <View style={[s.planIcon, { backgroundColor: DEFAULT_THEME_COLOR + "20" }]}>
-                {renderPlanIcon(activePlan, 22)}
+              <View style={[s.planIcon, { backgroundColor: (activePlan.iconColor || DEFAULT_THEME_COLOR) + "20" }]}>
+                {renderPlanIcon(activePlan, 22, activePlan.iconColor)}
               </View>
               <View style={s.planInfo}>
                 <Text style={s.planName} numberOfLines={1}>{activePlan.name}</Text>
@@ -535,9 +535,9 @@ const ScheduleScreen = () => {
             <>
               <Text style={[s.sectionLabel, { marginTop: 32 }]}>{t('other_trips')}</Text>
               {displayedPlans.map((plan) => (
-                <TouchableOpacity key={plan.id} style={[s.planCard, { backgroundColor: DEFAULT_THEME_COLOR + "08", borderColor: DEFAULT_THEME_COLOR + "30" }]} onPress={() => handleSelectPlan(plan.id)}>
-                  <View style={[s.planIcon, { backgroundColor: DEFAULT_THEME_COLOR + "20" }]}>
-                    {renderPlanIcon(plan, 22)}
+                <TouchableOpacity key={plan.id} style={[s.planCard, { backgroundColor: (plan.iconColor || DEFAULT_THEME_COLOR) + "08", borderColor: (plan.iconColor || DEFAULT_THEME_COLOR) + "30" }]} onPress={() => handleSelectPlan(plan.id)}>
+                  <View style={[s.planIcon, { backgroundColor: (plan.iconColor || DEFAULT_THEME_COLOR) + "20" }]}>
+                    {renderPlanIcon(plan, 22, plan.iconColor)}
                   </View>
                   <View style={s.planInfo}>
                     <Text style={s.planName} numberOfLines={1}>{plan.name}</Text>

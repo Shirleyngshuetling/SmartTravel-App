@@ -631,10 +631,10 @@ const VisitScreen = () => {
           <Text style={vs.sectionLabel}>{t('Current_Trip')}</Text>
           {activePlan ? (
             <TouchableOpacity
-              style={[vs.planCard, vs.planCardActive, { backgroundColor: PURPLE + '10', borderColor: PURPLE }]}
+              style={[vs.planCard, vs.planCardActive, { backgroundColor: (activePlan.iconColor || PURPLE) + '10', borderColor: activePlan.iconColor || PURPLE }]}
               onPress={() => setShowPlanList(false)}
             >
-              <View style={[vs.planIcon, { backgroundColor: PURPLE + '20' }]}>{renderPlanIcon(activePlan, 22)}</View>
+              <View style={[vs.planIcon, { backgroundColor: (activePlan.iconColor || PURPLE) + '20' }]}>{renderPlanIcon(activePlan, 22, activePlan.iconColor)}</View>
               <View style={{ flex: 1 }}>
                 <Text style={vs.planName} numberOfLines={1}>{activePlan.name}</Text>
                 <Text style={vs.planCity}>{activePlan.city}</Text>
@@ -655,11 +655,11 @@ const VisitScreen = () => {
               {otherPlans.map(plan => (
                 <TouchableOpacity
                   key={plan.id}
-                  style={[vs.planCard, { backgroundColor: PURPLE + '08', borderColor: PURPLE + '30' }]}
+                  style={[vs.planCard, { backgroundColor: (plan.iconColor || PURPLE) + '08', borderColor: (plan.iconColor || PURPLE) + '30' }]}
                   onPress={() => handleSelectPlan(plan.id)}
                 >
-                  <View style={[vs.planIcon, { backgroundColor: PURPLE + '20' }]}>
-                    {renderPlanIcon(plan, 22)}
+                  <View style={[vs.planIcon, { backgroundColor: (plan.iconColor || PURPLE) + '20' }]}>
+                    {renderPlanIcon(plan, 22, plan.iconColor)}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={vs.planName} numberOfLines={1}>{plan.name}</Text>
@@ -1060,7 +1060,7 @@ const VisitScreen = () => {
                       )}
                       {isNext && !isVisited ? (
                         <View style={vs.tapCompleteBadge}>
-                          <Ionicons name="checkmark-circle-outline" size={18} color="white" />
+                          <Ionicons name="checkmark-circle" size={22} color="white" />
                         </View>
                       ) : place.lat && place.lon && !isVisited ? (
                         <TouchableOpacity style={vs.miniNavBtn} onPress={() => openNavigation(place.lat, place.lon)}>
@@ -1156,6 +1156,11 @@ const VisitScreen = () => {
                       </View>
                     )}
                   </View>
+                  {/* Drop Pin button on hero */}
+                  <TouchableOpacity style={vs.heroDropPinBtn} onPress={handleAddMediaPin}>
+                    <Ionicons name="camera-outline" size={18} color="white" />
+                    <Text style={vs.heroNavText}>Drop Pin</Text>
+                  </TouchableOpacity>
                   {/* Navigate button on hero */}
                   <TouchableOpacity style={vs.heroNavBtn} onPress={navigateToCurrentPlace}>
                     <Ionicons name="navigate" size={18} color="white" />
@@ -1467,6 +1472,7 @@ const vs = StyleSheet.create({
   heroDwellRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   heroDwellText: { color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: '600' },
   heroNavBtn: { position: 'absolute', bottom: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PURPLE, paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20 },
+  heroDropPinBtn: { position: 'absolute', bottom: 60, right: 16, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.45)', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20 },
   heroNavText: { color: 'white', fontSize: 13, fontWeight: '700' },
 
   // Quick actions
@@ -1531,7 +1537,7 @@ const vs = StyleSheet.create({
   endDayBtnText: { fontSize: 15, fontWeight: '700', color: 'white' },
 
   // Tap-to-complete badge on current place card
-  tapCompleteBadge: { position: 'absolute', top: 8, right: 8, backgroundColor: PURPLE, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  tapCompleteBadge: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' },
 
   // Day tab completed badge
   dayTabDone: { flexDirection: 'row', alignItems: 'center' },

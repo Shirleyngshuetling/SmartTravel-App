@@ -67,15 +67,15 @@ const DayStartPicker = ({ hour, minute, onChange }) => {
   };
 
   return (
-    <View style={rdStyles.dayStartContainer}>
-      <Text style={rdStyles.dayStartLabel}>{t('dayStartTime')}</Text>
+    <View>
       <TouchableOpacity
         style={rdStyles.dayStartChip}
         onPress={() => setShowPicker(true)}
       >
-        <Ionicons name="time-outline" size={13} color="#C1AAFB" />
+        <Ionicons name="time-outline" size={13} color="#7C3AED" />
+        <Text style={rdStyles.dayStartLabel}>{t('dayStartTime')}</Text>
         <Text style={rdStyles.dayStartChipText}>{formatDayStartTime(hour, minute)}</Text>
-        <Ionicons name="chevron-forward" size={11} color="#C1AAFB" />
+        <Ionicons name="chevron-down" size={11} color="#7C3AED" />
       </TouchableOpacity>
 
       {showPicker && Platform.OS === 'android' && (
@@ -116,20 +116,16 @@ const DayStartPicker = ({ hour, minute, onChange }) => {
 };
 
 const rdStyles = StyleSheet.create({
-  dayStartContainer: {
-    alignItems: 'flex-end',
-  },
   dayStartLabel: {
-    fontSize: 11,
-    color: '#666',
+    fontSize: 12,
+    color: '#8c6cdd',
     fontWeight: '600',
-    marginBottom: 4,
   },
   dayStartChip: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E5FF',
-    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, gap: 4,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#EDE9FE',
+    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, gap: 4,
   },
-  dayStartChipText: { fontSize: 13, fontWeight: '700', color: '#C1AAFB' },
+  dayStartChipText: { fontSize: 13, fontWeight: '700', color: '#8c6cdd' },
   timePickerOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.4)',
