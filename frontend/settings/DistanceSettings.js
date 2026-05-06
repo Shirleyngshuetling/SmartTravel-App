@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -10,64 +10,80 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
+import { useTranslation } from 'react-i18next';
+import { useTripContext } from '../contexts/TripContext';
+import { useApiClient } from '../utils/apiClient';
+import Constants from 'expo-constants';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 /**
- * Distance Settings screen component for selecting distance measurement units
- * @component
- * @param {Object} props - Component props
- * @param {Object} props.navigation - Navigation object for screen transitions
- * @returns {JSX.Element} Distance settings screen UI
+ * Distance Settings screen component
+ * Allows users to choose between Kilometers, Miles, and Meters globally.
+ * * NOTE: This requires 'distanceUnit' and 'setDistanceUnit' to be 
+ * defined in your TripContext.js.
  */
 const DistanceSettings = ({ navigation }) => {
-  // Available distance units
+  const { t } = useTranslation();
+  
+  const { distanceUnit, setDistanceUnit } = useTripContext();
+  const { apiFetch } = useApiClient();
+
+  /**
+   * Available distance units configuration
+   * code: The value stored in state (KM, MI, M)
+   * icon: Ionicons name
+   */
+  const theme = useThemeColor();
   const distanceUnits = [
     { 
       id: 1, 
       code: 'KM', 
-      name: 'Kilometers', 
-      description: 'Metric system (km)',
+      name: t('kilometers'), 
+      description: t('metric_system'),
       icon: 'speedometer-outline',
       example: '1 km = 1,000 meters'
     },
     { 
       id: 2, 
       code: 'MI', 
-      name: 'Miles', 
-      description: 'Imperial system (mi)',
+      name: t('miles'), 
+      description: t('imperial_system'),
       icon: 'car-outline',
       example: '1 mile = 1.609 kilometers'
     },
     { 
       id: 3, 
       code: 'M', 
-      name: 'Meters', 
-      description: 'Short distances (m)',
+      name: t('meters'), 
+      description: t('short_distances_m'),
       icon: 'walk-outline',
       example: '1 meter = 3.281 feet'
     },
   ];
 
-  // State to track selected distance unit (default: KM)
-  const [selectedUnit, setSelectedUnit] = useState('KM');
-
   /**
-   * Handles distance unit selection
-   * @param {string} unitCode - Selected unit code (KM, MI, M)
+   * Updates the global distance unit
+   * @param {string} unitCode - 'KM', 'MI', or 'M'
    */
   const handleSelectUnit = (unitCode) => {
-    setSelectedUnit(unitCode);
-    // Here you can also save to AsyncStorage or context for app-wide use
-    console.log(`Selected distance unit: ${unitCode}`);
+    setDistanceUnit(unitCode);
+    apiFetch(`${API_BASE_URL}/api/user/profile`, {
+      method: 'PATCH',
+      body: JSON.stringify({ preferred_distance_unit: unitCode }),
+    }).catch((err) => console.warn('Failed to save distance preference:', err.message));
   };
 
   return (
     <View style={styles.container}>
-      {/* Top Bar with Gradient and Back Button */}
+      {/* Top Bar: Consistent with the app's theme */}
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
-        colors={['#ae3cff', Color.colorPlum]}
+        colors={[theme.primary, theme.light]}
       >
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerContainer}>
             <TouchableOpacity
@@ -76,42 +92,42 @@ const DistanceSettings = ({ navigation }) => {
             >
               <Ionicons name="arrow-back" size={24} color={Color.colorWhite} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Distance Units</Text>
+            <Text style={styles.headerTitle}>{t('distance_units')}</Text>
             <View style={styles.placeholder} />
           </View>
         </SafeAreaView>
       </LinearGradient>
 
-      {/* Content */}
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.description}>
-          Choose how you want distances to be displayed throughout the app
+          {t('choose_distance_unit_description')}
         </Text>
 
-        {/* Distance Units List */}
+        {/* List of Units */}
         <View style={styles.unitList}>
           {distanceUnits.map((unit) => (
             <TouchableOpacity
               key={unit.id}
               style={[
                 styles.unitItem,
-                selectedUnit === unit.code && styles.unitItemSelected,
+                distanceUnit === unit.code && styles.unitItemSelected,
+                distanceUnit === unit.code && { backgroundColor: theme.veryLight, borderColor: theme.primary },
               ]}
               onPress={() => handleSelectUnit(unit.code)}
             >
               <View style={styles.unitLeft}>
                 <View style={[
                   styles.iconContainer,
-                  selectedUnit === unit.code && styles.iconContainerSelected
+                  distanceUnit === unit.code && styles.iconContainerSelected
                 ]}>
-                  <Ionicons 
-                    name={unit.icon} 
-                    size={24} 
-                    color={selectedUnit === unit.code ? '#ae3cff' : '#6b4c9a'} 
+                  <Ionicons
+                    name={unit.icon}
+                    size={24}
+                    color={distanceUnit === unit.code ? theme.primary : theme.dark}
                   />
                 </View>
                 <View style={styles.unitInfo}>
@@ -122,33 +138,28 @@ const DistanceSettings = ({ navigation }) => {
               </View>
 
               <View style={styles.unitRight}>
-                {selectedUnit === unit.code && (
-                  <Ionicons name="checkmark-circle" size={28} color="#ae3cff" />
+                {distanceUnit === unit.code && (
+                  <Ionicons name="checkmark-circle" size={28} color={theme.primary} />
                 )}
               </View>
             </TouchableOpacity>
           ))}
         </View>
 
-        {/* Info Section */}
+        {/* Educational Info Footer */}
         <View style={styles.infoSection}>
           <Ionicons name="information-circle-outline" size={20} color="#666" />
           <Text style={styles.infoText}>
-            This setting will affect all distance measurements in the app, including maps, directions, and place information.
+            {t('distance_settings_impact_info')}
           </Text>
         </View>
 
-        {/* Bottom spacing */}
         <View style={styles.bottomSpacer} />
       </ScrollView>
     </View>
   );
 };
 
-/**
- * Stylesheet for DistanceSettings component
- * @type {Object}
- */
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -191,9 +202,10 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.interRegular,
     color: '#666',
     paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 16,
+    paddingTop: 24,
+    paddingBottom: 20,
     textAlign: 'center',
+    lineHeight: 20,
   },
   unitList: {
     paddingHorizontal: 20,
@@ -204,7 +216,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: '#f8f8f8',
     borderRadius: 12,
-    paddingVertical: 16,
+    paddingVertical: 20,
     paddingHorizontal: 16,
     marginBottom: 12,
     borderWidth: 2,
@@ -212,7 +224,7 @@ const styles = StyleSheet.create({
   },
   unitItemSelected: {
     backgroundColor: '#f3e8ff',
-    borderColor: '#ae3cff',
+    borderColor: '#C1AAFB',
   },
   unitLeft: {
     flexDirection: 'row',
@@ -220,13 +232,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   iconContainer: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: '#e8dff5',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginRight: 16,
   },
   iconContainerSelected: {
     backgroundColor: '#d9c4f0',
@@ -235,7 +247,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   unitName: {
-    fontSize: 16,
+    fontSize: 18,
     fontFamily: FontFamily.interSemiBold,
     fontWeight: '600',
     color: Color.colorBlack,
@@ -245,13 +257,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: FontFamily.interMedium,
     color: '#666',
-    marginBottom: 2,
+    marginBottom: 4,
   },
   unitExample: {
-    fontSize: 11,
+    fontSize: 12,
     fontFamily: FontFamily.interRegular,
     color: '#999',
-    fontStyle: 'italic',
+    marginBottom: 2,
   },
   unitRight: {
     marginLeft: 12,
@@ -263,7 +275,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
     marginHorizontal: 20,
-    marginTop: 20,
+    marginTop: 24,
     gap: 12,
   },
   infoText: {
@@ -274,7 +286,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   bottomSpacer: {
-    height: 20,
+    height: 40,
   },
 });
 

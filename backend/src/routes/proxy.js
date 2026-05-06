@@ -1,15 +1,15 @@
 import express from "express";
 import {
-    proxyHandler
+  proxyHandler,
 } from "../controllers/proxyController.js";
 
 /**
- * This file includes the proxy routes
- * @author Ethan Williamson (logic) and Elizabeth Hickmott (docs)
+ * Image proxy routes for fetching and caching external resources.
+ * @author Ethan Williamson
  */
 const router = express.Router();
 
-// Proxy endpoint for Wikimedia images
-router.get("/image", proxyHandler); //Proxies an image URL
+// GET /api/proxy/image - Proxies Wikimedia image requests with caching
+router.get("/image", proxyHandler);
 
 export default router;

@@ -1,16 +1,22 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FontFamily, Color } from '../GlobalStyles';
+import { adjustColor, IconWallpaper, useThemeColor } from '../utils/themeUtils';
+import { useTranslation } from 'react-i18next';
+import { useTripContext } from '../contexts/TripContext';
+import { useApiClient } from '../utils/apiClient';
+import Constants from 'expo-constants';
+
+const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:5000';
 
 /**
  * Currency Settings screen component for selecting preferred currency
@@ -20,6 +26,8 @@ import { FontFamily, Color } from '../GlobalStyles';
  * @returns {JSX.Element} Currency settings screen UI
  */
 const CurrencySettings = ({ navigation }) => {
+  const { t } = useTranslation();
+  const theme = useThemeColor();
   // Available currencies
   const currencies = [
     { id: 1, code: 'USD', name: 'US Dollar', symbol: '$', flag: '🇺🇸' },
@@ -29,17 +37,15 @@ const CurrencySettings = ({ navigation }) => {
     { id: 5, code: 'CNY', name: 'Chinese Yuan', symbol: '¥', flag: '🇨🇳' },
   ];
 
-  // State to track selected currency (default: USD)
-  const [selectedCurrency, setSelectedCurrency] = useState('USD');
+  const { currencyUnit, setCurrencyUnit } = useTripContext();
+  const { apiFetch } = useApiClient();
 
-  /**
-   * Handles currency selection
-   * @param {string} currencyCode - Selected currency code
-   */
   const handleSelectCurrency = (currencyCode) => {
-    setSelectedCurrency(currencyCode);
-    // Here you can also save to AsyncStorage or context for app-wide use
-    console.log(`Selected currency: ${currencyCode}`);
+    setCurrencyUnit(currencyCode);
+    apiFetch(`${API_BASE_URL}/api/user/profile`, {
+      method: 'PATCH',
+      body: JSON.stringify({ preferred_currency: currencyCode }),
+    }).catch((err) => console.warn('Failed to save currency preference:', err.message));
   };
 
   return (
@@ -48,8 +54,9 @@ const CurrencySettings = ({ navigation }) => {
       <LinearGradient
         style={styles.topBar}
         locations={[0, 0.76]}
-        colors={['#ae3cff', Color.colorPlum]}
+        colors={[theme.primary, theme.light]}
       >
+        <IconWallpaper plan={theme.plan} />
         <SafeAreaView edges={['top']} style={styles.safeArea}>
           <View style={styles.headerContainer}>
             <TouchableOpacity
@@ -71,7 +78,7 @@ const CurrencySettings = ({ navigation }) => {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.description}>
-          Select your preferred currency for prices and costs
+         {t('currency_description')}
         </Text>
 
         {/* Currency List */}
@@ -81,7 +88,8 @@ const CurrencySettings = ({ navigation }) => {
               key={currency.id}
               style={[
                 styles.currencyItem,
-                selectedCurrency === currency.code && styles.currencyItemSelected,
+                currencyUnit === currency.code && styles.currencyItemSelected,
+                currencyUnit === currency.code && { backgroundColor: theme.veryLight, borderColor: theme.primary },
               ]}
               onPress={() => handleSelectCurrency(currency.code)}
             >
@@ -95,8 +103,8 @@ const CurrencySettings = ({ navigation }) => {
 
               <View style={styles.currencyRight}>
                 <Text style={styles.currencySymbol}>{currency.symbol}</Text>
-                {selectedCurrency === currency.code && (
-                  <Ionicons name="checkmark-circle" size={24} color="#ae3cff" />
+                {currencyUnit === currency.code && (
+                  <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
                 )}
               </View>
             </TouchableOpacity>
@@ -107,7 +115,7 @@ const CurrencySettings = ({ navigation }) => {
         <View style={styles.infoSection}>
           <Ionicons name="information-circle-outline" size={20} color="#666" />
           <Text style={styles.infoText}>
-            Currency conversion rates are updated daily. Actual prices may vary.
+            {t('currency_info')}
           </Text>
         </View>
 
@@ -185,7 +193,7 @@ const styles = StyleSheet.create({
   },
   currencyItemSelected: {
     backgroundColor: '#f3e8ff',
-    borderColor: '#ae3cff',
+    borderColor: '#C1AAFB',
   },
   currencyLeft: {
     flexDirection: 'row',

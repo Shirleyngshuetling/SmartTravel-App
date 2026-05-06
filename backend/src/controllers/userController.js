@@ -12,8 +12,11 @@ import {
     getUserProfile,
     updateUserProfile,
     getUserWishlist,
-    submitOnboardingPreferences
+    submitOnboardingPreferences,
+    exportUserData,
+    deleteUserAccount
 } from "../services/userService.js";
+import { verifyUserPasswordById } from "../services/authService.js";
 
 
 /**
@@ -23,9 +26,9 @@ import {
 export async function getUserProfileHandler(req, res) {
     try {
         // Extracts the user id from jwt (this was set in the authenticateToken in authMiddleware)
-        const userId = req.user.id;
+        const user_id = req.user.user_id;
         //Fetches the user profile from service
-        const profile = await getUserProfile(userId);
+        const profile = await getUserProfile(user_id);
         //Returns the profile as a json
         return res.json(profile);
     } catch (err) {
@@ -42,9 +45,9 @@ export async function getUserProfileHandler(req, res) {
  */
 export async function updateUserProfileHandler(req, res) {
     try {
-        const userId = req.user.id; //Extracts the id from the jwt
+        const user_id = req.user.user_id; //Extracts the id from the jwt
         const updates = req.body; //extracts the updates from the request body
-        const updatedProfile = await updateUserProfile(userId, updates); //call to update the profile
+        const updatedProfile = await updateUserProfile(user_id, updates); //call to update the profile
         return res.json(updatedProfile); //returns profile as a json
     } catch (err) { //any errors print to console and raise a 500 (internal server error) flag.
         console.error("/api/user/profile PATCH error:", err);
@@ -58,8 +61,8 @@ export async function updateUserProfileHandler(req, res) {
  */
 export async function getUserWishlistHandler(req, res) {
     try {
-        const userId = req.user.id; //stores the user's id from jwt
-        const wishlist = await getUserWishlist(userId); //fetches the wishlist
+        const user_id = req.user.user_id; //stores the user's id from jwt
+        const wishlist = await getUserWishlist(user_id); //fetches the wishlist
         return res.json(wishlist); //return wishlist as a json
     } catch (err) { //any errors print to console and raise a 500 (internal server error) flag.
         console.error("/api/user/profile/wishlist error:", err);
@@ -117,6 +120,39 @@ export async function submitOnboardingPreferencesHandler(req, res) {
         });
     } catch (err) { //any errors print to console and raise a 500 (internal server error) flag. .
         console.error(" /api/user/onboarding error:", err);
+        return res.status(500).json({ error: "Internal server error" });
+    }
+}
+
+/**
+ * Returns all personal data held for the authenticated user as JSON (GDPR Art. 20).
+ */
+export async function exportUserDataHandler(req, res) {
+    try {
+        const user_id = req.user.user_id;
+        const userData = await exportUserData(user_id);
+        return res.json(userData);
+    } catch (err) {
+        console.error("/api/user/export-data error:", err);
+        return res.status(500).json({ error: "Internal server error" });
+    }
+}
+
+/**
+ * Permanently deletes the authenticated user's account and all associated data (GDPR Art. 17).
+ * Requires password confirmation in the request body.
+ */
+export async function deleteAccountHandler(req, res) {
+    try {
+        const user_id = req.user.user_id;
+        const { password } = req.body;
+        if (!password) return res.status(400).json({ error: "Password is required" });
+        const isValid = await verifyUserPasswordById(user_id, password);
+        if (!isValid) return res.status(401).json({ error: "Incorrect password" });
+        await deleteUserAccount(user_id);
+        return res.status(200).json({ message: "Account deleted successfully" });
+    } catch (err) {
+        console.error("/api/user/account DELETE error:", err);
         return res.status(500).json({ error: "Internal server error" });
     }
 }
