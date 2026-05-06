@@ -211,7 +211,8 @@ describe('Search', () => {
 
     const { getByPlaceholderText, UNSAFE_getAllByType } = render(<TripbagScreen />);
 
-    fireEvent.changeText(getByPlaceholderText('Search your saved places'), 'Pizza');
+    // accept either the human-readable translation or the i18n key with underscores
+    fireEvent.changeText(getByPlaceholderText(/Search[_\s]your[_\s]saved[_\s]places/i), 'Pizza');
 
     await waitFor(() => {
       expect(UNSAFE_getAllByType('TripbagPlaceCard')).toHaveLength(1);
@@ -227,7 +228,7 @@ describe('Search', () => {
 
     const { getByPlaceholderText, UNSAFE_getAllByType } = render(<TripbagScreen />);
 
-    fireEvent.changeText(getByPlaceholderText('Search your saved places'), 'Japanese');
+    fireEvent.changeText(getByPlaceholderText(/Search[_\s]your[_\s]saved[_\s]places/i), 'Japanese');
 
     await waitFor(() => {
       expect(UNSAFE_getAllByType('TripbagPlaceCard')).toHaveLength(1);
@@ -304,7 +305,7 @@ describe('Tripbag Edge Cases', () => {
 
     const { getByPlaceholderText, UNSAFE_getAllByType } = render(<TripbagScreen />);
 
-    fireEvent.changeText(getByPlaceholderText('Search your saved places'), 'french');
+    fireEvent.changeText(getByPlaceholderText(/Search[_\s]your[_\s]saved[_\s]places/i), 'french');
 
     await waitFor(() => {
       expect(UNSAFE_getAllByType('TripbagPlaceCard')).toHaveLength(1);

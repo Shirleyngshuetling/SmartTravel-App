@@ -22,6 +22,8 @@ import { useVisit } from '../contexts/VisitContext';
 import { resolveImageUrl } from '../utils/imageUtils';
 import analyticsService from '../utils/AnalyticsService';
 import { PREFERENCE_TO_OSM_TAGS } from '../utils/planPreferences';
+import { useTranslation } from 'react-i18next';
+
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const TILE_SERVER_URL = Constants.expoConfig?.extra?.tileServerUrl ||
@@ -66,6 +68,7 @@ const normalizeMediaPin = (pin) => {
 };
 
 const VisitScreen = () => {
+  const { t } = useTranslation();
   const navigation = useNavigation();
   const {
     dayAssignments, activePlan, currentCity, getActivePlanName, getActiveVibes,
@@ -197,11 +200,11 @@ const VisitScreen = () => {
       if (dwellAlertShownRef.current === scheduleKey) return;
       dwellAlertShownRef.current = scheduleKey;
       Alert.alert(
-        'Time Check',
-        `You've been at "${place.name || place.title || 'this place'}" for over ${formatDwell(place.dwell_minutes)}. Ready to move on?`,
+        t('dwell_alert_title'),
+        t('dwell_alert_message', { name: place.name || place.title || t('this_place'), dwell: formatDwell(place.dwell_minutes) }),
         [
-          { text: 'Stay longer', style: 'cancel' },
-          { text: 'Mark visited', onPress: () => handleMarkVisited(place.schedule_id, true) },
+          { text: t('stay_longer'), style: 'cancel' },
+          { text: t('mark_visited'), onPress: () => handleMarkVisited(place.schedule_id, true) },
         ]
       );
     }, remainingMs);
@@ -227,7 +230,7 @@ const VisitScreen = () => {
 
         if (status !== 'granted') {
           setLocationDenied(true);
-          setLocationError('Location permission denied');
+          setLocationError(t('location_permission_denied'));
           return;
         }
 
@@ -241,7 +244,7 @@ const VisitScreen = () => {
           (loc) => setUserLocation({ latitude: loc.coords.latitude, longitude: loc.coords.longitude }),
         );
       } catch {
-        setLocationError('Could not get location');
+        setLocationError(t('location_unavailable'));
       }
     })();
     return () => { if (watchId) watchId.remove(); };
@@ -427,17 +430,17 @@ const VisitScreen = () => {
   // Actions 
   const handleGo = () => {
     if (dayPlaces.length === 0) {
-      Alert.alert('No Places', 'Add places to this day in Schedule first.');
+      Alert.alert(t('no_places_title'), t('no_places_message'));
       return;
     }
     if (isPlanCompleted(activePlan?.backendId)) {
       Alert.alert(
-        'Trip Complete',
-        'This trip has already been completed. Reopen it to visit again.',
+        t('trip_complete_title'),
+        t('trip_complete_reopen_message'),
         [
-          { text: 'Cancel', style: 'cancel' },
+          { text: t('cancel'), style: 'cancel' },
           {
-            text: 'Reopen Trip',
+            text: t('reopen_trip'),
             onPress: async () => {
               await reopenPlan(activePlan.backendId);
               try {
@@ -456,10 +459,10 @@ const VisitScreen = () => {
   };
 
   const handleEnd = () => {
-    Alert.alert('End Day', `End Day ${activeDayIndex + 1} visit?`, [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('end_day_title'), t('end_day_confirm', { day: activeDayIndex + 1 }), [
+      { text: t('cancel'), style: 'cancel' },
       {
-        text: 'End Day',
+        text: t('end_day_action'),
         style: 'destructive',
         onPress: () => {
           // Track visit completion analytics
@@ -502,7 +505,7 @@ const VisitScreen = () => {
     const url = Platform.OS === 'ios'
       ? `http://maps.apple.com/?saddr=${origin}&daddr=${dest}&dirflg=w`
       : `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}&travelmode=walking`;
-    Linking.canOpenURL(url).then(ok => ok ? Linking.openURL(url) : Alert.alert('Error', 'Cannot open maps'));
+    Linking.canOpenURL(url).then(ok => ok ? Linking.openURL(url) : Alert.alert(t('error'), t('cannot_open_maps')));
   };
 
   const navigateToCurrentPlace = () => {
@@ -516,15 +519,15 @@ const VisitScreen = () => {
     if (!userLocation) {
       if (locationDenied) {
         Alert.alert(
-          'Location Permission Required',
-          'Location access is needed to find nearby places. Please enable it in your device settings.',
+          t('location_permission_required_title'),
+          t('location_permission_required_message'),
           [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Open Settings', onPress: () => Linking.openSettings() },
+            { text: t('cancel'), style: 'cancel' },
+            { text: t('Open_Settings'), onPress: () => Linking.openSettings() },
           ],
         );
       } else {
-        Alert.alert('Location Unavailable', 'Unable to determine your location. Please try again.');
+        Alert.alert(t('location_unavailable_title'), t('location_unavailable_message'));
       }
       return;
     }
@@ -537,7 +540,7 @@ const VisitScreen = () => {
     const url = Platform.OS === 'ios'
       ? `http://maps.apple.com/?q=${encodeURIComponent(query)}&sll=${userLocation.latitude},${userLocation.longitude}&z=16`
       : `https://www.google.com/maps/search/${encodeURIComponent(query)}/@${userLocation.latitude},${userLocation.longitude},16z`;
-    Linking.openURL(url).catch(() => Alert.alert('Error', 'Cannot open maps'));
+    Linking.openURL(url).catch(() => Alert.alert(t('error'), t('cannot_open_maps')));
   };
 
   // Media pin 
@@ -552,24 +555,24 @@ const VisitScreen = () => {
     try {
       const ImagePicker = require('expo-image-picker');
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') { Alert.alert('Permission needed', 'Camera access is required.'); return; }
+      if (status !== 'granted') { Alert.alert(t('permission_needed'), t('camera_permission_message')); return; }
       const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.5, allowsEditing: true });
       if (!result.canceled && result.assets?.[0]) setMediaPhoto(result.assets[0].uri);
-    } catch { Alert.alert('Error', 'Could not open camera'); }
+    } catch { Alert.alert(t('error'), t('camera_open_error')); }
   };
 
   const handlePickPhoto = async () => {
     try {
       const ImagePicker = require('expo-image-picker');
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') { Alert.alert('Permission needed', 'Photo library access is required.'); return; }
+      if (status !== 'granted') { Alert.alert(t('permission_needed'), t('gallery_permission_message')); return; }
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.5, allowsEditing: true });
       if (!result.canceled && result.assets?.[0]) setMediaPhoto(result.assets[0].uri);
-    } catch { Alert.alert('Error', 'Could not open gallery'); }
+    } catch { Alert.alert(t('error'), t('gallery_open_error')); }
   };
 
   const handleSaveMediaPin = () => {
-    if (!mediaNoteText.trim() && !mediaPhoto) { Alert.alert('Add Content', 'Write a note or take a photo.'); return; }
+    if (!mediaNoteText.trim() && !mediaPhoto) { Alert.alert(t('add_content_title'), t('add_content_message')); return; }
     const fallbackLat = currentPlace?.lat ? Number(currentPlace.lat) : null;
     const fallbackLon = currentPlace?.lon ? Number(currentPlace.lon) : null;
     const capturedLat = userLocation?.latitude ?? fallbackLat;
@@ -620,12 +623,12 @@ const VisitScreen = () => {
             <TouchableOpacity onPress={() => setShowPlanList(false)} style={vs.closeBtn}>
               <Ionicons name="close" size={22} color="#333" />
             </TouchableOpacity>
-            <Text style={vs.planListTitle}>Select Trip</Text>
+            <Text style={vs.planListTitle}>{t('Select_Trip')}</Text>
             <View style={{ width: 36 }} />
           </View>
         </SafeAreaView>
         <ScrollView style={{ flex: 1, paddingHorizontal: 32 }} contentContainerStyle={{ paddingBottom: 120, paddingTop: 24 }}>
-          <Text style={vs.sectionLabel}>Current Trip</Text>
+          <Text style={vs.sectionLabel}>{t('Current_Trip')}</Text>
           {activePlan ? (
             <TouchableOpacity
               style={[vs.planCard, vs.planCardActive, { backgroundColor: (activePlan.iconColor || PURPLE) + '10', borderColor: activePlan.iconColor || PURPLE }]}
@@ -637,18 +640,18 @@ const VisitScreen = () => {
                 <Text style={vs.planCity}>{activePlan.city}</Text>
               </View>
               <View style={vs.activeBadge}>
-                <Text style={vs.activeBadgeText}>Active</Text>
+                <Text style={vs.activeBadgeText}>{t('Active')}</Text>
               </View>
             </TouchableOpacity>
           ) : (
             <View style={vs.noPlanCard}>
               <Ionicons name="airplane-outline" size={36} color="#ccc" />
-              <Text style={vs.noPlanText}>No current trip</Text>
+              <Text style={vs.noPlanText}>{t('No_current_trip')}</Text>
             </View>
           )}
           {otherPlans.length > 0 && (
             <>
-              <Text style={[vs.sectionLabel, { marginTop: 32 }]}>Other Trips</Text>
+              <Text style={[vs.sectionLabel, { marginTop: 32 }]}>{t('Other_Trips')}</Text>
               {otherPlans.map(plan => (
                 <TouchableOpacity
                   key={plan.id}
@@ -671,14 +674,14 @@ const VisitScreen = () => {
             style={[vs.newPlanBtn, isVisitActive && { opacity: 0.4 }]}
             onPress={() => {
               if (isVisitActive) {
-                Alert.alert('Visit In Progress', 'Stop your current visit before creating a new plan.');
+                Alert.alert(t('visit_in_progress_title'), t('visit_in_progress_message'));
                 return;
               }
               navigation.navigate('WherePage');
             }}
           >
             <Ionicons name="add" size={20} color="white" />
-            <Text style={vs.newPlanBtnText}>Create New Plan</Text>
+            <Text style={vs.newPlanBtnText}>{t('Create_New_Plan')}</Text>
           </TouchableOpacity>
           {isLoadingPlans && <ActivityIndicator size="large" color={PURPLE} style={{ marginTop: 30 }} />}
         </ScrollView>
@@ -700,24 +703,26 @@ const VisitScreen = () => {
             <View style={vs.summaryIconCircle}>
               <Ionicons name="airplane" size={40} color={PURPLE} />
             </View>
-            <Text style={vs.summaryTitle}>Trip Complete!</Text>
+            <Text style={vs.summaryTitle}>{t('trip_complete_heading')}</Text>
             <Text style={vs.summarySub}>
-              You've completed all {tripEndSummary.totalDays} days of your trip.
+              {t('trip_complete_sub', { totalDays: tripEndSummary.totalDays })}
             </Text>
             {allPins.length > 0 && (
               <View style={vs.summaryPinsCard}>
                 <Ionicons name="images-outline" size={20} color={PURPLE} />
-                <Text style={vs.summaryPinsText}>{allPins.length} footprint{allPins.length > 1 ? 's' : ''} collected</Text>
+                <Text style={vs.summaryPinsText}>
+                  {t('footprints_collected', { count: allPins.length })}
+                </Text>
               </View>
             )}
             {allPins.length > 0 && (
-              <TouchableOpacity style={vs.shareFootprintsBtn} onPress={() => shareMediaPins(activePlan?.name || 'My Trip', allPins)}>
+              <TouchableOpacity style={vs.shareFootprintsBtn} onPress={() => shareMediaPins(activePlan?.name || t('my_trip'), allPins)}>
                 <Ionicons name="share-outline" size={18} color="white" />
-                <Text style={vs.shareFootprintsBtnText}>Share Footprints</Text>
+                <Text style={vs.shareFootprintsBtnText}>{t('Share_Footprints')}</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity style={vs.summaryDismissBtn} onPress={dismissTripEnd}>
-              <Text style={vs.summaryDismissBtnText}>Done</Text>
+              <Text style={vs.summaryDismissBtnText}>{t('Done')}</Text>
             </TouchableOpacity>
           </View>
         </SafeAreaView>
@@ -742,27 +747,29 @@ const VisitScreen = () => {
             <View style={[vs.summaryIconCircle, { backgroundColor: '#E8F5E9' }]}>
               <Ionicons name="checkmark-circle" size={40} color="#388E3C" />
             </View>
-            <Text style={vs.summaryTitle}>Day {dayEndSummary.dayIndex + 1} Complete</Text>
+            <Text style={vs.summaryTitle}>{t('Day')} {dayEndSummary.dayIndex + 1} {t('Complete')}</Text>
             <Text style={vs.summarySub}>
-              {dayVisited}/{dayTotal} places visited
+              {t('places_visited_count', { visited: dayVisited, total: dayTotal })}
             </Text>
             {dayPins.length > 0 && (
               <View style={vs.summaryPinsCard}>
                 <Ionicons name="camera-outline" size={18} color={PURPLE} />
-                <Text style={vs.summaryPinsText}>{dayPins.length} footprint{dayPins.length > 1 ? 's' : ''} today</Text>
+                <Text style={vs.summaryPinsText}>
+                  {t('footprints_today', { count: dayPins.length })}
+                </Text>
               </View>
             )}
             {dayPins.length > 0 && (
               <TouchableOpacity
                 style={vs.shareFootprintsBtn}
-                onPress={() => shareMediaPins(`${activePlan?.name || 'Trip'} - Day ${dayEndSummary.dayIndex + 1}`, dayPins)}
+                onPress={() => shareMediaPins(`${activePlan?.name || t('trip')} - ${t('Day')} ${dayEndSummary.dayIndex + 1}`, dayPins)}
               >
                 <Ionicons name="share-outline" size={18} color="white" />
-                <Text style={vs.shareFootprintsBtnText}>Share Today's Pins</Text>
+                <Text style={vs.shareFootprintsBtnText}>{t('Share_Today_s_Pins')}</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity style={vs.summaryDismissBtn} onPress={handleDismissDayEnd}>
-              <Text style={vs.summaryDismissBtnText}>Continue</Text>
+              <Text style={vs.summaryDismissBtnText}>{t('Continue')}</Text>
             </TouchableOpacity>
           </View>
         </SafeAreaView>
@@ -804,7 +811,7 @@ const VisitScreen = () => {
                   onPress={() => setSelectedDayIndex(i)}
                 >
                   {done && <Ionicons name="checkmark-circle" size={14} color={selectedDayIndex === i ? 'white' : '#888'} style={{ marginRight: 4 }} />}
-                  <Text style={[vs.dayTabText, selectedDayIndex === i && vs.dayTabTextActive]}>Day {i + 1}</Text>
+                  <Text style={[vs.dayTabText, selectedDayIndex === i && vs.dayTabTextActive]}>{t('Day')} {i + 1}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -858,7 +865,7 @@ const VisitScreen = () => {
               <Text style={vs.locationErrorText}>{locationError}</Text>
               {locationDenied && (
                 <TouchableOpacity onPress={() => Linking.openSettings()} style={vs.settingsLink}>
-                  <Text style={vs.settingsLinkText}>Open Settings</Text>
+                  <Text style={vs.settingsLinkText}>{t('Open_Settings')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -867,22 +874,22 @@ const VisitScreen = () => {
           {/* Day info overlay */}
           <View style={vs.dayInfoOverlay}>
             <Text style={vs.dayInfoText}>
-              {dayPlaces.length} place{dayPlaces.length !== 1 ? 's' : ''} planned
+              {t('places_planned', { count: dayPlaces.length })}
             </Text>
           </View>
 
           {/* Map attribution */}
           <View style={vs.mapAttribution}>
-            <Text style={vs.mapAttributionText}>© OpenStreetMap contributors</Text>
+            <Text style={vs.mapAttributionText}>{t('map_attribution')}</Text>
           </View>
         </View>
 
         {/* GO Button */}
         <View style={vs.goContainer}>
           <TouchableOpacity style={vs.goButton} onPress={handleGo} activeOpacity={0.8}>
-            <Text style={vs.goText}>GO</Text>
+            <Text style={vs.goText}>{t('go_button')}</Text>
           </TouchableOpacity>
-          <Text style={vs.goHint}>Start Day {selectedDayIndex + 1} visit</Text>
+          <Text style={vs.goHint}>{t('Start_Day')} {selectedDayIndex + 1} {t('visit')}</Text>
         </View>
 
         <View style={vs.bottomBarWrap}><BottomNavigationBar activeTab="Visit" /></View>
@@ -964,7 +971,7 @@ const VisitScreen = () => {
 
       {/* Map attribution */}
       <View style={vs.mapAttributionActive}>
-        <Text style={vs.mapAttributionText}>© OpenStreetMap contributors</Text>
+        <Text style={vs.mapAttributionText}>{t('map_attribution')}</Text>
       </View>
 
       {/* Top bar overlay */}
@@ -974,7 +981,7 @@ const VisitScreen = () => {
             <Ionicons name="time-outline" size={14} color={PURPLE} />
             <Text style={vs.activeTimeText}>{formatElapsed(elapsedTime)}</Text>
           </View>
-          <Text style={vs.activeDayLabel}>Day {activeDayIndex + 1}</Text>
+          <Text style={vs.activeDayLabel}>{t('Day')} {activeDayIndex + 1}</Text>
           <View style={vs.activeCountBadge}>
             <Text style={vs.activeCountText}>{visitedCount}/{dayPlaces.length}</Text>
           </View>
@@ -995,14 +1002,14 @@ const VisitScreen = () => {
             onPress={() => setActiveBottomTab('route')}
           >
             <Ionicons name="git-branch-outline" size={16} color={activeBottomTab === 'route' ? PURPLE : '#888'} />
-            <Text style={[vs.sheetTabText, activeBottomTab === 'route' && vs.sheetTabTextActive]}>Route</Text>
+            <Text style={[vs.sheetTabText, activeBottomTab === 'route' && vs.sheetTabTextActive]}>{t('tab_route')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[vs.sheetTab, activeBottomTab === 'places' && vs.sheetTabActive]}
             onPress={() => setActiveBottomTab('places')}
           >
             <Ionicons name="location-outline" size={16} color={activeBottomTab === 'places' ? PURPLE : '#888'} />
-            <Text style={[vs.sheetTabText, activeBottomTab === 'places' && vs.sheetTabTextActive]}>Places</Text>
+            <Text style={[vs.sheetTabText, activeBottomTab === 'places' && vs.sheetTabTextActive]}>{t('tab_places')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -1023,11 +1030,11 @@ const VisitScreen = () => {
                     onPress={() => {
                       if (isNext && !isVisited) {
                         Alert.alert(
-                          'Complete Visit',
-                          `Mark "${place.name || place.title || 'this place'}" as visited?`,
+                          t('complete_visit_title'),
+                          t('complete_visit_confirm', { name: place.name || place.title || t('this_place') }),
                           [
-                            { text: 'Cancel', style: 'cancel' },
-                            { text: 'Complete', onPress: () => handleMarkVisited(place.schedule_id) },
+                            { text: t('cancel'), style: 'cancel' },
+                            { text: t('complete'), onPress: () => handleMarkVisited(place.schedule_id) },
                           ]
                         );
                       }
@@ -1039,10 +1046,10 @@ const VisitScreen = () => {
                       </View>
                       <View style={vs.placeInfo}>
                         <Text style={[vs.placeName, isVisited && vs.placeNameVisited]} numberOfLines={1}>
-                          {place.name || place.title || 'Place'}
+                          {place.name || place.title || t('place_fallback')}
                         </Text>
                         <Text style={vs.placeSub} numberOfLines={1}>
-                          {isNext && !isVisited ? 'Tap to mark as visited' : (place.category || place.displayCategory || 'Point of Interest')}
+                          {isNext && !isVisited ? t('tap_to_mark_visited') : (place.category || place.displayCategory || t('point_of_interest'))}
                         </Text>
                       </View>
                       {dwellText && (
@@ -1070,7 +1077,7 @@ const VisitScreen = () => {
                 <View style={vs.poiSection}>
                   <View style={vs.poiHeader}>
                     <Ionicons name="sparkles" size={16} color={PURPLE} />
-                    <Text style={vs.poiHeaderText}>Nearby Discoveries</Text>
+                    <Text style={vs.poiHeaderText}>{t('nearby_discoveries')}</Text>
                   </View>
                   {nearbyPOIs.slice(0, 5).map(poi => (
                     <TouchableOpacity
@@ -1096,23 +1103,23 @@ const VisitScreen = () => {
                 {allVisited ? (
                   <TouchableOpacity style={vs.endDayBtn} onPress={handleEnd}>
                     <Ionicons name="flag" size={20} color="white" />
-                    <Text style={vs.endDayBtnText}>End Day {activeDayIndex + 1}</Text>
+                    <Text style={vs.endDayBtnText}>{t('End_Day')} {activeDayIndex + 1}</Text>
                   </TouchableOpacity>
                 ) : isPaused ? (
                   <>
                     <TouchableOpacity style={vs.resumeBtn} onPress={resumeVisit}>
                       <Ionicons name="play" size={20} color="white" />
-                      <Text style={vs.resumeBtnText}>Continue</Text>
+                      <Text style={vs.resumeBtnText}>{t('Continue')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={vs.endBtn} onLongPress={handleEnd} delayLongPress={800} activeOpacity={0.6}>
                       <Ionicons name="stop-circle-outline" size={20} color="#C45" />
-                      <Text style={vs.endBtnText}>Long press to end early</Text>
+                      <Text style={vs.endBtnText}>{t('Long_press_to_end_early')}</Text>
                     </TouchableOpacity>
                   </>
                 ) : (
                   <TouchableOpacity style={vs.pauseBtn} onPress={pauseVisit}>
                     <Ionicons name="pause" size={20} color="#333" />
-                    <Text style={vs.pauseBtnText}>Pause</Text>
+                    <Text style={vs.pauseBtnText}>{t('Pause')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -1130,11 +1137,11 @@ const VisitScreen = () => {
                   )}
                   <View style={vs.heroOverlay}>
                     <View style={vs.heroBadge}>
-                      <Text style={vs.heroBadgeText}>Now visiting</Text>
+                      <Text style={vs.heroBadgeText}>{t('now_visiting')}</Text>
                     </View>
-                    <Text style={vs.heroName}>{currentPlace.name || currentPlace.title || 'Place'}</Text>
+                    <Text style={vs.heroName}>{currentPlace.name || currentPlace.title || t('place_fallback')}</Text>
                     <Text style={vs.heroCategory}>
-                      {currentPlace.category || currentPlace.displayCategory || 'Point of Interest'}
+                      {currentPlace.category || currentPlace.displayCategory || t('point_of_interest')}
                     </Text>
                     {currentPlaceDetails?.rating && (
                       <View style={vs.heroRatingRow}>
@@ -1145,7 +1152,7 @@ const VisitScreen = () => {
                     {formatDwell(currentPlace.dwell_minutes) && (
                       <View style={vs.heroDwellRow}>
                         <Ionicons name="time-outline" size={14} color="white" />
-                        <Text style={vs.heroDwellText}>{formatDwell(currentPlace.dwell_minutes)} planned</Text>
+                        <Text style={vs.heroDwellText}>{formatDwell(currentPlace.dwell_minutes)} {t('planned')}</Text>
                       </View>
                     )}
                   </View>
@@ -1157,7 +1164,7 @@ const VisitScreen = () => {
                   {/* Navigate button on hero */}
                   <TouchableOpacity style={vs.heroNavBtn} onPress={navigateToCurrentPlace}>
                     <Ionicons name="navigate" size={18} color="white" />
-                    <Text style={vs.heroNavText}>Navigate</Text>
+                    <Text style={vs.heroNavText}>{t('navigate')}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -1168,33 +1175,33 @@ const VisitScreen = () => {
                   <View style={[vs.quickIcon, { backgroundColor: '#E8F5E9' }]}>
                     <Ionicons name="water-outline" size={18} color="#388E3C" />
                   </View>
-                  <Text style={vs.quickLabel}>Restroom</Text>
+                  <Text style={vs.quickLabel}>{t('quick_restroom')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={vs.quickBtn} onPress={() => quickSearch('convenience')}>
                   <View style={[vs.quickIcon, { backgroundColor: '#FFF3E0' }]}>
                     <Ionicons name="storefront-outline" size={18} color="#E65100" />
                   </View>
-                  <Text style={vs.quickLabel}>Store</Text>
+                  <Text style={vs.quickLabel}>{t('quick_store')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={vs.quickBtn} onPress={() => quickSearch('rest_area')}>
                   <View style={[vs.quickIcon, { backgroundColor: '#E3F2FD' }]}>
                     <Ionicons name="leaf-outline" size={18} color="#1565C0" />
                   </View>
-                  <Text style={vs.quickLabel}>Rest Area</Text>
+                  <Text style={vs.quickLabel}>{t('quick_rest_area')}</Text>
                 </TouchableOpacity>
               </View>
 
               {/* Upcoming places */}
               {dayPlaces.length > 1 && (
                 <View style={vs.upcomingSection}>
-                  <Text style={vs.upcomingTitle}>Upcoming</Text>
+                  <Text style={vs.upcomingTitle}>{t('Upcoming')}</Text>
                   {dayPlaces.filter((_, i) => i > currentPlaceIndex).map((place, i) => {
                     const dwellText = formatDwell(place.dwell_minutes);
                     return (
                       <View key={`up-${place.id}-${i}`} style={vs.upcomingRow}>
                         <View style={vs.upcomingDot} />
                         <View style={{ flex: 1 }}>
-                          <Text style={vs.upcomingName} numberOfLines={1}>{place.name || place.title || 'Place'}</Text>
+                          <Text style={vs.upcomingName} numberOfLines={1}>{place.name || place.title || t('place_fallback')}</Text>
                           <Text style={vs.upcomingSub}>{place.category || place.displayCategory || ''}</Text>
                         </View>
                         {dwellText && <Text style={vs.upcomingDwell}>{dwellText}</Text>}
@@ -1207,13 +1214,13 @@ const VisitScreen = () => {
               {/* Media pins list */}
               {mediaPins.length > 0 && (
                 <View style={vs.mediaPinsSection}>
-                  <Text style={vs.mediaPinsTitle}>Your Footprints</Text>
+                  <Text style={vs.mediaPinsTitle}>{t('Your_Footprints')}</Text>
                   {mediaPins.map(pin => (
                     <View key={pin.id} style={vs.mediaPinCard}>
                       {pin.photo && <Image source={{ uri: pin.photo }} style={vs.mediaPinPhoto} />}
                       <View style={{ flex: 1 }}>
                         {pin.mood ? <Text style={vs.mediaPinMood}>{pin.mood}</Text> : null}
-                        <Text style={vs.mediaPinNote} numberOfLines={2}>{pin.note || 'Photo'}</Text>
+                        <Text style={vs.mediaPinNote} numberOfLines={2}>{pin.note || t('photo_fallback')}</Text>
                         <Text style={vs.mediaPinTime}>
                           {pin.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </Text>
@@ -1228,23 +1235,23 @@ const VisitScreen = () => {
                 {allVisited ? (
                   <TouchableOpacity style={vs.endDayBtn} onPress={handleEnd}>
                     <Ionicons name="flag" size={20} color="white" />
-                    <Text style={vs.endDayBtnText}>End Day {activeDayIndex + 1}</Text>
+                    <Text style={vs.endDayBtnText}>{t('End_Day')} {activeDayIndex + 1}</Text>
                   </TouchableOpacity>
                 ) : isPaused ? (
                   <>
                     <TouchableOpacity style={vs.resumeBtn} onPress={resumeVisit}>
                       <Ionicons name="play" size={20} color="white" />
-                      <Text style={vs.resumeBtnText}>Continue</Text>
+                      <Text style={vs.resumeBtnText}>{t('Continue')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={vs.endBtn} onLongPress={handleEnd} delayLongPress={800} activeOpacity={0.6}>
                       <Ionicons name="stop-circle-outline" size={20} color="#C45" />
-                      <Text style={vs.endBtnText}>Long press to end early</Text>
+                      <Text style={vs.endBtnText}>{t('Long_press_to_end_early')}</Text>
                     </TouchableOpacity>
                   </>
                 ) : (
                   <TouchableOpacity style={vs.pauseBtn} onPress={pauseVisit}>
                     <Ionicons name="pause" size={20} color="#333" />
-                    <Text style={vs.pauseBtnText}>Pause</Text>
+                    <Text style={vs.pauseBtnText}>{t('Pause')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -1253,14 +1260,22 @@ const VisitScreen = () => {
         </ScrollView>
       </Animated.View>
 
+      {/* Media pin FAB (Places tab only) */}
+      {activeBottomTab === 'places' && (
+        <TouchableOpacity style={vs.mediaFab} onPress={handleAddMediaPin} activeOpacity={0.85}>
+          <Ionicons name="camera-outline" size={20} color="white" />
+          <Text style={vs.mediaFabText}>{t('Drop_Pin')}</Text>
+        </TouchableOpacity>
+      )}
+
       {/* Media Pin Modal */}
       <Modal visible={showMediaModal} transparent animationType="slide">
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
           <TouchableOpacity style={vs.modalOverlay} activeOpacity={1} onPress={() => setShowMediaModal(false)}>
             <TouchableOpacity activeOpacity={1} style={vs.mediaModalCard} onPress={e => e.stopPropagation()}>
               <View style={vs.modalDragHandle} />
-              <Text style={vs.mediaModalTitle}>Drop a Pin</Text>
-              <Text style={vs.mediaModalSub}>Capture this moment</Text>
+              <Text style={vs.mediaModalTitle}>{t('Drop_a_Pin')}</Text>
+              <Text style={vs.mediaModalSub}>{t('Capture_this_moment')}</Text>
 
               {/* Photo */}
               <View style={vs.mediaPhotoRow}>
@@ -1272,18 +1287,18 @@ const VisitScreen = () => {
                   <View style={vs.mediaPhotoActions}>
                     <TouchableOpacity style={vs.mediaPhotoBtn} onPress={handleTakePhoto}>
                       <Ionicons name="camera-outline" size={24} color={PURPLE} />
-                      <Text style={vs.mediaPhotoBtnText}>Camera</Text>
+                      <Text style={vs.mediaPhotoBtnText}>{t('camera')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={vs.mediaPhotoBtn} onPress={handlePickPhoto}>
                       <Ionicons name="images-outline" size={24} color={PURPLE} />
-                      <Text style={vs.mediaPhotoBtnText}>Gallery</Text>
+                      <Text style={vs.mediaPhotoBtnText}>{t('gallery')}</Text>
                     </TouchableOpacity>
                   </View>
                 )}
               </View>
 
               {/* Mood */}
-              <Text style={vs.mediaLabel}>Mood</Text>
+              <Text style={vs.mediaLabel}>{t('mood_label')}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={vs.moodRow}>
                 {moods.map(m => (
                   <TouchableOpacity
@@ -1297,10 +1312,10 @@ const VisitScreen = () => {
               </ScrollView>
 
               {/* Note */}
-              <Text style={vs.mediaLabel}>Note</Text>
+              <Text style={vs.mediaLabel}>{t('note_label')}</Text>
               <TextInput
                 style={vs.mediaInput}
-                placeholder="A few words about this moment..."
+                placeholder={t('note_placeholder')}
                 placeholderTextColor="#bbb"
                 multiline
                 value={mediaNoteText}
@@ -1310,7 +1325,7 @@ const VisitScreen = () => {
 
               <TouchableOpacity style={vs.mediaSaveBtn} onPress={handleSaveMediaPin}>
                 <Ionicons name="pin-outline" size={18} color="white" />
-                <Text style={vs.mediaSaveBtnText}>Pin It</Text>
+                <Text style={vs.mediaSaveBtnText}>{t('Pin_It')}</Text>
               </TouchableOpacity>
             </TouchableOpacity>
           </TouchableOpacity>

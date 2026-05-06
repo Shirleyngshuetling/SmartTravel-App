@@ -225,7 +225,7 @@ const TripbagScreen = () => {
               <Ionicons name="search" size={18} color="#ccc" />
               <TextInput
                 style={styles.searchInput}
-                placeholder="Search your saved places"
+                placeholder={t('Search_your_saved_places')}
                 placeholderTextColor="#ccc"
                 value={searchQuery}
                 onChangeText={setSearchQuery}

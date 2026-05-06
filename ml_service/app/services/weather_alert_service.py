@@ -12,6 +12,7 @@ from app.config import (
     SIGNIFICANT_WEATHER,
     EXTREME_HEAT_THRESHOLD,
     WEATHER_LABELS,
+    WEATHER_LABEL_KEYS,
     WEATHER_ALERT_LOOKAHEAD_DAYS,
     WEATHER_ALERT_TOP_K,
     FALLBACK_WEATHER,
@@ -19,15 +20,18 @@ from app.config import (
 from data.data_fetch.runtime.fetch_weather_forecast import get_weather_for_date
 
 
-def get_weather_alert_label(weather: str, day_name: str, temp: float = None) -> str:
-    """Generate a contextual label for weather alerts."""
+def get_weather_alert_label(weather: str, day_name: str, temp: float = None) -> tuple[str, str]:
+    """Generate a contextual label and matching i18n key for a weather alert."""
     if weather in WEATHER_LABELS:
-        label_template = random.choice(WEATHER_LABELS[weather])
-        return label_template.format(day=day_name)
+        templates = WEATHER_LABELS[weather]
+        keys = WEATHER_LABEL_KEYS[weather]
+        idx = random.randrange(len(templates))
+        return templates[idx].format(day=day_name), keys[idx]
     elif temp is not None and temp >= EXTREME_HEAT_THRESHOLD:
-        heat_level = "extreme heat" if temp >= 40 else "scorching heat"
-        return f"Beat the {heat_level} on {day_name}"
-    return f"Weather alert for {day_name}"
+        if temp >= 40:
+            return f"Beat the extreme heat on {day_name}", "weatherLabelExtremeHeat"
+        return f"Beat the scorching heat on {day_name}", "weatherLabelScorchingHeat"
+    return f"Weather alert for {day_name}", "weatherLabelGeneric"
 
 
 def get_weather_alerts(
@@ -94,7 +98,7 @@ def get_weather_alerts(
             }
 
             day_name = current.strftime("%A")
-            label = get_weather_alert_label(weather, day_name, temp)
+            label, label_key = get_weather_alert_label(weather, day_name, temp)
 
             day_candidates = candidates[~candidates["osm_id"].astype(str).isin(used_place_ids)]
             if day_candidates.empty:
@@ -135,6 +139,7 @@ def get_weather_alerts(
                     "weather": weather,
                     "temperature": temp,
                     "label": label,
+                    "label_key": label_key,
                     "recommendations": [
                         {
                             "place_id": r["place_id"],
