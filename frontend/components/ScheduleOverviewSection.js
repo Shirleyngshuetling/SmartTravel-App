@@ -362,9 +362,9 @@ const ScheduleOverviewSection = ({
     return (
       <View style={styles.container}>
         <View style={styles.activeHeaderContainer}>
-          <Text style={styles.activeHeaderTitle}>Travel Mode</Text>
+          <Text style={styles.activeHeaderTitle}>{t('Travel_Mode')}</Text>
           <Text style={styles.activeHeaderSub}>
-            {completedPlacesCount}/{totalPlacesCount} places visited
+            {t('placesVisited', { completed: completedPlacesCount, total: totalPlacesCount })}
           </Text>
           <View style={styles.activeProgressTrack}>
             <View style={[styles.activeProgressFill, { width: `${completionPercent}%` }]} />
@@ -394,11 +394,11 @@ const ScheduleOverviewSection = ({
                 </View>
                 <View style={styles.activeDayFooterRow}>
                   <Text style={styles.activeDayStatus}>
-                    {placeCount === 0 ? 'No places planned yet' : isCompleted ? 'Completed' : 'In progress'}
+                    {placeCount === 0 ? t('noPlacesPlannedYet') : isCompleted ? t('completedStatus') : t('inProgressStatus')}
                   </Text>
                   <View style={styles.activeDayActionBadge}>
                     <Ionicons name={isCompleted ? 'checkmark-circle' : 'navigate-outline'} size={14} color="#1E5E37" />
-                    <Text style={styles.activeDayActionText}>{isCompleted ? 'Review' : 'Open day'}</Text>
+                    <Text style={styles.activeDayActionText}>{isCompleted ? t('reviewDay') : t('openDay')}</Text>
                   </View>
                 </View>
               </TouchableOpacity>
@@ -409,7 +409,7 @@ const ScheduleOverviewSection = ({
           {shouldShowEndTrip && (
             <TouchableOpacity style={styles.endTripBtn} onPress={onEndTripPress}>
               <Ionicons name="flag-outline" size={16} color="#fff" />
-              <Text style={styles.endTripBtnText}>End Trip</Text>
+              <Text style={styles.endTripBtnText}>{t('endTrip')}</Text>
             </TouchableOpacity>
           )}
 
@@ -417,13 +417,13 @@ const ScheduleOverviewSection = ({
           {isPlanCompleted && onReopenTripPress && (
             <TouchableOpacity style={styles.reopenTripBtn} onPress={onReopenTripPress}>
               <Ionicons name="refresh-outline" size={16} color="#388E3C" />
-              <Text style={styles.reopenTripBtnText}>Reopen Trip</Text>
+              <Text style={styles.reopenTripBtnText}>{t('reopenTrip')}</Text>
             </TouchableOpacity>
           )}
 
           <TouchableOpacity style={styles.exportBtn} onPress={onExportPress}>
             <Ionicons name="download-outline" size={16} color="#333" />
-            <Text style={styles.exportBtnText}>Export</Text>
+            <Text style={styles.exportBtnText}>{t('export')}</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>

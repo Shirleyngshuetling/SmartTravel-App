@@ -30,6 +30,7 @@ const formatDayStartTime = (hour, minute) =>
   toTimeDate(hour, minute).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 const DayStartPicker = ({ hour, minute, onChange }) => {
+  const { t } = useTranslation();
   const [showPicker, setShowPicker] = useState(false);
   const [iosDraftTime, setIosDraftTime] = useState(() => toTimeDate(hour, minute));
 
@@ -72,7 +73,7 @@ const DayStartPicker = ({ hour, minute, onChange }) => {
         onPress={() => setShowPicker(true)}
       >
         <Ionicons name="time-outline" size={13} color="#7C3AED" />
-        <Text style={rdStyles.dayStartLabel}>Start</Text>
+        <Text style={rdStyles.dayStartLabel}>{t('dayStartTime')}</Text>
         <Text style={rdStyles.dayStartChipText}>{formatDayStartTime(hour, minute)}</Text>
         <Ionicons name="chevron-down" size={11} color="#7C3AED" />
       </TouchableOpacity>
@@ -90,7 +91,7 @@ const DayStartPicker = ({ hour, minute, onChange }) => {
         <Modal transparent animationType="fade" visible onRequestClose={handleIosCancel}>
           <TouchableOpacity style={rdStyles.timePickerOverlay} activeOpacity={1} onPress={handleIosCancel}>
             <TouchableOpacity style={rdStyles.timePickerCard} activeOpacity={1} onPress={(e) => e.stopPropagation()}>
-              <Text style={rdStyles.timePickerTitle}>Day start time</Text>
+              <Text style={rdStyles.timePickerTitle}>{t('dayStartTime')}</Text>
               <DateTimePicker
                 value={iosDraftTime}
                 mode="time"
@@ -100,10 +101,10 @@ const DayStartPicker = ({ hour, minute, onChange }) => {
               />
               <View style={rdStyles.timePickerActions}>
                 <TouchableOpacity style={rdStyles.timePickerButtonSecondary} onPress={handleIosCancel}>
-                  <Text style={rdStyles.timePickerButtonSecondaryText}>Cancel</Text>
+                  <Text style={rdStyles.timePickerButtonSecondaryText}>{t('cancel')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={rdStyles.timePickerButtonPrimary} onPress={handleIosConfirm}>
-                  <Text style={rdStyles.timePickerButtonPrimaryText}>Done</Text>
+                  <Text style={rdStyles.timePickerButtonPrimaryText}>{t('done')}</Text>
                 </TouchableOpacity>
               </View>
             </TouchableOpacity>
@@ -680,7 +681,7 @@ const RoadmapDay = ({
         {onSwitchToTripbag && (
           <TouchableOpacity style={styles.emptyAddBtn} onPress={onSwitchToTripbag} activeOpacity={0.7}>
             <Ionicons name="add-circle-outline" size={20} color="#999" />
-            <Text style={styles.emptyAddBtnText}>Add place from Tripbag</Text>
+            <Text style={styles.emptyAddBtnText}>{t('addPlaceFromTripbag')}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -698,7 +699,7 @@ const RoadmapDay = ({
             <View style={[styles.visitStatusBadge, isCompleted && styles.visitStatusBadgeDone]}>
               <Ionicons name={isCompleted ? 'checkmark-circle' : 'location-outline'} size={12} color={isCompleted ? '#0A7F3F' : '#555'} />
               <Text style={[styles.visitStatusText, isCompleted && styles.visitStatusTextDone]}>
-                {isCompleted ? 'Visited' : 'In progress'}
+                {isCompleted ? t('visited') : t('inProgress')}
               </Text>
             </View>
           ) : (
@@ -726,7 +727,7 @@ const RoadmapDay = ({
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <Ionicons name="time-outline" size={12} color="#CCC" />
-                <Text style={styles.dwellTextEmpty}>Set time</Text>
+                <Text style={styles.dwellTextEmpty}>{t('setTime')}</Text>
               </TouchableOpacity>
             )
           )}
@@ -763,7 +764,7 @@ const RoadmapDay = ({
           <View>
             <Text style={styles.headerTitle}>Day {dayIndex + 1}</Text>
             {isActiveMode && (
-              <Text style={styles.activeProgressText}>{completedCount}/{places.length} visited</Text>
+              <Text style={styles.activeProgressText}>{completedCount}/{places.length} {t('visited')}</Text>
             )}
           </View>
           <View style={styles.headerActions}>
@@ -889,7 +890,7 @@ const RoadmapDay = ({
           {onSwitchToTripbag && isPlanningMode && (
             <TouchableOpacity style={styles.addPlaceBtn} onPress={onSwitchToTripbag} activeOpacity={0.7}>
               <Ionicons name="add-circle-outline" size={20} color="#999" />
-              <Text style={styles.addPlaceBtnText}>Add place from Tripbag</Text>
+              <Text style={styles.addPlaceBtnText}>{t('addPlaceFromTripbag')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -919,7 +920,7 @@ const RoadmapDay = ({
                       <>
                         <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionSeeDetails}>
                           <Ionicons name="information-circle-outline" size={22} color="#333" />
-                          <Text style={styles.actionSheetItemText}>See Details</Text>
+                          <Text style={styles.actionSheetItemText}>{t('seeDetails')}</Text>
                           <Ionicons name="chevron-forward" size={18} color="#CCC" />
                         </TouchableOpacity>
 
@@ -929,7 +930,7 @@ const RoadmapDay = ({
                               <View style={styles.actionSheetSeparator} />
                               <TouchableOpacity style={styles.actionSheetItem} onPress={() => handleActionAddNote(true)}>
                                 <Ionicons name="document-text-outline" size={22} color="#333" />
-                                <Text style={styles.actionSheetItemText}>View Note</Text>
+                                <Text style={styles.actionSheetItemText}>{t('viewNote')}</Text>
                                 <Ionicons name="chevron-forward" size={18} color="#CCC" />
                               </TouchableOpacity>
                             </>
@@ -939,7 +940,7 @@ const RoadmapDay = ({
                             <View style={styles.actionSheetSeparator} />
                             <TouchableOpacity style={styles.actionSheetItem} onPress={() => handleActionAddNote(false)}>
                               <Ionicons name="create-outline" size={22} color="#333" />
-                              <Text style={styles.actionSheetItemText}>{actionSheetPlace.notes ? 'Edit Note' : 'Add Note'}</Text>
+                              <Text style={styles.actionSheetItemText}>{actionSheetPlace.notes ? t('editNote') : t('addNote')}</Text>
                               <Ionicons name="chevron-forward" size={18} color="#CCC" />
                             </TouchableOpacity>
 
@@ -947,7 +948,7 @@ const RoadmapDay = ({
 
                             <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionMoveToDay}>
                               <Ionicons name="swap-horizontal-outline" size={22} color="#333" />
-                              <Text style={styles.actionSheetItemText}>Move to Another Day</Text>
+                              <Text style={styles.actionSheetItemText}>{t('moveToAnotherDay')}</Text>
                               <Ionicons name="chevron-forward" size={18} color="#CCC" />
                             </TouchableOpacity>
 
@@ -955,7 +956,7 @@ const RoadmapDay = ({
 
                             <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionEditDwell}>
                               <Ionicons name="hourglass-outline" size={22} color="#333" />
-                              <Text style={styles.actionSheetItemText}>Edit Staying Time</Text>
+                              <Text style={styles.actionSheetItemText}>{t('editStayingTime')}</Text>
                               {actionSheetPlace.dwell_minutes && <Text style={styles.actionSheetItemSub}>{formatDwell(actionSheetPlace.dwell_minutes)}</Text>}
                               <Ionicons name="chevron-forward" size={18} color="#CCC" />
                             </TouchableOpacity>
@@ -964,7 +965,7 @@ const RoadmapDay = ({
 
                             <TouchableOpacity style={styles.actionSheetItem} onPress={handleActionDelete}>
                               <Ionicons name="trash-outline" size={22} color="#FF3B30" />
-                              <Text style={[styles.actionSheetItemText, { color: '#FF3B30' }]}>Remove from Schedule</Text>
+                              <Text style={[styles.actionSheetItemText, { color: '#FF3B30' }]}>{t('removeFromSchedule')}</Text>
                             </TouchableOpacity>
                           </>
                         )}
@@ -974,7 +975,7 @@ const RoadmapDay = ({
                 </View>
 
                 <TouchableOpacity style={styles.actionSheetCancelBtn} onPress={() => closeActionSheet()}>
-                  <Text style={styles.actionSheetCancelText}>Cancel</Text>
+                  <Text style={styles.actionSheetCancelText}>{t('cancel')}</Text>
                 </TouchableOpacity>
               </TouchableOpacity>
             </Animated.View>
@@ -988,7 +989,7 @@ const RoadmapDay = ({
           <TouchableOpacity style={styles.dwellModalOverlay} activeOpacity={1} onPress={() => setDwellPickerPlace(null)}>
             <TouchableOpacity activeOpacity={1} style={styles.dwellModalContent} onPress={(e) => e.stopPropagation()}>
               <View style={styles.noteModalHandle} />
-              <Text style={styles.dwellModalTitle}>Staying Time</Text>
+              <Text style={styles.dwellModalTitle}>{t('stayingTime')}</Text>
               <Text style={styles.dwellModalSub}>{dwellPickerPlace.name || dwellPickerPlace.title}</Text>
               <View style={styles.dwellGrid}>
                 {DWELL_OPTIONS.map((opt) => {
@@ -1006,10 +1007,10 @@ const RoadmapDay = ({
               </View>
               <View style={styles.dwellModalActions}>
                 <TouchableOpacity onPress={handleClearDwell} style={styles.dwellClearBtn}>
-                  <Text style={styles.dwellClearText}>Clear</Text>
+                  <Text style={styles.dwellClearText}>{t('clear')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => setDwellPickerPlace(null)} style={styles.dwellDoneBtn}>
-                  <Text style={styles.dwellDoneText}>Done</Text>
+                  <Text style={styles.dwellDoneText}>{t('done')}</Text>
                 </TouchableOpacity>
               </View>
             </TouchableOpacity>
@@ -1024,13 +1025,13 @@ const RoadmapDay = ({
             <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => setNoteModalPlace(null)} />
             <View style={styles.noteModalContent}>
               <View style={styles.noteModalHandle} />
-              <Text style={styles.noteModalTitle}>{noteReadOnly ? 'Note' : (noteModalPlace.notes ? 'Edit Note' : 'Add Note')}</Text>
+              <Text style={styles.noteModalTitle}>{noteReadOnly ? t('noteLabel') : (noteModalPlace.notes ? t('editNoteLabel') : t('addNoteLabel'))}</Text>
               <Text style={styles.noteModalSub}>{noteModalPlace.name || noteModalPlace.title}</Text>
               <TextInput
                 style={[styles.noteInput, noteReadOnly && { color: '#666', backgroundColor: '#F8F8F8' }]}
                 value={noteText}
                 onChangeText={setNoteText}
-                placeholder="Write a note for this place..."
+                placeholder={t('addPlaceNotePlaceholder')}
                 placeholderTextColor="#BBB"
                 multiline
                 autoFocus={!noteReadOnly}
@@ -1040,21 +1041,21 @@ const RoadmapDay = ({
               <View style={styles.noteModalActions}>
                 {!noteReadOnly && noteText.length > 0 && (
                   <TouchableOpacity onPress={() => setNoteText('')} style={styles.noteModalClearBtn}>
-                    <Text style={styles.noteModalClearText}>Clear</Text>
+                    <Text style={styles.noteModalClearText}>{t('clear')}</Text>
                   </TouchableOpacity>
                 )}
                 <View style={{ flex: 1 }} />
                 {noteReadOnly ? (
                   <TouchableOpacity onPress={() => setNoteModalPlace(null)} style={styles.noteModalSaveBtn}>
-                    <Text style={styles.noteModalSaveText}>Close</Text>
+                    <Text style={styles.noteModalSaveText}>{t('close')}</Text>
                   </TouchableOpacity>
                 ) : (
                   <>
                     <TouchableOpacity onPress={() => setNoteModalPlace(null)} style={styles.noteModalCancelBtn}>
-                      <Text style={styles.noteModalCancelText}>Cancel</Text>
+                      <Text style={styles.noteModalCancelText}>{t('cancel')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={handleSaveNote} style={styles.noteModalSaveBtn}>
-                      <Text style={styles.noteModalSaveText}>Save</Text>
+                      <Text style={styles.noteModalSaveText}>{t('save')}</Text>
                     </TouchableOpacity>
                   </>
                 )}
@@ -1070,7 +1071,7 @@ const RoadmapDay = ({
           <TouchableOpacity style={styles.moveModalOverlay} activeOpacity={1} onPress={() => setMoveModalPlace(null)}>
             <TouchableOpacity activeOpacity={1} style={styles.moveModalContent} onPress={(e) => e.stopPropagation()}>
               <View style={styles.noteModalHandle} />
-              <Text style={styles.moveModalTitle}>Move to</Text>
+              <Text style={styles.moveModalTitle}>{t('moveTo')}</Text>
               <Text style={styles.moveModalSub}>{moveModalPlace.name || moveModalPlace.title}</Text>
               <ScrollView style={styles.moveModalList} showsVerticalScrollIndicator={false}>
                 {dayAssignments.days.map((dayPlaces, idx) => {
@@ -1088,13 +1089,13 @@ const RoadmapDay = ({
                       <Text style={styles.moveModalDayCount}>
                         {dayPlaces.length} place{dayPlaces.length !== 1 ? 's' : ''}
                       </Text>
-                      {isCurrent && <Text style={[styles.moveModalCurrentLabel, { color: theme.primary, backgroundColor: theme.veryLight }]}>Current</Text>}
+                      {isCurrent && <Text style={[styles.moveModalCurrentLabel, { color: theme.primary, backgroundColor: theme.veryLight }]}>{t('current')}</Text>}
                     </TouchableOpacity>
                   );
                 })}
                 <TouchableOpacity style={styles.moveModalUnscheduledRow} onPress={handleMoveToUnscheduled}>
                   <Ionicons name="arrow-undo-outline" size={18} color="#888" />
-                  <Text style={styles.moveModalUnscheduledText}>Move to Unscheduled</Text>
+                  <Text style={styles.moveModalUnscheduledText}>{t('moveToUnscheduled')}</Text>
                 </TouchableOpacity>
               </ScrollView>
             </TouchableOpacity>

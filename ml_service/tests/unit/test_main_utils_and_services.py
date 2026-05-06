@@ -246,7 +246,8 @@ def test_thompson_resample_blends_prediction_and_affinity():
 
 def test_get_weather_alert_label_uses_template_for_significant_weather():
     """Use a weather-specific template when significant conditions are present."""
-    with patch("app.services.weather_alert_service.random.choice", return_value="Stay dry on {day}"):
-        label = get_weather_alert_label("Rain", "Tuesday", temp=9.0)
+    with patch("app.services.weather_alert_service.random.randrange", return_value=1):
+        label, label_key = get_weather_alert_label("Rain", "Tuesday", temp=9.0)
 
     assert label == "Stay dry on Tuesday"
+    assert label_key == "weatherLabelRain1"
