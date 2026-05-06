@@ -1,20 +1,20 @@
 import express from "express";
 import {
-  weatherHandler
+  weatherHandler,
+  weatherRangeHandler,
 } from "../controllers/weatherController.js";
+
 const router = express.Router();
 
 /**
- * This file includes the weather routes as it handles the weather endpoints.
- * @author Ethan Williamson (logic) and Elizabeth Hickmott (psyeh8- docs)
+ * Weather routes for retrieving current weather information.
+ * @author Ethan Williamson
  */
 
-// GET /api/weather/current
-router.get("/current", weatherHandler); //Returns current weather data for a specified city.
+// GET /api/weather/current - Returns current weather data for a specified city
+router.get("/current", weatherHandler);
+
+// GET /api/weather/range - Returns weather for a date range with per-day details
+router.get("/range", weatherRangeHandler);
 
 export default router;
-
-/**
- * ----------------------------------------------------------------
- * | GET | /api/weather/current | Get current weather data for a city |
- */

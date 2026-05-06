@@ -72,7 +72,7 @@ backend-unit-tests:
     - cd backend
     - docker build -f Dockerfile.test -t backend-test .
     # Run container as the current CI user and mount coverage directory
-    - docker run --rm --user $(id -u):$(id -g) -v $(pwd)/coverage:/app/coverage backend-test sh -c "npm test -- --ci --coverage --maxWorkers=2"
+    - docker run --rm --user $(id -u):$(id -g) -v $(pwd)/coverage:/app/coverage backend-test sh -c "npm run test:unit -- --ci --coverage --maxWorkers=2"
     # Move junit.xml from coverage to backend root for GitLab artifacts
     - mv coverage/junit.xml . || true
     # Ensure ownership of any files produced by the container is set to the runner user (shell runner can chown)
@@ -92,27 +92,43 @@ backend-unit-tests:
     expose_as: 'Backend Coverage Report'
     name: 'coverage-report'
 
+# Frontend Unit Tests
+# Uses Dockerfile.test to run Jest tests for React Native/Expo frontend
+frontend-unit-tests:
+  stage: test
+  timeout: 30m
+  image: docker:latest
+  services:
+    - docker:dind
+  before_script:
+    - docker system prune -f || true
+  script:
+    - cd frontend
+    - docker build -f Dockerfile.test -t frontend-test .
+    - docker run --rm -e CI=true frontend-test sh -c "npm test -- --ci --watchAll=false --runInBand"
+  allow_failure: false
+
 # ==============================================================================
 # INTEGRATION TESTS (Future Implementation)
 # ==============================================================================
 
 # Backend Integration Tests
-# Uses docker-compose.test.yml to spin up full test environment
-# Uncomment when integration tests are ready
-# backend-integration-tests:
-#   stage: integration
-#   image: docker:latest
-#   services:
-#     - docker:dind
-#   before_script:
-#     - apk add --no-cache docker-compose
-#   script:
-#     - docker-compose -f docker-compose.test.yml up --abort-on-container-exit --exit-code-from backend-test
-#   after_script:
-#     - docker-compose -f docker-compose.test.yml down -v
-#   only:
-#     - main
-#     - merge_requests
+# Spins up Postgres + Mongo + Redis sidecars via docker-compose.test.yml,
+# then runs `npm run test:integration` (tests/integration/**) against them.
+backend-integration-tests:
+  stage: integration
+  timeout: 30m
+  before_script:
+    # Shell runner already has docker + docker compose v2 installed.
+    # Tear down any leftovers from a previous run that didn't clean up.
+    - docker compose -f docker-compose.test.yml down -v || true
+    - docker system prune -f || true
+  script:
+    - docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from backend-test backend-test
+  after_script:
+    - docker compose -f docker-compose.test.yml down -v || true
+  tags:
+    - linux
 
 # ==============================================================================
 # CHECK
@@ -140,7 +156,7 @@ generate-training-csvs:
     # Verify Docker is available
     - docker --version
     # Build a custom Python container with all dependencies
-    - cd ml_service2
+    - cd ml_service
     - |
       cat > Dockerfile.datagen <<EOF
       FROM python:3.10-slim
@@ -156,7 +172,7 @@ generate-training-csvs:
       EOF
     - docker build -f Dockerfile.datagen -t ml-datagen .
   script:
-    # Run data generation inside the container (already in ml_service2 from before_script)
+    # Run data generation inside the container (already in ml_service from before_script)
     - |
       docker run --rm -v $(pwd):/app -w /app ml-datagen sh -c "
       echo 'Fetching OSM data from Overpass API...'
@@ -198,10 +214,10 @@ generate-training-csvs:
     - which git-lfs && git lfs install || echo "WARNING - git-lfs not available, files may not be tracked properly"
     - git config user.email "ci@gitlab.com"
     - git config user.name "GitLab CI"
-    - git add ml_service2/data/**/*.csv || true
-    - git add ml_service2/data/synthetic/calibration/*.pkl || true
-    - git add ml_service2/model/saved_models/*.pth || true
-    - git add ml_service2/model/saved_models/*.pkl || true
+    - git add ml_service/data/**/*.csv || true
+    - git add ml_service/data/synthetic/calibration/*.pkl || true
+    - git add ml_service/model/saved_models/*.pth || true
+    - git add ml_service/model/saved_models/*.pkl || true
     - git add .gitattributes || true
     - git status --short
     - |
@@ -215,25 +231,27 @@ generate-training-csvs:
   artifacts:
     name: "training-data-${CI_COMMIT_SHORT_SHA}"
     paths:
-      - ml_service2/data/**/*.csv
-      - ml_service2/data/synthetic/calibration/*.pkl
-      - ml_service2/model/saved_models/*.pth
-      - ml_service2/model/saved_models/*.pkl
+      - ml_service/data/**/*.csv
+      - ml_service/data/synthetic/calibration/*.pkl
+      - ml_service/model/saved_models/*.pth
+      - ml_service/model/saved_models/*.pkl
     expire_in: 7 days
   tags:
     - linux
   allow_failure: true
   
 # ML Service Tests
-ml_service2_tests:
+ml_service_tests:
   stage: test
   timeout: 20m
   image: docker:latest
   services:
     - docker:dind
+  variables:
+    RUN_DEEPFM_INTEGRATION: "1"
   before_script:
-    - cd ml_service2
+    - cd ml_service
     - docker build -f Dockerfile.test -t ml-service-test .
   script:
-    - docker run --rm ml-service-test
+    - docker run --rm -e RUN_DEEPFM_INTEGRATION="${RUN_DEEPFM_INTEGRATION}" -e CI="${CI}" -e GITLAB_CI="${GITLAB_CI}" ml-service-test
   allow_failure: false

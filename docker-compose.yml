@@ -7,19 +7,15 @@ services:
       dockerfile: Dockerfile
     working_dir: /app
     volumes:
-      # # 1. Mounts your local source code into the container for development       
-      # - ./backend:/app       
-      # # 2. **FIX**: This line creates an anonymous volume that masks       
-      # #    the node_modules directory on the host, ensuring the dependencies       
-      # #    installed during the image build are preserved inside the container.       
-      # - /app/node_modules       
-      - ./backend/src:/app/src       
-      - /app/node_modules       
-      - ./backend/package.json:/app/package.json       
+      - ./backend/src:/app/src
+      - ./backend/scripts:/app/scripts
+      - ./backend/package.json:/app/package.json
       - ./backend/package-lock.json:/app/package-lock.json
     ports:
-      - "5000:5000"
-    command: node src/index.js  
+      - "5001:5000"
+    command: nodemon --legacy-watch src/index.js
+    stdin_open: true
+    tty: true
     env_file:
       - .env
     environment:
@@ -29,19 +25,25 @@ services:
       - PG_URI=${PG_URI}
       - REDIS_HOST=${REDIS_HOST}
       - REDIS_PORT=${REDIS_PORT}
+      - GOOGLE_PLACES_BASE_URL=${GOOGLE_PLACES_BASE_URL}
+      - OLLAMA_URL=${OLLAMA_URL}
+      - OLLAMA_MODEL=${OLLAMA_MODEL}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - mongo
       - redis
+      - mock-google-api
     networks:
       - smarttravel
 
   ml_service:
     build:
-      context: ./ml_service2 #CHANGED
+      context: ./ml_service
       dockerfile: Dockerfile
-    working_dir: /app/ml_service2  # 👈 this is the key CHANGED
+    working_dir: /app/ml_service
     volumes:
-      - ./ml_service2:/app/ml_service2 #only mount the ml_service2 into the container
+      - ./ml_service:/app/ml_service
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     env_file:
       - .env #read variables from your local .env file
@@ -52,8 +54,43 @@ services:
     networks:
       - smarttravel
 
+  # Ollama LLM Service - Self-hosted Llama for AI Insights
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+      - ./scripts/ollama-init.sh:/usr/local/bin/ollama-init.sh
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    entrypoint: ["/bin/bash", "/usr/local/bin/ollama-init.sh"]
+    networks:
+      - smarttravel
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    # Fallback for non-GPU systems - comment out deploy section above if no GPU
+
+  mock-google-api:
+    build:
+      context: ./mock-google-api
+      dockerfile: Dockerfile
+    volumes:
+      - ./mock-google-api/index.js:/app/index.js
+      - ./mock-google-api/data.csv:/app/data.csv
+      - ./mock-google-api/photos:/app/photos
+    ports:
+      - "3001:3001"
+    networks:
+      - smarttravel
+
   mongo:
-    image: mongo:latest
+    image: mongo:7.0
     ports:
       - "27017:27017"
     volumes:
@@ -97,3 +134,4 @@ networks:
 volumes:
   mongo_data:
   postgres_data:
+  ollama_data:

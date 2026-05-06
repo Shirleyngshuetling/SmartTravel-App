@@ -2,38 +2,30 @@ services:
   backend-test:
     build:
       context: ./backend
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.test
     working_dir: /app
-    command: npm run test
+    command: npm run test:integration
     environment:
       - NODE_ENV=test
       - MONGO_URI=mongodb://mongo-test:27017/smarttravel_test
       - PG_URI=postgresql://admin:admin@postgres-test:5432/smarttravel_test
       - REDIS_HOST=redis-test
       - REDIS_PORT=6379
-      - ML_SERVICE_URL=http://ml-service-api:8000
     depends_on:
       mongo-test:
-        condition: service_started
+        condition: service_healthy
       postgres-test:
-        condition: service_started
+        condition: service_healthy
       redis-test:
-        condition: service_started
-      ml-service-api:
-        condition: service_started
-    volumes:
-      - ./backend/src:/app/src
-      - ./backend/tests:/app/tests
-      - ./backend/package.json:/app/package.json
-      - /app/node_modules
+        condition: service_healthy
     networks:
       - test-network
 
   ml-service-api:
     build:
-      context: ./ml_service2
+      context: ./ml_service
       dockerfile: Dockerfile
-    working_dir: /app
+    working_dir: /app/ml_service
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000
     env_file:
       - .env
@@ -51,9 +43,9 @@ services:
 
   ml-service-test:
     build:
-      context: ./ml_service2
+      context: ./ml_service
       dockerfile: Dockerfile.test
-    working_dir: /app
+    working_dir: /app/ml_service
     env_file:
       - .env
     environment:
@@ -67,7 +59,7 @@ services:
       postgres-test:
         condition: service_started
     volumes:
-      - ./ml_service2:/app
+      - ./ml_service:/app
     networks:
       - test-network
 
@@ -77,6 +69,12 @@ services:
       - MONGO_INITDB_DATABASE=smarttravel_test
     volumes:
       - ./database/init_mongo.js:/docker-entrypoint-initdb.d/init_mongo.js
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
     networks:
       - test-network
     logging:
@@ -90,14 +88,25 @@ services:
       - POSTGRES_DB=smarttravel_test
     volumes:
       - ./database/init_postgres.sql:/docker-entrypoint-initdb.d/init_postgres.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d smarttravel_test -h localhost"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
     networks:
       - test-network
     logging:
       driver: "none"
 
   redis-test:
-    image: redis:alpine
-    command: ["redis-server", "--bind", "0.0.0.0"]
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
     networks:
       - test-network
     logging:

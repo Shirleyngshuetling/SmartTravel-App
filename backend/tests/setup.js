@@ -72,12 +72,7 @@ afterEach(async () => {
         trip_days,
         tripbag_items,
         schedule_entries,
-        schedule_links,
-        search_history,
-        weather_context,
-        recommendations,
-        recommendation_places,
-        local_events
+        search_history
       RESTART IDENTITY CASCADE
     `);
   }

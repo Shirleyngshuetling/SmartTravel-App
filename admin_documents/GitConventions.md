@@ -1,57 +1,53 @@
-# JIRA & Git
+# JIRA, GitLab & Git
 
-Concept: Work flows from JIRA Ticket $\rightarrow$ Git Issue $\rightarrow$ Feature Branch $\rightarrow$ Section Branch $\rightarrow$ Dev $\rightarrow$ Main.
+Concept: Work flows from JIRA Issue $\rightarrow$ GitLab Issue $\rightarrow$ Feature Branch (from `dev`) $\rightarrow$ Dev $\rightarrow$ Main.
 
 `main`: Production code.
 
-`dev`: Integration branch.
+`dev`: Integration branch (primary development target).
 
-`backend` / `ui` / `ml` / `database`: Long-lived "Section" branches.
+`[issue-id]-[issue-name]`: Working branch
 
-`git-issue-scrum-xxx-issue-name`: Working branch
+## Workflow Evolution
+
+**Phase 1 (MVP):** The project used long-running service branches (`frontend`, `backend`, `database`, `ml_service`) to allow rapid, isolated setup of core domains without immediate cross-service dependencies.
+
+**Phase 2 (Semester 2 onwards):** As the project matured, these long-running branches resulted in complex, high-risk merge conflicts. The team transitioned to an **issue-driven feature-branch workflow** where all development ties directly to specific GitLab issues, with branches created from and merging back into `dev`.
 
 # The Workflow Loop
 
-### Step 1: JIRA (Planning)
+### Step 1: JIRA & GitLab (Planning)
 
-1. Create Issue: Create a card on the JIRA Kanban board.
+1. Create Issue: Create a card on the JIRA Kanban board (e.g., SCRUM-427).
 
-2. Status: Move the card to "In Progress".
+2. Create/Link GitLab Issue: Create a corresponding GitLab issue or link an existing one to the JIRA issue. The GitLab issue number will be used for your branch name.
 
-3. Get ID: Copy the Issue Key (e.g., SCRUM-101) and the title.
+3. Status: Move the JIRA card to "In Progress".
+
+4. Get IDs: Copy the JIRA Issue Key (e.g., SCRUM-427) and the GitLab Issue number (e.g., #305).
 
 ### Step 2: Git Setup (Targeting)
 
-Scenario: SCRUM-101 is a backend task.
+Scenario: JIRA issue SCRUM-428 is assigned to you, with a corresponding GitLab issue #306.
 
-1. Identify the Parent: Since this is a backend task, your parent is backend.
-
-2. Update the Parent: switch to it and pull the latest code.
+1. Update your local repository and switch to `dev`:
 ```
-git checkout backend
-git pull origin backend
+git fetch --all
+git checkout dev
+git pull origin dev
 ```
 
-3. Merge dev into the feature branch
-```git merge origin/dev```
-
-4. Resolve any conflicts with
-```
-git add <resolved-files>
-git commit -m "Merge origin/dev into backend to prepare new feature branches"
-
-# push updated section branch so others see the updated baseline
-git push origin backend
-```
+2. (Optional) If your work is blocked waiting for another pending merge request, you may base your branch on an active issue branch instead of `dev`. Otherwise, proceed directly to Step 3.
 
 ### Step 3: Create Branch (Execution)
 
-1. Create your branch using the JIRA ID in the name. This links the branch to the ticket in most systems.
+1. Create your branch using both the GitLab issue ID and JIRA issue ID in the name. This automatically links the branch to both systems.
 
 Format: 
-```<git-issue-id>-<JIRA-ID>-<short-description>```
+```<gitlab-issue-id>-<jira-issue-id>-<short-description>```
 
-```git checkout -b 60-PROJ-101-fix-database-schema```
+Example (for GitLab issue #306, corresponding to JIRA SCRUM-428):
+```git checkout -b 306-scrum-428-update-git-conventions-documentation```
 
 
 
@@ -73,20 +69,20 @@ Step 4: The Work (Development)
 `git push -u origin feature/PROJ-101-fix-database-schema`
 
 
-Step 5: Maintenance (Syncing)
+### Step 5: Maintenance (Syncing)
 
-Scenario: You've been working for 2 days. The backend branch has changed.
+Scenario: You've been working for 2 days. The `dev` branch has changed.
 
-Do NOT rebase. Merge the parent updates into your branch to keep it up to date. This minimizes conflicts later.
+Do NOT rebase. Merge the `dev` updates into your branch to keep it up to date. This minimizes conflicts later.
 
 1. Fetch latest server info
 `git fetch --all`
 
 2. Ensure you are on your feature branch
-`git checkout feature/PROJ-101-fix-database-schema`
+`git checkout 306-scrum-428-update-git-conventions-documentation`
 
-3. Merge the parent Section branch into yours
-`git merge origin/backend`
+3. Merge `dev` into yours
+`git merge origin/dev`
 
 
 ### Step 5a: Handling Merge Conflicts (If they happen)
@@ -99,8 +95,8 @@ If Step 5 results in a conflict, Git will pause and tell you which files are aff
 <<<<<<< HEAD
 var database = "NewLocalCode";
 =======
-var database = "CodeFromParentBranch";
->>>>>>> origin/backend
+var database = "CodeFromDevBranch";
+>>>>>>> origin/dev
 ```
 
 2. Edit: Delete the markers (<<<, ===, >>>) and choose the correct code (or combine them).
@@ -112,7 +108,7 @@ var database = "CodeFromParentBranch";
 
 4. Finish: Complete the merge.
 
-`git commit -m "Resolved merge conflict with backend"`
+`git commit -m "Resolved merge conflict with dev"`
 
 
 ### Step 5b: Maintenance for long-running feature branches (merge `dev` into feature-branches)
@@ -167,49 +163,43 @@ Communication and coordination
 
 These steps keep long-running feature branches healthy, minimize unexpected conflicts at PR time, and preserve a clear history on `dev` and feature branches.
 
-### Step 6: Completion (PR & Review)
+### Step 6: Completion (MR & Review)
 
 1. Final Push: Ensure all local commits are on the server.
 
-`git push`
+`git push -u origin 306-scrum-428-update-git-conventions-documentation`
 
+2. Create Merge Request:
 
-2. Create Pull Request:
+Source: `306-scrum-428-update-git-conventions-documentation`
 
-Source: `60-SCRUM-101-fix-database-schema`
+Target: `dev` (Never target main directly!)
 
-Target: `backend` (Never target main directly!)
+Description: Descriptive message describing changes made. Reference the JIRA issue in the MR description (e.g., "Closes SCRUM-428").
 
-Description: Descriptive message describing changes made.
-
-JIRA Update: Move ticket SCRUM-101 to "In Review".
+GitLab: The MR should auto-link to the GitLab issue (#306) via the branch name. Link the JIRA issue (SCRUM-428) in the description for cross-system tracking. Once merged, both issues can be closed or marked as done.
 
 ### Step 7: Cleanup
 
-Once the PR is merged into backend:
+Once the MR is merged into `dev`:
 
-JIRA: Move ticket SCRUM-101 to "Done".
+GitLab: The issue can now be closed (automatic if MR has a closing keyword in the description).
 
-Git: Delete the local branch.
-
-```
-git checkout backend
-git pull origin backend
-git branch -d feature/PROJ-101-fix-database-schema
-```
-
-# Admin / Lead Commands (Integration)
-
-Merging Section branches into the main pipeline.
-
-## Update Dev (Weekly/Daily):
+Git: Delete the local and remote branches (GitLab will offer to delete the remote branch automatically).
 
 ```
 git checkout dev
 git pull origin dev
-git merge origin/backend  # or origin/ui
-git push origin dev
+git branch -d 306-scrum-428-update-git-conventions-documentation
 ```
+
+# Admin / Lead Commands (Integration)
+
+Coordinating merges from `dev` to `main`.
+
+## Review Merge Requests:
+
+Ensure all MRs targeting `dev` are reviewed and tested before merging. MRs should be small, focused, and tied to specific GitLab issues.
 
 ## Release to Main (Milestones):
 
@@ -219,3 +209,5 @@ git pull origin main
 git merge origin/dev
 git push origin main
 ```
+
+Tag releases appropriately after merging to `main`.

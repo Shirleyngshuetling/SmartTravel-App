@@ -1,38 +1,35 @@
 import express from "express";
 import {
-    authenticateToken
-} from "../middleware/authMiddleware.js"; //Used to protect user routes (with JWT authentication)
+  authenticateToken,
+} from "../middleware/authMiddleware.js";
 
 import {
-    getUserProfileHandler,
-    updateUserProfileHandler,
-    getUserWishlistHandler,
-    submitOnboardingPreferencesHandler
+  getUserProfileHandler,
+  updateUserProfileHandler,
+  exportUserDataHandler,
+  deleteAccountHandler,
+  submitOnboardingPreferencesHandler,
 } from "../controllers/userController.js";
 
 /**
- * This file handles user routes such as profile management, wishlist retrieval, and onboarding preferences.
- * @author Ethan Williamson (logic and docs) and Elizabeth Hickmott (docs)
+ * User routes for profile management.
+ * @author Ethan Williamson
  */
 const router = express.Router();
 
-// GET /api/user/profile/
-router.get("/profile", authenticateToken, getUserProfileHandler); // Returns logged-in user's profile data
+// GET /api/user/profile - Returns logged-in user's profile data
+router.get("/profile", authenticateToken, getUserProfileHandler);
 
-// PATCH /api/user/profile
-router.patch("/profile", authenticateToken, updateUserProfileHandler); // Updates and modifies the logged-in profile data
+// PATCH /api/user/profile - Updates logged-in user's profile data
+router.patch("/profile", authenticateToken, updateUserProfileHandler);
 
-// GET /api/user/profile/wishlist
-router.get("/profile/wishlist", authenticateToken, getUserWishlistHandler); //Returns the logged-in user's wishlist
+// POST /api/user/onboarding - Stores onboarding preferences in feature_store (Mongo)
+router.post("/onboarding", authenticateToken, submitOnboardingPreferencesHandler);
 
-// POST /api/user/onboarding
-router.post("/onboarding", authenticateToken, submitOnboardingPreferencesHandler); //Initial tinder style preference submission 
+// GET /api/user/export-data - Returns all user data as JSON (GDPR Art. 20)
+router.get("/export-data", authenticateToken, exportUserDataHandler);
+
+// DELETE /api/user/account - Permanently deletes user account and all data (GDPR Art. 17)
+router.delete("/account", authenticateToken, deleteAccountHandler);
 
 export default router;
-/**
- * ----------------------------------------------------------------
- * | GET    | /api/user/profile            | Get logged-in user's profile           |
- * | PATCH  | /api/user/profile            | Update logged-in user's profile        |
- * | GET    | /api/user/profile/wishlist   | Retrieve logged-in user's wishlist     |
- * | POST   | /api/user/onboarding         | Submit onboarding preferences          |
- */
