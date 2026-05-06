@@ -131,18 +131,27 @@ export async function submitOnboardingPreferences(userId, preferences) {
     const mongo = await getMongo();
     const feature_store = mongo.collection("feature_store");
 
-    //update and insert the user preferences in mongodb
-    const filter = { user_id: userId };
+    const categories = Array.isArray(preferences?.preferred_categories)
+        ? preferences.preferred_categories
+        : [];
+
+    // Schema (init_mongo.js) requires type ∈ {user_features, plan_features},
+    // string user_id, and stores categories as pipe-separated learned_general_wants
+    // with matching learned_general_weights.
+    const filter = { type: "user_features", user_id: String(userId), plan_id: null };
     const update = {
         $set: {
-            type: "user",
+            type: "user_features",
+            user_id: String(userId),
+            plan_id: null,
             updated_at: new Date(),
-            "features.preferred_categories": preferences.preferred_categories || []
-        }
+            learned_general_wants: categories.join("|"),
+            learned_general_weights: categories.map(() => "1.0").join("|"),
+        },
     };
     const options = { upsert: true };
 
-    await feature_store.updateOne(filter, update, options); 
+    await feature_store.updateOne(filter, update, options);
 
     return; //no values to be returned
 }
