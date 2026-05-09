@@ -949,13 +949,13 @@ const VisitScreen = () => {
         })}
         {/* Route polyline */}
         {routeCoordinates.length > 0 && (
-          <Polyline coordinates={routeCoordinates} strokeColor={PURPLE} strokeWidth={4} />
+          <Polyline coordinates={routeCoordinates} strokeColor={'#b488fc'} strokeWidth={4} />
         )}
         {/* Nearby POI markers (radar) */}
         {activeBottomTab === 'route' && nearbyPOIs.map(poi => (
           <Marker key={`poi-${poi.id}`} coordinate={{ latitude: poi.latitude, longitude: poi.longitude }} anchor={{ x: 0.5, y: 0.5 }}>
             <View style={vs.poiDot}>
-              <Ionicons name="sparkles" size={10} color={PURPLE} />
+              <Ionicons name="sparkles" size={12} color="#F97316" />
             </View>
           </Marker>
         ))}
@@ -1386,14 +1386,14 @@ const vs = StyleSheet.create({
 
   // Map pins
   pinContainer: { alignItems: 'center' },
-  pin: { width: 28, height: 28, borderRadius: 14, backgroundColor: PURPLE, alignItems: 'center', justifyContent: 'center' },
-  pinVisited: { backgroundColor: '#BBB' },
-  pinText: { color: 'white', fontSize: 12, fontWeight: '800' },
-  pinArrow: { width: 0, height: 0, borderLeftWidth: 6, borderRightWidth: 6, borderTopWidth: 8, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: PURPLE, marginTop: -1 },
-  pinArrowVisited: { borderTopColor: '#BBB' },
+  pin: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#bd96fb', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'white', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.35, shadowRadius: 3, elevation: 4 },
+  pinVisited: { backgroundColor: '#9063eb' },
+  pinText: { color: 'white', fontSize: 13, fontWeight: '800' },
+  pinArrow: { width: 0, height: 0, borderLeftWidth: 6, borderRightWidth: 6, borderTopWidth: 8, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: '#ac7ff4', marginTop: -1 },
+  pinArrowVisited: { borderTopColor: '#9063eb' },
 
   // POI dots (radar)
-  poiDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: PURPLE_BG, borderWidth: 1.5, borderColor: PURPLE_LIGHT, alignItems: 'center', justifyContent: 'center' },
+  poiDot: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#fce45a', borderWidth: 2, borderColor: 'white', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.3, shadowRadius: 2, elevation: 3 },
 
   // Media pin marker
   mediaPinMarker: { width: 24, height: 24, borderRadius: 12, backgroundColor: PURPLE, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'white' },
