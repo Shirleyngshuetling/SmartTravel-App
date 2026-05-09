@@ -11,12 +11,15 @@ services:
       - PG_URI=postgresql://admin:admin@postgres-test:5432/smarttravel_test
       - REDIS_HOST=redis-test
       - REDIS_PORT=6379
+      - ML_SERVICE_URL=http://ml-service-api:8000
     depends_on:
       mongo-test:
         condition: service_healthy
       postgres-test:
         condition: service_healthy
       redis-test:
+        condition: service_healthy
+      ml-service-api:
         condition: service_healthy
     networks:
       - test-network
@@ -33,11 +36,17 @@ services:
       - PYTHONUNBUFFERED=1
       - MONGO_URI=mongodb://mongo-test:27017/smarttravel_test
       - PG_URI=postgresql://admin:admin@postgres-test:5432/smarttravel_test
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/', timeout=2).read()\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
     depends_on:
       mongo-test:
-        condition: service_started
+        condition: service_healthy
       postgres-test:
-        condition: service_started
+        condition: service_healthy
     networks:
       - test-network
 
@@ -88,6 +97,7 @@ services:
       - POSTGRES_DB=smarttravel_test
     volumes:
       - ./database/init_postgres.sql:/docker-entrypoint-initdb.d/init_postgres.sql
+      - ./database/init_postgres_test_seed.sql:/docker-entrypoint-initdb.d/init_postgres_test_seed.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U admin -d smarttravel_test -h localhost"]
       interval: 3s
