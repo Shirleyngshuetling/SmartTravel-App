@@ -174,6 +174,7 @@ const SignupScreen = ({ navigation }) => {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [age, setAge] = useState('');
   const [budgetLimit, setBudgetLimit] = useState(''); // Optional
   const [loading, setLoading] = useState(false);
@@ -425,12 +426,45 @@ const SignupScreen = ({ navigation }) => {
                   style={styles.input}
                   placeholder="Password"
                   placeholderTextColor="#999"
-                  value={password}
-                  onChangeText={setPassword}
+                  value={showPassword ? password : '•'.repeat(password.length)}
+                  onChangeText={(text) => {
+                    if (showPassword) {
+                      setPassword(text);
+                      return;
+                    }
+                    const masked = '•'.repeat(password.length);
+                    if (text.length >= masked.length) {
+                      // Characters appended after the existing bullets
+                      const added = text.slice(masked.length);
+                      setPassword(password + added);
+                    } else {
+                      // Characters deleted from the end
+                      const removed = masked.length - text.length;
+                      setPassword(password.slice(0, -removed));
+                    }
+                  }}
                   onFocus={() => scrollFieldIntoView('password', 130)}
                   onBlur={() => markTouched('password')}
-                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  importantForAutofill="no"
+                  textContentType="none"
+                  spellCheck={false}
                 />
+                <TouchableOpacity
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                  style={styles.passwordToggle}
+                >
+                  <Ionicons
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color="#666"
+                  />
+                </TouchableOpacity>
                 {touched.password && (
                   errors.password
                     ? <Ionicons name="close-circle" size={18} color="#e74c3c" />
@@ -577,6 +611,7 @@ const styles = StyleSheet.create({
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(0, 0, 0, 0.1)' },
   inputIcon: { marginRight: 12 },
   input: { flex: 1, height: 44, fontFamily: 'Inter-Medium', fontSize: 16, color: '#000' },
+  passwordToggle: { padding: 4, marginRight: 4 },
  
   // Password strength
   strengthContainer: {
