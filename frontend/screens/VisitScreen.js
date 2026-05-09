@@ -1159,7 +1159,7 @@ const VisitScreen = () => {
                   {/* Drop Pin button on hero */}
                   <TouchableOpacity style={vs.heroDropPinBtn} onPress={handleAddMediaPin}>
                     <Ionicons name="camera-outline" size={18} color="white" />
-                    <Text style={vs.heroNavText}>Drop Pin</Text>
+                    <Text style={vs.heroNavText}>{t('Drop_Pin')}</Text>
                   </TouchableOpacity>
                   {/* Navigate button on hero */}
                   <TouchableOpacity style={vs.heroNavBtn} onPress={navigateToCurrentPlace}>
@@ -1259,14 +1259,6 @@ const VisitScreen = () => {
           )}
         </ScrollView>
       </Animated.View>
-
-      {/* Media pin FAB (Places tab only) */}
-      {activeBottomTab === 'places' && (
-        <TouchableOpacity style={vs.mediaFab} onPress={handleAddMediaPin} activeOpacity={0.85}>
-          <Ionicons name="camera-outline" size={20} color="white" />
-          <Text style={vs.mediaFabText}>{t('Drop_Pin')}</Text>
-        </TouchableOpacity>
-      )}
 
       {/* Media Pin Modal */}
       <Modal visible={showMediaModal} transparent animationType="slide">
@@ -1499,9 +1491,6 @@ const vs = StyleSheet.create({
   mediaPinNote: { fontSize: 14, fontWeight: '500', color: '#333' },
   mediaPinTime: { fontSize: 12, color: '#888', marginTop: 3 },
 
-  // Media FAB
-  mediaFab: { position: 'absolute', right: 20, bottom: BOTTOM_SHEET_MIN + 8, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PURPLE, paddingVertical: 12, paddingHorizontal: 18, borderRadius: 24, zIndex: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 6, elevation: 6 },
-  mediaFabText: { fontSize: 13, fontWeight: '700', color: 'white' },
 
   // Media modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
