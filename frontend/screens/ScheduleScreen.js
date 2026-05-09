@@ -475,6 +475,10 @@ const ScheduleScreen = () => {
   const tripbagTargetLabel = tripbagTargetDayIndex != null ? `Day ${tripbagTargetDayIndex + 1}` : null;
   const handleSelectPlan = (planId) => { switchToPlan(planId); setShowPlanList(false); };
   const handleOverviewAutoArrange = async () => {
+    if (dayAssignments.days.length === 0) {
+      Alert.alert(t('nothing_to_schedule'), t('no_days_to_arrange'));
+      return;
+    }
     if (dayAssignments.unscheduled.length === 0) {
       Alert.alert(t('nothing_to_schedule'), t('add_from_tripbag_first'));
       return;
