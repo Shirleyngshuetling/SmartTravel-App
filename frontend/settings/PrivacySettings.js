@@ -63,6 +63,8 @@ const PrivacySettings = ({ navigation }) => {
               const data = await apiFetch(`${API_BASE_URL}/api/user/export-data`);
               const jsonString = JSON.stringify(data, null, 2);
               const file = new File(Paths.document, 'my-data.json');
+              if (file.exists) file.delete();
+              file.create();
               file.write(jsonString);
               if (await Sharing.isAvailableAsync()) {
                 await Sharing.shareAsync(file.uri, {
@@ -72,8 +74,12 @@ const PrivacySettings = ({ navigation }) => {
               } else {
                 Alert.alert(t('success'), t('export_data_success'));
               }
-            } catch {
-              Alert.alert(t('error'), t('export_data_error'));
+            } catch (error) {
+              console.error('[EXPORT DATA] Failed:', error);
+              Alert.alert(
+                t('error'),
+                `${t('export_data_error')}\n\n${error?.message || String(error)}`
+              );
             } finally {
               setExportLoading(false);
             }
