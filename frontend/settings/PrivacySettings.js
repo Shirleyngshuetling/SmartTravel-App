@@ -75,7 +75,7 @@ const PrivacySettings = ({ navigation }) => {
                 Alert.alert(t('success'), t('export_data_success'));
               }
             } catch (error) {
-              console.error('[EXPORT DATA] Failed:', error);
+              console.warn('[EXPORT DATA] Failed:', error);
               Alert.alert(
                 t('error'),
                 `${t('export_data_error')}\n\n${error?.message || String(error)}`

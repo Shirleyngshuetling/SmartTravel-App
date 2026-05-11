@@ -174,7 +174,7 @@ const ProfileScreen = ({ navigation }) => {
                 routes: [{ name: 'RealLogin' }],
               });
             } catch (error) {
-              console.error('[LOGOUT] Failed to logout cleanly:', error);
+              console.warn('[LOGOUT] Failed to logout cleanly:', error);
               logout();
               navigation.reset({
                 index: 0,

@@ -125,7 +125,7 @@ export const getWritableCalendars = async () => {
 
     return normalized;
   } catch (err) {
-    console.error('[calendarExport] getWritableCalendars failed:', err);
+    console.warn('[calendarExport] getWritableCalendars failed:', err);
     return [];
   }
 };
@@ -139,7 +139,7 @@ export const requestCalendarPermission = async () => {
     const { status } = await Calendar.requestCalendarPermissionsAsync();
     return status === 'granted';
   } catch (err) {
-    console.error('[calendarExport] Permission request failed:', err);
+    console.warn('[calendarExport] Permission request failed:', err);
     return false;
   }
 };
@@ -225,7 +225,7 @@ export const getOrCreateCalendar = async (tripName, themeColor = '#C1AAFB') => {
       return fallbackCalendar?.id || null;
     }
   } catch (err) { //error handling! if there is an issue creating calendar
-    console.error('[calendarExport] Calendar creation failed:', err);
+    console.warn('[calendarExport] Calendar creation failed:', err);
     return null;
   }
 };
@@ -257,7 +257,7 @@ export const saveEventToCalendar = async (event, calendarId) => {
 
     return eventId;
   } catch (err) {
-    console.error(`[calendarExport] Failed to save "${event.title}":`, err);
+    console.warn(`[calendarExport] Failed to save "${event.title}":`, err);
     return null;
   }
 };
@@ -278,7 +278,7 @@ export const saveExportedEventIds = async (planId, calendarId, eventIds) => {
     const data = JSON.stringify({ calendarId: String(calendarId), eventIds });
     await AsyncStorage.setItem(storageKey(planId), data);
   } catch (err) {
-    console.error('[calendarExport] saveExportedEventIds failed:', err);
+    console.warn('[calendarExport] saveExportedEventIds failed:', err);
   }
 };
 
@@ -293,7 +293,7 @@ export const getExportedEventIds = async (planId) => {
     if (!raw) return null;
     return JSON.parse(raw);
   } catch (err) {
-    console.error('[calendarExport] getExportedEventIds failed:', err);
+    console.warn('[calendarExport] getExportedEventIds failed:', err);
     return null;
   }
 };
@@ -306,7 +306,7 @@ const clearExportedEventIds = async (planId) => {
   try {
     await AsyncStorage.removeItem(storageKey(planId));
   } catch (err) {
-    console.error('[calendarExport] clearExportedEventIds failed:', err);
+    console.warn('[calendarExport] clearExportedEventIds failed:', err);
   }
 };
 

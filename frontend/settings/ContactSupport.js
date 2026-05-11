@@ -34,7 +34,7 @@ const ContactSupport = ({ navigation }) => {
           alert(t('email_not_supported') || "Could not open email app.");
         }
       })
-      .catch((err) => console.error('An error occurred', err));
+      .catch((err) => console.warn('An error occurred', err));
   };
 
   return (
