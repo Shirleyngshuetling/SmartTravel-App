@@ -336,7 +336,7 @@ export default function MapSection({
         console.warn('No route data in response');
       }
     } catch (error) {
-      console.error('Error fetching route:', error);
+      console.warn('Error fetching route:', error);
     } finally {
       setIsLoadingRoute(false);
     }

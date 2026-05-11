@@ -1051,7 +1051,7 @@ class AnalyticsService {
       // instead of removeItem, which would wipe those new events.
       await this.savePendingEvents();
     } catch (error) {
-      console.error('Batch send failed:', error.message);
+      console.warn('Batch send failed:', error.message);
       this._isSending = false;
       if (retryCount < MAX_RETRY_ATTEMPTS) {
         this.eventQueue.unshift(...batch);

@@ -110,7 +110,7 @@ const LoginScreen = ({ navigation }) => {
         Alert.alert('Login Failed', data.message || 'Invalid credentials');
       }
     } catch (error) {
-      console.error('Login Error:', error);
+      console.warn('Login Error:', error);
       Alert.alert('Network Error', 'Check if your Docker Backend is running on port 5000.');
     } finally {
       setLoading(false);

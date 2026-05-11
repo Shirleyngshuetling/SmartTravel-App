@@ -143,7 +143,7 @@ function openMapsNavigation(lat, lon, label) {
     android: `geo:${lat},${lon}?q=${lat},${lon}(${encoded})`,
     default: `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`,
   });
-  Linking.openURL(url).catch((err) => console.error('Failed to open maps:', err));
+  Linking.openURL(url).catch((err) => console.warn('Failed to open maps:', err));
 }
 
 /* ─────────────── Tracked wrapper for PlaceInsightsNearbyCard ─────────────── */
@@ -814,7 +814,7 @@ const PlaceInsightsModal = ({
         cachePlaces([{ id: pid, matchPercentage: data.match_percentage }]);
       }
     } catch (err) {
-      console.error('Error fetching insights:', err);
+      console.warn('Error fetching insights:', err);
       setError('Unable to load insights. Please try again.');
     } finally {
       setLoading(false);
@@ -827,7 +827,7 @@ const PlaceInsightsModal = ({
       const data = await fetchCachedPlaceDetails(pid);
       setDetails(data);
     } catch (err) {
-      console.error('Error fetching place details:', err);
+      console.warn('Error fetching place details:', err);
     }
   };
 
@@ -909,10 +909,10 @@ const PlaceInsightsModal = ({
           }
         }, 300);
       }).catch((err) => {
-        console.error('Error enriching nearby places:', err);
+        console.warn('Error enriching nearby places:', err);
       });
     } catch (err) {
-      console.error('Error fetching nearby places:', err);
+      console.warn('Error fetching nearby places:', err);
     } finally {
       if (nearbyRequestSeqRef.current === requestSeq && activePlaceIdRef.current === pid) {
         setLoadingNearby(false);
@@ -935,7 +935,7 @@ const PlaceInsightsModal = ({
         }
       });
     } catch (err) {
-      console.error('Error fetching similar places:', err);
+      console.warn('Error fetching similar places:', err);
     }
   };
 
@@ -949,7 +949,7 @@ const PlaceInsightsModal = ({
         setAlsoSavedPlaces(enriched);
       });
     } catch (err) {
-      console.error('Error fetching also-saved places:', err);
+      console.warn('Error fetching also-saved places:', err);
     } finally {
       setLoadingAlsoSaved(false);
     }
@@ -986,7 +986,7 @@ const PlaceInsightsModal = ({
       }),
     })
       .then(() => console.log('[Feedback] Saved successfully'))
-      .catch((err) => console.error('Error submitting feedback:', err));
+      .catch((err) => console.warn('Error submitting feedback:', err));
 
     setTimeout(() => setFeedbackSubmitting(false), 1000);
   };
@@ -1040,7 +1040,7 @@ const PlaceInsightsModal = ({
       preVisitDirty.current = false;
       postVisitDirty.current = false;
     } catch (err) {
-      console.error('Error clearing rating:', err);
+      console.warn('Error clearing rating:', err);
       Alert.alert(t('error'), t('failed_clear_rating'));
     } finally {
       setFeedbackSubmitting(false);
