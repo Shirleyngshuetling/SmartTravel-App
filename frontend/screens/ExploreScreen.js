@@ -409,7 +409,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                   tag: formatCategoryType(rec.category),
                   displayCategory: formatCategoryType(rec.category),
                   prediction: rec.prediction,
-                  image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+                  image: null,
                   rating: null,
                   location: currentCity,
                   city: currentCity,
@@ -518,7 +518,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Transform a raw recommendation item from the API into the frontend format
    */
   const transformRecommendation = (item) => {
-    const imageUrl = resolveImageUrl(item.image) || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
+    const imageUrl = resolveImageUrl(item.image);
 
     const tags = Array.isArray(item.tags) ? item.tags : [];
 
@@ -575,7 +575,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       city: currentCity,
       rating: convertPopularityToRating(item.popularity_score),
       price: null,
-      image: resolveImageUrl(imageCandidate) || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+      image: resolveImageUrl(imageCandidate),
       category: item.category,
       categoryTypes: tags,
       displayCategory: formatCategoryType(tags[0] || item.category),

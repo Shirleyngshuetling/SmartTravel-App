@@ -34,49 +34,14 @@ export async function recommendedHandler(req, res) {
       return `${price_range.startPrice.units}-${price_range.endPrice.units}`;
     }
 
-    // Helper to convert Wikimedia URLs to relative proxy paths.
-    // Returning relative paths keeps the host out of the response so the
-    // frontend can prepend the correct API_BASE_URL via resolveImageUrl().
-    // Requests thumbnails (400px) instead of full-size originals to avoid
-    // timeouts on large images and improve mobile load times.
-    const WIKI_THUMB_WIDTH = 400;
-
+    // Wikimedia images are rate-limited and slow — skip them so the frontend
+    // falls back to a placeholder instead of blocking on a slow proxy request.
     const normalizeImageUrl = (url) => {
-      if (!url) return '';
-
-      try {
-        // Direct upload.wikimedia.org links — request a thumbnail for faster loading
-        if (url.includes('upload.wikimedia.org')) {
-          let cleanUrl = url;
-          if (url.includes('/thumb/')) {
-            // Already a thumbnail — use as-is
-          } else {
-            // Convert original to thumbnail:
-            //   .../commons/a/ab/File.jpg  →  .../commons/thumb/a/ab/File.jpg/400px-File.jpg
-            const filename = url.split('/').pop();
-            if (filename && url.includes('/wikipedia/commons/')) {
-              cleanUrl = url.replace('/wikipedia/commons/', '/wikipedia/commons/thumb/')
-                + `/${WIKI_THUMB_WIDTH}px-${filename}`;
-            }
-          }
-          return `/api/proxy/image?url=${encodeURIComponent(cleanUrl)}`;
-        }
-
-        // commons.wikimedia.org Special:FilePath links — width param for thumbnail
-        if (url.includes('commons.wikimedia.org')) {
-          let thumbUrl = url;
-          if (url.includes('Special:FilePath') && !url.includes('width=')) {
-            const separator = url.includes('?') ? '&' : '?';
-            thumbUrl = `${url}${separator}width=${WIKI_THUMB_WIDTH}`;
-          }
-          return `/api/proxy/image?url=${encodeURIComponent(thumbUrl)}`;
-        }
-
-        return url;
-      } catch (e) {
-        logger.warn('Error normalizing URL', { error: e && e.message });
-        return url;
+      if (!url) return null;
+      if (url.includes('upload.wikimedia.org') || url.includes('commons.wikimedia.org')) {
+        return null;
       }
+      return url;
     };
 
     // Transform recommendations into the desired format
