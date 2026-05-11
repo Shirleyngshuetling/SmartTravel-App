@@ -226,7 +226,7 @@ const TimePicker = ({hour, minute, onChange}) => {
               : fallbackSources;
 
             if (sourcesToTry.length === 0) {
-              console.error('[CalendarExportModal] No usable iOS calendar sources found');
+              console.warn('[CalendarExportModal] No usable iOS calendar sources found');
               return null;
             }
 
@@ -255,7 +255,7 @@ const TimePicker = ({hour, minute, onChange}) => {
               }
             }
 
-            console.error('[CalendarExportModal] No iOS source allowed calendar creation');
+            console.warn('[CalendarExportModal] No iOS source allowed calendar creation');
             return null;
           }
        
@@ -271,7 +271,7 @@ const TimePicker = ({hour, minute, onChange}) => {
           });
           return newId;
         } catch (err) {
-          console.error('[CalendarExportModal] createLocalCalendar failed:', err);
+          console.warn('[CalendarExportModal] createLocalCalendar failed:', err);
           return null;
         }
       };
@@ -332,7 +332,7 @@ const ItineraryCalendarExportModal = ({
           return calendars[0].id;
         });
       } catch (err) {
-        console.error('[CalendarExportModal] Failed loading writable calendars:', err);
+        console.warn('[CalendarExportModal] Failed loading writable calendars:', err);
         setCalendarOptions([]);
         setSelectedCalendarId(null);
       } finally {
@@ -436,7 +436,7 @@ const ItineraryCalendarExportModal = ({
       setCalendarOptions((prev) => [...prev, newCalendar]);
       setSelectedCalendarId(newId);
     } catch (err) {
-      console.error('[CalendarExportModal] handleCreateLocalCalendar error:', err);
+      console.warn('[CalendarExportModal] handleCreateLocalCalendar error:', err);
       Alert.alert(t('error'), t('something_went_wrong_calendar'));
     } finally {
       setCreatingCalendar(false);
@@ -565,7 +565,7 @@ const ItineraryCalendarExportModal = ({
         );
       }
     } catch (err) {
-      console.error('[CalendarExportModal] Export error:', err);
+      console.warn('[CalendarExportModal] Export error:', err);
       Alert.alert(t('export_failed'), err.message || t('export_error_message'));
    } finally {
       setExporting(false);
