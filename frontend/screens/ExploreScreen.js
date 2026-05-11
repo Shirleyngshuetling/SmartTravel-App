@@ -933,7 +933,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       setSmartRecommendations(enrichedItems);
     } catch (error) {
-      console.error('Error fetching smart recommendations:', error);
+      console.warn('Error fetching smart recommendations:', error);
 
       // Handle different error types with appropriate user messages
       let errorMessage = 'Failed to load recommendations. Please try again.';
