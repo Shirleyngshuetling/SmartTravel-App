@@ -697,7 +697,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         setIsEnrichmentComplete(true);
       });
     } catch (err) {
-      console.error('Error fetching recommendations:', err);
+      console.warn('Error fetching recommendations:', err);
       setError(err.message);
       setRecommendedPlaces([]);
       setCategoryFilters(['All']);
@@ -785,7 +785,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         });
       }
     } catch (err) {
-      console.error('Error fetching more recommendations:', err);
+      console.warn('Error fetching more recommendations:', err);
       // Don't set hasMorePages to false on error — user can retry by scrolling again
     } finally {
       isLoadingMoreRef.current = false;
@@ -1002,7 +1002,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         setWeatherRefreshKey(k => k + 1);
         setDatePickerVisible(false);
       } catch (error) {
-        console.error('Failed to update dates:', error);
+        console.warn('Failed to update dates:', error);
         Alert.alert(t('date_update_failed'), t('could_not_update_dates'));
       }
     }
