@@ -3,12 +3,6 @@ import Constants from 'expo-constants';
 const API_BASE_URL = Constants.expoConfig?.extra?.backendUrl || 'http://10.249.82.158:5000';
 
 /**
- * Thumbnail width for Wikimedia images. Keeps downloads small and fast
- * for mobile card display (~180-400px wide).
- */
-const WIKI_THUMB_WIDTH = 400;
-
-/**
  * Resolve an image URL so it can be used as a React Native Image `uri`.
  *
  * Handles three cases:
@@ -26,37 +20,16 @@ const WIKI_THUMB_WIDTH = 400;
 export const resolveImageUrl = (url) => {
   if (!url) return null;
 
-  // 1. Relative proxy path already produced by the backend
+  // Wikimedia images are rate-limited and slow — skip them so the UI falls
+  // back to a placeholder rather than blocking on a slow proxy request.
+  if (url.includes('upload.wikimedia.org') || url.includes('commons.wikimedia.org')) {
+    return null;
+  }
+
+  // Relative proxy path already produced by the backend
   if (url.startsWith('/api/proxy/')) {
     return `${API_BASE_URL}${url}`;
   }
 
-  // 2. Direct Wikimedia URL – proxy it through the backend as a thumbnail
-  if (url.includes('upload.wikimedia.org')) {
-    let cleanUrl = url;
-    if (url.includes('/thumb/')) {
-      // Already a thumbnail — use as-is
-    } else if (url.includes('/wikipedia/commons/')) {
-      // Convert original to thumbnail:
-      //   .../commons/a/ab/File.jpg  →  .../commons/thumb/a/ab/File.jpg/400px-File.jpg
-      const filename = url.split('/').pop();
-      if (filename) {
-        cleanUrl = url.replace('/wikipedia/commons/', '/wikipedia/commons/thumb/')
-          + `/${WIKI_THUMB_WIDTH}px-${filename}`;
-      }
-    }
-    return `${API_BASE_URL}/api/proxy/image?url=${encodeURIComponent(cleanUrl)}`;
-  }
-
-  if (url.includes('commons.wikimedia.org')) {
-    let thumbUrl = url;
-    if (url.includes('Special:FilePath') && !url.includes('width=')) {
-      const separator = url.includes('?') ? '&' : '?';
-      thumbUrl = `${url}${separator}width=${WIKI_THUMB_WIDTH}`;
-    }
-    return `${API_BASE_URL}/api/proxy/image?url=${encodeURIComponent(thumbUrl)}`;
-  }
-
-  // 3. Regular absolute URL
   return url;
 };
