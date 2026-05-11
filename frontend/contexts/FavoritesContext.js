@@ -153,7 +153,7 @@ export const FavoritesProvider = ({ children }) => {
 
       return baseItems;
     } catch (error) {
-      console.error('[FAIL] Failed to fetch tripbag:', error);
+      console.warn('[FAIL] Failed to fetch tripbag:', error);
       return [];
     } finally {
       setIsLoading(false);
@@ -185,7 +185,7 @@ export const FavoritesProvider = ({ children }) => {
       console.log('[SUCCESS] Place added to backend tripbag');
       return true;
     } catch (error) {
-      console.error('[FAIL] Failed to add to tripbag:', error);
+      console.warn('[FAIL] Failed to add to tripbag:', error);
       // Revert optimistic update on failure
       setFavorites(prev => prev.filter(item => item.id !== placeId));
       return false;
@@ -215,7 +215,7 @@ export const FavoritesProvider = ({ children }) => {
       console.log('[SUCCESS] Place removed from backend tripbag');
       return true;
     } catch (error) {
-      console.error('[FAIL] Failed to remove from tripbag:', error);
+      console.warn('[FAIL] Failed to remove from tripbag:', error);
       // Revert optimistic update on failure
       if (removedItem) {
         setFavorites(prev => [...prev, removedItem]);
