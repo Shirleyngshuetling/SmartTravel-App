@@ -59,6 +59,8 @@ SmartTravel provides an intuitive mobile interface for discovering, saving, and 
 
 ### 1️. Clone and configure
 
+You can learn more about the environment variables and what they do in [Environment Variable](ENVIRONMENT_VARIABLES.md)
+
 ```bash
 git clone https://projects.cs.nott.ac.uk/comp2002/2025-2026/team12_project.git
 cd team12_project
@@ -73,7 +75,7 @@ cp .env.template .env
 
 From the project root, run: 
 ```bash
-docker compose up --build
+docker compose up --build -d
 ```
 
 **This will start the backend-related services:**
@@ -102,17 +104,20 @@ python -m venv .venv
 source .venv/bin/activate or .venv/Scripts/activate.ps1  
 pip install -r ml_service/requirements.txt 
 ```
+On some systems you may need to run python3 instead of python
  
 ## 4 - Seed the Database (ML Training Data) - first time only!
  
-To load initial POI data and run the ML data pipeline, navigate to the ML service and run the fetch scripts: 
+- You can edit the `CITIES` that are fetched by modifying the [Taxonomy file](ml_service/app/taxonomy.py). The initial 10 cities may take a while to run through the pipeline.
+- To load initial POI data and run the ML data pipeline, navigate to the ML service and run the fetch scripts: 
  
 ```bash
+cd ml_service
 bash main_pipeline.sh or .\main_pipeline.bat 
  
  
 #Then run the dataset pipeline to insert relevant data into postgres. 
-cd DATABASE/dataset_pipeline 
+cd ../database/dataset_pipeline 
 python seed_cities.py 
 python prepare_places_for_db.py 
 python insert_pois.py 
