@@ -215,7 +215,7 @@ const PlaceSearchModal = ({ visible, onClose, onSearch, onSearchSubmit, onClearS
           setSearchResults([]);
           setShowNoResults(true);
         }
-        console.error('Search request failed:', err);
+        console.warn('Search request failed:', err);
       } finally {
         setIsFetching(false);
       }

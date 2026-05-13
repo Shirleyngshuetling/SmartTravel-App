@@ -41,7 +41,7 @@ const PersonalSettings = ({ navigation, route }) => {
         setAge(data.age ? data.age.toString() : '');
       }
     } catch (error) {
-      console.error('Error loading personal details:', error);
+      console.warn('Error loading personal details:', error);
     } finally {
       setLoading(false);
     }

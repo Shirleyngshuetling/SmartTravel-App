@@ -17,6 +17,7 @@ import {
     deleteUserAccount
 } from "../services/userService.js";
 import { verifyUserPasswordById } from "../services/authService.js";
+import logger from "../utils/logger.js";
 
 
 /**
@@ -133,7 +134,11 @@ export async function exportUserDataHandler(req, res) {
         const userData = await exportUserData(user_id);
         return res.json(userData);
     } catch (err) {
-        console.error("/api/user/export-data error:", err);
+        logger.error("/api/user/export-data error", {
+            message: err?.message,
+            code: err?.code,
+            stack: err?.stack,
+        });
         return res.status(500).json({ error: "Internal server error" });
     }
 }

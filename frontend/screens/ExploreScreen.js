@@ -409,7 +409,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
                   tag: formatCategoryType(rec.category),
                   displayCategory: formatCategoryType(rec.category),
                   prediction: rec.prediction,
-                  image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+                  image: null,
                   rating: null,
                   location: currentCity,
                   city: currentCity,
@@ -518,7 +518,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
    * Transform a raw recommendation item from the API into the frontend format
    */
   const transformRecommendation = (item) => {
-    const imageUrl = resolveImageUrl(item.image) || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
+    const imageUrl = resolveImageUrl(item.image);
 
     const tags = Array.isArray(item.tags) ? item.tags : [];
 
@@ -575,7 +575,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
       city: currentCity,
       rating: convertPopularityToRating(item.popularity_score),
       price: null,
-      image: resolveImageUrl(imageCandidate) || 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop',
+      image: resolveImageUrl(imageCandidate),
       category: item.category,
       categoryTypes: tags,
       displayCategory: formatCategoryType(tags[0] || item.category),
@@ -697,7 +697,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         setIsEnrichmentComplete(true);
       });
     } catch (err) {
-      console.error('Error fetching recommendations:', err);
+      console.warn('Error fetching recommendations:', err);
       setError(err.message);
       setRecommendedPlaces([]);
       setCategoryFilters(['All']);
@@ -785,7 +785,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         });
       }
     } catch (err) {
-      console.error('Error fetching more recommendations:', err);
+      console.warn('Error fetching more recommendations:', err);
       // Don't set hasMorePages to false on error — user can retry by scrolling again
     } finally {
       isLoadingMoreRef.current = false;
@@ -933,7 +933,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
 
       setSmartRecommendations(enrichedItems);
     } catch (error) {
-      console.error('Error fetching smart recommendations:', error);
+      console.warn('Error fetching smart recommendations:', error);
 
       // Handle different error types with appropriate user messages
       let errorMessage = 'Failed to load recommendations. Please try again.';
@@ -1002,7 +1002,7 @@ const ExploreScreen = ({ navigation, route = {} }) => {
         setWeatherRefreshKey(k => k + 1);
         setDatePickerVisible(false);
       } catch (error) {
-        console.error('Failed to update dates:', error);
+        console.warn('Failed to update dates:', error);
         Alert.alert(t('date_update_failed'), t('could_not_update_dates'));
       }
     }

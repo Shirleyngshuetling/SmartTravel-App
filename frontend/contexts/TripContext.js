@@ -176,7 +176,7 @@ export const TripProvider = ({ children }) => {
 
       return localPlans;
     } catch (error) {
-      console.error('[FAIL] Failed to fetch travel plans:', error);
+      console.warn('[FAIL] Failed to fetch travel plans:', error);
       return [];
     } finally {
       setIsLoadingPlans(false);
@@ -272,7 +272,7 @@ export const TripProvider = ({ children }) => {
       
       return planData;
     } catch (error) {
-      console.error('[FAIL] Failed to fetch plan details:', error);
+      console.warn('[FAIL] Failed to fetch plan details:', error);
       throw error;
     }
   }, [apiFetch]);
@@ -346,7 +346,7 @@ export const TripProvider = ({ children }) => {
 
       return updatedPlan;
     } catch (error) {
-      console.error('[FAIL] Failed to sync plan to backend:', error);
+      console.warn('[FAIL] Failed to sync plan to backend:', error);
       console.warn('[WARNING] Plan exists locally only');
       return localPlan;
     }
@@ -391,7 +391,7 @@ export const TripProvider = ({ children }) => {
         });
         console.log('[SUCCESS] Vibes synced to backend successfully!', backendPlan);
       } catch (error) {
-        console.error('[FAIL] Failed to sync vibes to backend:', error);
+        console.warn('[FAIL] Failed to sync vibes to backend:', error);
         console.warn('[WARNING] Vibes updated locally only');
       }
     } else {
@@ -565,7 +565,7 @@ export const TripProvider = ({ children }) => {
             prev.map(p => p.id === activePlan.id ? { ...p, startDate: newStartDate, endDate: newEndDate, backendData: updatedBackendPlan } : p)
           );
         } catch (error) {
-          console.error('[FAIL] Failed to sync dates to backend:', error);
+          console.warn('[FAIL] Failed to sync dates to backend:', error);
           console.warn('[WARNING] Dates updated locally only');
         }
       }
@@ -694,7 +694,7 @@ export const TripProvider = ({ children }) => {
           console.log('[PLAN] Loading schedule for plan:', plan.name);
           loadPlanSchedule(completePlanData);
         } catch (error) {
-          console.error('[PLAN] Failed to fetch complete plan data:', error);
+          console.warn('[PLAN] Failed to fetch complete plan data:', error);
           // Fallback to existing backendData if available
           if (plan.backendData) {
             console.log('[PLAN] Using cached plan data');
@@ -1251,7 +1251,7 @@ export const TripProvider = ({ children }) => {
       return optimizedOrder;
 
     } catch (error) {
-      console.error('[FAIL] ORS Optimization API error:', error);
+      console.warn('[FAIL] ORS Optimization API error:', error);
       return null;
     }
   };
@@ -1322,7 +1322,7 @@ export const TripProvider = ({ children }) => {
     try {
       await updatePlanDates(startDate, newEndDate);
     } catch (e) {
-      console.error('[REMOVE_DAY] Failed to update dates:', e);
+      console.warn('[REMOVE_DAY] Failed to update dates:', e);
     }
 
     // Delete removed schedule entries from backend
@@ -1330,7 +1330,7 @@ export const TripProvider = ({ children }) => {
       try {
         await apiFetch(`${API_BASE_URL}/api/travelplan/schedule/${sid}`, { method: 'DELETE' });
       } catch (e) {
-        console.error('[REMOVE_DAY] Failed to delete schedule entry:', sid, e);
+        console.warn('[REMOVE_DAY] Failed to delete schedule entry:', sid, e);
       }
     }
   }, [startDate, endDate, dayAssignments, updatePlanDates, apiFetch]);
@@ -1388,7 +1388,7 @@ export const TripProvider = ({ children }) => {
           body: JSON.stringify({ notes }),
         });
       } catch (error) {
-        console.error('[FAIL] Failed to update notes:', error);
+        console.warn('[FAIL] Failed to update notes:', error);
       }
     }
   }, [apiFetch]);
@@ -1416,7 +1416,7 @@ export const TripProvider = ({ children }) => {
           body: JSON.stringify({ dwell_minutes: dwellMinutes }),
         });
       } catch (error) {
-        console.error('[FAIL] Failed to update dwell_minutes:', error);
+        console.warn('[FAIL] Failed to update dwell_minutes:', error);
       }
     }
   }, [apiFetch]);
@@ -1560,7 +1560,7 @@ export const TripProvider = ({ children }) => {
 
       return savedPlan;
     } catch (error) {
-      console.error('[FAIL] Failed to save trip to backend:', error);
+      console.warn('[FAIL] Failed to save trip to backend:', error);
       throw error;
     }
   }, [startDate, endDate, activePlan, apiFetch, dayStartTimes]);
@@ -1595,7 +1595,7 @@ export const TripProvider = ({ children }) => {
       saveStatusTimeoutRef.current = setTimeout(() => setSaveStatus('idle'), 2000);
       console.log('[AUTO-SAVE] Saved successfully');
     } catch (error) {
-      console.error('[AUTO-SAVE] Failed:', error);
+      console.warn('[AUTO-SAVE] Failed:', error);
       const retryCount = saveRetryCountRef.current;
       const maxRetries = 3;
 
@@ -1612,7 +1612,7 @@ export const TripProvider = ({ children }) => {
       } else {
         // Max retries exceeded, set error state
         setSaveStatus('error');
-        console.error('[AUTO-SAVE] Max retries exceeded');
+        console.warn('[AUTO-SAVE] Max retries exceeded');
       }
     }
   }, [activePlan, startDate, endDate, saveTripToBackend]);

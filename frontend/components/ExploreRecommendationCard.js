@@ -14,7 +14,6 @@ import { useTripContext } from '../contexts/TripContext';
 
 
 const IMAGE_HEIGHT = 160;
-const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=300&fit=crop';
 
 /**
  * ExploreRecommendationCard component for displaying recommended places
@@ -49,12 +48,7 @@ export default function ExploreRecommendationCard({
   style,
   showPrice = true,
 }) {
-  const [imageError, setImageError] = useState(false);
   const { convertPrice } = useTripContext();
-
-  useEffect(() => {
-    setImageError(false);
-  }, [image]);
 
   const label = Array.isArray(cuisine) ? (cuisine.find(Boolean) || tag) : (cuisine || tag);
 
@@ -112,12 +106,13 @@ export default function ExploreRecommendationCard({
     <View style={[styles.cardContainer, style]}>
       
       <View style={styles.imageWrapper}>
-        <Image
-          source={{ uri: imageError ? FALLBACK_IMAGE : image }}
-          style={styles.image}
-          resizeMode="cover"
-          onError={() => setImageError(true)}
-        />
+        {!!image && (
+          <Image
+            source={{ uri: image }}
+            style={styles.image}
+            resizeMode="cover"
+          />
+        )}
 
         <TouchableOpacity style={styles.favoriteButton} onPress={onToggleFavorite}>
           <Ionicons
