@@ -27,6 +27,7 @@ const LoginScreen = ({ navigation }) => {
   const { i18n } = useTranslation();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const LOGIN_API_URL = `${API_BASE_URL}/api/auth/login`;
@@ -109,7 +110,7 @@ const LoginScreen = ({ navigation }) => {
         Alert.alert('Login Failed', data.message || 'Invalid credentials');
       }
     } catch (error) {
-      console.error('Login Error:', error);
+      console.warn('Login Error:', error);
       Alert.alert('Network Error', 'Check if your Docker Backend is running on port 5000.');
     } finally {
       setLoading(false);
@@ -164,10 +165,41 @@ const LoginScreen = ({ navigation }) => {
                   style={styles.input}
                   placeholder="Password"
                   placeholderTextColor="#999"
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry
+                  value={showPassword ? password : '•'.repeat(password.length)}
+                  onChangeText={(text) => {
+                    if (showPassword) {
+                      setPassword(text);
+                      return;
+                    }
+                    const masked = '•'.repeat(password.length);
+                    if (text.length >= masked.length) {
+                      const added = text.slice(masked.length);
+                      setPassword(password + added);
+                    } else {
+                      const removed = masked.length - text.length;
+                      setPassword(password.slice(0, -removed));
+                    }
+                  }}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  importantForAutofill="no"
+                  textContentType="none"
+                  spellCheck={false}
                 />
+                <TouchableOpacity
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                  style={styles.passwordToggle}
+                >
+                  <Ionicons
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color="#666"
+                  />
+                </TouchableOpacity>
               </View>
 
               <View style={styles.divider} />
@@ -289,6 +321,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#000',
   },
+  passwordToggle: { padding: 4, marginRight: 4 },
   forgotRow: {
     alignSelf: 'flex-end',
     paddingHorizontal: 18,

@@ -9,8 +9,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../GlobalStyles';
 import { deriveOpeningHoursState } from '../utils/openingHours';
 
-const PLACEHOLDER_IMAGE = 'https://images.unsplash.com/photo-1518391846015-55a9cc003b25?w=300&q=60';
-
 function parseHoursSimple(hours) {
   if (!hours || hours === 'None' || hours === 'NULL') return null;
 
@@ -22,7 +20,7 @@ function parseHoursSimple(hours) {
 }
 
 export default function PlaceInsightsNearbyCard({ place, onPress, cardRef, onLayout }) {
-  const imageUrl = place.image_urls || place.image || PLACEHOLDER_IMAGE;
+  const imageUrl = place.image_urls || place.image || null;
   const firstImage =
     typeof imageUrl === 'string' && imageUrl.includes(',')
       ? imageUrl.split(',')[0].trim()
@@ -45,7 +43,7 @@ export default function PlaceInsightsNearbyCard({ place, onPress, cardRef, onLay
       {/* Background container */}
       <View style={s.inner}>
         {/* Image */}
-        <Image source={{ uri: firstImage }} style={s.img} resizeMode="cover" />
+        {!!firstImage && <Image source={{ uri: firstImage }} style={s.img} resizeMode="cover" />}
 
         {/* Info block */}
         <View style={s.info}>

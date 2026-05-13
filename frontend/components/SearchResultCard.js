@@ -16,9 +16,6 @@ import { Ionicons } from '@expo/vector-icons';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_HORIZONTAL_MARGIN = 16;
 
-const PLACEHOLDER_IMAGE =
-  'https://images.unsplash.com/photo-1518391846015-55a9cc003b25?w=400&q=70';
-
 export default function SearchResultCard({
   item,
   isFavorite,
@@ -37,13 +34,8 @@ export default function SearchResultCard({
     ? Math.min(Math.max(index - Math.floor(visibleDotCount / 2), 0), total - visibleDotCount)
     : 0;
 
-  const imageUri =
-    (typeof item.image === 'string' && item.image) ||
-    PLACEHOLDER_IMAGE;
-
-  const firstImage = imageUri.includes(',')
-    ? imageUri.split(',')[0].trim()
-    : imageUri;
+  const rawImage = typeof item.image === 'string' ? item.image : null;
+  const firstImage = rawImage?.includes(',') ? rawImage.split(',')[0].trim() : rawImage;
 
 
   return (
@@ -56,14 +48,13 @@ export default function SearchResultCard({
       >
         {/* Image */}
         <View style={styles.imageWrapper}>
-          <Image
-            source={{ uri: firstImage }}
-            style={[
-              styles.image,
-              isNarrow && styles.imageNarrow,
-            ]}
-            resizeMode="cover"
-          />
+          {!!firstImage && (
+            <Image
+              source={{ uri: firstImage }}
+              style={[styles.image, isNarrow && styles.imageNarrow]}
+              resizeMode="cover"
+            />
+          )}
         </View>
 
         {/* Info */}

@@ -100,7 +100,7 @@ const PlaceFeedbackModal = ({
       setPreVisitInterest(0);
       setPostVisitRating(0);
       setSelectedFeedbackTags([]);
-      console.error('Error fetching feedback:', err);
+      console.warn('Error fetching feedback:', err);
     }
   };
 
@@ -123,7 +123,7 @@ const PlaceFeedbackModal = ({
       });
       console.log('[FeedbackModal] Saved successfully');
     } catch (err) {
-      console.error('Error submitting feedback:', err);
+      console.warn('Error submitting feedback:', err);
     } finally {
       setFeedbackSubmitting(false);
     }

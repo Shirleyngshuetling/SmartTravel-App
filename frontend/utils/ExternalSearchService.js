@@ -122,6 +122,6 @@ export async function openExternalSearch(engineKey, placeName, contentCategory) 
   try {
     await Linking.openURL(engine.buildUrl(query));
   } catch (err) {
-    console.error('Failed to open external search:', err);
+    console.warn('Failed to open external search:', err);
   }
 }
